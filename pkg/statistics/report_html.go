@@ -1,0 +1,411 @@
+/*
+ * @Author: kamalyes 501893067@qq.com
+ * @Date: 2026-01-09 00:00:00
+ * @LastEditors: kamalyes 501893067@qq.com
+ * @LastEditTime: 2026-01-09 11:15:00
+ * @FilePath: \go-stress\statistics\report_html.go
+ * @Description: 简化的HTML报告模板
+ *
+ * Copyright (c) 2025 by kamalyes, All Rights Reserved.
+ */
+package statistics
+
+const reportHTML = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go-Stress {{if .IsRealtime}}实时{{end}}性能测试报告</title>
+    <script>
+        // 与控制台共用同一份外观配置：明暗、主色与全局字号保持一致
+        ;(function () {
+            var PRESETS = {
+                ink: '#1E293B', blue: '#2389FF', cyan: '#0891B2', teal: '#0D9488', green: '#16A34A',
+                violet: '#7C3AED', magenta: '#DB2777', indigo: '#4F46E5', slate: '#475569'
+            }
+
+            var TOKENS = {
+                '#1E293B': { light: ['#1E293B', '#F8FAFC'], dark: ['#E2E8F0', '#0B1220'] },
+                '#2389FF': { light: ['#2389FF', '#FFFFFF'], dark: ['#5AA9FF', '#06131F'] },
+                '#0891B2': { light: ['#0891B2', '#FFFFFF'], dark: ['#38BDF8', '#04141A'] },
+                '#0D9488': { light: ['#0D9488', '#FFFFFF'], dark: ['#2DD4BF', '#04140F'] },
+                '#16A34A': { light: ['#16A34A', '#FFFFFF'], dark: ['#4ADE80', '#04140A'] },
+                '#7C3AED': { light: ['#7C3AED', '#FFFFFF'], dark: ['#A78BFA', '#120A24'] },
+                '#DB2777': { light: ['#DB2777', '#FFFFFF'], dark: ['#F472B6', '#1F0713'] },
+                '#4F46E5': { light: ['#4F46E5', '#FFFFFF'], dark: ['#818CF8', '#0B0A1F'] },
+                '#475569': { light: ['#475569', '#FFFFFF'], dark: ['#94A3B8', '#0B1220'] }
+            }
+
+            function hexToHsl(hex) {
+                var v = String(hex || '').replace('#', '')
+                if (v.length === 3) v = v[0] + v[0] + v[1] + v[1] + v[2] + v[2]
+                var r = parseInt(v.slice(0, 2), 16) / 255
+                var g = parseInt(v.slice(2, 4), 16) / 255
+                var b = parseInt(v.slice(4, 6), 16) / 255
+                var max = Math.max(r, g, b), min = Math.min(r, g, b)
+                var d = max - min, l = (max + min) / 2
+                if (!d) return { h: 0, s: 0, l: l }
+                var s = d / (1 - Math.abs(2 * l - 1)), h
+                if (max === r) h = ((g - b) / d) % 6
+                else if (max === g) h = (b - r) / d + 2
+                else h = (r - g) / d + 4
+                return { h: (h * 60 + 360) % 360, s: s, l: l }
+            }
+
+            function hslToHex(h, s, l) {
+                var c = (1 - Math.abs(2 * l - 1)) * s
+                var x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+                var m = l - c / 2, rgb
+                if (h < 60) rgb = [c, x, 0]
+                else if (h < 120) rgb = [x, c, 0]
+                else if (h < 180) rgb = [0, c, x]
+                else if (h < 240) rgb = [0, x, c]
+                else if (h < 300) rgb = [x, 0, c]
+                else rgb = [c, 0, x]
+                return '#' + rgb.map(function (channel) {
+                    var part = Math.round((channel + m) * 255).toString(16)
+                    return part.length < 2 ? '0' + part : part
+                }).join('').toUpperCase()
+            }
+
+            function luminance(hex) {
+                var v = String(hex || '').replace('#', '')
+                var channels = [0, 2, 4].map(function (offset) {
+                    var channel = parseInt(v.slice(offset, offset + 2), 16) / 255
+                    return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
+                })
+                return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+            }
+
+            function derivePrimary(hex, dark) {
+                var base = hexToHsl(hex)
+                if (base.s <= 0.16) {
+                    return dark
+                        ? { primary: '#E2E8F0', foreground: '#0B1220' }
+                        : { primary: '#1E293B', foreground: '#F8FAFC' }
+                }
+                var lightness = dark
+                    ? Math.min(0.8, Math.max(0.6, base.l))
+                    : Math.min(0.62, Math.max(0.34, base.l))
+                var primary = hslToHex(base.h, base.s, lightness)
+                var foreground = luminance(primary) > 0.42
+                    ? hslToHex(base.h, Math.min(base.s, 0.4), 0.12)
+                    : '#FFFFFF'
+                return { primary: primary, foreground: foreground }
+            }
+
+            function loadSaved() {
+                try {
+                    return JSON.parse(localStorage.getItem('go-stress.appearance') || '{}')
+                } catch (error) {
+                    return {}
+                }
+            }
+
+            window.__applyReportAppearance = function () {
+                var saved = loadSaved()
+                var mode = saved.mode || 'system'
+                var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+                var hex = saved.primaryColor || PRESETS[saved.primary] || '#1E293B'
+                var preset = TOKENS[hex]
+            var tokens = preset
+                ? { primary: preset[dark ? 'dark' : 'light'][0], foreground: preset[dark ? 'dark' : 'light'][1] }
+                : derivePrimary(hex, dark)
+                var root = document.documentElement
+
+                root.classList.toggle('dark', dark)
+                root.style.colorScheme = dark ? 'dark' : 'light'
+                root.style.fontSize = (saved.fontSizePx || 15) + 'px'
+                root.style.setProperty('--primary', tokens.primary)
+                root.style.setProperty('--primary-foreground', tokens.foreground)
+                root.style.setProperty('--ring', 'color-mix(in oklab, ' + tokens.primary + ' 32%, transparent)')
+                root.style.setProperty('--primary-soft', 'color-mix(in oklab, ' + tokens.primary + ' 9%, var(--background))')
+                root.dataset.primary = hex
+            }
+
+            window.__applyReportAppearance()
+        })()
+
+        function toggleReportTheme() {
+            var saved = {}
+            try {
+                saved = JSON.parse(localStorage.getItem('go-stress.appearance') || '{}')
+            } catch (error) {}
+            saved.mode = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
+            try {
+                localStorage.setItem('go-stress.appearance', JSON.stringify(saved))
+            } catch (error) {}
+            window.__applyReportAppearance()
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <link rel="stylesheet" href="report.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="brand">
+                <span class="brand-mark">GS</span>
+                <div class="brand-text">
+                    <h1>Go-Stress {{if .IsRealtime}}实时{{end}}性能测试报告</h1>
+                    <p class="header-sub">{{if .IsRealtime}}实时监控 · 指标每秒刷新{{else}}离线报告 · 选择同目录 JSON 即可回放{{end}}</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                {{if .IsRealtime}}
+                <div class="status-badge">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">实时监控中</span>
+                </div>
+                <button class="btn btn-warn" id="pauseBtn" onclick="togglePause()">暂停</button>
+                <button class="btn btn-danger" id="stopBtn" onclick="stopMonitoring()">停止</button>
+                {{else}}
+                <div class="status-badge is-idle">
+                    <span class="status-dot"></span>
+                    <span>离线报告</span>
+                </div>
+                {{end}}
+                <button class="btn btn-ghost" id="themeToggle" onclick="toggleReportTheme()" title="切换深浅色">◐</button>
+                <a class="btn btn-ghost" href="/distributed/" target="_blank" rel="noopener">返回控制台</a>
+            </div>
+        </header>
+
+        {{if not .IsRealtime}}
+        <!-- 文件加载器 -->
+        <div class="file-loader" id="fileLoader">
+            <div class="file-loader-text">
+                <h3>加载测试报告数据</h3>
+                <p>选择同目录下的 <strong>{{.JSONFilename}}</strong> 即可回放本次压测</p>
+            </div>
+            <label class="file-input-wrapper">
+                <input type="file" id="jsonFileInput" accept=".json" onchange="handleFileSelect(event)">
+                选择 JSON 文件
+            </label>
+            <div class="file-name" id="fileName"></div>
+        </div>
+        {{end}}
+
+        <!-- 配置信息区域 -->
+        <div class="config-info" id="configInfo" style="display: none;">
+            <div class="config-grid">
+                <div class="config-item">
+                    <span class="config-label">协议</span>
+                    <span class="config-value" id="config-protocol">-</span>
+                </div>
+                <div class="config-item">
+                    <span class="config-label">并发数</span>
+                    <span class="config-value" id="config-concurrency">-</span>
+                </div>
+                <div class="config-item">
+                    <span class="config-label">计划请求数</span>
+                    <span class="config-value" id="config-total-reqs">-</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 指标区：首屏给四个关键指标，其余放次要网格 -->
+        <div class="metrics-shell" id="metricsGrid" {{if not .IsRealtime}}style="display: none;"{{end}}>
+            <div class="hero">
+                <div class="hero-cell">
+                    <span class="hero-label">QPS</span>
+                    <div class="hero-value" id="qps">0</div>
+                    <span class="hero-hint">每秒处理请求数</span>
+                </div>
+                <div class="hero-cell">
+                    <span class="hero-label">成功率</span>
+                    <div class="hero-value" id="success-rate">0%</div>
+                    <span class="hero-hint">成功请求 / 总请求</span>
+                </div>
+                <div class="hero-cell">
+                    <span class="hero-label">P95 响应时间</span>
+                    <div class="hero-value" id="p95">0ms</div>
+                    <span class="hero-hint">95% 的请求在此耗时内</span>
+                </div>
+                <div class="hero-cell">
+                    <span class="hero-label">总请求数</span>
+                    <div class="hero-value" id="total-requests">0</div>
+                    <span class="hero-hint">累计发出的请求</span>
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">成功请求</div>
+                    <div class="metric-value success" id="success-requests">0</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">失败请求</div>
+                    <div class="metric-value error" id="failed-requests">0</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">跳过请求</div>
+                    <div class="metric-value warn" id="skipped-requests">0</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">平均响应时间</div>
+                    <div class="metric-value" id="avg-duration">0ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">最小响应时间</div>
+                    <div class="metric-value" id="min-duration">0ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">最大响应时间</div>
+                    <div class="metric-value" id="max-duration">0ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">P50 (中位数)</div>
+                    <div class="metric-value" id="p50">0ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">P90</div>
+                    <div class="metric-value" id="p90">0ms</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">P99</div>
+                    <div class="metric-value" id="p99">0ms</div>
+                </div>
+                {{if .IsRealtime}}
+                <div class="metric-card">
+                    <div class="metric-label">运行时间</div>
+                    <div class="metric-value" id="elapsed">0s</div>
+                </div>
+                {{else}}
+                <div class="metric-card">
+                    <div class="metric-label">测试时长</div>
+                    <div class="metric-value" id="test-duration">0s</div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="content">
+            <section class="section">
+                <div class="section-title">
+                    <span>实时图表</span>
+                    <span class="section-hint">响应时间、状态分布与错误趋势</span>
+                </div>
+                <div class="chart-container">
+                    <div id="durationChart" class="chart"></div>
+                </div>
+                <div class="chart-row">
+                    <div class="chart-container">
+                        <div id="statusChart" class="chart"></div>
+                    </div>
+                    <div class="chart-container">
+                        <div id="errorChart" class="chart"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="section" id="apiSection" style="display: none;">
+                <div class="section-title">
+                    <span>API 汇总</span>
+                    <span class="section-hint">点击任意接口展开明细</span>
+                </div>
+                <div class="api-toolbar">
+                    <input type="text" id="apiFilter" class="input api-filter" placeholder="按名称、方法或路径筛选接口">
+                    <div class="api-toolbar-actions">
+                        <button type="button" class="btn btn-sm" id="apiExpandAll">全部展开</button>
+                        <button type="button" class="btn btn-sm" id="apiCollapseAll">全部收起</button>
+                    </div>
+                </div>
+                <div class="api-list" id="api-list"></div>
+                <div class="api-empty" id="apiEmpty" style="display: none;">没有匹配的接口</div>
+            </section>
+
+            <section class="section">
+                <div class="section-title">
+                    <span>请求明细</span>
+                    <span class="section-hint">支持按路径、方法、状态码与耗时筛选</span>
+                </div>
+
+                <div class="toolbar">
+                    <input type="text" id="searchPath" class="input" placeholder="搜索 URL 路径…" oninput="filterDetailsDebounced()">
+                    <select id="methodFilter" class="select" onchange="filterDetails()">
+                        <option value="">所有方法</option>
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                        <option value="PUT">PUT</option>
+                        <option value="DELETE">DELETE</option>
+                        <option value="PATCH">PATCH</option>
+                    </select>
+                    <select id="statusFilter" class="select" onchange="filterDetails()">
+                        <option value="">所有状态码</option>
+                        <option value="2xx">2xx 成功</option>
+                        <option value="3xx">3xx 重定向</option>
+                        <option value="4xx">4xx 客户端错误</option>
+                        <option value="5xx">5xx 服务端错误</option>
+                    </select>
+                    <select id="durationFilter" class="select" onchange="filterDetails()">
+                        <option value="">所有响应时间</option>
+                        <option value="<100">&lt; 100ms</option>
+                        <option value="100-500">100-500ms</option>
+                        <option value="500-1000">500-1000ms</option>
+                        <option value=">1000">&gt; 1000ms</option>
+                    </select>
+                    <button type="button" class="btn btn-sm" onclick="clearFilters()">清除筛选</button>
+                </div>
+
+                <div class="tabs" role="tablist">
+                    <button type="button" class="tab-btn active" onclick="switchTab('all')" id="tab-all">全部 <span id="count-all">0</span></button>
+                    <button type="button" class="tab-btn" onclick="switchTab('success')" id="tab-success">成功 <span id="count-success">0</span></button>
+                    <button type="button" class="tab-btn" onclick="switchTab('failed')" id="tab-failed">失败 <span id="count-failed">0</span></button>
+                    <button type="button" class="tab-btn" onclick="switchTab('skipped')" id="tab-skipped">跳过 <span id="count-skipped">0</span></button>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>分组ID</th>
+                                <th>API 名称</th>
+                                <th>时间</th>
+                                <th>URL</th>
+                                <th>方法</th>
+                                <th>响应时间</th>
+                                <th>状态码</th>
+                                <th>状态</th>
+                                <th>验证</th>
+                                <th>大小</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="details-tbody">
+                            <tr><td colspan="12" class="table-empty">加载中…</td></tr>
+                        </tbody>
+                    </table>
+
+                    <div class="pagination" id="pagination" style="display: none;">
+                        <button type="button" class="btn btn-sm" onclick="goToFirstPage()" id="firstBtn">首页</button>
+                        <button type="button" class="btn btn-sm" onclick="previousPage()" id="prevBtn">上一页</button>
+                        <span class="pagination-info">
+                            第 <strong id="currentPage">1</strong> 页 / 共 <strong id="totalPages">1</strong> 页
+                            （共 <strong id="totalRecords">0</strong> 条）
+                        </span>
+                        <button type="button" class="btn btn-sm" onclick="nextPage()" id="nextBtn">下一页</button>
+                        <button type="button" class="btn btn-sm" onclick="goToLastPage()" id="lastBtn">末页</button>
+                        <select id="pageSizeSelect" class="select" onchange="changePageSize()">
+                            <option value="10">10 条/页</option>
+                            <option value="20" selected>20 条/页</option>
+                            <option value="50">50 条/页</option>
+                            <option value="100">100 条/页</option>
+                            <option value="200">200 条/页</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <footer class="footer">
+            <span>由 Go-Stress 高性能压测工具生成</span>
+            <span>© 2025 Kamalyes</span>
+        </footer>
+    </div>
+
+    <script src="report_actions.js"></script>
+    <script src="report.js"></script>
+</body>
+</html>
+`

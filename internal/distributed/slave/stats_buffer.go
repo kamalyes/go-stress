@@ -1,0 +1,402 @@
+/*
+ * @Author: kamalyes 501893067@qq.com
+ * @Date: 2026-01-23 00:00:00
+ * @LastEditors: kamalyes 501893067@qq.com
+ * @LastEditTime: 2026-01-23 10:00:00
+ * @FilePath: \go-stress\distributed\slave\stats_buffer.go
+ * @Description: 统计数据缓冲区
+ *
+ * Copyright (c) 2026 by kamalyes, All Rights Reserved.
+ */
+package slave
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync/atomic"
+	"time"
+
+	"github.com/kamalyes/go-logger"
+	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/internal/distributed/common"
+	"github.com/kamalyes/go-stress/pkg/types"
+	"github.com/kamalyes/go-toolbox/pkg/mathx"
+	"github.com/kamalyes/go-toolbox/pkg/syncx"
+)
+
+// maxStatsBacklog 断线期间最多缓存的补报数据条数
+//
+// Master 故障/主备切换窗口内（默认 15s Lease 过期 + 接管）上报会失败，
+// 失败的批次进入 backlog，恢复连接后按 FIFO 补报；超过上限丢最旧批次
+// 并告警——压测统计可容忍少量批次缺失，但不能无限吃内存
+const maxStatsBacklog = 1024
+
+// StatsBuffer 统计数据缓冲区 - 使用 syncx 重构
+type StatsBuffer struct {
+	slaveID      string
+	taskID       string
+	buffer       []*types.RequestResult
+	bufferMu     syncx.Locker // 使用 syncx.Lock 替代 sync.Mutex
+	maxSize      int
+	masterClient pb.MasterServiceClient
+	reportStream pb.MasterService_ReportStatsClient
+	streamMu     syncx.Locker // 使用 syncx.Lock
+	logger       logger.ILogger
+	taskManager  *syncx.PeriodicTaskManager // 使用 syncx.PeriodicTask
+	// backlog 断线期间待补报的统计批次（FIFO，上限 maxStatsBacklog）
+	backlog   []*pb.ReportStatsRequest
+	backlogMu syncx.Locker
+	// droppedBacklog 因溢出丢弃的批次数，由 backlogMu 保护
+	//
+	// 只用于限频日志：Master 长时间不可用时每秒都会溢出一次，
+	// 逐条打 Warn 会把日志刷成一片，反而盖住真正要看的信息
+	droppedBacklog uint64
+
+	// lastFlush 上一次刷新的时刻，用于算出本窗口的真实秒数
+	//
+	// 定时任务是 1 秒一次，但缓冲区满时会提前刷此前 QPS 直接取
+	// 「本批条数」，等同于假定窗口恒为 1 秒：maxSize=1000 时一个 50ms
+	// 就被填满的批次会报成 1000 QPS，真实值是它的二十倍
+	lastFlush time.Time
+
+	// flushing 是否有一次异步刷新正在进行
+	//
+	// 缓冲区满时每个 Add 都会触发刷新若不加这道闸，Master 卡住（Send 阻塞）
+	// 期间缓冲区始终处于「满」状态，每个请求都拉起一个 goroutine 去 Flush，
+	// 几秒钟就能堆出成千上万个空转协程
+	flushing atomic.Bool
+}
+
+// NewStatsBuffer 创建统计缓冲区
+func NewStatsBuffer(slaveID string, maxSize int, log logger.ILogger) *StatsBuffer {
+	return &StatsBuffer{
+		slaveID:     slaveID,
+		buffer:      make([]*types.RequestResult, 0, maxSize),
+		bufferMu:    syncx.NewLock(),
+		maxSize:     maxSize,
+		streamMu:    syncx.NewLock(),
+		backlogMu:   syncx.NewLock(),
+		lastFlush:   time.Now(),
+		logger:      log,
+		taskManager: syncx.NewPeriodicTaskManager(),
+	}
+}
+
+// Add 添加统计记录
+func (sb *StatsBuffer) Add(result *types.RequestResult) {
+	sb.bufferMu.Lock()
+	defer sb.bufferMu.Unlock()
+
+	sb.buffer = append(sb.buffer, result)
+
+	// 缓冲区满时立即刷新（同一时刻只允许一次异步刷新在跑）
+	if len(sb.buffer) >= sb.maxSize {
+		sb.triggerFlush()
+	}
+}
+
+// triggerFlush 触发一次异步刷新，已有刷新在跑时直接返回
+//
+// 请求不会因此丢：缓冲区留待下次定时任务（1s）或本次刷新结束后取走
+func (sb *StatsBuffer) triggerFlush() {
+	if !sb.flushing.CompareAndSwap(false, true) {
+		return
+	}
+	syncx.Go().Exec(func() {
+		defer sb.flushing.Store(false)
+		_ = sb.Flush()
+	})
+}
+
+// Start 启动缓冲区 - 使用 syncx.PeriodicTask
+func (sb *StatsBuffer) Start(ctx context.Context) {
+	task := syncx.NewPeriodicTask("stats-flush", 1*time.Second, func(taskCtx context.Context) error {
+		return sb.Flush()
+	}).
+		SetOnError(func(name string, err error) {
+			sb.logger.WarnKV("Stats flush error", "error", err)
+		}).
+		SetOnStart(func(name string) {
+			sb.logger.InfoKV("Stats buffer started", "slave_id", sb.slaveID)
+		}).
+		SetOnStop(func(name string) {
+			sb.Flush() // 最后刷新一次
+			sb.logger.InfoKV("Stats buffer stopped", "slave_id", sb.slaveID)
+		})
+
+	sb.taskManager.AddTask(task)
+	sb.taskManager.Start()
+}
+
+// Flush 刷新缓冲区
+//
+// 上报失败（Master 故障/主备切换窗口）时批次进入 backlog，连接恢复后
+// 按时序补报——断线期间的统计数据不会静默丢失
+func (sb *StatsBuffer) Flush() error {
+	sb.bufferMu.Lock()
+	if len(sb.buffer) == 0 {
+		sb.bufferMu.Unlock()
+		// 缓冲区为空也要尝试补报积压（重连后的恢复路径）
+		return sb.flushBacklog()
+	}
+
+	// 复制并清空缓冲区（taskID 同锁快照，避免与 SetTaskID 竞态）
+	toSend := make([]*types.RequestResult, len(sb.buffer))
+	copy(toSend, sb.buffer)
+	sb.buffer = sb.buffer[:0]
+	taskID := sb.taskID
+	// 窗口秒数与缓冲区在同一把锁内快照：提前刷新与定时刷新可能并发，
+	// 在锁外读 lastFlush 会让两个批次算出重叠的窗口
+	now := time.Now()
+	windowSec := now.Sub(sb.lastFlush).Seconds()
+	sb.lastFlush = now
+	sb.bufferMu.Unlock()
+
+	// 聚合数据
+	stats := sb.aggregate(toSend, taskID, windowSec)
+
+	// 没有 taskID 的数据无法归属任务，不上报也不进积压
+	if taskID == "" {
+		sb.logger.DebugKV("Stats flushed locally (no task)",
+			"slave_id", sb.slaveID,
+			"records", len(toSend))
+		return nil
+	}
+
+	data := sb.buildStatsData(stats)
+
+	if sb.masterClient == nil {
+		sb.enqueueBacklog(data)
+		return nil
+	}
+
+	// 发送到 Master：失败进积压，成功后补报历史积压
+	if err := sb.sendToMaster(data); err != nil {
+		sb.enqueueBacklog(data)
+		sb.logger.WarnKV("Failed to send stats to master, queued for resend",
+			"error", err,
+			"backlog", sb.backlogSize())
+		return err
+	}
+	if err := sb.flushBacklog(); err != nil {
+		return err
+	}
+
+	sb.logger.DebugKV("Stats flushed",
+		"slave_id", sb.slaveID,
+		"records", len(toSend),
+		"total_requests", stats.TotalRequests)
+
+	return nil
+}
+
+// backlogSize 当前积压条数
+func (sb *StatsBuffer) backlogSize() int {
+	sb.backlogMu.Lock()
+	defer sb.backlogMu.Unlock()
+	return len(sb.backlog)
+}
+
+// enqueueBacklog 将发送失败的批次放入补报队列（超限丢最旧）
+func (sb *StatsBuffer) enqueueBacklog(data *pb.ReportStatsRequest) {
+	sb.backlogMu.Lock()
+	defer sb.backlogMu.Unlock()
+	if len(sb.backlog) >= maxStatsBacklog {
+		dropped := sb.backlog[0]
+		// 前移而不是重切片：backlog[1:] 会让底层数组的前缀一直被引用，
+		// 被丢弃的批次要等到下一次扩容才可能回收
+		copy(sb.backlog, sb.backlog[1:])
+		sb.backlog[len(sb.backlog)-1] = nil
+		sb.backlog = sb.backlog[:len(sb.backlog)-1]
+
+		sb.droppedBacklog++
+		// 每 60 次提示一条：溢出是持续状态，逐条告警没有增量信息
+		if sb.droppedBacklog%60 == 1 {
+			sb.logger.WarnKV("Stats backlog overflow, dropped oldest batch",
+				"dropped_timestamp", dropped.Timestamp,
+				"dropped_total", sb.droppedBacklog,
+				"backlog_limit", maxStatsBacklog)
+		}
+	}
+	sb.backlog = append(sb.backlog, data)
+}
+
+// flushBacklog 补报积压批次（FIFO，失败则剩余批次回到队列）
+func (sb *StatsBuffer) flushBacklog() error {
+	if sb.masterClient == nil {
+		return nil
+	}
+
+	sb.backlogMu.Lock()
+	if len(sb.backlog) == 0 {
+		sb.backlogMu.Unlock()
+		return nil
+	}
+	pending := sb.backlog
+	sb.backlog = nil
+	sb.backlogMu.Unlock()
+
+	for i, data := range pending {
+		if err := sb.sendToMaster(data); err != nil {
+			sb.backlogMu.Lock()
+			sb.backlog = append(pending[i:], sb.backlog...)
+			sb.backlogMu.Unlock()
+			return err
+		}
+	}
+
+	if len(pending) > 0 {
+		sb.logger.InfoKV("Stats backlog resent to master", "batches", len(pending))
+	}
+	return nil
+}
+
+// buildStatsData 将聚合结果转为 proto 消息
+func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsRequest {
+	// 转换状态码格式：线格式是十进制字符串键
+	statusCodes := common.StatusCodesToWire(stats.StatusCodes)
+
+	return &pb.ReportStatsRequest{
+		SlaveId:         sb.slaveID,
+		TaskId:          stats.TaskId,
+		Timestamp:       time.Now().Unix(),
+		TotalRequests:   stats.TotalRequests,
+		SuccessRequests: stats.SuccessRequests,
+		FailedRequests:  stats.FailedRequests,
+		AvgLatency:      stats.AvgLatency,
+		P95Latency:      stats.P95Latency,
+		P99Latency:      stats.P99Latency,
+		Qps:             stats.Qps,
+		StatusCodes:     statusCodes,
+		ErrorTypes:      stats.ErrorTypes,
+		ApiStats:        stats.ApiStats,
+	}
+}
+
+// sendToMaster 发送统计数据到 Master
+func (sb *StatsBuffer) sendToMaster(data *pb.ReportStatsRequest) error {
+	sb.streamMu.Lock()
+	defer sb.streamMu.Unlock()
+
+	// 检查 masterClient 是否已设置
+	if sb.masterClient == nil {
+		return fmt.Errorf("master client not set")
+	}
+
+	// 如果流不存在，创建新的流
+	if sb.reportStream == nil {
+		ctx := context.Background()
+		stream, err := sb.masterClient.ReportStats(ctx)
+		if err != nil {
+			return err
+		}
+		sb.reportStream = stream
+	}
+
+	// 发送数据
+	if err := sb.reportStream.Send(data); err != nil {
+		// 发送失败通常意味着流已经失效（Master 重启/主备切换），
+		// 丢弃旧流让下次尝试重新建流到（可能已切换的）新 Master
+		if sb.reportStream != nil {
+			// 关闭旧流，忽略二次错误（连接本就断了）
+			_, _ = sb.reportStream.CloseAndRecv()
+			sb.reportStream = nil
+		}
+		return err
+	}
+	return nil
+}
+
+// SetMasterClient 设置 Master 客户端
+func (sb *StatsBuffer) SetMasterClient(client pb.MasterServiceClient) {
+	sb.streamMu.Lock()
+	defer sb.streamMu.Unlock()
+	sb.masterClient = client
+}
+
+// SetTaskID 设置任务 ID
+func (sb *StatsBuffer) SetTaskID(taskID string) {
+	sb.bufferMu.Lock()
+	defer sb.bufferMu.Unlock()
+	sb.taskID = taskID
+}
+
+// CloseStream 关闭上报流
+func (sb *StatsBuffer) CloseStream() error {
+	sb.streamMu.Lock()
+	defer sb.streamMu.Unlock()
+
+	if sb.reportStream != nil {
+		if _, err := sb.reportStream.CloseAndRecv(); err != nil {
+			return err
+		}
+		sb.reportStream = nil
+	}
+	return nil
+}
+
+// aggregate 聚合统计数据；windowSec 为本批所覆盖的秒数
+func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, windowSec float64) *pb.SlaveStats {
+	stats := &pb.SlaveStats{
+		SlaveId:     sb.slaveID,
+		TaskId:      taskID,
+		StatusCodes: make(map[int32]int64),
+		ErrorTypes:  make(map[string]int64),
+	}
+
+	if len(results) == 0 {
+		return stats
+	}
+
+	latencies := make([]float64, 0, len(results))
+
+	for _, r := range results {
+		stats.TotalRequests++
+		if r.Success {
+			stats.SuccessRequests++
+		} else {
+			stats.FailedRequests++
+			// 收集错误类型
+			if r.Error != nil {
+				stats.ErrorTypes[r.Error.Error()]++
+			}
+		}
+		// 用纳秒换算而非 Duration.Milliseconds()：后者向下取整到整毫秒，
+		// 亚毫秒的请求全部变成 0 —— 快接口的 MinLatency、P50 会恒为 0ms，
+		// 而 Slave 自己的 Collector 报的是浮点毫秒，两边对不上
+		latencies = append(latencies, float64(r.Duration.Nanoseconds())/1e6)
+		// 状态码 0 表示连接失败、连响应都没拿到，不是一种状态码
+		// 单机报告的 Collector 同样只统计 >0 的码，这里不设条件的话，
+		// 分布式报告会凭空多出一行 "0"，与 Slave 自己的页面互相矛盾
+		if r.StatusCode > 0 {
+			stats.StatusCodes[int32(r.StatusCode)]++
+		}
+	}
+
+	// 计算延迟统计
+	if len(latencies) > 0 {
+		sort.Float64s(latencies)
+		stats.MinLatency = latencies[0]
+		stats.MaxLatency = latencies[len(latencies)-1]
+		stats.AvgLatency = mathx.Mean(latencies)
+		stats.P50Latency = mathx.Percentile(latencies, 50)
+		stats.P90Latency = mathx.Percentile(latencies, 90)
+		stats.P95Latency = mathx.Percentile(latencies, 95)
+		stats.P99Latency = mathx.Percentile(latencies, 99)
+	}
+
+	// 计算成功率和 QPS
+	stats.SuccessRate = types.SuccessRatePercent(stats.SuccessRequests, stats.TotalRequests)
+	// 按真实窗口秒数折算，而不是拿条数当 QPS（理由见 lastFlush 字段注释）
+	// 窗口非正只可能是时钟回拨，此时宁可留空也不报一个荒谬的数
+	if windowSec > 0 {
+		stats.Qps = float64(stats.TotalRequests) / windowSec
+	}
+	stats.TotalQps = stats.Qps
+
+	// 按 API 名聚合：Master 侧的 API 汇总与下钻全靠这一层
+	stats.ApiStats = common.APIStatsToProto(common.AggregateAPIStats(results, windowSec))
+
+	return stats
+}

@@ -1,0 +1,18 @@
+{{- if and .Values.master.persistence.enabled (not .Values.master.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "go-stress.runsClaim" . }}
+  labels:
+    {{- include "go-stress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+spec:
+  accessModes:
+    - {{ .Values.master.persistence.accessMode }}
+  {{- if .Values.master.persistence.storageClass }}
+  storageClassName: {{ .Values.master.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.master.persistence.size }}
+{{- end }}

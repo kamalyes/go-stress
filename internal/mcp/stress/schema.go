@@ -1,0 +1,578 @@
+/*
+ * @Author: kamalyes 501893067@qq.com
+ * @Date: 2026-05-16 21:30:00
+ * @LastEditors: kamalyes 501893067@qq.com
+ * @LastEditTime: 2026-05-16 21:30:00
+ * @FilePath: \go-stress\mcp\schema.go
+ * @Description: 提供给 AI 的配置参考与示例（MCP 工具直接返回）
+ *
+ * Copyright (c) 2026 by kamalyes, All Rights Reserved.
+ */
+package stress
+
+// configSchemaDoc 配置字段速查
+//
+// 这份内容的读者是模型：字段名、枚举、写法都要与 config/ 下的结构体一致，
+// 否则生成的用例会在校验阶段就被拒掉改动配置结构时请同步维护这里
+const configSchemaDoc = `# go-stress 配置参考
+
+写用例前先读这里配置支持 YAML / JSON，未知字段会被拒绝（启动即报错），
+因此字段名必须精确
+
+## 0. 三条规则
+
+1. 顶层字段是默认值；apis[] 里同名字段会覆盖顶层
+2. 变量有三种写法：
+   - 内置函数：{{randomUUID}}、{{timestamp}}、{{randomInt 1 1000}}（函数名不带点）
+   - 静态变量 / CSV 列：{{.name}}
+   - 上游接口提取：{{.步骤名.变量名}}（步骤名是 apis[].name）
+3. 先小负载验证：concurrency=1、requests=1 跑通断言与变量渲染，再放大并发
+4. 写用例优先用 stress_quick_config 拼步骤（自动补状态码断言、校验依赖链与字段），
+   需要脚本钩子 / 数据源处理器 / 通知等复杂能力时再在此基础上补段落
+
+## 1. 顶层字段
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| protocol | string | http（默认）/ grpc / websocket |
+| concurrency | uint | 并发数，默认 1 |
+| requests | uint | 每个并发的请求数；同时给 duration 时 duration 优先 |
+| duration | duration | 压测时长，如 30s / 5m；给出后 requests 置 0 |
+| timeout | duration | 单请求超时，默认 30s |
+| host | string | 公共 host，如 https://api.example.com |
+| url / path / method | string | 单接口模式的目标、路径与方法 |
+| headers | map[string]string | 公共请求头 |
+| body | string | 公共请求体 |
+| apis | []APIConfig | 多接口 / 步骤链；留空为单接口模式 |
+| variables | map[string]any | 静态变量，模板里写 {{.key}} |
+| think_time | ThinkTime | 全局思考时间 |
+| csv_data | CSVData | CSV 数据驱动 |
+| http / grpc / websocket | object | 协议专属配置 |
+| advanced | Advanced | 熔断、重试、渐进、定速、阶段 |
+| verify | VerifyConfig | 单接口断言：单个对象（不是列表）；多接口/多条断言写在 apis[].verify 列表 |
+| thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
+| outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
+| notify | object | 结束通知：kind=dingtalk/wecom、url、on=always/failure |
+| storage | string | memory（默认）/ sqlite / badger |
+| connections | map[string]ConnConfig | SQL / Redis / Kafka 连接，供处理器按名引用 |
+| pre_processors / post_processors | []Processor | 全局前置 / 后置处理器 |
+| setup | Setup | 准备阶段：主压测前按序跑一遍造数链，提取到的变量交给全部并发 |
+| hook | Hook | 收尾清理：主压测结束后跑一遍清理链 |
+| environment | string | 默认选中的环境名；命令行 -env 优先 |
+| environments | map[string]Environment | 环境层：host / headers / variables / secrets，换环境只换名字 |
+
+## 2. apis[]（多接口与步骤链）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| name | string | 唯一名称，依赖与变量都用它定位；建议只用字母、数字、下划线 |
+| host / path / url | string | url 优先；否则 host + path |
+| method | string | GET / POST / PUT / DELETE / PATCH 等 |
+| headers | map[string]string | 与顶层 headers 合并，本接口优先 |
+| body | string | 本接口请求体 |
+| weight | int | 负载权重，默认 1 |
+| repeat | int | 本步骤重复次数，默认 1 |
+| depends_on | []string | 依赖的上游步骤 name；上游失败则本步骤跳过 |
+| extractors | []Extractor | 从本步骤响应提取变量，给下游用 |
+| verify | []VerifyConfig | 本步骤断言列表（可多条） |
+| think_time | ThinkTime | 本步骤执行后的思考时间，覆盖全局 |
+| pre_processors / post_processors | []Processor | 本接口专属处理器 |
+| once | bool | 整轮压测只执行一次（登录 / 取令牌这类准备步骤） |
+| condition | string | 模板渲染后为真才执行本步骤，如 "{{.need_check}}" |
+| tags | []string | 接口标签（Swagger 导入归类目录用） |
+
+步骤链语义：按 depends_on 拓扑排序执行；每一步提取的变量 key 是「步骤名.变量名」，
+下游用 {{.步骤名.变量名}} 引用
+
+## 3. verify[] 断言
+
+| type | 说明 | 关键字段 |
+|------|------|----------|
+| STATUS_CODE | HTTP 状态码 | expect=200 |
+| JSONPATH | 取 JSON 字段比较 | jsonpath=$.data.id、expect、operator |
+| JSON_EQUAL | 响应与该 JSON 完全一致（键集合、数组长度、值） | expect（对象或 JSON 字符串） |
+| JSON_SUBSET | 只校验 expect 里出现的字段，允许响应多字段 | expect |
+| JSON_SCHEMA | JSON Schema 校验 | expect 为 schema |
+| JSON_VALID | 响应是合法 JSON | - |
+| CONTAINS / REGEX | 文本包含 / 正则匹配 | expect |
+| HEADER | 校验响应头 | jsonpath=头名、expect=期望值 |
+| RESPONSE_TIME | 响应时间（毫秒） | expect=300 |
+| RESPONSE_SIZE | 响应字节数 | expect=1024 |
+| EMAIL / IP / URL / UUID / BASE64 | 格式校验 | expect 可省略 |
+| LENGTH / PREFIX / SUFFIX / EMPTY / NOT_EMPTY | 字符串校验 | expect |
+
+CUSTOM 目前只有类型常量、没有注册验证器实现，配置加载时会被直接拒绝；
+可用的断言类型以 stress_capabilities 返回的 verify_types 为准
+
+公共字段：
+- operator：= != > < >= <=（或 eq / ne / gt / gte / lt / lte）、contains / not_contains /
+  has_prefix / has_suffix / empty / not_empty / regex
+- continue_on_failure：true 时该条失败不阻断后续步骤
+- description：报告里显示的说明
+
+## 4. extractors[] 提取器
+
+| type | 说明 | 关键字段 |
+|------|------|----------|
+| jsonpath（默认） | 从 JSON 响应取值 | jsonpath=$.data.token |
+| regex | 正则第 1 组 | regex="token=([^&]+)"、match_number |
+| boundary | 字面左右边界 | left_boundary、right_boundary、match_number |
+| header | 响应头 | header=X-Token |
+| expression | 模板表达式 | expression="{{.a}}-{{.b}}" |
+
+公共字段：name（变量名）、source（response 默认 / request）、default（提取失败兜底）、
+transforms（转换管道：function + args，或 template）
+
+## 5. think_time 思考时间
+
+~~~yaml
+think_time:
+  type: constant      # constant（默认）/ uniform / gaussian
+  delay: 200ms        # 基础延迟
+  range: 100ms        # uniform：实际 = delay + [0, range)
+  deviation: 50ms     # gaussian：delay + N(0, deviation)
+~~~
+
+## 6. csv_data 数据驱动
+
+~~~yaml
+csv_data:
+  path: testserver/data/users.csv
+  variables: [username, password]   # 留空取首行表头
+  delimiter: ","
+  recycle: true                     # 用尽后回到首行，默认 true
+  ignore_first_line: true
+  sharing: all                      # all（默认，全部并发共享游标）/ worker（每个并发独立游标）
+  bind_row: false                   # 一轮跑通后把当前行绑定给该并发，后续轮次复用
+  rotate_rows: 0                    # 入口 API 失败最多换几行重试；0 表示不换
+~~~
+
+每个请求序列取一行，变量用 {{.username}} 引用；整条依赖链共用同一行
+
+## 7. advanced
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| enable_breaker / max_failures / reset_timeout | bool / int / duration | 熔断 |
+| enable_retry / max_retries / retry_interval | bool / int / duration | 重试 |
+| ramp_up | duration | 渐进启动时间 |
+| target_qps | float | 定速发压；0 表示全速 |
+| stages | []{duration, target_qps} | 分阶段爬坡，时长取各阶段之和 |
+| realtime_port | int | 实时报告端口，默认 8088 |
+| disable_realtime | bool | 关闭实时报告服务（CI / 试跑建议 true） |
+| disable_trace_header | bool | 不注入 traceparent |
+| request_id_header | string | 请求 ID 头名，填 "-" 表示不带 |
+| trace_capture_headers | []string | 从响应头回捞追踪 ID |
+
+## 7.5 准备阶段与收尾清理
+
+~~~yaml
+setup:                            # 主压测前跑一遍造数链
+  timeout: 60s
+  rounds: 0                       # 0 = 有 csv_data 时按数据行数，否则 1 轮
+  continue_on_error: false        # 默认失败即中断
+  apis:
+    - name: create
+      path: /v1/objects
+      method: POST
+      extractors:
+        - name: obj_id
+          type: jsonpath
+          jsonpath: $.id
+
+hook:                             # 主压测后跑一遍清理链
+  timeout: 30s
+  apis:
+    - name: cleanup
+      path: /v1/objects/{{.create.obj_id}}
+      method: DELETE
+~~~
+
+准备阶段提取的变量会写进共享变量表，主压测用 {{.create.obj_id}} 直接引用；两者都独立统计，不影响主报告
+
+## 7.6 协议专属配置
+
+HTTP：
+
+~~~yaml
+http:
+  http2: false
+  keepalive: true
+  follow_redirects: true
+  max_conns_per_host: 100
+  max_idle_conns: 100        # 留空取 max_conns_per_host
+  idle_conn_timeout: 60s
+~~~
+
+gRPC：
+
+~~~yaml
+protocol: grpc
+url: 127.0.0.1:50051        # host:port，不要带 http://
+grpc:
+  use_reflection: true       # true 时可不写 proto_file
+  service: demo.Greeter
+  method: SayHello
+  proto_file: proto/demo.proto   # 未开反射时用它动态解析消息类型
+  codec: json                # json（默认，protojson）| binary（base64 的 protobuf 线格式）
+  stream:                    # 方法本身是流式时才生效，方向由 proto 定义决定
+    messages: 10             # 客户端流：发送条数；服务端流：最多保留的响应条数
+    interval: 100ms          # 相邻消息间隔
+  metadata:
+    authorization: "Bearer {{env \"TOKEN\"}}"
+  tls:
+    enabled: true
+    cert_file: client.pem
+    key_file: client-key.pem
+    ca_file: ca.pem
+    insecure_skip_verify: false
+~~~
+
+写 gRPC 配置前先调 stress_grpc_probe（传入 target）确认 TCP 可达与反射可用，
+返回里直接附带可粘贴的 grpc_block；服务未开反射时改用 proto_file 提供消息定义，
+一元与流式（客户端流 / 服务端流 / 双向流）都支持，流式响应统一回写成 JSON 数组
+
+WebSocket：
+
+~~~yaml
+websocket:
+  ping_interval: 30s
+  ping_timeout: 10s
+~~~
+
+Kafka 明细投递（可选）：
+
+~~~yaml
+outputs:
+  - type: kafka
+    brokers: [127.0.0.1:9092]
+    topic: stress-detail
+    detail: failed          # none / failed / sample / all
+    sample_rate: 0.1        # detail=sample 时生效
+    queue_size: 10000
+~~~
+
+storage 可选：memory（默认）/ sqlite / badger
+
+## 7.7 chaos 混沌注入
+
+在压测侧按概率制造延迟与失败，验证下游容错与降级；概率按每条请求独立计算
+
+~~~yaml
+chaos:
+  enabled: true
+  latency: 50ms        # 每条请求前注入的固定延迟
+  jitter: 20ms         # 在 ±抖动 范围内均匀随机
+  error_rate: 0.05     # 5% 请求直接返回 500 并计为失败
+  drop_rate: 0.01      # 1% 请求直接断开，按传输错误计
+  error_message: "chaos: 注入错误响应"
+~~~
+
+启用后至少要有 latency / jitter / error_rate / drop_rate 之一大于 0，
+否则校验阶段会直接报错混沌注入位于重试与熔断之后（最贴近客户端），
+因此重试与熔断能真实感知故障
+
+## 7.8 环境层
+
+同一份用例在不同部署间只差地址、公共头、变量与凭证；用例里只写选中的环境名
+
+~~~yaml
+environment: staging            # 默认环境；命令行 -env 优先
+environments:
+  staging:
+    host: https://staging.example.com
+    headers:
+      X-Tenant: acme
+    variables:
+      region: cn-east-1
+    secrets:
+      api_key: ${STAGING_API_KEY}   # 加载时从进程环境展开，不写进用例库
+  prod:
+    host: https://api.example.com
+~~~
+
+环境优先覆盖配置级同名字段，未写的键保持原值；环境在合并 apis 之前生效，
+因此 API 的 URL 按选中环境的 host 拼装环境名写错时启动即报错并列出可用环境
+
+## 8. thresholds 达标线
+
+可用指标：
+- http_req_duration：子指标 p50 / p90 / p95 / p99 / avg / min / max（毫秒）
+- http_req_failed：rate（0-1）/ count
+- http_req_success、checks、http_reqs
+- qps
+
+表达式：p(95)<300、rate<0.001、count<5、qps>500全部通过才算达标
+
+## 9. notify 通知
+
+~~~yaml
+notify:
+  kind: dingtalk     # dingtalk（默认）/ wecom
+  url: https://oapi.dingtalk.com/robot/send?access_token=xxx
+  on: failure        # always（默认）/ failure
+  timeout: 5s
+
+# 旁路明细投递：配置里写结构化对象（kafka:// 简写只用于命令行 -out）
+outputs:
+  - type: kafka
+    brokers: ["127.0.0.1:9092"]
+    topic: go-stress-events
+    detail: failed   # none / failed / sample / all
+~~~
+
+## 10. connections 与处理器
+
+~~~yaml
+connections:
+  main_db:
+    type: sql
+    driver: mysql
+    dsn: "user:pass@tcp(127.0.0.1:3306)/demo"
+  cache:
+    type: redis
+    addr: 127.0.0.1:6379
+    db: 0
+
+pre_processors:
+  - type: sql
+    connection: main_db
+    query: "SELECT id, name FROM users WHERE id = {{randomInt 1 100}} LIMIT 1"
+    output_variables: [id, name]
+
+post_processors:
+  - type: kafka
+    connection: kafka_cluster
+    mode: produce
+    topic: stress-result
+    value: '{"user":"{{.name}}","status":{{.response_status}}}'
+~~~
+
+处理器字段：name、type（sql/redis/kafka）、enabled、connection、timeout、on_error（continue/stop）、
+output、output_variables、max_rows；sql 用 query；redis 用 command + args；kafka 用 mode/topic/key/value/read_count
+处理器结果写进变量表，后续请求可直接用 {{.变量名}} 引用
+
+## 11. 脚本钩子（script）
+
+动态签名、按响应内容派生变量用脚本：处理器负责取数/写数，脚本负责算值
+
+~~~yaml
+variables:
+  app_secret: "{{env \"APP_SECRET\"}}"   # 变量值里也能写函数，加载期解析
+
+script:
+  engine: lua            # lua（默认）/ js / go / exec
+  timeout: 50ms          # 单个钩子上限，默认 100ms
+  request: |
+    local ts = tostring(timestamp())
+    req.headers["X-Timestamp"] = ts
+    req.headers["X-Sign"] = hmacSHA256(vars.app_secret, req.method .. "\n" .. req.url .. "\n" .. req.body .. "\n" .. ts)
+    vars.last_ts = ts
+  response: |
+    vars.last_status = tostring(resp.status)
+~~~
+
+- 作用域：顶层 script 对所有 API 生效；apis[].script 按字段覆盖，API 显式换 engine 时不回退顶层源码
+- 上下文：vars（读写）；req.method/url/headers/body（请求钩子读写，响应钩子只读）；
+  resp.status/headers/body/duration_ms（仅响应钩子，只读）
+- 执行时机：变量替换 → request 钩子 → 发请求 → 提取器 → response 钩子 → 断言 → 后置处理器
+- 函数：与模板同名同集合（模板的 var 除外）；Go 引擎用导出名；脚本专用 log / hmacSHA256 / jsonPath
+- engine=exec 时必须配 script.exec.command（如 ["python3", ".../runner.py"]），env 支持 ${ENV}
+- 引擎选择、各引擎示例用 stress_script_guide 查，不要凭记忆编语法
+
+## 12. 变量与函数
+
+- 函数写法：{{randomUUID}}、{{timestamp}}、{{env "TOKEN"}}、{{randomString 8}}
+- 静态变量：variables: {tenant: acme} → {{.tenant}}；变量值里可写函数，加载期解析
+- 提取变量：apis[].extractors[].name=token → 下游 {{.步骤名.token}}
+- response_body / response_status：后置处理器里可用的本次响应信息
+
+函数在所有能写模板的位置都可用，不只是 URL / 请求头 / 请求体：
+- variables 的值、gRPC metadata（加载期解析一次）
+- 处理器字段：query、args、topic、key、value
+- 提取器 expression（如 {{upper .token}}）
+- 断言 expect，含 JSON_SUBSET 的嵌套对象（如 expect: {trace: "{{.trace_id}}"})
+- 脚本钩子 script.request / script.response
+
+完整函数清单由 stress_config_schema 动态追加，避免与代码注册表脱节
+
+## 13. MCP 工具速查
+
+- 参考：stress_config_schema（字段与函数）、stress_capabilities（能力与限制）、stress_examples（可改示例）
+- 快速写用例：stress_quick_config（步骤化拼装 → 真实 Loader 校验 → 直接产出 YAML/JSON）
+- 脚本：stress_script_guide（引擎、上下文、示例、函数，可按 engine/group 过滤）
+- 校验与规范化：stress_validate_config、stress_normalize_config
+- 体检与试跑：stress_plan（worker/请求量/缺口）、stress_run（小负载实跑）
+- 参数化验证：stress_template_render（变量与函数渲染）、stress_csv_inspect（CSV 列与预览）
+- 来源转换：stress_parse_curl、stress_import_jmeter、stress_export_jmeter、stress_import_swagger
+- 录制回放：stress_har_analyze、stress_har_build_config
+- gRPC 探测：stress_grpc_probe（连通性 + 反射服务/方法）
+`
+
+// configExamples 可直接改用的示例
+const configExamples = `# go-stress 示例配置
+
+## 示例 1：单接口 + 断言 + 达标线 + 通知
+
+~~~yaml
+protocol: http
+url: https://api.example.com/api/users?page=1
+method: GET
+concurrency: 20
+requests: 50
+timeout: 10s
+headers:
+  Accept: application/json
+verify:
+  type: JSON_SUBSET
+  expect:
+    code: 0
+thresholds:
+  http_req_duration: ["p(95)<300", "p(99)<800"]
+  http_req_failed: ["rate<0.001"]
+notify:
+  kind: dingtalk
+  url: https://oapi.dingtalk.com/robot/send?access_token=xxx
+  on: failure
+~~~
+
+## 示例 2：登录 → 查列表（依赖链 + 提取器 + 变量）
+
+~~~yaml
+protocol: http
+concurrency: 10
+requests: 20
+timeout: 10s
+apis:
+  - name: login
+    url: https://api.example.com/api/login
+    method: POST
+    headers:
+      Content-Type: application/json
+    body: |
+      {"user":"{{.username}}","pass":"{{.password}}"}
+    extractors:
+      - name: token
+        type: jsonpath
+        jsonpath: $.data.access_token
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSONPATH
+        jsonpath: $.code
+        expect: 0
+  - name: orders
+    url: https://api.example.com/api/orders
+    method: GET
+    depends_on: [login]
+    headers:
+      Authorization: "Bearer {{.login.token}}"
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSON_SUBSET
+        expect:
+          code: 0
+variables:
+  username: demo
+  password: "{{env \"DEMO_PASSWORD\"}}"
+~~~
+
+## 示例 3：CSV 参数化 + 思考时间 + 定速
+
+~~~yaml
+protocol: http
+url: https://api.example.com/api/orders
+method: POST
+concurrency: 8
+duration: 2m
+headers:
+  Content-Type: application/json
+body: |
+  {"sku":"{{.sku}}","qty":{{randomInt 1 3}},"request_id":"{{randomUUID}}"}
+csv_data:
+  path: testserver/data/skus.csv
+  variables: [sku]
+think_time:
+  type: uniform
+  delay: 300ms
+  range: 200ms
+advanced:
+  target_qps: 100
+  ramp_up: 10s
+thresholds:
+  http_req_duration: ["p(95)<500"]
+  http_req_failed: ["rate<0.01"]
+~~~
+
+## 示例 4：试跑前的最小检查
+
+1. stress_validate_config 校验字段与格式
+2. stress_run 用 concurrency=1、requests=1 跑一遍，确认变量渲染与断言
+3. 断言稳定后，再按目标并发 / 时长放大
+
+## 示例 5：gRPC 反射压测 + 混沌注入
+
+先用 stress_grpc_probe 探测 service/method，再按返回的 grpc_block 填进配置：
+
+~~~yaml
+protocol: grpc
+url: 127.0.0.1:50051
+concurrency: 20
+duration: 30s
+timeout: 5s
+body: '{"name":"demo"}'
+grpc:
+  use_reflection: true
+  service: helloworld.Greeter
+  method: SayHello
+  metadata:
+    authorization: "Bearer {{env \"TOKEN\"}}"
+chaos:
+  enabled: true
+  latency: 30ms
+  jitter: 10ms
+  error_rate: 0.02
+thresholds:
+  http_req_duration: ["p(95)<300"]
+  http_req_failed: ["rate<0.05"]
+~~~
+
+## 示例 6：Swagger 导入后跑一轮
+
+1. stress_import_swagger 传 source（文档 URL 或原文），拿到 yaml 与接口摘要
+2. stress_validate_config 校验生成的配置
+3. stress_run 以 concurrency=1、requests=1 试跑，确认基地址与鉴权头
+
+## 示例 7：动态签名（脚本钩子）
+
+~~~yaml
+protocol: http
+url: https://api.example.com/api/orders
+method: POST
+concurrency: 10
+duration: 30s
+headers:
+  Content-Type: application/json
+body: '{"sku":"{{randomString 8}}","ts":{{timestamp}}}'
+variables:
+  app_secret: "{{env \"APP_SECRET\"}}"
+script:
+  engine: lua
+  timeout: 50ms
+  request: |
+    local ts = tostring(timestamp())
+    req.headers["X-Timestamp"] = ts
+    req.headers["X-Sign"] = hmacSHA256(vars.app_secret, req.method .. "\n" .. req.url .. "\n" .. req.body .. "\n" .. ts)
+  response: |
+    vars.last_status = tostring(resp.status)
+verify:
+  type: STATUS_CODE
+  expect: 200
+thresholds:
+  http_req_duration: ["p(95)<300"]
+~~~
+
+换 JS / Go / Python 只改 engine 与脚本体，vars / req / resp 语义完全一致；
+各引擎写法用 stress_script_guide 查
+`

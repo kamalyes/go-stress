@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-stress-slave
+  labels:
+    app.kubernetes.io/name: go-stress
+    app.kubernetes.io/component: slave
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: go-stress
+      app.kubernetes.io/component: slave
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: go-stress
+        app.kubernetes.io/component: slave
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: slave
+          image: ghcr.io/kamalyes/go-stress:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: GO_STRESS_MODE
+              value: slave
+            - name: GO_STRESS_MASTER_ADDR
+              value: go-stress-master:9090
+            - name: GO_STRESS_GRPC_PORT
+              value: "9090"
+            - name: GO_STRESS_REGION
+              value: default
+            - name: GO_STRESS_MAX_CONCURRENCY
+              value: "5"
+            - name: GO_STRESS_ABORT_ON_MASTER_LOST
+              value: "true"
+            # Pod 名派生 Slave ID：重连可顶掉 Master 上的旧条目
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: grpc
+              containerPort: 9090
+            - name: realtime
+              containerPort: 8088
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi

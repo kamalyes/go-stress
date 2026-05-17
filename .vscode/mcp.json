@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "go-stress": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/bin/go-stress",
+      "args": [
+        "-mcp-stdio",
+        "-workdir",
+        "${workspaceFolder}"
+      ]
+    }
+  }
+}

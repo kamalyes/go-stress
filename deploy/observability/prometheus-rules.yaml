@@ -1,0 +1,58 @@
+# go-stress 压测期告警规则
+#
+# 这些告警回答的是「这轮压测的数据可不可信」，与业务告警分开部署：
+# 压测窗口通常很短，规则都用短窗口与 for: 1m，避免整场压测结束才触发
+groups:
+  - name: go-stress
+    rules:
+      - alert: GoStressAchievedBelowTarget
+        # 实际到达率低于目标的 95%：先怀疑生成器不够，而不是系统扛不住
+        expr: |
+          go_stress_run_expected_qps > 0
+          and on(run_id)
+          go_stress_run_qps / go_stress_run_expected_qps < 0.95
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "压测到达率未达标（run {{ $labels.run_id }}）"
+          description: "实际 {{ $value | humanize }} 倍目标速率，检查压测节点是否压满、网络是否打满"
+
+      - alert: GoStressNoSlavesOnline
+        expr: sum(go_stress_slaves_total{state="idle"}) + sum(go_stress_slaves_total{state="running"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "没有可用的压测节点"
+          description: "任务将无法分发，检查 Slave 部署与注册链路"
+
+      - alert: GoStressSlaveHeartbeatStale
+        expr: go_stress_slave_heartbeat_age_seconds > 15
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "压测节点心跳超时（{{ $labels.slave_id }}）"
+          description: "该节点已 15s 未上报，期间的统计可能缺失"
+
+      - alert: GoStressRunErrorRateHigh
+        # 结构化的错误率告警，阈值按需调整；压测期间通常比业务阈值更宽松
+        expr: |
+          sum by (run_id) (rate(go_stress_run_failed_total[1m]))
+          / clamp_min(sum by (run_id) (rate(go_stress_run_requests_total[1m])), 1e-9) > 0.01
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "压测失败率超过 1%（run {{ $labels.run_id }}）"
+          description: "先看状态码分布与验证失败原因，再判断是被测服务问题还是脚本断言过严"
+
+      - alert: GoStressThresholdFailed
+        expr: go_stress_threshold_passed == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "达标线未通过（{{ $labels.metric }} {{ $labels.condition }}）"
+          description: "本轮压测不满足 SLO 门禁，CI 会以退出码 99 失败"

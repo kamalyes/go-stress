@@ -1,0 +1,111 @@
+protocol: http
+concurrency: 10
+requests: 50
+duration: 0s
+timeout: 10s
+host: http://127.0.0.1:3000
+method: GET
+headers:
+    Accept: application/json
+    Content-Type: application/json
+apis:
+    - name: login
+      path: /api/login
+      url: http://127.0.0.1:3000/api/login
+      method: POST
+      headers:
+        Accept: application/json
+        Content-Type: application/json
+      body: '{"username":"buyer_{{seq}}","password":"pass_{{seq}}"}'
+      weight: 1
+      verify:
+        - type: STATUS_CODE
+          expect: 200
+        - type: JSONPATH
+          jsonpath: $.success
+          expect: "true"
+        - type: NOT_EMPTY
+          jsonpath: $.token
+          expect: null
+          description: 登录必须返回 token
+      extractors:
+        - name: token
+          type: jsonpath
+          jsonpath: $.token
+        - name: user_id
+          type: jsonpath
+          jsonpath: $.user_id
+    - name: create_order
+      path: /v1/tickets
+      url: http://127.0.0.1:3000/v1/tickets
+      method: POST
+      headers:
+        Accept: application/json
+        Authorization: Bearer {{.login.token}}
+        Content-Type: application/json
+      body: |
+        {
+          "user_id": "{{.login.user_id}}",
+          "subject": "压测订单-{{unixNano}}-{{randomString 6}}",
+          "description": "下单压测-{{randomString 12}}",
+          "category": "stress",
+          "priority": {{randomInt 1 3}},
+          "metadata": {
+            "request_id": "{{randomUUID}}",
+            "source": "go-stress"
+          }
+        }
+      weight: 1
+      verify:
+        - type: STATUS_CODE
+          expect: 200
+        - type: JSONPATH
+          jsonpath: $.ticket.status
+          expect: open
+          description: 新订单状态应为 open
+        - type: REGEX
+          jsonpath: $.ticket.ticket_id
+          expect: ^[a-z0-9]{32}$
+          description: 订单号应为 32 位小写十六进制
+        - type: JSONPATH
+          jsonpath: $.ticket.user_id
+          expect: '{{.login.user_id}}'
+          description: 订单归属用户应与登录用户一致
+      depends_on:
+        - login
+      extractors:
+        - name: order_id
+          type: jsonpath
+          jsonpath: $.ticket.ticket_id
+http:
+    http2: false
+    keepalive: true
+    follow_redirects: true
+    max_conns_per_host: 100
+grpc:
+    use_reflection: false
+    service: ""
+    method: ""
+    proto_file: ""
+    metadata: {}
+websocket:
+    ping_interval: 30s
+    ping_timeout: 10s
+advanced:
+    enable_breaker: false
+    max_failures: 5
+    reset_timeout: 30s
+    enable_retry: false
+    max_retries: 3
+    retry_interval: 1s
+    ramp_up: 0s
+    realtime_port: 0
+verify:
+    type: STATUS_CODE
+    expect: 200
+thresholds:
+    http_req_duration:
+        - p(95)<300
+        - p(99)<800
+    http_req_failed:
+        - rate<0.01

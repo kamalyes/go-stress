@@ -1,0 +1,30 @@
+# go-stress 本地压测脚本：登录接口
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 10
+requests: 100
+timeout: 5s
+
+headers:
+  Content-Type: application/json
+
+apis:
+  - name: user_login
+    path: /api/login
+    method: POST
+    # {{seq}} 让每个请求的用户名/密码都不同，避免服务端缓存造成假快
+    body: '{"username":"user_{{seq}}","password":"pass_{{seq}}"}'
+
+    verify:
+      - type: STATUS_CODE
+        expect: "200"
+      - type: JSONPATH
+        jsonpath: $.success
+        expect: "true"
+      - type: UUID
+        jsonpath: $.token
+
+thresholds:
+  http_req_duration: ["p(95)<300"]
+  http_req_failed: ["rate<0.01"]

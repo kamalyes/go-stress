@@ -7,22 +7,51 @@ on:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      # CI 配置自身的变更也要跑一遍：否则改了 workflow 却无法验证，
+      # 只能靠下一个人推代码时才发现写错了
+      - ".github/workflows/**"
+      - ".golangci.yml"
   pull_request:
     branches: [ master, develop ]
     paths:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - ".github/workflows/**"
+      - ".golangci.yml"
 
 jobs:
+  # 分层与静态检查门禁：只在 ubuntu 跑一次，避免三平台重复执行
+  Lint:
+    name: 🧹 Lint & Boundary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache: true
+
+      - name: Boundary Check
+        run: go test ./internal/server/service -run '^Test(LowerLayers|Distributed|ServerImports|PkgImports)' -count=1 -v
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+
   Build:
     strategy:
       matrix:
-        # go.mod 要求 go 1.26.0，低于它的版本无法直接构建：
-        # 原先写 [1.21.x, 1.22.x] 时每个任务都在偷偷下载 1.26 工具链再编，
-        # 矩阵声称测了 1.21/1.22，实际跑的全是 1.26
-        go-version: [1.26.x]
-        platform: [ubuntu-latest, windows-latest, macos-latest, macos-14]
+        # go.mod 要求 go 1.27.0，低于它的版本无法直接构建：
+        # 原先写 [1.21.x, 1.22.x] 时每个任务都在偷偷下载新工具链再编，
+        # 矩阵声称测了低版本，实际跑的全是高版本
+        go-version: [1.27.x]
+        platform: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Fetch Repository
@@ -39,14 +68,46 @@ jobs:
         # （invalid array length -delta * delta）；v1.13.0（x/tools v0.36.0）已验证可编
         run: go install gotest.tools/gotestsum@v1.13.0 # 指定版本
       - name: Test
-        run: gotestsum -f testname -- ./... -race -count=1 -shuffle=on
-        continue-on-error: true
+        # 只跑一次：原先两个 Test 步骤，第一个失败后第二个直接 skipped，
+        # 等于同一套用例跑两遍却只产出一次结果；coverage 合并到这里
+        run: gotestsum -f testname --jsonfile test-report.json -- ./... -race -count=1 -coverprofile=coverage.txt -covermode=atomic -shuffle=on
 
-      - name: Test
-        run: gotestsum -f testname -- ./... -race -count=1 -coverprofile=coverage.txt -covermode=atomic -shuffle=on
+      # 失败用例写成 error annotation：Actions 日志接口需要认证，
+      # 而 check-run 的 annotations 匿名可读，排查平台差异时不必再让人贴日志
+      # 用 pwsh 而不是 python：三个 runner 都预装 PowerShell，Windows 上的
+      # python 解释器与编码差异曾让这一步自己也失败
+      - name: Annotate failures
+        if: always()
         continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "test-report.json")) { exit 0 }
+          $failed = @()
+          $outputs = @{}
+          foreach ($line in Get-Content "test-report.json") {
+            try { $event = $line | ConvertFrom-Json } catch { continue }
+            if (-not $event.Test) { continue }
+            if ($event.Output) {
+              $outputs[$event.Test] = "$($outputs[$event.Test])$($event.Output)"
+            }
+            if ($event.Action -eq 'fail') { $failed += $event.Test }
+          }
+          $failed = $failed | Sort-Object -Unique
+          foreach ($name in $failed) {
+            $lines = ($outputs[$name] -split "`n" | Where-Object { $_ -ne "" } | Select-Object -Last 15)
+            $detail = $lines -join " | "
+            if ($detail.Length -gt 1200) { $detail = $detail.Substring($detail.Length - 1200) }
+            Write-Output "::error title=FAIL $name::失败用例 $name :: $detail"
+          }
+          if ($failed.Count -gt 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## 失败用例"
+            foreach ($name in $failed) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $name :: $($outputs[$name])"
+            }
+          }
+
       - name: Upload coverage reports to Codecov
-        if: ${{ matrix.platform == 'ubuntu-latest' && matrix.go-version == '1.26.x' }}
+        if: ${{ always() && matrix.platform == 'ubuntu-latest' && matrix.go-version == '1.27.x' }}
         uses: codecov/codecov-action@v4.5.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

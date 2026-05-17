@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { api, errorText, type DataSource } from '@/lib/api'
+import { Drawer } from '@/components/drawer'
+import { EmptyState, SearchInput, TableSkeleton } from '@/components/ui'
+
+/**
+ * 公共数据源装配器：从 Master 侧维护的连接里挑几个，拷进本次任务
+ *
+ * 装配后任务配置仍然是内联的 connections，任务与数据源库之间不再有运行时依赖，
+ * 数据源改名或删除都不会影响已经创建好的任务
+ */
+
+const TYPE_LABEL: Record<DataSource['type'], string> = {
+  sql: 'SQL',
+  redis: 'Redis',
+  kafka: 'Kafka',
+}
+
+function targetOf(item: DataSource): string {
+  if (item.type === 'sql') return item.dsn || '—'
+  if (item.type === 'redis') return item.addr || '—'
+  return (item.brokers ?? []).join(', ') || '—'
+}
+
+export function DataSourcePicker({
+  open,
+  usedNames,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean
+  usedNames: string[]
+  onClose: () => void
+  onConfirm: (items: DataSource[]) => void
+}) {
+  const [keyword, setKeyword] = useState('')
+  const [checked, setChecked] = useState<string[]>([])
+
+  const listQuery = useQuery({
+    queryKey: ['datasources'],
+    queryFn: api.listDataSources,
+    enabled: open,
+  })
+
+  // 每次打开都从空开始：保留上次的勾选容易让人误装配一批无关连接
+  useEffect(() => {
+    if (open) {
+      setChecked([])
+      setKeyword('')
+    }
+  }, [open])
+
+  const items = useMemo(() => {
+    const list = listQuery.data?.items ?? []
+    const key = keyword.trim().toLowerCase()
+    return list
+      .filter(item => !key || item.name.toLowerCase().includes(key) || item.type.includes(key))
+      .slice()
+      .sort((left, right) => left.name.localeCompare(right.name))
+  }, [listQuery.data, keyword])
+
+  if (!open) return null
+
+  const toggle = (name: string) => {
+    setChecked(prev => (prev.includes(name) ? prev.filter(item => item !== name) : [...prev, name]))
+  }
+
+  const confirm = () => {
+    const selected = (listQuery.data?.items ?? []).filter(item => checked.includes(item.name))
+    if (selected.length === 0) {
+      toast.error('请先勾选要装配的数据源')
+      return
+    }
+    onConfirm(selected)
+    onClose()
+  }
+
+  return (
+    <Drawer
+      open={open}
+      width={680}
+      title="装配公共数据源"
+      subtitle="勾选后会把连接参数拷进本次任务，任务可再单独修改"
+      onClose={onClose}
+      footer={
+        <>
+          <span className="mr-auto text-xs text-subtle">同名连接会被公共数据源覆盖</span>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={confirm}>
+            装配{checked.length > 0 ? `（${checked.length}）` : ''}
+          </button>
+        </>
+      }
+    >
+      <SearchInput value={keyword} onChange={setKeyword} placeholder="按名称或类型搜索" />
+
+      <div className="mt-3">
+        {listQuery.isPending ? (
+          <TableSkeleton rows={3} />
+        ) : listQuery.isError ? (
+          <EmptyState icon="!" title="加载数据源失败" hint={errorText(listQuery.error)} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon="∅"
+            title="没有可装配的数据源"
+            hint="先到「数据源」页新增公共连接，再回这里装配"
+          />
+        ) : (
+          <div className="picker-list">
+            {items.map(item => {
+              const used = usedNames.includes(item.name)
+              return (
+                <label className="picker-row" key={item.name}>
+                  <input
+                    type="checkbox"
+                    checked={checked.includes(item.name)}
+                    onChange={() => toggle(item.name)}
+                  />
+                  <span className="picker-name mono">{item.name}</span>
+                  <span className={`kind-chip is-${item.type}`}>{TYPE_LABEL[item.type]}</span>
+                  <span className="picker-target" title={targetOf(item)}>
+                    {targetOf(item)}
+                  </span>
+                  {used ? <span className="picker-used">已装配</span> : null}
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </Drawer>
+  )
+}

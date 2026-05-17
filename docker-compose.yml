@@ -1,0 +1,112 @@
+# go-stress 容器化一键启动
+#
+#   curl -fsSL https://raw.githubusercontent.com/kamalyes/go-stress/master/deploy/docker-compose.yml -o docker-compose.yml
+#   docker compose up -d --scale slave=8
+#
+# 本地构建镜像：docker build -f deploy/Dockerfile -t ghcr.io/kamalyes/go-stress:local .
+#              GO_STRESS_IMAGE=ghcr.io/kamalyes/go-stress:local docker compose up -d
+#
+# 想让其他机器也贡献压测能力（跨机 Slave）：
+#   MASTER_ADDR=<你的内网 IP>:9090 ./deploy/join-slave.sh
+# 或使用 deploy/join-slave.compose.yml（详见 deploy/README.md）
+#
+# Master 负责编排与聚合，Slave 只发压；两者是同一个镜像，靠 GO_STRESS_MODE 切角色
+# Slave 不映射宿主机端口，扩缩容因此只需要改 --scale 的数字
+name: go-stress
+
+x-image: &image
+  image: ${GO_STRESS_IMAGE:-ghcr.io/kamalyes/go-stress:latest}
+
+services:
+  master:
+    <<: *image
+    # 数据库起来再启动：Master 启动即迁移表结构，连不上直接退出重试
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # 容器内录制代理必须监听 0.0.0.0，宿主机映射的 8899 才能连进来；
+    # 尚未识别 GO_STRESS_RECORD_BIND 的旧镜像靠这行命令行参数兜底
+    command: ["-record-bind", "0.0.0.0"]
+    environment:
+      GO_STRESS_MODE: master
+      GO_STRESS_HTTP_PORT: "8080"
+      GO_STRESS_GRPC_PORT: "9090"
+      # 控制台资产库：目录树、计划等明细存 PostgreSQL，
+      # 报告产物仍落 /var/lib/go-stress/runs
+      GO_STRESS_DATABASE_URL: "${GO_STRESS_DATABASE_URL:-postgres://stress:${POSTGRES_PASSWORD:-stress}@postgres:5432/go_stress?sslmode=disable}"
+      # Slave 注册鉴权密钥，生产环境务必通过 .env 或 K8s Secret 覆盖
+      GO_STRESS_MASTER_SECRET: "${GO_STRESS_MASTER_SECRET:-dev-only-change-me}"
+      # 管理 API 令牌；留空表示不鉴权（仅限本地/隔离网络）
+      GO_STRESS_API_TOKEN: "${GO_STRESS_API_TOKEN:-}"
+      # 连接信息解密口令：所有 Slave 必须与 Master 一致（使用 SQL/Redis/Kafka 连接型任务时必需）
+      GO_STRESS_CONN_KEY: "${GO_STRESS_CONN_KEY:-}"
+      # 报告产物目录：每个 run 一个子目录，压完可直接分享链接
+      GO_STRESS_ARTIFACT_DIR: /var/lib/go-stress/runs
+      GO_STRESS_CORS_ORIGINS: "${GO_STRESS_CORS_ORIGINS:-*}"
+      # 结果投递（可选）：kafka://broker:9092/topic?detail=failed
+      GO_STRESS_OUTPUT: "${GO_STRESS_OUTPUT:-}"
+      # 流量录制代理：浏览器/客户端把代理指向 宿主机:8899 即可边点边录，导出 HAR 直接进导入向导
+      GO_STRESS_RECORD_PORT: "8899"
+      GO_STRESS_RECORD_BIND: "0.0.0.0"
+      GO_STRESS_RECORD_CA_DIR: /var/lib/go-stress/record-ca
+      # AI 助手（可选）：OpenAI 兼容端点；不填则控制台提示去「模型设置」里配置
+      GO_STRESS_LLM_BASE_URL: "${GO_STRESS_LLM_BASE_URL:-}"
+      GO_STRESS_LLM_API_KEY: "${GO_STRESS_LLM_API_KEY:-}"
+      GO_STRESS_LLM_MODEL: "${GO_STRESS_LLM_MODEL:-}"
+    ports:
+      - "8080:8080"   # Web 控制台 / REST API / 报告
+      - "9090:9090"   # Slave 注册与上报
+      - "8899:8899"   # 流量录制代理（HTTPS 中间人，仅在内网使用）
+    volumes:
+      - runs:/var/lib/go-stress/runs
+      - record-ca:/var/lib/go-stress/record-ca
+      # AI 助手状态：会话记录、技能、长期记忆与模型设置，重建容器不丢
+      - assistant:/home/stress/.go-stress
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  slave:
+    <<: *image
+    depends_on:
+      master:
+        condition: service_healthy
+    environment:
+      GO_STRESS_MODE: slave
+      GO_STRESS_MASTER_ADDR: master:9090
+      GO_STRESS_GRPC_PORT: "9090"
+      # 单节点同时承载的任务数上限；按容器 CPU/内存上调
+      GO_STRESS_MAX_CONCURRENCY: "${GO_STRESS_MAX_CONCURRENCY:-5}"
+      GO_STRESS_REGION: "${GO_STRESS_REGION:-local}"
+      # Master 失联 15s 即中止当前任务，避免主备切换后留下无法停止的孤儿任务
+      GO_STRESS_ABORT_ON_MASTER_LOST: "true"
+      # 必须与 Master 一致，否则连接型任务的密文解不开
+      GO_STRESS_CONN_KEY: "${GO_STRESS_CONN_KEY:-}"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: stress
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-stress}"
+      POSTGRES_DB: go_stress
+      # 目录名、计划名都是中文，排序规则必须支持 UTF-8
+      LANG: C.UTF-8
+    volumes:
+      # 18 起官方镜像的卷挂在 /var/lib/postgresql，数据在版本子目录下
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stress -d go_stress"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  runs:
+  record-ca:
+  assistant:
+  pgdata:

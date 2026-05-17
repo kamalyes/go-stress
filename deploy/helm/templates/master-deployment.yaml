@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "go-stress.fullname" . }}-master
+  labels:
+    {{- include "go-stress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+spec:
+  replicas: {{ .Values.master.replicas }}
+  # 选主型单活部署必须 Recreate：备副本不提供业务服务，readiness 恒为 false，
+  # 滚动更新会认为新 pod 永远不可用，旧 pod 不能删、新 pod 又等 Lease，互锁
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "go-stress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: master
+  template:
+    metadata:
+      labels:
+        {{- include "go-stress.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: master
+      annotations:
+        {{- if .Values.metrics.scrapeAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.service.httpPort | quote }}
+        prometheus.io/path: "/metrics"
+        {{- end }}
+        {{- with .Values.master.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "go-stress.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+      containers:
+        - name: master
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: GO_STRESS_MODE
+              value: master
+            - name: GO_STRESS_HTTP_PORT
+              value: {{ .Values.service.httpPort | quote }}
+            - name: GO_STRESS_GRPC_PORT
+              value: {{ .Values.service.grpcPort | quote }}
+            - name: GO_STRESS_LEADER_ELECT
+              value: {{ .Values.master.leaderElect | quote }}
+            - name: GO_STRESS_LEASE_NAME
+              value: {{ .Values.master.leaseName | quote }}
+            # 选主前的独立探针端口：备副本等待 Lease 时没有业务服务，
+            # 存活探针走这里才不会把等待中的 pod 反复杀掉
+            - name: GO_STRESS_PROBE_PORT
+              value: {{ .Values.master.probePort | quote }}
+            - name: GO_STRESS_ARTIFACT_DIR
+              value: /var/lib/go-stress/runs
+            - name: GO_STRESS_REPORT_RETENTION
+              value: {{ .Values.master.persistence.retention | quote }}
+            - name: GO_STRESS_API_STRICT
+              value: {{ .Values.master.apiStrict | quote }}
+            {{- if .Values.master.corsOrigins }}
+            - name: GO_STRESS_CORS_ORIGINS
+              value: {{ join "," .Values.master.corsOrigins | quote }}
+            {{- end }}
+            {{- if .Values.master.outputUrl }}
+            - name: GO_STRESS_OUTPUT
+              value: {{ .Values.master.outputUrl | quote }}
+            {{- end }}
+            {{- if or .Values.master.apiToken .Values.master.existingSecret }}
+            - name: GO_STRESS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "go-stress.apiSecretName" . }}
+                  key: api-token
+                  # Secret 可能还没创建：缺失时按未开启鉴权处理，不阻塞启动
+                  optional: true
+            {{- end }}
+            {{- with .Values.master.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.httpPort }}
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
+            - name: probe
+              containerPort: {{ .Values.master.probePort }}
+          # 就绪仍看业务端口：只有 Leader 才会监听它，
+          # 若把备副本也标成 Ready，Service 会把编排接口和 gRPC 流量打到没有监听的一端
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          # 存活看探针端口：/livez 恒为 200，等待选主的备副本不会被判定为不健康
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: probe
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.master.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.master.persistence.enabled }}
+            - name: runs
+              mountPath: /var/lib/go-stress/runs
+            {{- end }}
+      volumes:
+        {{- if .Values.master.persistence.enabled }}
+        - name: runs
+          persistentVolumeClaim:
+            claimName: {{ include "go-stress.runsClaim" . }}
+        {{- end }}
+      {{- with .Values.master.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.master.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.master.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

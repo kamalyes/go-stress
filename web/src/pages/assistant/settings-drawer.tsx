@@ -1,0 +1,238 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { IconX } from '@tabler/icons-react'
+import { toast } from 'sonner'
+import {
+  api,
+  errorText,
+  type AssistantSettingsResult,
+  type AssistantStatus,
+} from '@/lib/api'
+import { Field } from '@/components/ui'
+
+/**
+ * 模型设置抽屉
+ *
+ * 配置存在 Master 侧文件里（默认 ~/.go-stress/llm.json），保存后热生效，
+ * 密钥只写不回显；保存时会顺手验证一次连通性，失效能立刻看到原因
+ */
+export function AssistantSettingsDrawer({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  onSaved: (status: AssistantStatus) => void
+}) {
+  const settingsQuery = useQuery({
+    queryKey: ['assistant-settings'],
+    queryFn: api.assistantSettings,
+    enabled: open,
+  })
+  const queryClient = useQueryClient()
+
+  const [baseURL, setBaseURL] = useState('')
+  const [model, setModel] = useState('')
+  const [modelsText, setModelsText] = useState('')
+  const [apiKey, setAPIKey] = useState('')
+  const [clearKey, setClearKey] = useState(false)
+  const [maxSteps, setMaxSteps] = useState(6)
+  const [timeoutSeconds, setTimeoutSeconds] = useState(120)
+
+  const data = settingsQuery.data
+
+  useEffect(() => {
+    if (!open || !data) return
+    setBaseURL(data.base_url)
+    setModel(data.model)
+    setModelsText((data.models ?? []).join('\n'))
+    setAPIKey('')
+    setClearKey(false)
+    setMaxSteps(data.max_steps || 6)
+    setTimeoutSeconds(data.timeout_seconds || 120)
+  }, [open, data])
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      api.saveAssistantSettings({
+        base_url: baseURL.trim(),
+        model: model.trim(),
+        api_key: apiKey.trim() || undefined,
+        clear_api_key: clearKey,
+        max_steps: maxSteps,
+        timeout_seconds: timeoutSeconds,
+        models: modelsText
+          .split('\n')
+          .map(item => item.trim())
+          .filter(Boolean),
+      }),
+    onSuccess: (result: AssistantSettingsResult) => {
+      onSaved(result.status)
+      // 模型列表可能变了，胶囊要立刻用新清单
+      void queryClient.invalidateQueries({ queryKey: ['assistant-models'] })
+      void queryClient.invalidateQueries({ queryKey: ['assistant-settings'] })
+      if (result.verified) {
+        toast.success('模型配置已保存，连接验证通过')
+      } else {
+        toast.warning(`配置已保存，但连接验证失败：${result.verify_error ?? '未知错误'}`)
+      }
+      onClose()
+    },
+    onError: error => toast.error(`保存失败：${errorText(error)}`),
+  })
+
+  if (!open) return null
+
+  return (
+    <div
+      className="drawer-mask"
+      onClick={event => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="drawer" role="dialog" aria-modal="true" aria-label="模型设置">
+        <div className="drawer-head">
+          <div>
+            <h3>模型设置</h3>
+            <p className="text-xs text-muted-fg">保存后立即生效，不需要重启 Master</p>
+          </div>
+          <button type="button" className="btn-remove" onClick={onClose} aria-label="关闭">
+            <IconX size={14} stroke={1.8} />
+          </button>
+        </div>
+
+        <div className="drawer-body">
+          {settingsQuery.isPending ? (
+            <p className="text-sm text-subtle">加载中…</p>
+          ) : settingsQuery.isError ? (
+            <p className="text-sm text-[var(--danger)]">读取配置失败：{errorText(settingsQuery.error)}</p>
+          ) : (
+            <>
+              <Field
+                label="端点地址"
+                required
+                hint="OpenAI 兼容地址，以 /v1 结尾，例如 https://api.deepseek.com/v1"
+              >
+                <input
+                  className="input mono"
+                  value={baseURL}
+                  spellCheck={false}
+                  placeholder="https://api.deepseek.com/v1"
+                  onChange={event => setBaseURL(event.target.value)}
+                />
+              </Field>
+
+              <Field label="模型名" required hint="如 deepseek-v4.1-flash、gpt-4o-mini、qwen2.5:14b">
+                <input
+                  className="input mono"
+                  value={model}
+                  spellCheck={false}
+                  placeholder="deepseek-v4.1-flash"
+                  onChange={event => setModel(event.target.value)}
+                />
+              </Field>
+
+              <Field
+                label="模型列表"
+                hint="每行一个，输入框的模型胶囊按这份清单展示；留空则从端点 /models 自动拉取"
+              >
+                <textarea
+                  className="textarea mono"
+                  rows={5}
+                  spellCheck={false}
+                  value={modelsText}
+                  placeholder={'deepseek-v4.1-flash\ndeepseek-v4-pro'}
+                  onChange={event => setModelsText(event.target.value)}
+                />
+              </Field>
+
+              <Field
+                label="API Key"
+                hint="只写不读；留空表示保持已保存的密钥，本地模型可以留空"
+              >
+                <input
+                  className="input mono"
+                  type="password"
+                  autoComplete="off"
+                  value={apiKey}
+                  placeholder={data?.api_key_set ? '已配置，留空保持不变' : 'sk-…'}
+                  onChange={event => setAPIKey(event.target.value)}
+                />
+              </Field>
+
+              {data?.api_key_set ? (
+                <label className="flex items-center gap-2 text-sm text-muted-fg">
+                  <input
+                    type="checkbox"
+                    checked={clearKey}
+                    onChange={event => setClearKey(event.target.checked)}
+                  />
+                  清除已保存的密钥
+                </label>
+              ) : null}
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="最大工具轮数" hint="1-64">
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={64}
+                    value={maxSteps}
+                    onChange={event => setMaxSteps(Number(event.target.value))}
+                  />
+                </Field>
+                <Field label="单次超时（秒）" hint="10-600">
+                  <input
+                    className="input"
+                    type="number"
+                    min={10}
+                    max={600}
+                    value={timeoutSeconds}
+                    onChange={event => setTimeoutSeconds(Number(event.target.value))}
+                  />
+                </Field>
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-subtle">
+                <p>当前来源：{sourceLabel(data?.source)}</p>
+                {data?.config_path ? <p className="mono mt-1 break-all">{data.config_path}</p> : null}
+                <p className="mt-1">保存会写这个文件（权限 600），环境变量作为兜底</p>
+              </div>
+            </>
+          )}
+
+          {saveMutation.isError ? (
+            <p className="text-sm text-[var(--danger)]">{errorText(saveMutation.error)}</p>
+          ) : null}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={saveMutation.isPending || !baseURL.trim() || !model.trim()}
+            onClick={() => saveMutation.mutate()}
+          >
+            {saveMutation.isPending ? '保存并验证…' : '保存并应用'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function sourceLabel(source?: string): string {
+  switch (source) {
+    case 'file':
+      return 'Web 设置（本地文件）'
+    case 'env':
+      return '环境变量'
+    default:
+      return '未配置'
+  }
+}

@@ -1,0 +1,25 @@
+go-stress 已部署
+
+控制台（本地转发）：
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "go-stress.masterService" . }} {{ .Values.service.httpPort }}:{{ .Values.service.httpPort }}
+  打开 http://localhost:{{ .Values.service.httpPort }}
+
+发起压测：
+  curl -X POST http://localhost:{{ .Values.service.httpPort }}/api/v1/tasks \
+    -H 'Content-Type: application/json' \
+    -d '{"config_file":"protocol: http\nurl: https://目标地址\nconcurrency: 50\nduration: 1m"}'
+{{- if or .Values.master.apiToken .Values.master.existingSecret }}
+
+管理 API 已开启令牌校验，写操作需要带上：
+  -H "Authorization: Bearer <token>"
+{{- end }}
+
+压完看报告：
+  http://localhost:{{ .Values.service.httpPort }}/runs/<run_id>/index.html
+
+指标：
+  http://localhost:{{ .Values.service.httpPort }}/metrics
+  看板导入 deploy/observability/grafana-dashboard.json
+
+扩容压测节点：
+  kubectl -n {{ .Release.Namespace }} scale deploy/{{ include "go-stress.fullname" . }}-slave --replicas=10

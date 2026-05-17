@@ -1,0 +1,874 @@
+syntax = "proto3";
+
+// control 与 master 之间的唯一契约
+// [EN] The single contract between control and master
+package stress.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "stress.internal.proto";
+
+option go_package = "github.com/kamalyes/go-stress/apis/control;controlpb";
+
+// 任务状态、节点状态与节点角色直接复用 stress.v1 的枚举
+//
+// 它们描述的是同一条链路（master ↔ slave ↔ 控制台），只能有一份定义：
+// 这里再写一套就会出现「心跳里是 AGENT_STATE_IDLE、控制台是 SLAVE_STATE_IDLE」两套字面量。
+// 业务枚举（通知平台 / 推送时机 / 投递事件）仍留在本文件，因为它们只属于控制面。
+//
+// [EN] Task state, node state and node role reuse the stress.v1 enums: they describe one chain
+// [EN] (master ↔ slave ↔ console) and must be defined once, otherwise heartbeats and the console end up with
+// [EN] two spellings. Business enums (notify platform, trigger and event) stay here since they belong to the
+// [EN] control plane only.
+
+// NotifyKind 群机器人平台
+// [EN] Chatbot platform
+enum NotifyKind {
+  NOTIFY_KIND_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  NOTIFY_KIND_DINGTALK = 1;     // 钉钉 | [EN] DingTalk
+  NOTIFY_KIND_WECOM = 2;        // 企业微信 | [EN] WeCom
+}
+
+// NotifyTrigger 推送时机
+// [EN] When to push
+enum NotifyTrigger {
+  NOTIFY_TRIGGER_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  NOTIFY_TRIGGER_ALWAYS = 1;       // 每轮结束都推送 | [EN] push after every run
+  NOTIFY_TRIGGER_FAILURE = 2;      // 仅失败时推送 | [EN] push only on failure
+}
+
+// NotifyEvent 投递事件
+// [EN] Delivery event
+enum NotifyEvent {
+  NOTIFY_EVENT_UNSPECIFIED = 0;     // 未设置 | [EN] unset
+  NOTIFY_EVENT_TASK_COMPLETED = 1;  // 任务完成 | [EN] task completed
+  NOTIFY_EVENT_TASK_FAILED = 2;     // 任务失败 | [EN] task failed
+  NOTIFY_EVENT_TASK_STOPPED = 3;    // 任务停止 | [EN] task stopped
+  NOTIFY_EVENT_TEST = 4;            // 测试消息 | [EN] test message
+}
+
+// ControlService control（HTTP/SSE 边缘）调用 master 的唯一契约
+//
+// control 不持有任何状态：它把浏览器请求原样转成这里的 RPC，再把 master
+// 的返回值交给网关序列化成 JSON。请求/响应消息同时就是 REST 的 DTO，
+// 领域模型留在 master 内部，两边不各写一套结构体。
+//
+// 每个 RPC 都有独立的 XxxRequest / XxxResponse：返回单体对象时用一层字段包起来，
+// 这样新增字段不会改变既有 JSON 的层级，前端生成的类型也自带语义。
+//
+// [EN] The only contract the control edge uses to reach master. control holds no state: it forwards
+// [EN] browser requests as RPCs and lets the gateway serialize master's replies into JSON. The messages
+// [EN] double as REST DTOs while domain models stay inside master.
+// [EN] Every RPC owns a distinct XxxRequest / XxxResponse; single objects come wrapped in a field so that
+// [EN] adding fields never reshapes the JSON and generated frontend types stay self-describing.
+service ControlService {
+  // 健康检查：控制台顶栏用它判断边缘与 master 是否在线
+  // [EN] Health probe used by the console header to tell whether the edge and master are up
+  rpc GetHealth(GetHealthRequest) returns (GetHealthResponse) {
+    option (google.api.http) = {
+      get: "/healthz"
+    };
+  }
+
+  // 节点列表：控制台总览与节点页共用
+  // [EN] Slave list shared by the console overview and the node page
+  rpc ListSlaves(ListSlavesRequest) returns (ListSlavesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/slaves"
+    };
+  }
+
+  // 单节点详情
+  // [EN] Single slave detail
+  rpc GetSlave(GetSlaveRequest) returns (GetSlaveResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/slaves/{slave_id}"
+    };
+  }
+
+  // 节点资源采样历史：详情页据此画 CPU / 内存曲线
+  // [EN] Resource sampling history used by the detail page to plot CPU / memory curves
+  rpc GetSlaveHistory(GetSlaveHistoryRequest) returns (GetSlaveHistoryResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/slaves/{slave_id}/history"
+    };
+  }
+
+  // 驱逐节点：仍上报心跳，但不再分配新任务
+  // [EN] Drain a slave: heartbeats continue, new tasks are no longer assigned
+  rpc DrainSlave(DrainSlaveRequest) returns (DrainSlaveResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/slaves/{slave_id}/drain"
+    };
+  }
+
+  // 取消驱逐，恢复参与调度
+  // [EN] Undrain a slave so it takes part in scheduling again
+  rpc UndrainSlave(UndrainSlaveRequest) returns (UndrainSlaveResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/slaves/{slave_id}/undrain"
+    };
+  }
+
+  // 强制下线并拉黑：节点有任务在跑时需要显式 force
+  // [EN] Evict and block a slave; an explicit force is required while it still runs tasks
+  rpc EvictSlave(EvictSlaveRequest) returns (EvictSlaveResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/slaves/{slave_id}"
+    };
+  }
+
+  // 解除拉黑：节点下次心跳会重新注册
+  // [EN] Unblock a slave; its next heartbeat registers it again
+  rpc RestoreSlave(RestoreSlaveRequest) returns (RestoreSlaveResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/slaves/{slave_id}/restore"
+    };
+  }
+
+  // 任务列表
+  // [EN] Task list
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks"
+    };
+  }
+
+  // 创建任务：只入库排队，等 StartTask 再分发
+  // [EN] Create a task: it is queued only, StartTask performs the dispatch
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks"
+      body: "*"
+    };
+  }
+
+  // 任务详情
+  // [EN] Single task detail
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks/{task_id}"
+    };
+  }
+
+  // 任务报告：返回产物地址与结果摘要，任务尚无数据时返回 FailedPrecondition
+  // [EN] Task report: artifact locations plus the outcome summary; FailedPrecondition while no data exists
+  rpc GetTaskReport(GetTaskReportRequest) returns (GetTaskReportResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/tasks/{task_id}/report"
+    };
+  }
+
+  // 启动任务：按入参选点，未指定则由 master 的选点策略决定
+  // [EN] Start a task: explicit slaves win, otherwise master's selector decides
+  rpc StartTask(StartTaskRequest) returns (StartTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{task_id}/start"
+      body: "*"
+    };
+  }
+
+  // 重试任务：仅终态任务可重试，复制配置生成一条新记录
+  // [EN] Retry a task: only terminal tasks qualify; the config is copied into a new record
+  rpc RetryTask(RetryTaskRequest) returns (RetryTaskResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/tasks/{task_id}/retry"
+    };
+  }
+
+  // 停止任务：沿用 DELETE 语义，与旧接口保持一致
+  // [EN] Stop a task: keeps the DELETE semantics of the previous endpoint
+  rpc StopTask(StopTaskRequest) returns (StopTaskResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/tasks/{task_id}"
+    };
+  }
+
+  // 运行历史
+  // [EN] Run history
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/runs"
+    };
+  }
+
+  // 单轮运行详情
+  // [EN] Single run detail
+  rpc GetRun(GetRunRequest) returns (GetRunResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/runs/{run_id}"
+    };
+  }
+
+  // 聚合实时统计：总览页的首屏取数，与实时通道共用同一份计算
+  // [EN] Aggregated realtime statistics for the overview page, sharing the live channel's assembly
+  rpc GetRealtimeStats(GetRealtimeStatsRequest) returns (GetRealtimeStatsResponse) {
+    option (google.api.http) = {
+      get: "/api/realtime/stats"
+    };
+  }
+
+  // 控制台实时通道：master 以 server-stream 推送，control 转成 text/event-stream
+  //
+  // 每帧是一个 WatchConsoleResponse：scope=report 时 control 只下发 realtime 字段，
+  // 其余情况下发整帧，字段与各 REST 接口同形，前端断流后可直接退回轮询。
+  //
+  // [EN] Console live channel: master pushes a server stream and control turns it into
+  // [EN] text/event-stream. Each message is one WatchConsoleResponse: with scope=report control forwards
+  // [EN] only realtime, otherwise the whole frame, whose fields match the REST endpoints so the frontend
+  // [EN] can fall back to polling when the stream drops.
+  rpc WatchConsole(WatchConsoleRequest) returns (stream WatchConsoleResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/stream"
+    };
+  }
+
+  // 目录树：平铺返回整棵树，前端按 parent_id 组树
+  // [EN] Folder tree, returned flat so the frontend can assemble it by parent_id
+  rpc ListFolders(ListFoldersRequest) returns (ListFoldersResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/folders"
+    };
+  }
+
+  // 新建目录：parent_id 为空表示挂在根上
+  // [EN] Create a folder; an empty parent_id puts it at the root
+  rpc CreateFolder(CreateFolderRequest) returns (CreateFolderResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/folders"
+      body: "*"
+    };
+  }
+
+  // 目录改名或移动：name 为空表示不改名，parent_id 不传表示不移动、传空串表示移到根
+  // [EN] Rename or move a folder: an empty name keeps the old one, an absent parent_id means no move and
+  // [EN] an explicit empty string moves it to the root
+  rpc UpdateFolder(UpdateFolderRequest) returns (UpdateFolderResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/folders/{folder_id}"
+      body: "*"
+    };
+  }
+
+  // 删除目录：只允许删空目录
+  // [EN] Delete a folder: only empty folders qualify
+  rpc DeleteFolder(DeleteFolderRequest) returns (DeleteFolderResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/folders/{folder_id}"
+    };
+  }
+
+  // 凭证清单：只回元数据，不回传明文
+  // [EN] Secret list: metadata only, never the plaintext
+  rpc ListSecrets(ListSecretsRequest) returns (ListSecretsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/secrets"
+    };
+  }
+
+  // 写入或覆盖凭证：值以 AES-GCM 加密落盘
+  // [EN] Write or overwrite a secret; the value is encrypted with AES-GCM before it hits disk
+  rpc SetSecret(SetSecretRequest) returns (SetSecretResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/secrets/{key}"
+      body: "*"
+    };
+  }
+
+  // 删除凭证
+  // [EN] Delete a secret
+  rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/secrets/{key}"
+    };
+  }
+
+  // 全局环境配置清单
+  // [EN] Global environment settings list
+  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/environments"
+    };
+  }
+
+  // 新增或覆盖环境配置
+  // [EN] Create or overwrite an environment setting
+  rpc SaveEnvironment(SaveEnvironmentRequest) returns (SaveEnvironmentResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/environments/{name}"
+      body: "*"
+    };
+  }
+
+  // 删除环境配置
+  // [EN] Delete an environment setting
+  rpc DeleteEnvironment(DeleteEnvironmentRequest) returns (DeleteEnvironmentResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/environments/{name}"
+    };
+  }
+
+  // 通知配置：渠道（webhook 掩码）、最近投递与消息预览
+  // [EN] Notification settings: channels with masked webhooks, recent deliveries and the message preview
+  rpc GetNotify(GetNotifyRequest) returns (GetNotifyResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/notify"
+    };
+  }
+
+  // 保存通知配置：webhook 带回掩码表示沿用原值
+  // [EN] Save notification settings: a masked webhook means the stored value is kept
+  rpc SaveNotify(SaveNotifyRequest) returns (SaveNotifyResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/notify"
+      body: "*"
+    };
+  }
+
+  // 测试发送：只传 id 表示用已保存的渠道，传 channel 可测未保存的 webhook
+  // [EN] Test delivery: an id targets a saved channel, while channel tests an unsaved webhook
+  rpc TestNotify(TestNotifyRequest) returns (TestNotifyResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/notify/test"
+      body: "*"
+    };
+  }
+}
+
+// WatchConsoleResponse 一帧控制台快照
+//
+// 帧里的数据模型全部来自 stress.v1：master 内存里就是这些消息，
+// 这一层只负责把它们按连接拼成一帧，不再维护第二套结构。
+//
+// [EN] One console snapshot frame. Every model comes from stress.v1: master keeps those messages
+// [EN] in memory and this layer only assembles them per connection, never a second copy.
+message WatchConsoleResponse {
+  RealtimePayload realtime = 1;       // 实时统计 | [EN] realtime statistics
+  repeated SlaveInfo slaves = 2;      // 节点列表 | [EN] slave list
+  SlaveStateCounts slave_stats = 3;             // 节点状态计数 | [EN] slave state counters
+  repeated BlockedSlave blocked = 4;  // 被拉黑节点 | [EN] blocked slaves
+  repeated Task tasks = 5;            // 任务列表 | [EN] task list
+  repeated RunRecord runs = 6;        // 运行历史 | [EN] run history
+  SlaveInfo slave = 7;                // 单节点视图的节点 | [EN] slave of the per-node view
+  repeated ResourceUsage history = 8; // 单节点资源采样 | [EN] resource history of that slave
+  Task task = 9;                      // 单任务视图的任务 | [EN] task of the per-task view
+  repeated TaskEvent events = 10;     // 终态事件 | [EN] terminal state events
+  int64 server_time = 11;                       // 服务器时间（Unix 秒） | [EN] server time in unix seconds
+}
+
+// GetHealthRequest 健康检查请求（无参数）
+// [EN] Health probe request, no parameters
+message GetHealthRequest {}
+
+// GetHealthResponse 健康检查响应
+// [EN] Health probe response
+message GetHealthResponse {
+  string status = 1;                   // ok 表示 master 可用 | [EN] ok means master is reachable
+  int32 slaves = 2;                    // 当前节点数 | [EN] current slave count
+  google.protobuf.Timestamp time = 3;  // 服务器时间 | [EN] server time
+}
+
+// ListSlavesRequest 节点列表请求（无参数）
+// [EN] Slave list request, no parameters
+message ListSlavesRequest {}
+
+// SlaveStateCounts 节点状态计数
+//
+// 用字段而不是 map：键固定这五个，前端拿到的就是类型化字段，
+// 不用再记住 map 里到底有哪几个 key。
+//
+// [EN] Slave state counters. Explicit fields instead of a map: the set is fixed, so the frontend gets typed
+// [EN] fields and never has to remember which keys exist.
+message SlaveStateCounts {
+  int32 idle = 1;     // 空闲 | [EN] idle
+  int32 running = 2;  // 运行中（含繁忙/过载） | [EN] running, including busy and overloaded
+  int32 offline = 3;  // 离线（含不可达） | [EN] offline, including unreachable
+  int32 error = 4;    // 错误 | [EN] error
+  int32 online = 5;   // 在线合计 = 空闲 + 运行中 | [EN] online total = idle + running
+}
+
+// ListSlavesResponse 节点列表响应
+// [EN] Slave list response
+message ListSlavesResponse {
+  repeated SlaveInfo slaves = 1;  // 节点列表 | [EN] slaves
+  int32 total = 2;                    // 总数 | [EN] total count
+  repeated BlockedSlave blocked = 3;  // 被拉黑节点 | [EN] blocked slaves
+  SlaveStateCounts stats = 4;         // 状态计数 | [EN] state counters
+}
+
+// GetSlaveRequest 单节点查询
+// [EN] Single slave query
+message GetSlaveRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+}
+
+// GetSlaveResponse 单节点响应
+// [EN] Single slave response
+message GetSlaveResponse {
+  SlaveInfo slave = 1;  // 节点信息 | [EN] slave detail
+}
+
+// GetSlaveHistoryRequest 节点资源历史查询
+// [EN] Slave resource history query
+message GetSlaveHistoryRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+  int32 limit = 2;      // 采样点上限，默认 60，最大 120 | [EN] sample cap, 60 by default, 120 at most
+}
+
+// GetSlaveHistoryResponse 节点资源历史
+// [EN] Slave resource history
+message GetSlaveHistoryResponse {
+  string slave_id = 1;                // 节点 ID | [EN] slave id
+  repeated ResourceUsage points = 2;  // 采样点，按时间递增 | [EN] samples in ascending time order
+}
+
+// DrainSlaveRequest 驱逐节点
+// [EN] Drain request
+message DrainSlaveRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+}
+
+// DrainSlaveResponse 驱逐结果
+// [EN] Drain result
+message DrainSlaveResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// UndrainSlaveRequest 取消驱逐
+// [EN] Undrain request
+message UndrainSlaveRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+}
+
+// UndrainSlaveResponse 取消驱逐结果
+// [EN] Undrain result
+message UndrainSlaveResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// EvictSlaveRequest 强制下线节点
+// [EN] Evict request
+message EvictSlaveRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+  bool force = 2;       // 有任务在跑时必须为 true | [EN] must be true while tasks are still running
+}
+
+// EvictSlaveResponse 强制下线结果
+// [EN] Evict result
+message EvictSlaveResponse {
+  string message = 1;       // 处理结果 | [EN] result message
+  int32 running_tasks = 2;  // 下线时该节点正在跑的任务数 | [EN] tasks that were running on the slave
+}
+
+// RestoreSlaveRequest 解除拉黑
+// [EN] Unblock request
+message RestoreSlaveRequest {
+  string slave_id = 1;  // 节点 ID | [EN] slave id
+}
+
+// RestoreSlaveResponse 解除拉黑结果
+// [EN] Unblock result
+message RestoreSlaveResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// ListTasksRequest 任务列表请求（无参数）
+// [EN] Task list request, no parameters
+message ListTasksRequest {}
+
+// ListTasksResponse 任务列表响应
+// [EN] Task list response
+message ListTasksResponse {
+  repeated Task tasks = 1;  // 任务列表 | [EN] tasks
+  int32 total = 2;          // 总数 | [EN] total count
+}
+
+// CreateTaskRequest 创建任务
+// [EN] Create task request
+message CreateTaskRequest {
+  // config_file 是 YAML 内容或路径，与旧接口一致
+  // [EN] config_file is YAML content or a path, same as the previous endpoint
+  string config_file = 1;
+}
+
+// CreateTaskResponse 创建结果
+// [EN] Create task response
+message CreateTaskResponse {
+  string task_id = 1;  // 新任务 ID | [EN] new task id
+  string message = 2;  // 下一步提示 | [EN] next step hint
+}
+
+// GetTaskRequest 单任务查询
+// [EN] Single task query
+message GetTaskRequest {
+  string task_id = 1;  // 任务 ID | [EN] task id
+}
+
+// GetTaskResponse 单任务响应
+// [EN] Single task response
+message GetTaskResponse {
+  Task task = 1;  // 任务信息 | [EN] task detail
+}
+
+// GetTaskReportRequest 任务报告查询
+// [EN] Task report query
+message GetTaskReportRequest {
+  string task_id = 1;  // 任务 ID | [EN] task id
+}
+
+// GetTaskReportResponse 任务报告
+// [EN] Task report
+message GetTaskReportResponse {
+  string task_id = 1;                          // 任务 ID | [EN] task id
+  TaskState state = 2;                         // 任务状态 | [EN] task state
+  string report_url = 3;                       // 报告地址 | [EN] report url
+  google.protobuf.Timestamp generated_at = 4;  // 生成时间 | [EN] generated at
+  RunSummary summary = 5;            // 结果摘要 | [EN] outcome summary
+  map<string, string> artifacts = 6;           // 产物地址（html/json/junit/manifest） | [EN] artifact locations
+}
+
+// StartTaskRequest 启动任务
+// [EN] Start task request
+message StartTaskRequest {
+  string task_id = 1;             // 任务 ID，由路径填充 | [EN] task id, filled from the path
+  repeated string slave_ids = 2;  // 指定节点，空则由选点策略决定 | [EN] explicit slaves, empty means selector decides
+  string slave_region = 3;        // 指定区域 | [EN] required region
+}
+
+// StartTaskResponse 启动结果
+// [EN] Start task response
+message StartTaskResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// RetryTaskRequest 重试任务
+// [EN] Retry request
+message RetryTaskRequest {
+  string task_id = 1;  // 原任务 ID | [EN] original task id
+}
+
+// RetryTaskResponse 重试结果
+// [EN] Retry response
+message RetryTaskResponse {
+  string original_task_id = 1;  // 原任务 ID | [EN] original task id
+  string new_task_id = 2;       // 新任务 ID | [EN] new task id
+  string message = 3;           // 处理结果 | [EN] result message
+  TaskState state = 4;          // 新任务状态（恒为待执行） | [EN] new task state, always pending
+}
+
+// StopTaskRequest 停止任务
+// [EN] Stop task request
+message StopTaskRequest {
+  string task_id = 1;  // 任务 ID | [EN] task id
+}
+
+// StopTaskResponse 停止结果
+// [EN] Stop task response
+message StopTaskResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// ListRunsRequest 运行历史请求（无参数）
+// [EN] Run history request, no parameters
+message ListRunsRequest {}
+
+// ListRunsResponse 运行历史响应
+// [EN] Run history response
+message ListRunsResponse {
+  repeated RunRecord runs = 1;  // 运行记录 | [EN] run records
+  int32 total = 2;              // 总数 | [EN] total count
+}
+
+// GetRunRequest 单轮运行查询
+// [EN] Single run query
+message GetRunRequest {
+  string run_id = 1;  // 运行 ID（等于任务 ID） | [EN] run id, equal to the task id
+}
+
+// GetRunResponse 单轮运行响应
+// [EN] Single run response
+message GetRunResponse {
+  RunRecord run = 1;  // 运行详情 | [EN] run detail
+}
+
+// GetRealtimeStatsRequest 聚合实时统计查询
+// [EN] Aggregated realtime statistics query
+message GetRealtimeStatsRequest {
+  string slave_id = 1;  // 单节点视图 | [EN] per-slave view
+  string task_id = 2;   // 单任务视图 | [EN] per-task view
+}
+
+// GetRealtimeStatsResponse 聚合实时统计
+// [EN] Aggregated realtime statistics
+message GetRealtimeStatsResponse {
+  RealtimePayload realtime = 1;  // 实时统计 | [EN] realtime statistics
+}
+
+// WatchConsoleRequest 实时通道参数
+// [EN] Live channel parameters
+message WatchConsoleRequest {
+  string slave_id = 1;  // 单节点视图 | [EN] per-slave view
+  string task_id = 2;   // 单任务视图 | [EN] per-task view
+  // scope: 空 = 整帧快照；report = 只推 realtime；events = 只推终态事件
+  // [EN] scope: empty = full snapshot; report = realtime only; events = terminal events only
+  string scope = 3;
+}
+
+// Folder 目录节点
+//
+// 邻接表结构：parent_id 为空表示根目录，path 是物化路径（如「回归/每日」）。
+// 三个计数由 master 算好，页面不用自己遍历子树。
+//
+// [EN] A folder node. parent_id empty means root and path is the materialised path (e.g. 回归/每日).
+// [EN] The three counters are computed by master so pages never walk the subtree themselves.
+message Folder {
+  string id = 1;                              // 目录 ID | [EN] folder id
+  optional string parent_id = 2;              // 父目录，空表示根 | [EN] parent id, empty for root
+  string name = 3;                            // 名称 | [EN] name
+  string path = 4;                            // 物化路径 | [EN] materialised path
+  int32 level = 5;                            // 层级，根为 1 | [EN] level, root is 1
+  int32 sort = 6;                             // 同级排序 | [EN] sibling order
+  bool system = 7;                            // 是否系统目录 | [EN] whether it is a system folder
+  int32 plan_count = 8;                       // 直接挂在本目录的计划数 | [EN] plans directly in this folder
+  int32 child_count = 9;                      // 子目录数 | [EN] child folders
+  int32 total_count = 10;                     // 含子目录的计划总数 | [EN] plans including sub-folders
+  google.protobuf.Timestamp created_at = 11;  // 创建时间 | [EN] created at
+  google.protobuf.Timestamp updated_at = 12;  // 更新时间 | [EN] updated at
+}
+
+// ListFoldersRequest 目录列表请求（无参数）
+// [EN] Folder list request, no parameters
+message ListFoldersRequest {}
+
+// ListFoldersResponse 目录列表
+// [EN] Folder list
+message ListFoldersResponse {
+  repeated Folder folders = 1;  // 平铺目录 | [EN] flat folder list
+  int32 total = 2;              // 总数 | [EN] total count
+  bool database = 3;            // 是否接了 PostgreSQL | [EN] whether PostgreSQL is configured
+}
+
+// CreateFolderRequest 新建目录
+// [EN] Create folder request
+message CreateFolderRequest {
+  string parent_id = 1;  // 父目录，空表示根 | [EN] parent id, empty for root
+  string name = 2;       // 目录名 | [EN] folder name
+}
+
+// CreateFolderResponse 新建结果
+// [EN] Create folder response
+message CreateFolderResponse {
+  Folder folder = 1;  // 新目录 | [EN] the created folder
+}
+
+// UpdateFolderRequest 改名或移动目录
+//
+// name 为空表示不改名；parent_id 不传表示不移动，传空串表示移到根。
+//
+// [EN] Rename or move a folder. An empty name keeps the old one; an absent parent_id means no move while
+// [EN] an explicit empty string moves the folder to the root.
+message UpdateFolderRequest {
+  string folder_id = 1;           // 目录 ID，由路径填充 | [EN] folder id, filled from the path
+  string name = 2;                // 新名称，空表示不改 | [EN] new name, empty keeps the old one
+  optional string parent_id = 3;  // 新父目录 | [EN] new parent id
+}
+
+// UpdateFolderResponse 更新结果
+// [EN] Update folder response
+message UpdateFolderResponse {
+  Folder folder = 1;  // 更新后的目录 | [EN] the updated folder
+}
+
+// DeleteFolderRequest 删除目录
+// [EN] Delete folder request
+message DeleteFolderRequest {
+  string folder_id = 1;  // 目录 ID | [EN] folder id
+}
+
+// DeleteFolderResponse 删除结果
+// [EN] Delete folder response
+message DeleteFolderResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// SecretMeta 凭证元数据（不含明文）
+// [EN] Secret metadata without the plaintext
+message SecretMeta {
+  string key = 1;                            // 名称，环境变量风格 | [EN] name in environment-variable style
+  string description = 2;                    // 说明 | [EN] description
+  google.protobuf.Timestamp updated_at = 3;  // 更新时间 | [EN] updated at
+  bool has_value = 4;                        // 是否已配置值 | [EN] whether a value is stored
+}
+
+// ListSecretsRequest 凭证列表请求（无参数）
+// [EN] Secret list request, no parameters
+message ListSecretsRequest {}
+
+// ListSecretsResponse 凭证列表
+// [EN] Secret list
+message ListSecretsResponse {
+  repeated SecretMeta secrets = 1;  // 凭证元数据 | [EN] secret metadata
+  int32 total = 2;                  // 总数 | [EN] total count
+}
+
+// SetSecretRequest 写入或覆盖凭证
+// [EN] Write or overwrite a secret
+message SetSecretRequest {
+  string key = 1;          // 名称，由路径填充 | [EN] name, filled from the path
+  string value = 2;        // 明文，写入前加密 | [EN] plaintext, encrypted before storing
+  string description = 3;  // 说明 | [EN] description
+}
+
+// SetSecretResponse 写入结果
+// [EN] Write secret response
+message SetSecretResponse {
+  SecretMeta secret = 1;  // 凭证元数据 | [EN] secret metadata
+}
+
+// DeleteSecretRequest 删除凭证
+// [EN] Delete secret request
+message DeleteSecretRequest {
+  string key = 1;  // 名称 | [EN] name
+}
+
+// DeleteSecretResponse 删除结果
+// [EN] Delete secret response
+message DeleteSecretResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// EnvironmentConfig 一个全局环境配置
+// [EN] One global environment setting
+message EnvironmentConfig {
+  string name = 1;                           // 环境名，用例里通过 environment 引用 | [EN] environment name
+  string description = 2;                    // 说明 | [EN] description
+  string host = 3;                           // 基础地址 | [EN] base host
+  map<string, string> headers = 4;           // 公共请求头 | [EN] common request headers
+  map<string, string> variables = 5;         // 环境变量 | [EN] environment variables
+  map<string, string> secrets = 6;           // 变量名 → 凭证库键 | [EN] variable name to vault key mapping
+  google.protobuf.Timestamp updated_at = 7;  // 更新时间 | [EN] updated at
+}
+
+// ListEnvironmentsRequest 环境配置列表请求（无参数）
+// [EN] Environment settings list request, no parameters
+message ListEnvironmentsRequest {}
+
+// ListEnvironmentsResponse 环境配置列表
+// [EN] Environment settings list
+message ListEnvironmentsResponse {
+  repeated EnvironmentConfig environments = 1;  // 环境配置 | [EN] environment settings
+  int32 total = 2;                               // 总数 | [EN] total count
+}
+
+// SaveEnvironmentRequest 新增或覆盖环境配置
+// [EN] Create or overwrite an environment setting
+message SaveEnvironmentRequest {
+  string name = 1;                    // 环境名，由路径填充 | [EN] environment name, filled from path
+  string description = 2;             // 说明 | [EN] description
+  string host = 3;                    // 基础地址 | [EN] base host
+  map<string, string> headers = 4;    // 公共请求头 | [EN] common request headers
+  map<string, string> variables = 5;  // 环境变量 | [EN] environment variables
+  map<string, string> secrets = 6;    // 变量名 → 凭证库键 | [EN] variable name to vault key mapping
+}
+
+// SaveEnvironmentResponse 保存结果
+// [EN] Save environment response
+message SaveEnvironmentResponse {
+  EnvironmentConfig environment = 1;  // 保存后的环境配置 | [EN] saved environment setting
+}
+
+// DeleteEnvironmentRequest 删除环境配置
+// [EN] Delete environment setting request
+message DeleteEnvironmentRequest {
+  string name = 1;  // 环境名 | [EN] environment name
+}
+
+// DeleteEnvironmentResponse 删除结果
+// [EN] Delete environment response
+message DeleteEnvironmentResponse {
+  string message = 1;  // 处理结果 | [EN] result message
+}
+
+// NotifyChannel 一个群机器人渠道
+//
+// webhook 读接口返回掩码；保存时原样带回表示沿用已存的值。
+//
+// [EN] One chatbot channel. Reads return a masked webhook; sending it back unchanged keeps the stored value.
+message NotifyChannel {
+  string id = 1;         // 渠道 ID | [EN] channel id
+  string name = 2;       // 名称 | [EN] name
+  NotifyKind kind = 3;   // 平台 | [EN] platform
+  string url = 4;        // webhook，读接口为掩码 | [EN] webhook, masked on reads
+  NotifyTrigger on = 5;  // 推送时机 | [EN] when to push
+  bool enabled = 6;      // 是否启用 | [EN] whether it is enabled
+}
+
+// NotifySettings 通知总配置
+// [EN] Notification settings
+message NotifySettings {
+  bool enabled = 1;                          // 总开关 | [EN] master switch
+  repeated NotifyChannel channels = 2;       // 渠道列表 | [EN] channels
+  google.protobuf.Timestamp updated_at = 3;  // 保存时间 | [EN] last saved at
+}
+
+// NotifyDelivery 一次投递记录
+// [EN] One delivery record
+message NotifyDelivery {
+  int64 id = 1;                      // 记录 ID | [EN] record id
+  google.protobuf.Timestamp at = 2;  // 投递时间 | [EN] delivered at
+  string channel = 3;                // 渠道名 | [EN] channel name
+  NotifyKind kind = 4;               // 平台 | [EN] platform
+  NotifyEvent event = 5;             // 事件 | [EN] event
+  string task_id = 6;                // 任务 ID | [EN] task id
+  bool ok = 7;                       // 是否成功 | [EN] whether it succeeded
+  string error = 8;                  // 失败原因 | [EN] failure reason
+  int64 latency_ms = 9;              // 耗时（毫秒） | [EN] latency in milliseconds
+  string title = 10;                 // 消息标题 | [EN] message title
+}
+
+// NotifyPreview 模板生成的示例消息
+// [EN] Sample message rendered from the template
+message NotifyPreview {
+  string title = 1;     // 标题 | [EN] title
+  string markdown = 2;  // 正文 | [EN] markdown body
+}
+
+// GetNotifyRequest 通知配置查询（无参数）
+// [EN] Notification settings query, no parameters
+message GetNotifyRequest {}
+
+// GetNotifyResponse 通知配置
+// [EN] Notification settings
+message GetNotifyResponse {
+  NotifySettings settings = 1;             // 渠道配置 | [EN] channel settings
+  repeated NotifyDelivery deliveries = 2;  // 最近投递，最新在前 | [EN] recent deliveries, newest first
+  NotifyPreview preview = 3;               // 示例消息 | [EN] sample message
+  string config_path = 4;                  // 配置存储位置 | [EN] where the settings live
+  int32 max_channels = 5;                  // 渠道数上限 | [EN] channel limit
+}
+
+// SaveNotifyRequest 保存通知配置
+// [EN] Save notification settings
+message SaveNotifyRequest {
+  bool enabled = 1;                     // 总开关 | [EN] master switch
+  repeated NotifyChannel channels = 2;  // 渠道列表 | [EN] channels
+}
+
+// SaveNotifyResponse 保存结果
+// [EN] Save notification settings response
+message SaveNotifyResponse {
+  NotifySettings settings = 1;  // 保存后的配置（webhook 掩码） | [EN] saved settings with masked webhooks
+}
+
+// TestNotifyRequest 测试发送
+// [EN] Test delivery request
+message TestNotifyRequest {
+  string id = 1;              // 已保存渠道的 ID | [EN] id of a saved channel
+  NotifyChannel channel = 2;  // 未保存的渠道定义 | [EN] unsaved channel definition
+}
+
+// TestNotifyResponse 测试结果
+// [EN] Test delivery response
+message TestNotifyResponse {
+  NotifyDelivery delivery = 1;  // 本次投递记录 | [EN] this delivery record
+}
