@@ -1,0 +1,38 @@
+# go-stress 本地压测脚本：Python 动态签名（exec 外部进程插件，不需要 cgo）
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+# runner 用仓库自带的 scripting/execscript/python/runner.py，可替换成自己的实现
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 10
+requests: 100
+timeout: 5s
+
+variables:
+  app_secret: "demo-secret"
+
+script:
+  engine: exec
+  timeout: 300ms
+  exec:
+    command: ["python3", "scripting/execscript/python/runner.py"]
+  request: |
+    ts = str(timestamp())
+    req["headers"]["X-Timestamp"] = ts
+    req["headers"]["X-Nonce"] = uuid()
+    # 签名覆盖方法、路径、最终请求体与时间戳：内容一变签名就变
+    payload = "\n".join([req["method"], req["url"], req["body"], ts])
+    req["headers"]["X-Sign"] = hmacSHA256(vars["app_secret"], payload)
+    vars["last_ts"] = ts
+  response: |
+    vars["last_status"] = str(resp["status"])
+    vars["last_cost_ms"] = "%.2f" % resp["duration_ms"]
+    if resp["status"] != 200:
+        log("非 200 响应: %s" % resp["status"])
+
+apis:
+  - name: health
+    path: /api/health
+    method: GET
+    verify:
+      - type: STATUS_CODE
+        expect: "200"

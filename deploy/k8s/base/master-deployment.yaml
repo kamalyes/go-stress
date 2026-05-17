@@ -1,0 +1,101 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-stress-master
+  labels:
+    app.kubernetes.io/name: go-stress
+    app.kubernetes.io/component: master
+spec:
+  replicas: 2
+  # 选主型单活部署必须 Recreate：备副本不提供业务服务，readiness 恒为 false，
+  # 滚动更新会认为新 pod 永远不可用——旧 pod 不能删（否则超出 maxUnavailable），
+  # 而新 pod 又必须等旧 pod 释放 Lease 才能就绪，两边互锁，更新永远收敛不了
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: go-stress
+      app.kubernetes.io/component: master
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: go-stress
+        app.kubernetes.io/component: master
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: go-stress-master
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: master
+          image: ghcr.io/kamalyes/go-stress:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: GO_STRESS_MODE
+              value: master
+            - name: GO_STRESS_HTTP_PORT
+              value: "8080"
+            - name: GO_STRESS_GRPC_PORT
+              value: "9090"
+            - name: GO_STRESS_LEADER_ELECT
+              value: "true"
+            - name: GO_STRESS_LEASE_NAME
+              value: go-stress-master
+            # 选主前的独立探针端口：备副本等待 Lease 时没有业务服务，
+            # 存活探针走这里才不会把等待中的 pod 反复杀掉
+            - name: GO_STRESS_PROBE_PORT
+              value: "8081"
+            - name: GO_STRESS_ARTIFACT_DIR
+              value: /var/lib/go-stress/runs
+            - name: GO_STRESS_REPORT_RETENTION
+              value: 168h
+            - name: GO_STRESS_API_STRICT
+              value: "false"
+            # 令牌由 Secret 提供；未创建 Secret 时该项为空，鉴权关闭
+            - name: GO_STRESS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: go-stress-api
+                  key: api-token
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9090
+            - name: probe
+              containerPort: 8081
+          # 就绪仍看业务端口：只有 Leader 才会监听 8080，
+          # 若把备副本也标成 Ready，Service 会把编排接口和 gRPC 流量打到没有监听的一端
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          # 存活看探针端口：/livez 恒为 200，等待选主的备副本不会被判定为不健康
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: probe
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: runs
+              mountPath: /var/lib/go-stress/runs
+      volumes:
+        - name: runs
+          persistentVolumeClaim:
+            claimName: go-stress-runs

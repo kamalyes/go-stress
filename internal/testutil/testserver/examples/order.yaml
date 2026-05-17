@@ -1,0 +1,90 @@
+# 下单接口压测用例：登录 → 创建工单（下单）
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+# 链路：POST /api/login 取 token 与 user_id → POST /v1/tickets 下单
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 20
+duration: 30s
+timeout: 10s
+
+headers:
+  Accept: application/json
+  Content-Type: application/json
+
+apis:
+  - name: login
+    path: /api/login
+    method: POST
+    body: '{"username":"buyer_{{seq}}","password":"pass_{{seq}}"}'
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSONPATH
+        jsonpath: $.success
+        expect: "true"
+      - type: NOT_EMPTY
+        jsonpath: $.token
+        description: 登录必须返回 token
+    extractors:
+      - name: token
+        type: jsonpath
+        jsonpath: $.token
+      - name: user_id
+        type: jsonpath
+        jsonpath: $.user_id
+
+  - name: create_order
+    path: /v1/tickets
+    method: POST
+    depends_on: [login]
+    headers:
+      Authorization: "Bearer {{.login.token}}"
+    body: |
+      {
+        "user_id": "{{.login.user_id}}",
+        "subject": "压测下单-{{unixNano}}-{{randomString 6}}",
+        "description": "下单链路压测-{{randomString 12}}",
+        "category": "stress",
+        "priority": {{randomInt 1 3}},
+        "metadata": {
+          "request_id": "{{randomUUID}}",
+          "source": "go-stress"
+        }
+      }
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSONPATH
+        jsonpath: $.ticket.status
+        expect: open
+        description: 新订单状态应为 open
+      - type: JSONPATH
+        jsonpath: $.ticket.ticket_id
+        operator: regex
+        expect: '^[0-9a-fA-F-]{36}$'
+        description: 订单号应为 UUID 格式（36 位含连字符）
+      - type: JSONPATH
+        jsonpath: $.ticket.session_id
+        operator: regex
+        expect: '^[0-9a-f]{32}$'
+        description: 会话号应为 32 位小写十六进制
+      - type: JSONPATH
+        jsonpath: $.ticket.user_id
+        expect: "{{.login.user_id}}"
+        description: 订单归属用户应与登录用户一致
+    extractors:
+      - name: order_id
+        type: jsonpath
+        jsonpath: $.ticket.ticket_id
+      - name: session_id
+        type: jsonpath
+        jsonpath: $.ticket.session_id
+
+think_time:
+  type: uniform
+  delay: 100ms
+  range: 100ms
+
+thresholds:
+  http_req_duration: ["p(95)<300", "p(99)<800"]
+  http_req_failed: ["rate<0.01"]

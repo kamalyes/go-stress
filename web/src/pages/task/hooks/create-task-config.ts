@@ -1,0 +1,672 @@
+import yaml from 'js-yaml'
+import type { DataSource, GRPCProbeResult } from '@/lib/api'
+import { Field, Panel, PanelHead } from '@/components/ui'
+
+export type Mode = 'form' | 'config'
+export type VerifyType = 'STATUS_CODE' | 'JSONPATH' | 'CONTAINS'
+export type ExtractorType = 'jsonpath' | 'regex' | 'header'
+export type ProcessorKind = 'sql' | 'redis' | 'kafka'
+export type ProcessorMode = 'produce' | 'consume'
+export type ErrorPolicy = 'continue' | 'stop'
+
+export interface FormState {
+  protocol: string
+  method: string
+  url: string
+  path: string
+  concurrency: number
+  requests: number
+  duration: number
+  timeout: number
+  rampUp: number
+  body: string
+  /** gRPC 专属：反射模式下只需 service + method */
+  grpcService: string
+  grpcMethod: string
+  grpcReflection: boolean
+  grpcProtoFile: string
+  grpcTLS: boolean
+  grpcInsecure: boolean
+  /** 编解码：json 走 protojson，binary 是 base64 的 protobuf 线格式 */
+  grpcCodec: 'json' | 'binary'
+  /** 流式方法的消息条数：客户端流为发送数，服务端流为最多保留的响应数 */
+  grpcStreamMessages: number
+  /** 客户端流相邻消息的发送间隔（毫秒），0 表示连发 */
+  grpcStreamInterval: number
+  /** Kafka 专属：broker 列表（逗号分隔）、目标 topic、分区键模板 */
+  kafkaBrokers: string
+  kafkaTopic: string
+  kafkaKey: string
+  /** raw 原样字节；protobuf 按 protojson 解析请求体后序列化为二进制 */
+  kafkaCodec: 'raw' | 'protobuf'
+  kafkaProtoFile: string
+  kafkaMessageType: string
+  kafkaCompression: string
+  kafkaAcks: string
+  /** 热点倾斜比例（0-1）与热点分区键列表（逗号分隔） */
+  kafkaHotKeyRatio: number
+  kafkaHotKeys: string
+  /** 非空时只允许发往这些 topic（逗号分隔） */
+  kafkaAllowedTopics: string
+  /** Redis 专属：连接、连接池与命令 */
+  redisAddr: string
+  redisUsername: string
+  redisPassword: string
+  redisDB: number
+  redisPoolSize: number
+  redisCommand: string
+  /** 追加参数：每行一个，保留参数内空格 */
+  redisArgs: string
+  /** 混沌注入：概率按百分比填写，生成配置时换算成 0-1 */
+  chaosEnabled: boolean
+  chaosLatency: number
+  chaosJitter: number
+  chaosErrorRate: number
+  chaosDropRate: number
+  chaosMessage: string
+}
+
+export interface HeaderRow {
+  key: string
+  value: string
+}
+
+export interface VerifyRule {
+  type: VerifyType
+  expect: string
+  jsonpath: string
+}
+
+export interface Extractor {
+  name: string
+  type: ExtractorType
+  value: string
+}
+
+/** 数据源连接草稿：字段按类型取用，切换类型时不丢已填内容 */
+export interface ConnectionDraft {
+  id: string
+  name: string
+  kind: ProcessorKind
+  driver: string
+  dsn: string
+  addr: string
+  password: string
+  db: string
+  brokers: string
+}
+
+/** 前置/后置处理器草稿，字段含义见 config/processor.go */
+export interface ProcessorDraft {
+  id: string
+  kind: ProcessorKind
+  name: string
+  connection: string
+  query: string
+  command: string
+  args: string
+  output: string
+  outputVariables: string
+  timeout: number
+  onError: ErrorPolicy
+  enabled: boolean
+  mode: ProcessorMode
+  topic: string
+  key: string
+  value: string
+  readCount: number
+}
+
+export const PROCESSOR_KIND_LABEL: Record<ProcessorKind, string> = {
+  sql: '查库',
+  redis: '查缓存',
+  kafka: '查 Kafka',
+}
+
+export const PROCESSOR_KIND_HINT: Record<ProcessorKind, string> = {
+  sql: 'SQL 查询',
+  redis: 'Redis 命令',
+  kafka: 'Kafka 消息',
+}
+
+export type ScriptEngine = 'lua' | 'js' | 'go' | 'exec'
+
+/** 脚本钩子草稿：字段与 config/script.go 的 ScriptConfig 对齐 */
+export interface ScriptDraft {
+  enabled: boolean
+  engine: ScriptEngine
+  timeout: string
+  request: string
+  response: string
+  /** exec 专用：每行一个启动参数 */
+  command: string
+  /** exec 专用：每行一个 KEY=VALUE */
+  env: string
+}
+
+export const SCRIPT_ENGINES: ScriptEngine[] = ['lua', 'js', 'go', 'exec']
+
+export const SCRIPT_ENGINE_LABEL: Record<ScriptEngine, string> = {
+  lua: 'Lua（内置，开销最低）',
+  js: 'JavaScript（goja）',
+  go: 'Go（yaegi，禁止阻塞原语）',
+  exec: 'exec 外部进程（Python 等）',
+}
+
+export const DEFAULT_SCRIPT: ScriptDraft = {
+  enabled: false,
+  engine: 'lua',
+  timeout: '50ms',
+  request: '',
+  response: '',
+  command: '',
+  env: '',
+}
+
+export const PROTOCOLS = ['http', 'https', 'grpc', 'websocket', 'kafka', 'redis']
+export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
+
+export const DEFAULT_FORM: FormState = {
+  protocol: 'http',
+  method: 'GET',
+  url: 'https://api.example.com',
+  path: '',
+  concurrency: 2,
+  requests: 10,
+  duration: 60,
+  timeout: 30,
+  rampUp: 0,
+  body: '',
+  grpcService: '',
+  grpcMethod: '',
+  grpcReflection: true,
+  grpcProtoFile: '',
+  grpcTLS: false,
+  grpcInsecure: false,
+  grpcCodec: 'json',
+  grpcStreamMessages: 1,
+  grpcStreamInterval: 0,
+  kafkaBrokers: '127.0.0.1:9092',
+  kafkaTopic: '',
+  kafkaKey: '',
+  kafkaCodec: 'raw',
+  kafkaProtoFile: '',
+  kafkaMessageType: '',
+  kafkaCompression: 'none',
+  kafkaAcks: 'all',
+  kafkaHotKeyRatio: 0,
+  kafkaHotKeys: '',
+  kafkaAllowedTopics: '',
+  redisAddr: '127.0.0.1:6379',
+  redisUsername: '',
+  redisPassword: '',
+  redisDB: 0,
+  redisPoolSize: 200,
+  redisCommand: '',
+  redisArgs: '',
+  chaosEnabled: false,
+  chaosLatency: 0,
+  chaosJitter: 0,
+  chaosErrorRate: 0,
+  chaosDropRate: 0,
+  chaosMessage: '',
+}
+
+export const DEFAULT_CONFIG = `protocol: http
+url: https://api.example.com
+method: GET
+concurrency: 2
+requests: 10
+duration: 60s
+timeout: 30s
+headers:
+  Content-Type: application/json
+
+# 变量与函数：{{.token}} 引用变量，{{randomInt 1 100}} 调用函数
+# variables:
+#   tenant: demo
+
+# 数据源连接：前后置处理器按名字引用，密码支持 \${ENV}
+# connections:
+#   cache:
+#     type: redis
+#     addr: 127.0.0.1:6379
+#     password: "\${REDIS_PASSWORD}"
+
+# 前置处理器：查库/查缓存/查 Kafka，结果写进变量表
+# pre_processors:
+#   - type: sql
+#     connection: main_db
+#     query: "SELECT id FROM users WHERE id = {{randomInt 1 100}} LIMIT 1"
+#     output_variables: [id]
+
+# 后置处理器：把响应写回缓存
+# post_processors:
+#   - type: redis
+#     connection: cache
+#     command: SETEX
+#     args: ["user:{{.id}}", "60", "{{.response_body}}"]
+
+# 脚本钩子：请求前按真实请求体算值，响应后改写变量，引擎可选 lua / js / go / exec
+# script:
+#   engine: lua
+#   timeout: 50ms
+#   request: |
+#     req.headers["X-Sign"] = hmacSHA256(vars.app_secret, req.body)
+#   response: |
+#     vars.code = tostring(resp.status)
+`
+
+export const YAML_DUMP_OPTIONS: yaml.DumpOptions = { indent: 2, lineWidth: 120, noRefs: true }
+
+/** 逗号/顿号/换行分隔的列表，空项丢弃 */
+export function splitList(value: string): string[] {
+  return value
+    .split(/[,，\n]/)
+    .map(item => item.trim())
+    .filter(Boolean)
+}
+
+let draftSeq = 0
+
+/** 草稿 id 只用于 React 列表 key，不进配置 */
+export function draftId(prefix: string): string {
+  draftSeq += 1
+  return `${prefix}-${draftSeq}`
+}
+
+export function newConnectionDraft(kind: ProcessorKind, existing: ConnectionDraft[]): ConnectionDraft {
+  const defaults: Record<ProcessorKind, string> = {
+    sql: 'main_db',
+    redis: 'main_cache',
+    kafka: 'main_mq',
+  }
+  const base = defaults[kind]
+  let name = base
+  let index = 2
+  while (existing.some(item => item.name === name)) {
+    name = `${base}_${index}`
+    index += 1
+  }
+  return {
+    id: draftId('conn'),
+    name,
+    kind,
+    driver: 'mysql',
+    dsn: '',
+    addr: '127.0.0.1:6379',
+    password: '',
+    db: '0',
+    brokers: '127.0.0.1:9092',
+  }
+}
+
+/** 公共数据源 → 本任务的连接草稿（装配即拷贝，任务与数据源库不再耦合） */
+export function draftFromDataSource(item: DataSource): ConnectionDraft {
+  return {
+    id: draftId('conn'),
+    name: item.name,
+    kind: item.type,
+    driver: item.driver || 'mysql',
+    dsn: item.dsn || '',
+    addr: item.addr || '',
+    password: item.password || '',
+    db: String(item.db ?? 0),
+    brokers: (item.brokers ?? []).join(','),
+  }
+}
+
+export function newProcessorDraft(kind: ProcessorKind, connections: ConnectionDraft[]): ProcessorDraft {
+  const connection = connections.find(item => item.kind === kind)?.name ?? ''
+  return {
+    id: draftId('proc'),
+    kind,
+    name: '',
+    connection,
+    query: kind === 'sql' ? 'SELECT 1 AS one' : '',
+    command: kind === 'redis' ? 'GET' : '',
+    args: '',
+    output: '',
+    outputVariables: '',
+    timeout: 3,
+    onError: 'continue',
+    enabled: true,
+    mode: 'produce',
+    topic: '',
+    key: '',
+    value: '',
+    readCount: 1,
+  }
+}
+
+/** 连接草稿转成后端的 connections 段 */
+export function buildConnections(connections: ConnectionDraft[]): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const conn of connections) {
+    const name = conn.name.trim()
+    if (!name) continue
+    if (conn.kind === 'sql') {
+      const item: Record<string, unknown> = { type: 'sql', dsn: conn.dsn.trim() }
+      if (conn.driver.trim() && conn.driver !== 'auto') item.driver = conn.driver.trim()
+      result[name] = item
+      continue
+    }
+    if (conn.kind === 'redis') {
+      const item: Record<string, unknown> = { type: 'redis', addr: conn.addr.trim() }
+      if (conn.password.trim()) item.password = conn.password.trim()
+      if (conn.db.trim()) item.db = Number(conn.db)
+      result[name] = item
+      continue
+    }
+    result[name] = { type: 'kafka', brokers: splitList(conn.brokers) }
+  }
+  return result
+}
+
+/** 处理器草稿转成后端认识的结构（字段与 config/processor.go 一一对应） */
+export function buildProcessors(processors: ProcessorDraft[]): Array<Record<string, unknown>> {
+  return processors.map(processor => {
+    const item: Record<string, unknown> = {
+      type: processor.kind,
+      connection: processor.connection.trim(),
+      enabled: processor.enabled,
+      on_error: processor.onError,
+      timeout: `${processor.timeout}s`,
+    }
+    if (processor.name.trim()) item.name = processor.name.trim()
+    if (processor.output.trim()) item.output = processor.output.trim()
+
+    if (processor.kind === 'sql') {
+      item.query = processor.query.trim()
+      const columns = splitList(processor.outputVariables)
+      if (columns.length > 0) item.output_variables = columns
+      return item
+    }
+
+    if (processor.kind === 'redis') {
+      item.command = processor.command.trim()
+      const args = processor.args
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+      if (args.length > 0) item.args = args
+      return item
+    }
+
+    item.mode = processor.mode
+    item.topic = processor.topic.trim()
+    if (processor.mode === 'produce') {
+      if (processor.key.trim()) item.key = processor.key.trim()
+      item.value = processor.value
+    } else {
+      item.read_count = processor.readCount
+    }
+    return item
+  })
+}
+
+/** 提交前做一遍与后端同口径的检查，避免来回一趟才发现少填 */
+export function checkProcessors(connections: ConnectionDraft[], processors: ProcessorDraft[]): string | null {
+  const names = new Set(connections.map(item => item.name.trim()).filter(Boolean))
+
+  for (const processor of processors) {
+    const label = `${PROCESSOR_KIND_LABEL[processor.kind]}处理器${processor.name.trim() ? `「${processor.name.trim()}」` : ''}`
+    if (!processor.connection.trim()) return `${label}未选择连接`
+    if (!names.has(processor.connection.trim())) return `${label}引用的连接「${processor.connection.trim()}」不存在`
+    if (processor.kind === 'sql') {
+      if (!processor.query.trim()) return `${label}缺少 SQL 语句`
+      if (!processor.output.trim() && splitList(processor.outputVariables).length === 0) {
+        return `${label}需要填写输出变量或结果变量`
+      }
+    }
+    if (processor.kind === 'redis' && !processor.command.trim()) return `${label}缺少 Redis 命令`
+    if (processor.kind === 'kafka') {
+      if (!processor.topic.trim()) return `${label}缺少 Topic`
+      if (processor.mode === 'produce' && !processor.value.trim()) return `${label}缺少消息体`
+      if (processor.mode === 'consume' && !processor.output.trim()) return `${label}缺少结果变量`
+    }
+  }
+
+  for (const conn of connections) {
+    const name = conn.name.trim()
+    if (!name) continue
+    if (conn.kind === 'sql' && !conn.dsn.trim()) return `连接「${name}」缺少 DSN`
+    if (conn.kind === 'redis' && !conn.addr.trim()) return `连接「${name}」缺少地址`
+    if (conn.kind === 'kafka' && splitList(conn.brokers).length === 0) return `连接「${name}」缺少 Broker`
+  }
+  return null
+}
+
+/** 表单态转成后端 Loader 认识的配置对象 */
+export function buildConfig(
+  form: FormState,
+  headers: HeaderRow[],
+  verify: VerifyRule[],
+  extractors: Extractor[],
+  connections: ConnectionDraft[],
+  preProcessors: ProcessorDraft[],
+  postProcessors: ProcessorDraft[],
+  script: ScriptDraft,
+): Record<string, unknown> {
+  const isGRPC = form.protocol === 'grpc'
+  const isKafka = form.protocol === 'kafka'
+  const isRedis = form.protocol === 'redis'
+  const config: Record<string, unknown> = {
+    protocol: form.protocol,
+    concurrency: form.concurrency,
+    requests: form.requests,
+    duration: `${form.duration}s`,
+    timeout: `${form.timeout}s`,
+  }
+
+  const headerMap: Record<string, string> = {}
+  for (const row of headers) {
+    if (row.key.trim()) headerMap[row.key.trim()] = row.value.trim()
+  }
+
+  if (isGRPC) {
+    // gRPC 的目标是 host:port：用户常按 HTTP 习惯带 scheme，这里统一剥掉
+    config.url = form.url.trim().replace(/^(https?|grpc):\/\//i, '').split(/[/?#]/)[0]
+
+    const grpc: Record<string, unknown> = {
+      use_reflection: form.grpcReflection,
+      service: form.grpcService.trim(),
+      method: form.grpcMethod.trim(),
+    }
+    if (form.grpcProtoFile.trim()) grpc.proto_file = form.grpcProtoFile.trim()
+    if (Object.keys(headerMap).length > 0) grpc.metadata = headerMap
+    if (form.grpcTLS) grpc.tls = { enabled: true, insecure_skip_verify: form.grpcInsecure }
+    // 默认就是 json，只有切到 binary 才写进配置，YAML 保持干净
+    if (form.grpcCodec === 'binary') grpc.codec = 'binary'
+    // 流式参数只对流式方法生效；一元方法写了也会被忽略，这里按填没填决定要不要写
+    const stream: Record<string, unknown> = {}
+    if (form.grpcStreamMessages > 0) stream.messages = form.grpcStreamMessages
+    if (form.grpcStreamInterval > 0) stream.interval = `${form.grpcStreamInterval}ms`
+    if (Object.keys(stream).length > 0) grpc.stream = stream
+    config.grpc = grpc
+  } else if (isKafka) {
+    const topic = form.kafkaTopic.trim()
+    if (topic) config.topic = topic
+    const key = form.kafkaKey.trim()
+    if (key) config.key = key
+    if (Object.keys(headerMap).length > 0) config.headers = headerMap
+
+    const kafka: Record<string, unknown> = { brokers: splitList(form.kafkaBrokers) }
+    if (form.kafkaCodec === 'protobuf') {
+      kafka.codec = 'protobuf'
+      if (form.kafkaProtoFile.trim()) kafka.proto_file = form.kafkaProtoFile.trim()
+      if (form.kafkaMessageType.trim()) kafka.message_type = form.kafkaMessageType.trim()
+    }
+    if (form.kafkaCompression !== 'none') kafka.compression = form.kafkaCompression
+    if (form.kafkaAcks !== 'all') {
+      kafka.acks = form.kafkaAcks
+      // 幂等生产者要求 acks=all，调低确认级别时同步关闭，避免后端校验冲突
+      kafka.idempotent = false
+    }
+    if (form.kafkaHotKeyRatio > 0) kafka.hot_key_ratio = form.kafkaHotKeyRatio
+    const hotKeys = splitList(form.kafkaHotKeys)
+    if (hotKeys.length > 0) kafka.hot_keys = hotKeys
+    const allowedTopics = splitList(form.kafkaAllowedTopics)
+    if (allowedTopics.length > 0) kafka.allowed_topics = allowedTopics
+    config.kafka = kafka
+  } else if (isRedis) {
+    const command = form.redisCommand.trim()
+    if (command) config.command = command
+    const args = form.redisArgs
+      .split('\n')
+      .map(item => item.trim())
+      .filter(Boolean)
+    if (args.length > 0) config.args = args
+    const redis: Record<string, unknown> = { addr: form.redisAddr.trim() }
+    if (form.redisUsername.trim()) redis.username = form.redisUsername.trim()
+    if (form.redisPassword.trim()) redis.password = form.redisPassword.trim()
+    if (form.redisDB > 0) redis.db = form.redisDB
+    if (form.redisPoolSize > 0) redis.pool_size = form.redisPoolSize
+    config.redis = redis
+  } else {
+    config.method = form.method
+    config.url = form.url
+
+    // Config 顶层没有 path 字段，且 Loader 拒绝未知字段，因此拼进完整 URL
+    const path = form.path.trim()
+    if (path) {
+      config.url = String(form.url).replace(/\/+$/, '') + (path.startsWith('/') ? path : `/${path}`)
+    }
+
+    if (Object.keys(headerMap).length > 0) {
+      config.headers = headerMap
+    }
+  }
+
+  if (form.rampUp > 0) {
+    config.advanced = { ramp_up: `${form.rampUp}s` }
+  }
+
+  // 混沌注入：启用但全为 0 时也照实写入，由后端校验报出更明确的原因
+  if (form.chaosEnabled) {
+    const chaos: Record<string, unknown> = { enabled: true }
+    if (form.chaosLatency > 0) chaos.latency = `${form.chaosLatency}ms`
+    if (form.chaosJitter > 0) chaos.jitter = `${form.chaosJitter}ms`
+    if (form.chaosErrorRate > 0) chaos.error_rate = form.chaosErrorRate / 100
+    if (form.chaosDropRate > 0) chaos.drop_rate = form.chaosDropRate / 100
+    if (form.chaosMessage.trim()) chaos.error_message = form.chaosMessage.trim()
+    config.chaos = chaos
+  }
+
+  const body = form.body.trim()
+  if (body && !isRedis) {
+    try {
+      config.body = JSON.parse(body)
+    } catch {
+      config.body = body
+    }
+  }
+
+  // 断言与提取器必须挂在 API 上：顶层 verify 只支持单条，也没有 extractors 字段
+  const verifyRules = verify.map(rule => {
+    const item: Record<string, unknown> = { type: rule.type }
+    if (rule.expect.trim()) {
+      item.expect = rule.type === 'STATUS_CODE' ? Number(rule.expect) : rule.expect.trim()
+    }
+    if (rule.type === 'JSONPATH' && rule.jsonpath.trim()) {
+      item.jsonpath = rule.jsonpath.trim()
+    }
+    return item
+  })
+
+  const extractorRules = extractors
+    .filter(item => item.name.trim())
+    .map(item => {
+      const rule: Record<string, unknown> = { name: item.name.trim(), type: item.type }
+      const value = item.value.trim()
+      if (value) {
+        if (item.type === 'jsonpath') rule.jsonpath = value
+        if (item.type === 'regex') rule.regex = value
+        if (item.type === 'header') rule.header = value
+      }
+      return rule
+    })
+
+  if (verifyRules.length > 0 || extractorRules.length > 0) {
+    const apiConfig: Record<string, unknown> = { name: 'main' }
+    if (verifyRules.length > 0) apiConfig.verify = verifyRules
+    if (extractorRules.length > 0) apiConfig.extractors = extractorRules
+    config.apis = [apiConfig]
+  }
+
+  // 连接与处理器挂在顶层：表单模式只有一个请求，效果等价于挂在 API 上
+  const connectionConfig = buildConnections(connections)
+  if (Object.keys(connectionConfig).length > 0) config.connections = connectionConfig
+
+  const pre = buildProcessors(preProcessors)
+  if (pre.length > 0) config.pre_processors = pre
+
+  const post = buildProcessors(postProcessors)
+  if (post.length > 0) config.post_processors = post
+
+  const scriptConfig = buildScript(script)
+  if (scriptConfig) config.script = scriptConfig
+
+  return config
+}
+
+/** 把脚本草稿转成 script 段；未启用时不写，避免生成空配置 */
+export function buildScript(draft: ScriptDraft): Record<string, unknown> | null {
+  if (!draft.enabled) return null
+
+  const script: Record<string, unknown> = { engine: draft.engine }
+  const timeout = draft.timeout.trim()
+  if (timeout) script.timeout = timeout
+  if (draft.request.trim()) script.request = draft.request
+  if (draft.response.trim()) script.response = draft.response
+
+  if (draft.engine === 'exec') {
+    const command = draft.command
+      .split('\n')
+      .map(item => item.trim())
+      .filter(Boolean)
+    if (command.length > 0) {
+      const execConfig: Record<string, unknown> = { command }
+      const env = parseEnvLines(draft.env)
+      if (Object.keys(env).length > 0) execConfig.env = env
+      script.exec = execConfig
+    }
+  }
+  return script
+}
+
+/** 解析每行一个 KEY=VALUE 的环境变量 */
+export function parseEnvLines(text: string): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const index = trimmed.indexOf('=')
+    if (index <= 0) continue
+    result[trimmed.slice(0, index).trim()] = trimmed.slice(index + 1).trim()
+  }
+  return result
+}
+
+/** 脚本草稿的前置校验：返回错误文案，通过时返回 null */
+export function checkScript(draft: ScriptDraft): string | null {
+  if (!draft.enabled) return null
+
+  const timeout = draft.timeout.trim()
+  if (timeout && !/^[0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h)$/.test(timeout)) {
+    return `脚本超时格式不正确：${timeout}，例如 50ms / 1s`
+  }
+
+  if (!draft.request.trim() && !draft.response.trim()) {
+    return '脚本钩子已启用，但请求钩子与响应钩子都为空'
+  }
+
+  if (draft.engine === 'exec') {
+    const command = draft.command.split('\n').map(item => item.trim()).filter(Boolean)
+    if (command.length === 0) {
+      return 'exec 引擎需要填写启动命令，例如 python3 与 runner 路径'
+    }
+  }
+  return null
+}
+

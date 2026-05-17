@@ -1,0 +1,38 @@
+# buf 工作区：代码生成（buf.gen.yaml）、风格检查与兼容性检查共用这一份依赖声明
+# 模块根是 pb/：源文件平铺（business.proto / control.proto / stress.internal.proto），
+# 同属 proto 包 stress.v1，但通过各自的 go_package 生成到 apis/console、apis/control、apis
+#
+# [EN] buf workspace shared by code generation (buf.gen.yaml), lint and breaking checks. The module root
+# [EN] is pb/ with flat sources (business.proto / control.proto / stress.internal.proto), all in proto
+# [EN] package stress.v1 but generated into apis/console, apis/control and apis via per-file go_package.
+version: v2
+
+modules:
+  - path: pb
+
+# google/api/annotations.proto 的来源。具体 commit 钉在 buf.lock，升级跑 buf dep update
+# [EN] Where google/api annotations come from. The commit is pinned in buf.lock; upgrade with buf dep update
+deps:
+  - buf.build/googleapis/googleapis
+
+lint:
+  use:
+    - STANDARD
+  # 以下规则与平铺布局及 *.internal.proto 命名约定冲突，有意排除，其余 STANDARD 规则照常生效
+  # [EN] The rules below contradict the flat layout and the *.internal.proto naming convention; excluded on purpose
+  except:
+    # 只走 gRPC 的内部协议放 <服务>.internal.proto，这条规则不认文件名里的点
+    # [EN] Internal gRPC-only protocols live in <service>.internal.proto, and this rule rejects the dot in that name
+    - FILE_LOWER_SNAKE_CASE
+    # 源文件平铺在 pb/，而 proto 包名为 stress.v1
+    # [EN] Sources sit flat in pb/ while the proto package is stress.v1
+    - PACKAGE_DIRECTORY_MATCH
+    # 同属 stress.v1 的文件按业务/控制面/内部分别生成到 apis/console、apis/control、apis，go_package 各不相同
+    # [EN] Files in stress.v1 generate into apis/console, apis/control and apis, so go_package differs per file
+    - PACKAGE_SAME_GO_PACKAGE
+
+breaking:
+  # WIRE_JSON：线格式与 JSON 字段名都不能变，网关按 JSON 对外
+  # [EN] WIRE_JSON: neither the wire format nor the JSON names may change on a published contract
+  use:
+    - WIRE_JSON

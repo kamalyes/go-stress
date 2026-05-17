@@ -1,0 +1,30 @@
+# go-stress Kafka 灌压：热点倾斜（IN-02）
+# 20% 流量集中到 10 个热点会话键，其余均匀分布，制造单分区/单会话行锁争用
+protocol: kafka
+concurrency: 100
+duration: 60s
+timeout: 10s
+
+topic: stream.facts.group
+# 普通流量：2000 个虚拟会话
+key: "acct-{{randomInt 1 2000}}|chat-{{randomInt 1 2000}}"
+body: '{"id":"{{randomUUID}}","platform":"PLATFORM_WHATSAPP","group_id":"{{.chat_ref}}","text":"hello {{seq}}"}'
+
+kafka:
+  brokers: [127.0.0.1:9092]
+  acks: all
+  idempotent: true
+  # 20% 流量打热点键，按周期精确命中并在 10 个热点键间轮转
+  hot_key_ratio: 0.2
+  hot_keys:
+    - "hot-1|chat-1"
+    - "hot-2|chat-2"
+    - "hot-3|chat-3"
+    - "hot-4|chat-4"
+    - "hot-5|chat-5"
+    - "hot-6|chat-6"
+    - "hot-7|chat-7"
+    - "hot-8|chat-8"
+    - "hot-9|chat-9"
+    - "hot-10|chat-10"
+  allowed_topics: [stream.facts.group]

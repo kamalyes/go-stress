@@ -1,0 +1,38 @@
+# go-stress 本地压测脚本：Lua 动态签名
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+# 请求钩子按「实际发出的内容」算 HMAC，响应钩子把状态码与耗时记进变量
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 10
+requests: 100
+timeout: 5s
+
+variables:
+  # 密钥走变量：脚本里用 vars.app_secret 读取，换环境只改这一行
+  app_secret: "demo-secret"
+
+script:
+  engine: lua
+  timeout: 50ms
+  request: |
+    local ts = tostring(timestamp())
+    req.headers["X-Timestamp"] = ts
+    req.headers["X-Nonce"] = uuid()
+    -- 签名覆盖方法、路径、最终请求体与时间戳：内容一变签名就变
+    local payload = req.method .. "\n" .. req.url .. "\n" .. req.body .. "\n" .. ts
+    req.headers["X-Sign"] = hmacSHA256(vars.app_secret, payload)
+    vars.last_ts = ts
+  response: |
+    vars.last_status = tostring(resp.status)
+    vars.last_cost_ms = string.format("%.2f", resp.duration_ms)
+    if resp.status ~= 200 then
+      log("非 200 响应: " .. resp.status)
+    end
+
+apis:
+  - name: health
+    path: /api/health
+    method: GET
+    verify:
+      - type: STATUS_CODE
+        expect: "200"

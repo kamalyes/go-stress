@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: go-stress-master
+  labels:
+    app.kubernetes.io/name: go-stress
+    app.kubernetes.io/component: master
+---
+# Master 选主只需要自己那个 Lease 的读写权限
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: go-stress-leader-election
+  labels:
+    app.kubernetes.io/name: go-stress
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["go-stress-master"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: go-stress-leader-election
+  labels:
+    app.kubernetes.io/name: go-stress
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: go-stress-leader-election
+subjects:
+  - kind: ServiceAccount
+    name: go-stress-master

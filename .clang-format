@@ -1,0 +1,10 @@
+# Protobuf 格式化：保留行尾注释对齐，不按列宽折行
+# [EN] Protobuf formatting: keep trailing comments aligned and do not wrap on column width
+---
+Language: Proto
+BasedOnStyle: Google
+ColumnLimit: 0
+AlignTrailingComments: true
+SpacesBeforeTrailingComments: 2
+IndentWidth: 2
+Cpp11BracedListStyle: true

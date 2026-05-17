@@ -37,12 +37,20 @@ jobs:
       - name: 🔍 Vet Check
         run: go vet ./...
 
+      - name: 🧭 Boundary Check
+        run: go test ./internal/server/service -run '^Test(LowerLayers|Distributed|ServerImports|PkgImports)' -count=1 -v
+
+      - name: 🧹 golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+
       - name: 📦 Install gotestsum
         run: go install gotest.tools/gotestsum@${{ inputs.gotestsum-version }}
 
       - name: 🧪 Test with Coverage
         run: gotestsum -f testname -- ./... -race -count=1 -coverprofile=coverage -covermode=atomic -shuffle=on
-        continue-on-error: true
 
       - name: 📊 Generate Coverage Report
         if: always()

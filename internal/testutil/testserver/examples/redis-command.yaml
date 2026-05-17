@@ -1,0 +1,18 @@
+# go-stress Redis 命令压测：随机键写入带 TTL 的缓存
+protocol: redis
+concurrency: 50
+duration: 60s
+timeout: 5s
+
+# 整行命令支持引号包裹；{{.变量}} 与 {{函数}} 都会在发压前渲染
+command: "SET session:{{randomInt 1 100000}} {{randomUUID}} EX 60"
+
+redis:
+  addr: 127.0.0.1:6379
+  db: 0
+  # 并发 50 时连接池要跟上，避免每请求新建连接成为瓶颈
+  pool_size: 200
+  min_idle_conns: 20
+  dial_timeout: 2s
+  read_timeout: 2s
+  write_timeout: 2s

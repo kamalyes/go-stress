@@ -1,0 +1,26 @@
+# go-stress Redis 命令压测：按权重混合读/写/计数
+protocol: redis
+concurrency: 50
+duration: 60s
+timeout: 5s
+
+redis:
+  addr: 127.0.0.1:6379
+  db: 0
+  pool_size: 200
+
+apis:
+  - name: set_cache
+    weight: 5
+    command: "SET cache:{{randomInt 1 10000}} {{randomUUID}} EX 120"
+
+  - name: get_cache
+    weight: 3
+    command: "GET cache:{{randomInt 1 10000}}"
+
+  - name: incr_counter
+    weight: 2
+    command: INCR
+    # args 逐项渲染，参数内空格不会被拆开
+    args:
+      - "counter:{{randomInt 1 100}}"

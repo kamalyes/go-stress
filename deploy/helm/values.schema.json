@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "go-stress Helm values",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag"],
+      "properties": {
+        "repository": { "type": "string" },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
+        "pullSecrets": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "master": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "leaderElect": { "type": "boolean" },
+        "leaseName": { "type": "string" },
+        "probePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "apiToken": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "apiStrict": { "type": "boolean" },
+        "corsOrigins": { "type": "array", "items": { "type": "string" } },
+        "outputUrl": { "type": "string" },
+        "extraEnv": { "type": "array", "items": { "type": "object" } },
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "existingClaim": { "type": "string" },
+            "size": { "type": "string" },
+            "storageClass": { "type": "string" },
+            "accessMode": { "type": "string" },
+            "retention": { "type": "string" }
+          }
+        }
+      }
+    },
+    "slave": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "region": { "type": "string" },
+        "maxConcurrency": { "type": "integer", "minimum": 1 },
+        "abortOnMasterLost": { "type": "boolean" },
+        "extraEnv": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1 },
+        "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+      }
+    }
+  }
+}

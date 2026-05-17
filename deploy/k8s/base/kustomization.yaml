@@ -1,0 +1,10 @@
+# 基础清单：纯 YAML，无模板语法；kubectl apply -k 直接可用
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - master-rbac.yaml
+  - master-deployment.yaml
+  - master-service.yaml
+  - slave-deployment.yaml
+  - runs-pvc.yaml

@@ -77,6 +77,12 @@ build/
 bin/
 go-stress
 
+# 前端控制台：构建产物需要提交（go:embed 依赖），依赖目录不提交
+!web/dist/
+!web/dist/**
+node_modules/
+web/node_modules/
+
 # Test cache
 .cache/
 **/stress-report/**

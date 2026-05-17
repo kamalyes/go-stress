@@ -1,0 +1,22 @@
+# 生产形态：Master 双副本主备 + Slave 池 + HPA + ServiceMonitor
+# 用法：kubectl apply -k deploy/k8s/overlays/prod
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: stress
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - hpa.yaml
+  - servicemonitor.yaml
+
+images:
+  - name: ghcr.io/kamalyes/go-stress
+    newTag: latest
+
+replicas:
+  - name: go-stress-master
+    count: 2
+  - name: go-stress-slave
+    count: 5

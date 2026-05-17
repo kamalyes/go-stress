@@ -1,0 +1,16 @@
+# 依赖 Prometheus Operator 的 ServiceMonitor CRD；未安装时请从 kustomization 中移除本文件
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: go-stress-master
+  labels:
+    app.kubernetes.io/name: go-stress
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: go-stress
+      app.kubernetes.io/component: master
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

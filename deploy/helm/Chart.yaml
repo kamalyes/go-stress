@@ -1,0 +1,15 @@
+apiVersion: v2
+name: go-stress
+description: go-stress 分布式压测平台（Master 主备 + Slave 弹性节点池）
+type: application
+version: 0.1.0
+appVersion: "latest"
+keywords:
+  - stress-test
+  - load-testing
+  - performance
+home: https://github.com/kamalyes/go-stress
+sources:
+  - https://github.com/kamalyes/go-stress
+maintainers:
+  - name: kamalyes

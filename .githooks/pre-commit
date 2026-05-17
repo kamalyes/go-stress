@@ -1,0 +1,44 @@
+#!/bin/sh
+#
+# go-stress pre-commit：保证 web/dist 与 web/src 同步
+#
+# web/dist 是 go:embed 的编译输入，也是 go install / docker build 里的前端产物来源
+# 只改源码不提交产物，CI 的 Web Dist Sync 就会因为「产物与源码不一致」直接失败，
+# 所以这里在提交前重建一次，并把产物一起加入本次提交
+#
+# 启用（每个 clone 各做一次，不进配置文件）：
+#   git config core.hooksPath .githooks
+#
+# 只在前端源码/配置进入本提交时触发，纯后端提交不受影响
+
+set -e
+
+# 只看新增/修改/重命名的已暂存文件；删除不需要重建产物
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+need_build=0
+# web/src 或影响构建产物的配置变了才需要重建
+if echo "$staged" | grep -qE '^web/(src/|public/|index\.html|package\.json|pnpm-lock\.yaml|vite\.config\.|tsconfig[^/]*\.json)'; then
+    need_build=1
+fi
+
+if [ "$need_build" -eq 0 ]; then
+    exit 0
+fi
+
+if ! command -v pnpm >/dev/null 2>&1; then
+    echo "⚠️  未找到 pnpm，已跳过 web/dist 重建；CI 的 Web Dist Sync 可能会失败" >&2
+    exit 0
+fi
+
+echo "🏗️  检测到前端源码变更，正在重建 web/dist ..."
+cd web
+# 依赖没装过才 install：已装好时 pnpm build 只要几秒
+if [ ! -d node_modules ]; then
+    pnpm install --frozen-lockfile
+fi
+pnpm build
+cd ..
+
+git add web/dist
+echo "✅ 已把重建后的 web/dist 加入本次提交"
