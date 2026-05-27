@@ -53,6 +53,14 @@ type settingsInput struct {
 	ApprovalMode string `json:"approval_mode"`
 	// Models 可选模型列表；nil 表示不修改，空数组表示清空（回落到端点枚举）
 	Models []string `json:"models"`
+	// Channels 多模型通道；nil 表示不修改，空数组表示清空并退回单通道
+	Channels *[]llm.Channel `json:"channels"`
+	// DailyTokenLimit / MonthlyTokenLimit / SessionTokenLimit token 预算；nil 表示不修改，0 表示不限制
+	DailyTokenLimit   *int `json:"daily_token_limit"`
+	MonthlyTokenLimit *int `json:"monthly_token_limit"`
+	SessionTokenLimit *int `json:"session_token_limit"`
+	// Language 助手回复语言：zh-CN / zh-TW / en；留空表示不修改
+	Language string `json:"language"`
 }
 
 // HandleSettings GET 读配置（脱敏）、PUT 保存并热生效
@@ -77,15 +85,20 @@ func (s *Service) SettingsView() map[string]any {
 	s.mu.RUnlock()
 
 	return map[string]any{
-		"base_url":        settings.BaseURL,
-		"model":           settings.Model,
-		"max_steps":       settings.MaxSteps,
-		"timeout_seconds": int(settings.Timeout / time.Second),
-		"approval_mode":   s.ApprovalMode(),
-		"models":          settings.Models,
-		"api_key_set":     strings.TrimSpace(settings.APIKey) != "",
-		"source":          source,
-		"config_path":     s.settingsPath(),
+		"base_url":            settings.BaseURL,
+		"model":               settings.Model,
+		"max_steps":           settings.MaxSteps,
+		"timeout_seconds":     int(settings.Timeout / time.Second),
+		"approval_mode":       s.ApprovalMode(),
+		"models":              settings.Models,
+		"channels":            maskChannels(settings.Channels),
+		"api_key_set":         strings.TrimSpace(settings.APIKey) != "",
+		"daily_token_limit":   settings.DailyTokenLimit,
+		"monthly_token_limit": settings.MonthlyTokenLimit,
+		"session_token_limit": settings.SessionTokenLimit,
+		"language":            normalizeLanguage(settings.Language),
+		"source":              source,
+		"config_path":         s.settingsPath(),
 	}
 }
 
@@ -113,13 +126,18 @@ func (s *Service) updateSettings(w http.ResponseWriter, r *http.Request) {
 	if path != "" {
 		key := next.APIKey
 		stored := storedSettings{
-			BaseURL:        next.BaseURL,
-			APIKey:         &key,
-			Model:          next.Model,
-			MaxSteps:       next.MaxSteps,
-			TimeoutSeconds: int(next.Timeout / time.Second),
-			ApprovalMode:   next.ApprovalMode,
-			Models:         next.Models,
+			BaseURL:           next.BaseURL,
+			APIKey:            &key,
+			Model:             next.Model,
+			MaxSteps:          next.MaxSteps,
+			TimeoutSeconds:    int(next.Timeout / time.Second),
+			ApprovalMode:      next.ApprovalMode,
+			Models:            next.Models,
+			Channels:          next.Channels,
+			DailyTokenLimit:   next.DailyTokenLimit,
+			MonthlyTokenLimit: next.MonthlyTokenLimit,
+			SessionTokenLimit: next.SessionTokenLimit,
+			Language:          next.Language,
 			// 推荐词不在这个表单里改，原样带回去，免得保存模型配置时被清掉
 			Tips:      next.Tips,
 			UpdatedAt: s.now(),
@@ -217,7 +235,110 @@ func (s *Service) mergeInput(input settingsInput) (Settings, error) {
 		next.Models = normalizeModelList(input.Models, next.Model)
 	}
 
+	if input.Channels != nil {
+		channels, err := normalizeChannels(*input.Channels, current.Channels)
+		if err != nil {
+			return next, err
+		}
+		next.Channels = channels
+	}
+	if raw := strings.TrimSpace(input.Language); raw != "" {
+		normalized, ok := parseLanguage(raw)
+		if !ok {
+			return next, fmt.Errorf("回复语言只支持 zh-CN / zh-TW / en")
+		}
+		next.Language = normalized
+	}
+	if input.DailyTokenLimit != nil {
+		if *input.DailyTokenLimit < 0 {
+			return next, fmt.Errorf("每日 token 上限不能为负数")
+		}
+		next.DailyTokenLimit = *input.DailyTokenLimit
+	}
+	if input.MonthlyTokenLimit != nil {
+		if *input.MonthlyTokenLimit < 0 {
+			return next, fmt.Errorf("每月 token 上限不能为负数")
+		}
+		next.MonthlyTokenLimit = *input.MonthlyTokenLimit
+	}
+	if input.SessionTokenLimit != nil {
+		if *input.SessionTokenLimit < 0 {
+			return next, fmt.Errorf("单轮 token 上限不能为负数")
+		}
+		next.SessionTokenLimit = *input.SessionTokenLimit
+	}
+
 	return next, nil
+}
+
+// normalizeChannels 校验并归一通道列表，按 ID 保留旧密钥
+//
+// 界面回传的密钥是脱敏空值：留空时沿用同 ID 旧通道的密钥，避免「改个优先级把密钥抹掉」
+//
+// [EN] Validates channels and preserves existing API keys by channel ID when omitted.
+func normalizeChannels(input []llm.Channel, existing []llm.Channel) ([]llm.Channel, error) {
+	oldKeys := make(map[string]string, len(existing))
+	for _, channel := range existing {
+		if strings.TrimSpace(channel.ID) != "" {
+			oldKeys[channel.ID] = channel.APIKey
+		}
+	}
+	out := make([]llm.Channel, 0, len(input))
+	seen := make(map[string]bool, len(input))
+	for _, channel := range input {
+		channel.ID = strings.TrimSpace(channel.ID)
+		channel.Name = strings.TrimSpace(channel.Name)
+		channel.BaseURL = strings.TrimRight(strings.TrimSpace(channel.BaseURL), "/")
+		channel.Model = strings.TrimSpace(channel.Model)
+		channel.APIKey = strings.TrimSpace(channel.APIKey)
+		if channel.ID == "" && channel.BaseURL != "" && channel.Model != "" {
+			channel.ID = channel.BaseURL + "::" + channel.Model
+		}
+		if channel.ID == "" {
+			return nil, fmt.Errorf("通道缺少 ID（或 base_url + model）")
+		}
+		if seen[channel.ID] {
+			return nil, fmt.Errorf("通道 ID 重复: %s", channel.ID)
+		}
+		seen[channel.ID] = true
+		if !strings.HasPrefix(channel.BaseURL, "http://") && !strings.HasPrefix(channel.BaseURL, "https://") {
+			return nil, fmt.Errorf("通道 %s 的端点必须以 http:// 或 https:// 开头", channel.ID)
+		}
+		if channel.Model == "" {
+			return nil, fmt.Errorf("通道 %s 缺少模型名", channel.ID)
+		}
+		if channel.APIKey == "" {
+			channel.APIKey = oldKeys[channel.ID]
+		}
+		if channel.Weight <= 0 {
+			channel.Weight = 1
+		}
+		out = append(out, channel)
+	}
+	return out, nil
+}
+
+// maskChannels 通道脱敏视图：只暴露 api_key_set，不回传密钥原文
+//
+// [EN] Masked channel view exposing only api_key_set instead of the raw key.
+func maskChannels(channels []llm.Channel) []map[string]any {
+	out := make([]map[string]any, 0, len(channels))
+	for _, channel := range channels {
+		out = append(out, map[string]any{
+			"id":                channel.ID,
+			"name":              channel.Name,
+			"base_url":          channel.BaseURL,
+			"model":             channel.Model,
+			"roles":             channel.Roles,
+			"priority":          channel.Priority,
+			"weight":            channel.Weight,
+			"enabled":           channel.Enabled,
+			"failure_threshold": channel.FailureThreshold,
+			"cooldown_seconds":  channel.CooldownSeconds,
+			"api_key_set":       strings.TrimSpace(channel.APIKey) != "",
+		})
+	}
+	return out
 }
 
 // normalizeModelList 去空、去重、限长：当前模型始终排在第一位

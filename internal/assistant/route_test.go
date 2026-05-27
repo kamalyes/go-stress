@@ -173,11 +173,13 @@ func TestBuildMessagesSummarizesOldTurns(t *testing.T) {
 	messages, err := service.buildMessages(context.Background(), settings, model, "系统提示", turns)
 	require.NoError(t, err)
 
-	// system + 摘要 + 最近 12 条
-	require.Len(t, messages, 2+keepRecentTurns)
-	assert.Contains(t, messages[1].String(), "更早的对话摘要")
-	assert.Contains(t, messages[1].String(), "目标是压登录接口")
-	assert.Contains(t, messages[2].String(), "问题 9")
+	// system + 索引 + 摘要 + 最近 12 条
+	require.Len(t, messages, 3+keepRecentTurns)
+	assert.Contains(t, messages[1].String(), "会话索引")
+	assert.Contains(t, messages[1].String(), "问题 0")
+	assert.Contains(t, messages[2].String(), "更早的对话摘要")
+	assert.Contains(t, messages[2].String(), "目标是压登录接口")
+	assert.Contains(t, messages[3].String(), "问题 9")
 
 	// 同样的历史再来一次，必须命中缓存，不再请求模型
 	_, err = service.buildMessages(context.Background(), settings, model, "系统提示", turns)

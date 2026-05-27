@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kamalyes/go-logger"
@@ -44,10 +45,51 @@ func TestHandleAgentsListsRoles(t *testing.T) {
 	assert.NotEmpty(t, body.Agents[0]["description"])
 }
 
-func TestHandleAgentsRejectsPost(t *testing.T) {
+func TestHandleAgentsRejectsPut(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	newAgentsService().HandleAgents(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/assistant/agents", nil))
+	newAgentsService().HandleAgents(recorder, httptest.NewRequest(http.MethodPut, "/api/v1/assistant/agents", nil))
 	assert.Equal(t, http.StatusMethodNotAllowed, recorder.Code)
+}
+
+func TestHandleAgentsUpsertCopyAndDelete(t *testing.T) {
+	service := newAgentsService()
+
+	body := strings.NewReader(`{"name":"custom-role","title":"自定义","system_prompt":"你是自定义角色","tools":["workspace_read"],"max_steps":6,"token_budget":2000}`)
+	recorder := httptest.NewRecorder()
+	service.HandleAgents(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/assistant/agents", body))
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	copyBody := strings.NewReader(`{"name":"copied-role","copy_from":"explore"}`)
+	copyRecorder := httptest.NewRecorder()
+	service.HandleAgents(copyRecorder, httptest.NewRequest(http.MethodPost, "/api/v1/assistant/agents", copyBody))
+	require.Equal(t, http.StatusOK, copyRecorder.Code)
+
+	listRecorder := httptest.NewRecorder()
+	service.HandleAgents(listRecorder, httptest.NewRequest(http.MethodGet, "/api/v1/assistant/agents", nil))
+	require.Equal(t, http.StatusOK, listRecorder.Code)
+	var listed struct {
+		Agents []map[string]any `json:"agents"`
+	}
+	require.NoError(t, json.Unmarshal(listRecorder.Body.Bytes(), &listed))
+	require.Len(t, listed.Agents, 6)
+
+	// 内置角色不可删
+	builtinRecorder := httptest.NewRecorder()
+	service.HandleAgents(builtinRecorder, httptest.NewRequest(http.MethodDelete, "/api/v1/assistant/agents?name=explore", nil))
+	assert.Equal(t, http.StatusBadRequest, builtinRecorder.Code)
+
+	deleteRecorder := httptest.NewRecorder()
+	service.HandleAgents(deleteRecorder, httptest.NewRequest(http.MethodDelete, "/api/v1/assistant/agents?name=custom-role", nil))
+	require.Equal(t, http.StatusOK, deleteRecorder.Code)
+	_, ok := service.agents.Get("custom-role")
+	assert.False(t, ok)
+}
+
+func TestEffectiveRoleAppendsSkillPrompt(t *testing.T) {
+	service := newAgentsService()
+	role := service.effectiveRole(agent.Role{Name: "r", SystemPrompt: "基础", Skills: []string{"report", "not-exist"}})
+	assert.Contains(t, role.SystemPrompt, "基础")
+	assert.Contains(t, role.SystemPrompt, "当前技能")
 }
 
 func TestAgentTracerMapsEvents(t *testing.T) {

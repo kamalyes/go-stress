@@ -21,6 +21,15 @@ const ELEMENT_IDS = {
   ELAPSED: 'elapsed',
   TEST_DURATION: 'test-duration',
   
+  // 目标闸门
+  GOAL_BANNER: 'goal-banner',
+
+  // 失败证据链
+  EVIDENCE_SECTION: 'evidenceSection',
+  EVIDENCE_LIST: 'evidence-list',
+  EVIDENCE_FILTER: 'evidenceFilter',
+  EVIDENCE_COUNT: 'evidenceCount',
+
   // 容器元素
   FILE_LOADER: 'fileLoader',
   METRICS_GRID: 'metricsGrid',
@@ -1020,8 +1029,227 @@ function filterDetailsDebounced() {
   }, 200);
 }
 
+// ============ 目标闸门展示 ============
+// renderGoalBanner 按 goal 字段渲染达成卡片；未配置目标（skipped）时隐藏
+function renderGoalBanner(goal) {
+  const host = document.getElementById(ELEMENT_IDS.GOAL_BANNER);
+  if (!host) return;
+  host.textContent = "";
+  if (!goal || !goal.status || goal.status === "skipped") {
+    host.style.display = "none";
+    return;
+  }
+
+  const palette = {
+    met: { color: "#15803d", bg: "rgba(22, 163, 74, 0.10)", border: "rgba(22, 163, 74, 0.35)", label: "目标达成" },
+    unmet: { color: "#b91c1c", bg: "rgba(220, 38, 38, 0.10)", border: "rgba(220, 38, 38, 0.35)", label: "目标未达成" },
+  };
+  const tone = palette[goal.status] || palette.unmet;
+  host.style.display = "flex";
+  host.style.flexDirection = "column";
+  host.style.gap = "6px";
+  host.style.padding = "12px 16px";
+  host.style.marginBottom = "16px";
+  host.style.borderRadius = "12px";
+  host.style.border = "1px solid " + tone.border;
+  host.style.background = tone.bg;
+
+  const head = document.createElement("div");
+  head.style.display = "flex";
+  head.style.alignItems = "center";
+  head.style.gap = "10px";
+  head.style.fontWeight = "600";
+  head.style.color = tone.color;
+  const badge = document.createElement("span");
+  badge.textContent = tone.label;
+  head.appendChild(badge);
+  const summary = document.createElement("span");
+  summary.textContent = goal.summary || "";
+  summary.style.fontWeight = "400";
+  summary.style.color = "var(--foreground, #0f172a)";
+  head.appendChild(summary);
+  host.appendChild(head);
+
+  const criteria = Array.isArray(goal.criteria) ? goal.criteria : [];
+  if (criteria.length > 0) {
+    const list = document.createElement("div");
+    list.style.display = "flex";
+    list.style.flexWrap = "wrap";
+    list.style.gap = "8px";
+    criteria.forEach((item) => {
+      const chip = document.createElement("span");
+      const ok = !!item.passed;
+      chip.textContent =
+        (ok ? "✅ " : "❌ ") +
+        (item.metric || "") + " " + (item.condition || "") +
+        "（实际 " + Number(item.actual || 0).toFixed(2) + "）";
+      chip.style.fontSize = "12px";
+      chip.style.padding = "2px 8px";
+      chip.style.borderRadius = "999px";
+      chip.style.background = "var(--card, #ffffff)";
+      chip.style.border = "1px solid " + (ok ? "rgba(22, 163, 74, 0.35)" : "rgba(220, 38, 38, 0.35)");
+      chip.style.color = ok ? "#15803d" : "#b91c1c";
+      list.appendChild(chip);
+    });
+    host.appendChild(list);
+  }
+}
+
+// ============ 失败证据链 ============
+// renderEvidence 渲染失败样本证据：报文、断言与复现命令，支持正文检索与命中计数
+function renderEvidence(data) {
+  const section = document.getElementById(ELEMENT_IDS.EVIDENCE_SECTION);
+  const list = document.getElementById(ELEMENT_IDS.EVIDENCE_LIST);
+  const filter = document.getElementById(ELEMENT_IDS.EVIDENCE_FILTER);
+  const counter = document.getElementById(ELEMENT_IDS.EVIDENCE_COUNT);
+  if (!section || !list) return;
+
+  const samples = (data && Array.isArray(data.failure_samples)) ? data.failure_samples : [];
+  list.textContent = "";
+  if (samples.length === 0) {
+    section.style.display = "none";
+    return;
+  }
+  section.style.display = "";
+
+  const pretty = (value) => {
+    if (value === undefined || value === null || value === "") return "（空）";
+    if (typeof value === "string") {
+      try {
+        return JSON.stringify(JSON.parse(value), null, 2);
+      } catch (_) {
+        return value;
+      }
+    }
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch (_) {
+      return String(value);
+    }
+  };
+
+  const makeBlock = (title, content) => {
+    const wrap = document.createElement("div");
+    wrap.style.marginTop = "8px";
+    const label = document.createElement("div");
+    label.textContent = title;
+    label.style.fontSize = "12px";
+    label.style.fontWeight = "600";
+    label.style.color = "var(--muted-foreground, #64748b)";
+    wrap.appendChild(label);
+    const pre = document.createElement("pre");
+    pre.textContent = content;
+    pre.style.margin = "4px 0 0";
+    pre.style.padding = "8px 10px";
+    pre.style.borderRadius = "8px";
+    pre.style.background = "var(--muted, #f1f5f9)";
+    pre.style.fontSize = "12px";
+    pre.style.whiteSpace = "pre-wrap";
+    pre.style.wordBreak = "break-all";
+    pre.style.maxHeight = "220px";
+    pre.style.overflow = "auto";
+    wrap.appendChild(pre);
+    return wrap;
+  };
+
+  samples.forEach((sample, index) => {
+    const card = document.createElement("div");
+    card.className = "api-sample evidence-card";
+    card.dataset.index = String(index);
+    card.style.marginBottom = "10px";
+    card.style.padding = "12px";
+    card.style.borderRadius = "10px";
+    card.style.border = "1px solid var(--border, #e2e8f0)";
+
+    const head = document.createElement("div");
+    head.style.display = "flex";
+    head.style.flexWrap = "wrap";
+    head.style.gap = "8px";
+    head.style.alignItems = "center";
+    head.style.fontSize = "13px";
+    const title = document.createElement("strong");
+    title.textContent = `#${index + 1} ${sample.method || ""} ${sample.url || ""}`.trim();
+    head.appendChild(title);
+    const status = document.createElement("span");
+    status.textContent = `状态 ${sample.status_code || 0}`;
+    status.style.color = sample.status_code >= 400 ? "#b91c1c" : "inherit";
+    head.appendChild(status);
+    const duration = document.createElement("span");
+    duration.textContent = `耗时 ${Number(sample.duration || 0) / 1e6} ms`;
+    head.appendChild(duration);
+    if (sample.trace_id) {
+      const trace = document.createElement("span");
+      trace.textContent = `trace ${sample.trace_id}`;
+      trace.style.color = "var(--muted-foreground, #64748b)";
+      head.appendChild(trace);
+    }
+    if (sample.error) {
+      const err = document.createElement("span");
+      err.textContent = sample.error;
+      err.style.color = "#b91c1c";
+      head.appendChild(err);
+    }
+    card.appendChild(head);
+
+    const failedVerifications = (Array.isArray(sample.verifications) ? sample.verifications : [])
+      .filter((item) => !item.success && !item.skipped);
+    if (failedVerifications.length > 0) {
+      card.appendChild(makeBlock(
+        `断言未通过（${failedVerifications.length}）`,
+        failedVerifications.map((item) => `${item.type || ""} ${item.field || ""} ${item.message || ""}`.trim()).join("\n")
+      ));
+    }
+    card.appendChild(makeBlock("请求头", pretty(sample.headers)));
+    card.appendChild(makeBlock("请求体", pretty(sample.body)));
+    card.appendChild(makeBlock("响应头", pretty(sample.response_headers)));
+    card.appendChild(makeBlock("响应体", pretty(sample.response_body)));
+
+    if (sample.curl) {
+      const curlBlock = makeBlock("复现命令（敏感请求头已脱敏）", sample.curl);
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "btn btn-sm";
+      copy.textContent = "复制命令";
+      copy.style.marginTop = "6px";
+      copy.addEventListener("click", () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(sample.curl).then(() => {
+            copy.textContent = "已复制";
+            setTimeout(() => { copy.textContent = "复制命令"; }, 1500);
+          }).catch(() => {});
+        }
+      });
+      curlBlock.appendChild(copy);
+      card.appendChild(curlBlock);
+    }
+
+    list.appendChild(card);
+  });
+
+  const applyFilter = () => {
+    const keyword = (filter && filter.value ? filter.value : "").trim().toLowerCase();
+    let matched = 0;
+    Array.from(list.children).forEach((card) => {
+      const hit = !keyword || (card.textContent || "").toLowerCase().includes(keyword);
+      card.style.display = hit ? "" : "none";
+      if (hit) matched++;
+    });
+    if (counter) {
+      counter.textContent = keyword
+        ? `匹配 ${matched} / ${samples.length} 条`
+        : `共 ${samples.length} 条失败样本`;
+    }
+  };
+  if (filter) {
+    filter.oninput = applyFilter;
+  }
+  applyFilter();
+}
+
 // ============ 静态模式数据更新 ============
 function updateStaticMetrics(data) {
+  renderGoalBanner(data && data.goal);
+  renderEvidence(data);
   const setTextContent = (id, value) => {
     const elem = document.getElementById(id);
     if (elem) elem.textContent = value;
@@ -1853,6 +2081,10 @@ window.switchDetailTab = function(event, tabId) {
 if (isRealtime) {
   // 实时模式 - 更新指标
   window.updateMetrics = function (data) {
+    renderGoalBanner(data && data.goal);
+    if (data && Array.isArray(data.failure_samples)) {
+      renderEvidence(data);
+    }
     document.getElementById(ELEMENT_IDS.TOTAL_REQUESTS).textContent = data.total_requests || 0;
     document.getElementById(ELEMENT_IDS.SUCCESS_REQUESTS).textContent =
       data.success_requests || 0;

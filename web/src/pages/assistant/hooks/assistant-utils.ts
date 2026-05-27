@@ -4,6 +4,13 @@ export function formatTokens(tokens: number): string {
   return `${(tokens / 1000).toFixed(1)}k`
 }
 
+/** 估算费用（美元）：小于 1 分保留四位小数，避免小额显示成 0 */
+export function formatCost(cost?: number): string {
+  const value = typeof cost === 'number' && Number.isFinite(cost) ? cost : 0
+  if (value > 0 && value < 0.01) return `$${value.toFixed(4)}`
+  return `$${value.toFixed(2)}`
+}
+
 /** 一轮对话的总耗时：不到 1 分钟按秒，超过按分秒 */
 export function formatTurnDuration(milliseconds: number): string {
   if (milliseconds < 1000) return `${milliseconds}ms`

@@ -4,6 +4,7 @@
 
 import { BaseAPI, type RequestArgs } from '../base';
 
+import type { ApiHttpBody } from '../models/api/common';
 import type {
   CaseServiceAddCaseStepsBody,
   CaseServiceCommitCaseBody,
@@ -25,6 +26,7 @@ import type {
   V1CaseBatchResult,
   V1CaseDebugResult,
   V1CasePreview,
+  V1CaseTestType,
   V1CaseValidation,
   V1CommitCaseResponse,
   V1CreateCaseFromDefsRequest,
@@ -40,10 +42,13 @@ import type {
   V1DiffCaseResponse,
   V1DiffCaseSnapshotResponse,
   V1GetCaseResponse,
+  V1ImportCaseAssetsRequest,
+  V1ImportCaseAssetsResponse,
   V1ImportCasesGitRequest,
   V1ImportCasesResult,
   V1ImportCasesSwaggerRequest,
   V1ImportCasesZipRequest,
+  V1ListCaseAssetsResponse,
   V1ListCaseReferencesResponse,
   V1ListCaseRevisionsResponse,
   V1ListCaseRunsResponse,
@@ -51,6 +56,7 @@ import type {
   V1ListCasesResponse,
   V1ListSwaggerSchedulesResponse,
   V1PreviewCaseSyncResponse,
+  V1PriorityLevel,
   V1RestoreCaseSnapshotResponse,
   V1RevertCaseResponse,
   V1RunCaseResponse,
@@ -59,10 +65,116 @@ import type {
   V1SwaggerImportResponse,
   V1SyncCaseAPIResponse,
   V1SyncSwaggerScheduleResponse,
+  V1UpdateCaseAssetRequest,
+  V1UpdateCaseAssetResponse,
   V1UpdateCaseResponse,
 } from '../models/v1/common';
 
 export class CaseServiceApi extends BaseAPI {
+  /**
+   * @summary 用例资产台账列表
+   * [EN] Lists case assets with optional filters
+   * @param params.suite 套件过滤 | [EN] suite filter
+   * @param params.priority 优先级过滤 | [EN] priority filter
+   *
+   * - PRIORITY_LEVEL_UNSPECIFIED: 未设置 | [EN] unset
+   * - PRIORITY_LEVEL_P0: P0 最高 | [EN] P0 highest
+   * - PRIORITY_LEVEL_P1: P1 | [EN] P1
+   * - PRIORITY_LEVEL_P2: P2 | [EN] P2
+   * - PRIORITY_LEVEL_P3: P3 最低 | [EN] P3 lowest
+   * @param params.testType 测试类型过滤 | [EN] test type filter
+   *
+   * - CASE_TEST_TYPE_UNSPECIFIED: 未设置 | [EN] unset
+   * - CASE_TEST_TYPE_API: 接口测试 | [EN] API test
+   * - CASE_TEST_TYPE_FUNCTIONAL: 功能测试 | [EN] functional test
+   * - CASE_TEST_TYPE_PERFORMANCE: 性能测试 | [EN] performance test
+   * - CASE_TEST_TYPE_INTEGRATION: 集成测试 | [EN] integration test
+   * @param options Override http request option.
+   */
+  async listCaseAssets(
+    params: {
+      suite?: string;
+      priority?: V1PriorityLevel;
+      testType?: V1CaseTestType;
+    },
+    options: RequestArgs = {},
+  ): Promise<V1ListCaseAssetsResponse> {
+    const response = await this.request<V1ListCaseAssetsResponse>({
+      ...options,
+      method: 'GET',
+      url: `/api/v1/case-assets`,
+      params: {
+        suite: params.suite,
+        priority: params.priority,
+        test_type: params.testType,
+      },
+      headers: { ...(options.headers ?? {}), ...{} },
+    });
+    return response;
+  }
+
+  /**
+   * @summary 更新用例资产属性
+   * [EN] Updates case asset attributes
+   * @param params.body [EN] Request to update case asset attributes.
+   * @param options Override http request option.
+   */
+  async updateCaseAsset(
+    params: { body: V1UpdateCaseAssetRequest },
+    options: RequestArgs = {},
+  ): Promise<V1UpdateCaseAssetResponse> {
+    const response = await this.request<V1UpdateCaseAssetResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/case-assets`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 导出用例资产 CSV（Excel 兼容，带 BOM）
+   * [EN] Exports case assets as Excel-compatible CSV
+   * @param params.suite 套件过滤 | [EN] suite filter
+   * @param options Override http request option.
+   */
+  async exportCaseAssets(
+    params: { suite?: string },
+    options: RequestArgs = {},
+  ): Promise<ApiHttpBody> {
+    const response = await this.request<ApiHttpBody>({
+      ...options,
+      method: 'GET',
+      url: `/api/v1/case-assets/export`,
+      params: { suite: params.suite },
+      headers: { ...(options.headers ?? {}), ...{} },
+    });
+    return response;
+  }
+
+  /**
+   * @summary 导入用例资产 CSV 新建用例
+   * [EN] Imports case assets from CSV and creates cases
+   * @param params.body [EN] Request to import case assets from CSV.
+   * @param options Override http request option.
+   */
+  async importCaseAssets(
+    params: { body: V1ImportCaseAssetsRequest },
+    options: RequestArgs = {},
+  ): Promise<V1ImportCaseAssetsResponse> {
+    const response = await this.request<V1ImportCaseAssetsResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/case-assets/import`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
   /**
    * @summary 用例列表
    * [EN] Lists cases

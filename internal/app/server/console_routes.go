@@ -14,12 +14,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
 	controlpb "github.com/kamalyes/go-stress/apis/control"
 	"github.com/kamalyes/go-stress/internal/distributed/control"
 	"github.com/kamalyes/go-stress/internal/infra/gateway"
+	"github.com/kamalyes/go-stress/internal/server/service/common"
+	"google.golang.org/grpc/metadata"
 )
 
 // buildHandler 构造控制台根处理器
@@ -35,15 +38,51 @@ func (hs *consoleServer) buildHandler() (http.Handler, error) {
 	hs.registerAssistantRoutes(pages)
 	hs.registerPageRoutes(pages)
 
-	routes := gateway.NewMux(true, runtime.WithRoutingErrorHandler(
-		func(ctx context.Context, mux *runtime.ServeMux, marshaler runtime.Marshaler, w http.ResponseWriter, r *http.Request, httpStatus int) {
-			if httpStatus == http.StatusNotFound {
-				pages.ServeHTTP(w, r)
-				return
+	routes := gateway.NewMux(true,
+		runtime.WithRoutingErrorHandler(
+			func(ctx context.Context, mux *runtime.ServeMux, marshaler runtime.Marshaler, w http.ResponseWriter, r *http.Request, httpStatus int) {
+				if httpStatus == http.StatusNotFound {
+					pages.ServeHTTP(w, r)
+					return
+				}
+				if httpStatus == http.StatusMethodNotAllowed {
+					// 方法不匹配按 HTTP 语义返回 405，而不是默认路由错误的 501
+					// [EN] Method mismatch returns 405 per HTTP semantics instead of the default 501.
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusMethodNotAllowed)
+					_, _ = w.Write([]byte(`{"code":12, "message":"Method Not Allowed", "details":[]}`))
+					return
+				}
+				runtime.DefaultRoutingErrorHandler(ctx, mux, marshaler, w, r, httpStatus)
+			},
+		),
+		// 鉴权与审计需要原始请求信息：令牌、方法、路径、来源地址与是否 TLS
+		// [EN] Auth and audit need the original request details: token, method, path, remote address and TLS.
+		runtime.WithMetadata(func(_ context.Context, r *http.Request) metadata.MD {
+			md := metadata.Pairs(
+				common.MetadataAuthToken, extractToken(r),
+				common.MetadataRequestMethod, r.Method,
+				common.MetadataRequestPath, r.URL.Path,
+				common.MetadataRemoteAddr, r.RemoteAddr,
+			)
+			if r.TLS != nil {
+				md.Set(common.MetadataTLS, "1")
 			}
-			runtime.DefaultRoutingErrorHandler(ctx, mux, marshaler, w, r, httpStatus)
-		},
-	))
+			return md
+		}),
+		// 登录 Cookie 与文件下载头直接透传，其余元数据头保持默认前缀
+		// [EN] Pass login cookies and download headers through directly; other metadata keeps the default prefix.
+		runtime.WithOutgoingHeaderMatcher(func(key string) (string, bool) {
+			switch strings.ToLower(key) {
+			case "set-cookie":
+				return "Set-Cookie", true
+			case "content-disposition":
+				return "Content-Disposition", true
+			default:
+				return runtime.MetadataHeaderPrefix + key, true
+			}
+		}),
+	)
 
 	ctx := context.Background()
 	if hs.svc != nil {
@@ -71,6 +110,30 @@ func (hs *consoleServer) buildHandler() (http.Handler, error) {
 			}},
 			{"积木流程", func() error {
 				return consolepb.RegisterFlowServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"鉴权", func() error {
+				return consolepb.RegisterAuthServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"报告交付", func() error {
+				return consolepb.RegisterReportServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"需求评审", func() error {
+				return consolepb.RegisterRequirementServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"证据回归", func() error {
+				return consolepb.RegisterRegressionServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"出口治理", func() error {
+				return consolepb.RegisterEgressServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"资产图", func() error {
+				return consolepb.RegisterGraphServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"长稳韧性", func() error {
+				return consolepb.RegisterResilienceServiceHandlerServer(ctx, routes, hs.svc)
+			}},
+			{"控制台更新", func() error {
+				return consolepb.RegisterUpdateServiceHandlerServer(ctx, routes, hs.svc)
 			}},
 		}
 		for _, registration := range registrations {
@@ -111,17 +174,38 @@ func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/assistant/sessions", hs.assistant.HandleSessions)
 	mux.HandleFunc("/api/v1/assistant/sessions/", hs.assistant.HandleSession)
 	mux.HandleFunc("/api/v1/assistant/skills", hs.assistant.HandleSkills)
-	// 外部技能导入：复用 MCP 的 skill_import
+	// 技能导入：含 dir/files 走技能包平铺注册并套用默认沙箱，其余复用 MCP skill_import
 	mux.HandleFunc("/api/v1/assistant/skills/import", hs.assistant.HandleSkillImport)
 	// 工具清单与 MCP 接入信息：「工具与技能」页用
 	mux.HandleFunc("/api/v1/assistant/tools", hs.assistant.HandleTools)
 	// 子 agent 角色清单：输入框角色选择器据此渲染
 	mux.HandleFunc("/api/v1/assistant/agents", hs.assistant.HandleAgents)
+	// 工具路由统计与权重：按意图裁剪工具子集后仍可查看每个工具的调用表现
+	mux.HandleFunc("/api/v1/assistant/tool-router", hs.assistant.HandleToolRouter)
 	mux.HandleFunc("/api/v1/assistant/memory", hs.assistant.HandleMemory)
 	mux.HandleFunc("/api/v1/assistant/approvals/", hs.assistant.HandleApproval)
 	mux.HandleFunc("/api/v1/assistant/approval-mode", hs.assistant.HandleApprovalMode)
+	// 规则化审批策略：按工具、命令、路径、域名与风险级别决定 allow / deny / ask
+	mux.HandleFunc("/api/v1/assistant/approval-policies", hs.assistant.HandleApprovalPolicies)
+	// 试跑失败自愈：查看诊断、应用补丁复跑与回滚
+	mux.HandleFunc("/api/v1/assistant/heals/", hs.assistant.HandleHeal)
+	// 远程 MCP 管理：登记服务、工具发现、启停与连通测试
+	if hs.toolbox != nil {
+		mux.HandleFunc("/api/v1/mcp/remote", hs.toolbox.HandleRemoteMCP)
+		mux.HandleFunc("/api/v1/mcp/remote/test", hs.toolbox.HandleRemoteMCPTest)
+	}
+	// Token 用量统计：按模型、今日与用量最高的会话聚合
+	mux.HandleFunc("/api/v1/assistant/usage", hs.assistant.HandleUsage)
+	// 多模型通道管理与运行统计
+	mux.HandleFunc("/api/v1/assistant/channels", hs.assistant.HandleChannels)
+	// 文档级知识库：上传/导入、列表、检索测试与删除
+	mux.HandleFunc("/api/v1/assistant/knowledge", hs.assistant.HandleKnowledge)
 	mux.HandleFunc("/api/v1/assistant/models", hs.assistant.HandleModels)
 	mux.HandleFunc("/api/v1/assistant/model", hs.assistant.HandleModel)
+	// 模型目录：内置 Provider / 模型 / 别名 / 角色回退链与用户覆盖合并结果
+	mux.HandleFunc("/api/v1/assistant/model-catalog", hs.assistant.HandleModelCatalog)
+	// 通知中心：任务、更新、审批等事件的内置通知列表与已读/删除操作
+	mux.HandleFunc("/api/v1/assistant/notifications", hs.assistant.HandleNotifications)
 	// 停止单条工具调用：卡住的命令单独停，不必中止整轮对话
 	mux.HandleFunc("/api/v1/assistant/tools/", hs.assistant.HandleCancelTool)
 	// 实时画面：状态轮询 + 推流 + 真实窗口切换
@@ -140,6 +224,8 @@ func (hs *consoleServer) registerPageRoutes(mux *http.ServeMux) {
 
 	// 报告产物静态服务：/runs/<run_id>/index.html
 	mux.Handle("/runs/", hs.runFilesHandler())
+	// 操作审计：登录、配置、用例、计划、密钥、审批与更新的最近记录
+	mux.HandleFunc("/api/v1/audit", hs.handleAudit)
 
 	// 分布式管理页面（React 构建产物，前端路由由 index.html 兜底）
 	mux.HandleFunc("/", hs.handleIndex)

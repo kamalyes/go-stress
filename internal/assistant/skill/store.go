@@ -260,6 +260,7 @@ func (s *Skill) UnmarshalYAML(node *yaml.Node) error {
 		Kind         string   `yaml:"kind"`
 		Mode         string   `yaml:"mode"`
 		Instructions string   `yaml:"instructions"`
+		Sandbox      *Sandbox `yaml:"sandbox"`
 	}
 	if err := node.Decode(&raw); err != nil {
 		return err
@@ -272,6 +273,7 @@ func (s *Skill) UnmarshalYAML(node *yaml.Node) error {
 	s.Kind = raw.Kind
 	s.Mode = raw.Mode
 	s.instructions = raw.Instructions
+	s.Sandbox = raw.Sandbox
 	return nil
 }
 
@@ -286,6 +288,7 @@ func (s Skill) MarshalYAML() (any, error) {
 		Kind         string   `yaml:"kind,omitempty"`
 		Mode         string   `yaml:"mode,omitempty"`
 		Instructions string   `yaml:"instructions"`
+		Sandbox      *Sandbox `yaml:"sandbox,omitempty"`
 	}{
 		Name:         s.Name,
 		Title:        s.Title,
@@ -295,6 +298,7 @@ func (s Skill) MarshalYAML() (any, error) {
 		Kind:         s.Kind,
 		Mode:         s.Mode,
 		Instructions: s.instructions,
+		Sandbox:      s.Sandbox,
 	}, nil
 }
 

@@ -15,17 +15,27 @@ import "strings"
 // Role 一个子 agent 角色定义
 type Role struct {
 	// Name 角色名，模型通过 task(role=...) 指定
-	Name string
+	Name string `json:"name"`
 	// Title 展示名
-	Title string
+	Title string `json:"title,omitempty"`
 	// Description 一句话说明适用场景
-	Description string
+	Description string `json:"description,omitempty"`
 	// SystemPrompt 角色系统提示词
-	SystemPrompt string
+	SystemPrompt string `json:"system_prompt"`
 	// Tools 工具白名单；为空表示继承父会话全部工具
-	Tools []string
+	Tools []string `json:"tools,omitempty"`
+	// Model 模型通道角色：main / agent / embedding 或通道自定义角色，空表示默认
+	Model string `json:"model,omitempty"`
+	// Skills 额外注入的技能名（斜杠命令名），只在该角色执行时生效
+	Skills []string `json:"skills,omitempty"`
 	// MaxSteps 最大模型步数，0 表示用默认值
-	MaxSteps int
+	MaxSteps int `json:"max_steps,omitempty"`
+	// TimeoutSeconds 单次子任务超时秒数，0 表示用默认值
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+	// TokenBudget 单次子任务 token 预算，0 表示不限制
+	TokenBudget int `json:"token_budget,omitempty"`
+	// Builtin 是否内置角色：内置角色可改可复制不可删
+	Builtin bool `json:"builtin,omitempty"`
 }
 
 // defaultRoles 内置角色：覆盖「查、改、审、运维」四类常见子任务

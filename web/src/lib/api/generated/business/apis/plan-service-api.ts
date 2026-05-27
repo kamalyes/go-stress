@@ -14,6 +14,7 @@ import type {
   V1CreatePlanResponse,
   V1DeletePlanResponse,
   V1GetPlanResponse,
+  V1GetPlanTrendResponse,
   V1ListPlansResponse,
   V1RunPlanResponse,
   V1StopPlanResponse,
@@ -160,6 +161,27 @@ export class PlanServiceApi extends BaseAPI {
       params: {},
       headers: { ...(options.headers ?? {}), ...{} },
       data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 计划运行趋势：最近任务的成功率、QPS、p95 与失败原因
+   * [EN] Recent run trend of a plan: success rate, QPS, p95 and top errors
+   * @param params.planId 计划 ID | [EN] plan ID
+   * @param params.limit 最近运行条数 | [EN] recent run count
+   * @param options Override http request option.
+   */
+  async getPlanTrend(
+    params: { planId?: string; limit?: number },
+    options: RequestArgs = {},
+  ): Promise<V1GetPlanTrendResponse> {
+    const response = await this.request<V1GetPlanTrendResponse>({
+      ...options,
+      method: 'GET',
+      url: `/api/v1/plans/trend`,
+      params: { plan_id: params.planId, limit: params.limit },
+      headers: { ...(options.headers ?? {}), ...{} },
     });
     return response;
   }

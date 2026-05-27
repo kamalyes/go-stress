@@ -16,6 +16,7 @@ import type {
   V1FlowProcessorConfig,
   V1FlowScriptConfig,
   V1FlowThinkTimeConfig,
+  V1PlanGoal,
   V1PlanStage,
   V1PlanTrigger,
   V1SqlAssistMode,
@@ -507,6 +508,10 @@ export interface PlanServiceUpdatePlanBody {
    */
   folder_id?: string;
   /**
+   * 目标闸门：可验收标准 | [EN] goal gate criteria
+   */
+  goal?: V1PlanGoal;
+  /**
    * 计划名称 | [EN] plan name
    */
   name?: string;
@@ -526,4 +531,18 @@ export interface PlanServiceUpdatePlanBody {
    * 触发方式 | [EN] trigger rule
    */
   trigger?: V1PlanTrigger;
+}
+
+/**
+ * [EN] Request to convert requirement drafts into formal cases.
+ */
+export interface RequirementServiceConvertRequirementBody {
+  /**
+   * 指定草稿子集，空表示全部 | [EN] draft subset, empty means all
+   */
+  draft_ids?: Array<string>;
+  /**
+   * 目标目录 ID | [EN] target folder ID
+   */
+  folder_id?: string;
 }

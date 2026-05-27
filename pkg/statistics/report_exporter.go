@@ -52,8 +52,30 @@ func (e *ReportExporter) ExportHTML(totalTime time.Duration, filename string) er
 
 // ExportHTMLWithLimit 导出HTML报告（指定详情导出数量）
 func (e *ReportExporter) ExportHTMLWithLimit(totalTime time.Duration, filename string, detailsLimit int) error {
+	return e.exportHTML(totalTime, filename, detailsLimit, nil)
+}
+
+// ExportHTMLWithOverlay 导出 HTML 报告，并用运行期结论覆盖构建报告中的同名字段
+//
+// 达标线、目标闸门、基线与收尾结果都在收集器之外算出来，构建器无从得知；
+// 不叠加就会导致「终端判红、报告页却看不到为什么」
+//
+// [EN] Exports the HTML report while overlaying run-time conclusions (thresholds, goal,
+// [EN] baseline, hook) that the collector-backed builder cannot know about.
+func (e *ReportExporter) ExportHTMLWithOverlay(totalTime time.Duration, filename string, overlay *Report) error {
+	return e.exportHTML(totalTime, filename, defaultHTMLDetailsLimit, overlay)
+}
+
+// exportHTML 导出 HTML 报告的公共实现
+func (e *ReportExporter) exportHTML(totalTime time.Duration, filename string, detailsLimit int, overlay *Report) error {
 	// 第一步：使用 ReportBuilder 构建完整报告（包含明细）
 	report := e.builder.BuildFullReportWithLimit(totalTime, detailsLimit)
+	if overlay != nil {
+		report.Thresholds = overlay.Thresholds
+		report.Goal = overlay.Goal
+		report.Baseline = overlay.Baseline
+		report.Hook = overlay.Hook
+	}
 
 	// 第二步：生成报告目录和文件名
 	reportDir := filepath.Dir(filename)

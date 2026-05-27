@@ -138,6 +138,10 @@ type repl struct {
 	lastTool string
 	// activeSkill 手动启用的技能名（/api-case 或 /skill api-case），空串表示按提问自动匹配
 	activeSkill string
+	// activeAgent 显式点名的子 agent 角色；为空走主线助手，由 /agent 设置
+	activeAgent string
+	// inputHistory 交互终端里输入过的行，供 ↑↓ 召回
+	inputHistory []string
 	// sessionID 当前落盘的会话；为空时下一轮问答自动新建
 	sessionID string
 	// sessionChoices /sessions 列出的会话，编号给 /open 用
@@ -202,7 +206,8 @@ func (r *repl) loop(in io.Reader) error {
 	}
 
 	for {
-		if r.interactive {
+		// raw 行编辑器自己画提示符与联想词；降级路径仍由这里打印提示符
+		if r.interactive && !r.lineEditorEnabled() {
 			r.printf("\n%s ", r.theme.accentBold("❯"))
 		}
 		line, ok := r.readLine()
@@ -270,9 +275,12 @@ func (r *repl) turn(input string) error {
 	if r.activeSkill != "" {
 		r.printf("  %s\n", r.dim("↳ 使用技能 /"+r.activeSkill))
 	}
+	if r.activeAgent != "" {
+		r.printf("  %s\n", r.dim("↳ 使用角色 "+r.activeAgent))
+	}
 	r.spinStart(thinkingStages[0].label, "esc 中断")
 
-	err := r.service.RunSessionWithSkill(ctx, r.history, r.activeSkill, func(event assistant.Event) {
+	err := r.service.RunSessionWithOptions(ctx, r.history, r.activeSkill, r.activeAgent, func(event assistant.Event) {
 		assistant.CollectToolRecord(&toolRecords, pendingArgs, event)
 		switch event.Type {
 		case "meta":
@@ -480,12 +488,19 @@ func (r *repl) banner() {
 	r.printf("  %s\n", r.theme.dim("端点 ")+r.theme.soft(fmt.Sprint(view["base_url"])))
 	r.printf("  %s\n", r.theme.dim("报告 ")+r.theme.soft(r.toolbox.RunsDir())+
 		r.theme.dim(fmt.Sprintf(" · %d 个工具", len(r.toolbox.Specs()))))
-	r.printf("  %s\n", r.theme.dim("/help 命令 · /tools 工具 · /sessions 会话标签栏 · /ecosystem 找技能 · /window 真实窗口"))
+	r.printf("  %s\n", r.theme.dim("/help 命令 · / 联想词 · /model 模型 · /agent 角色 · /plan /task /node /notify · /sessions 会话 · /tools 工具"))
 	// 有历史会话就把入口露出来：不然没人知道 /sessions 能接着聊
 	if metas, err := r.service.ListSessions(); err == nil && len(metas) > 0 {
 		r.sessionChoices = metas
 		r.printf("  %s\n", r.theme.dim(fmt.Sprintf(
 			"/sessions 切回之前的会话（%d 个）· 最近：%s", len(metas), metas[0].Title)))
+	}
+	// 启动横幅轮换一条服务端推荐词，与 Web 底部提示同源
+	if r.service != nil {
+		if tips := r.service.Tips(); len(tips) > 0 {
+			tip := tips[int(time.Now().UnixNano())%len(tips)]
+			r.printf("  %s %s\n", r.theme.dim("提示"), r.theme.dim(tip))
+		}
 	}
 	r.printf("\n  %s\n\n", r.theme.rule(58))
 }
@@ -505,6 +520,9 @@ func (r *repl) printLogo() {
 	r.printf("\n")
 }
 
+// command 统一命令分发：查 commandTable 生成的分发索引，不再维护散落的 switch
+//
+// [EN] Dispatches slash commands through the index derived from commandTable.
 func (r *repl) command(line string) (handled bool, quit bool) {
 	switch line {
 	case "exit", "quit":
@@ -515,64 +533,12 @@ func (r *repl) command(line string) (handled bool, quit bool) {
 	}
 
 	fields := strings.Fields(line)
-	switch fields[0] {
-	case "/exit", "/quit":
-		return true, true
-	case "/help":
-		r.help()
-	case "/tools":
-		r.tools()
-	case "/config":
-		r.config()
-	case "/last":
-		if strings.TrimSpace(r.lastTool) == "" {
-			r.printf("%s\n", r.dim("  还没有工具结果"))
-		} else {
-			r.printf("%s\n", r.lastTool)
-		}
-	case "/new":
-		r.history = nil
-		// 同时断开当前会话：下一轮问答重新建一个，不会写进旧会话
-		r.sessionID = ""
-		r.printf("%s\n", r.dim("  上下文已清空"))
-	case "/memory", "/mem":
-		r.memories()
-	case "/remember":
-		text := strings.TrimSpace(strings.TrimPrefix(line, "/remember"))
-		if text == "" {
-			r.printf("  %s\n", r.dim("用法：/remember 要长期记住的内容（与 Web 输入框共用同一份记忆）"))
-			break
-		}
-		if r.service == nil {
-			r.printf("  %s\n", r.theme.fail("✗ 服务不可用，无法写入记忆"))
-			break
-		}
-		saved, err := r.service.Remember(text, "")
-		if err != nil {
-			r.printf("  %s\n", r.theme.fail("✗ 写入记忆失败："+err.Error()))
-			break
-		}
-		r.printf("  %s %s\n", r.theme.ok("✓"), r.dim(fmt.Sprintf("已记住 [%s] %s", saved.Kind, saved.Text)))
-	case "/skills":
-		r.listSkills()
-	case "/skill":
-		r.switchSkill(strings.TrimSpace(strings.TrimPrefix(line, "/skill")))
-	case "/sessions", "/ls":
-		r.listSessions()
-	case "/open":
-		r.openSession(fields)
-	case "/rm":
-		r.removeSession(fields)
-	case "/ecosystem", "/eco":
-		r.ecosystem(fields)
-	case "/window", "/headful":
-		r.switchBrowserWindow(false)
-	case "/headless":
-		r.switchBrowserWindow(true)
-	default:
+	entry, ok := commandIndex[strings.ToLower(fields[0])]
+	if !ok {
 		r.printf("  %s 未知命令 %s，输入 /help 查看\n", r.red("✗"), fields[0])
+		return true, false
 	}
-	return true, false
+	return entry.Run(r, fields, line)
 }
 
 // listSessions 打开会话标签栏；非交互终端退到时间分组树
@@ -663,30 +629,14 @@ func (r *repl) openSessionAt(id, title string) {
 	r.printf("\n")
 }
 
+// help 命令列表直接由 commandTable 渲染，保证与真实分发一致
 func (r *repl) help() {
-	lines := [][2]string{
-		{"/help", "命令列表"},
-		{"/tools", "当前可用工具"},
-		{"/skills", "列出可用技能（内置 + 自定义，与 Web 斜杠面板同源）"},
-		{"/skill <名>", "手动启用技能；/skill off 关闭，也可直接用 /技能名 提问"},
-		{"/config", "模型配置与来源"},
-		{"/last", "上一条工具结果全文"},
-		{"/memory", "最近自动记住的内容"},
-		{"/remember", "手动写入一条长期记忆（与 Web 输入框同一份存储）"},
-		{"/sessions", "会话标签栏：1/2/3 切换，x 关闭（非终端退化为树形列表）"},
-		{"/open <n>", "切到第 n 个历史会话，接着聊"},
-		{"/rm <n>", "删除第 n 个历史会话"},
-		{"/ecosystem <词>", "搜 MCP Registry 与 Claude/Trae/VS Code/Codex/Cursor 的技能"},
-		{"/window", "切到真实浏览器窗口，能直接看到操作"},
-		{"/headless", "切回无头模式"},
-		{"/new", "清空上下文，重新开始"},
-		{"/exit", "退出会话"},
-	}
 	r.printf("  %s\n", r.bold("命令"))
-	for _, item := range lines {
-		r.printf("  %s %s\n", r.cyan(fmt.Sprintf("%-14s", item[0])), r.dim(item[1]))
+	for _, entry := range commandTable {
+		r.printf("  %s %s\n", r.cyan(padWidth(entry.Usage, 16)), r.dim(entry.Help))
 	}
 	r.printf("\n  %s\n", r.dim("直接输入自然语言即可：写用例、试跑、分析最近一次报告"))
+	r.printf("  %s\n", r.dim("输入 / 弹出联想词，Tab 补全，↑↓ 翻历史，←→ 移动光标"))
 }
 
 // resolveSkillCommand 处理 /技能名 [提问]：命中技能就启用该技能，可选把同轮正文继续交给模型
@@ -699,10 +649,7 @@ func (r *repl) resolveSkillCommand(line string) (string, bool) {
 		return line, false
 	}
 	name := strings.TrimPrefix(fields[0], "/")
-	switch name {
-	case "", "remember", "skills", "skill", "memory", "mem", "tools", "config", "last",
-		"new", "sessions", "ls", "open", "rm", "ecosystem", "eco", "window", "headful",
-		"headless", "exit", "quit", "help":
+	if name == "" || commandReservedNames[strings.ToLower(name)] {
 		return line, false
 	}
 	summary, ok := r.service.FindSkill(name)
@@ -1534,8 +1481,16 @@ func truncate(text string, max int) string {
 	return string(runes[:max]) + "…"
 }
 
-// readLine 从统一输入源读一行：交互终端走 keys，管道走 Scanner
+// readLine 从统一输入源读一行：交互终端走带联想词的行编辑器，降级与管道走按行读取
 func (r *repl) readLine() (string, bool) {
+	if r.lineEditorEnabled() {
+		return r.readLineInteractive()
+	}
+	return r.readPlainLine()
+}
+
+// readPlainLine 不启用行编辑器的按行读取：选择器与测试场景用
+func (r *repl) readPlainLine() (string, bool) {
 	if r.keys != nil {
 		return r.keys.readLine()
 	}

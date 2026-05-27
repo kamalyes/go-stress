@@ -15,6 +15,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/kamalyes/go-stress/internal/assistant/skill"
 )
 
 // toolsPathPrefix 单条工具调用的路由前缀
@@ -41,6 +43,19 @@ func (s *Service) callTool(ctx context.Context, id, name, arguments string) (str
 	// task 是虚拟工具：不走 MCP，交给子 agent 执行器
 	if name == taskToolName {
 		return s.runSubAgent(toolCtx, id, arguments)
+	}
+
+	// 技能沙箱：当前技能声明了沙箱时，工具调用先过路径/命令/网络/输出校验
+	if active, ok := skill.ActiveFromContext(ctx); ok && active.Sandbox != nil {
+		if err := active.Sandbox.CheckToolCall(name, json.RawMessage(arguments), s.workspaceBaseDir()); err != nil {
+			s.recordSandboxViolation(name, err)
+			if emit, ok := emitFromContext(ctx); ok {
+				emit(Event{Type: "sandbox", Name: name, Message: err.Error(), Sandbox: active.Sandbox})
+			}
+			return err.Error(), true, nil
+		}
+		output, failed, err := s.tools.CallTool(toolCtx, name, json.RawMessage(arguments))
+		return active.Sandbox.TruncateOutput(output), failed, err
 	}
 
 	return s.tools.CallTool(toolCtx, name, json.RawMessage(arguments))

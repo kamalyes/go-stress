@@ -41,6 +41,10 @@ export interface PlanDraft {
   /** cron 模式的 5 段表达式 */
   cron: string
   stages: StageDraft[]
+  /** 目标闸门描述；空表示不启用目标验收 */
+  goalDescription: string
+  /** 目标闸门验收标准：每行「指标: 表达式列表」，如 http_req_duration: p(95)<300 */
+  goalCriteriaText: string
 }
 
 /** 压力配置预设：向导与计划编辑共用，减少每次从零填并发/时长 */
@@ -158,6 +162,35 @@ const EMPTY_DRAFT: PlanDraft = {
   interval: '600',
   cron: '0 2 * * *',
   stages: [emptyStage(1)],
+  goalDescription: '',
+  goalCriteriaText: '',
+}
+
+/** 目标验收标准草稿 → 提交结构：每行「指标: 表达式1, 表达式2」 */
+export function goalCriteriaFromText(text: string): Record<string, { values: string[] }> | undefined {
+  const criteria: Record<string, { values: string[] }> = {}
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const separator = trimmed.search(/[:：]/)
+    if (separator <= 0) continue
+    const metric = trimmed.slice(0, separator).trim()
+    const values = trimmed
+      .slice(separator + 1)
+      .split(/[,，]/)
+      .map(item => item.trim())
+      .filter(Boolean)
+    if (metric && values.length > 0) criteria[metric] = { values }
+  }
+  return Object.keys(criteria).length > 0 ? criteria : undefined
+}
+
+/** 提交结构 → 编辑草稿文本 */
+export function goalCriteriaToText(criteria?: Record<string, { values?: string[] }>): string {
+  if (!criteria) return ''
+  return Object.entries(criteria)
+    .map(([metric, list]) => `${metric}: ${(list.values ?? []).join(', ')}`)
+    .join('\n')
 }
 
 function numberText(value?: number): string {
@@ -199,6 +232,8 @@ export function draftFromPlan(plan: Plan | null): PlanDraft {
     interval: numberText(plan.trigger?.interval_seconds) || '600',
     cron: plan.trigger?.cron || '0 2 * * *',
     stages: stages.length > 0 ? stages : [emptyStage(1)],
+    goalDescription: plan.goal?.description ?? '',
+    goalCriteriaText: goalCriteriaToText(plan.goal?.criteria),
   }
 }
 
@@ -231,6 +266,14 @@ export function toPlanInput(draft: PlanDraft): PlanInput {
     slave_ids: draft.nodeMode === 'specific' ? draft.slaveIds : [],
     slave_region: draft.nodeMode === 'region' ? draft.slaveRegion.trim() : '',
     stages,
+    goal: (() => {
+      const criteria = goalCriteriaFromText(draft.goalCriteriaText)
+      if (!criteria && !draft.goalDescription.trim()) return undefined
+      return {
+        description: draft.goalDescription.trim() || undefined,
+        criteria,
+      }
+    })(),
     trigger:
       draft.mode === 'cron'
         ? { mode: 'cron', cron: draft.cron.trim() }

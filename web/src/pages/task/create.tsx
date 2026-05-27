@@ -420,6 +420,8 @@ export function CreateTaskPage() {
         interval: triggerInterval,
         cron: triggerCron,
         stages,
+        goalDescription: '',
+        goalCriteriaText: '',
       },
     }
   }

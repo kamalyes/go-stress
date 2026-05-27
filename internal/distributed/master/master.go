@@ -31,6 +31,7 @@ import (
 	"github.com/kamalyes/go-toolbox/pkg/idgen"
 	"github.com/kamalyes/go-toolbox/pkg/mathx"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -251,7 +252,7 @@ func (m *Master) startGRPCServer() error {
 	}
 
 	// 创建 gRPC 服务器
-	m.grpcServer = grpc.NewServer()
+	m.grpcServer = grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
 
 	// 注册服务
 	masterService := NewMasterServiceServer(m, m.logger)
@@ -765,6 +766,7 @@ func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
 	conn, err := grpc.NewClient(
 		addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create slave client: %w", err)

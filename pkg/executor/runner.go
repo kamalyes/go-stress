@@ -263,6 +263,18 @@ func RunTask(opts RunOptions) *RunResult {
 		}
 	}
 
+	// === 7.5 评估达标线与目标闸门 ===
+	//
+	// 必须在后处理之前完成：报告导出与 JUnit 都依赖这份结论，
+	// 放到后面会导致「终端判红、报告里却没有达标线」的口径分家
+	//
+	// [EN] Evaluate thresholds before post-processing so exported reports and JUnit share the verdict.
+	if len(cfg.Thresholds) > 0 && report != nil {
+		results := statistics.EvaluateThresholds(cfg.Thresholds, report)
+		report.Thresholds = results
+		report.Goal = statistics.BuildGoalResult(results)
+	}
+
 	// === 8. 执行后处理（策略决定：打印报告、保存文件等） ===
 	if err := strategy.AfterExecution(exec, report); err != nil {
 		opts.Logger.Warnf("⚠️  后处理失败: %v", err)
@@ -283,22 +295,20 @@ func RunTask(opts RunOptions) *RunResult {
 		}
 	}
 
-	// === 8.5 评估达标线（SLO 门禁） ===
+	// === 8.5 达标线门禁（SLO 门禁） ===
 	//
-	// 放在后处理之后：报告与 JUnit 都要先落盘，失败时才有可查看的证据；
-	// 未通过则跳过驻留等待，让进程立刻以约定退出码结束
-	if len(cfg.Thresholds) > 0 && report != nil {
-		results := statistics.EvaluateThresholds(cfg.Thresholds, report)
-		report.Thresholds = results
-		if !statistics.ThresholdsPassed(results) {
+	// 结论已在 7.5 算好：这里只负责按结论决定是否跳过驻留等待，
+	// 让进程立刻以约定退出码结束
+	if report != nil && len(report.Thresholds) > 0 {
+		if !statistics.ThresholdsPassed(report.Thresholds) {
 			result.ThresholdFailed = true
-			failed := statistics.FailedThresholds(results)
-			opts.Logger.Errorf("❌ 达标线未通过 %d/%d 项", len(failed), len(results))
+			failed := statistics.FailedThresholds(report.Thresholds)
+			opts.Logger.Errorf("❌ 达标线未通过 %d/%d 项", len(failed), len(report.Thresholds))
 			result.Error = fmt.Errorf("%w: %d 项未通过", statistics.ErrThresholdFailed, len(failed))
 			notifyRun(cfg, report, result.Error, opts.Logger)
 			return result
 		}
-		opts.Logger.Info("✅ 达标线全部通过（%d 项）", len(results))
+		opts.Logger.Info("✅ 达标线全部通过（%d 项）", len(report.Thresholds))
 	}
 
 	// 通过路径的通知；与失败分支共用同一份消息构造
@@ -671,13 +681,22 @@ func saveReports(exec *Executor, report *statistics.Report, reportPrefix string,
 		totalDuration = report.TotalTime
 	}
 
-	// 使用新的 ReportExporter 架构
+	// 使用新的 ReportExporter 架构；达标线/目标/基线/收尾结论由运行期叠加进报告
 	exporter := statistics.NewReportExporter(exec.GetCollector())
-	if err := exporter.ExportHTML(totalDuration, htmlReportFile); err != nil {
+	if err := exporter.ExportHTMLWithOverlay(totalDuration, htmlReportFile, report); err != nil {
 		return fmt.Errorf("生成HTML报告失败: %w", err)
 	}
 
 	log.Info("🌐 在浏览器中打开查看详细图表: %s", fileURL(htmlReportFile))
+
+	// 交付级报告（Markdown + docx）：失败不阻断主流程，终端提示路径
+	if report != nil {
+		if mdPath, docxPath, err := statistics.ExportDeliverable(report, reportDir, statistics.DeliverableOptions{}); err != nil {
+			log.Warnf("⚠️  生成交付级报告失败: %v", err)
+		} else {
+			log.Info("📄 交付级报告: %s / %s", mdPath, docxPath)
+		}
+	}
 
 	// 达标线结果额外落一份 JUnit：CI 直接读它标红，不必解析 HTML/JSON
 	if report != nil && len(report.Thresholds) > 0 {

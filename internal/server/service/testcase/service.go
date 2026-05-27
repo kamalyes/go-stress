@@ -62,6 +62,16 @@ type Service struct {
 	swaggerSyncs     sync.Map
 }
 
+// CaseStore 返回底层用例库：需求评审转正式用例与用例资产接口在服务层外直接读写
+//
+// [EN] Exposes the underlying case store for requirement conversion and asset APIs.
+func (s *Service) CaseStore() *coretestcase.Store { return s.store }
+
+// APIDefs 接口定义存储：供资产图等只读场景使用
+//
+// [EN] Exposes the API definition store for read-only consumers such as the asset graph.
+func (s *Service) APIDefs() *apidef.APIDefStore { return s.apiDefs }
+
 // New 创建用例 RPC 服务
 //
 // [EN] Creates the case RPC service.

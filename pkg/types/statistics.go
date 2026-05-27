@@ -73,6 +73,10 @@ type RequestResult struct {
 
 	// 提取变量
 	ExtractedVars map[string]string `json:"extracted_vars,omitempty"` // 提取的变量
+
+	// Curl 可直接粘贴执行的复现命令（敏感请求头已脱敏）
+	// | [EN] copy-pasteable reproduction command with sensitive headers redacted
+	Curl string `json:"curl,omitempty"`
 }
 
 // VerificationResult 验证结果

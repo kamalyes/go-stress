@@ -219,6 +219,12 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 	assistantSvc := assistant.New(assistant.SettingsFromEnv(), toolbox, log)
 	// 控制台有授权入口：白名单外域名先问用户，而不是直接拒绝
 	assistantSvc.EnableApprovals()
+	// 审批结论进统一审计：策略放行、策略拒绝与人工裁决都可回溯
+	if auditLog != nil {
+		assistantSvc.SetApprovalAudit(func(entry model.AuditEntry) {
+			auditLog.Add(entry)
+		})
+	}
 
 	// 控制面 RPC 实现在服务层，通过窄端口读取调度状态与领域存储
 	controlSvc := service.NewControl(service.ControlSettings{
@@ -247,7 +253,16 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 		Plans:            planStore,
 		PlanRunner:       runner,
 		Assistant:        assistantSvc,
+		Audit:            auditLog,
 		Database:         db != nil,
+		RunsDir:          runStore.BaseDir(),
+		APIToken:         cfg.APIToken,
+		Version:          master.BuildVersion(),
+		Requirements:     repo.NewRequirementStore(repo.DefaultRequirementDir()),
+		Regressions:      repo.NewRegressionStore(repo.DefaultRegressionDir()),
+		Checkpoints:      repo.NewResilienceCheckpointStore(repo.DefaultCheckpointDir()),
+		EgressReceipts:   repo.DefaultEgressReceiptStore(),
+		UpdateRecords:    repo.NewUpdateRecordStore(repo.DefaultUpdateRecordsPath()),
 	})
 	return &consoleServices{
 		db:         db,

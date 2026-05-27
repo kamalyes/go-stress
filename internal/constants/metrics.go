@@ -31,6 +31,14 @@ const (
 	LabelCaseID    = "case_id"
 	LabelTaskID    = "task_id"
 	LabelOperation = "operation"
+	LabelProvider  = "provider"
+	LabelModel     = "model"
+	LabelRole      = "role"
+	LabelTool      = "tool"
+	LabelDecision  = "decision"
+	LabelMethod    = "method"
+	LabelRoute     = "route"
+	LabelType      = "type"
 )
 
 // Master 侧指标名
@@ -50,4 +58,25 @@ const (
 	MetricOutputProducedTotal      = MetricPrefix + "output_produced_total"
 	MetricOutputFailedTotal        = MetricPrefix + "output_failed_total"
 	MetricOutputDroppedTotal       = MetricPrefix + "output_dropped_total"
+)
+
+// 可观测增强指标名：MCP 健康与延迟、模型/工具/审批/知识检索、控制面 HTTP
+//
+// [EN] Observability metric names for MCP health/latency, model/tool/approval/knowledge and HTTP.
+const (
+	MetricMCPUp                             = MetricPrefix + "mcp_up"
+	MetricMCPTools                          = MetricPrefix + "mcp_tools"
+	MetricMCPToolCallsTotal                 = MetricPrefix + "mcp_tool_calls_total"
+	MetricMCPToolCallDurationSeconds        = MetricPrefix + "mcp_tool_call_duration_seconds"
+	MetricLLMCallsTotal                     = MetricPrefix + "llm_calls_total"
+	MetricLLMCallDurationSeconds            = MetricPrefix + "llm_call_duration_seconds"
+	MetricLLMTokensTotal                    = MetricPrefix + "llm_tokens_total"
+	MetricAssistantToolCallsTotal           = MetricPrefix + "assistant_tool_calls_total"
+	MetricAssistantToolCallDurationSeconds  = MetricPrefix + "assistant_tool_call_duration_seconds"
+	MetricAssistantApprovalsTotal           = MetricPrefix + "assistant_approvals_total"
+	MetricKnowledgeRetrievalTotal           = MetricPrefix + "knowledge_retrieval_total"
+	MetricKnowledgeRetrievalDurationSeconds = MetricPrefix + "knowledge_retrieval_duration_seconds"
+	MetricKnowledgeRetrievalHitsTotal       = MetricPrefix + "knowledge_retrieval_hits_total"
+	MetricControlHTTPRequestsTotal          = MetricPrefix + "control_http_requests_total"
+	MetricControlHTTPRequestDurationSeconds = MetricPrefix + "control_http_request_duration_seconds"
 )

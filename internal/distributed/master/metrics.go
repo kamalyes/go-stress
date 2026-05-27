@@ -96,6 +96,9 @@ func (m *Master) MetricsSnapshot() metrics.Snapshot {
 		}
 	}
 
+	// === 运行时指标：MCP / 模型 / 工具 / 审批 / 知识检索 / 控制面 HTTP ===
+	snapshot.Runtime = metrics.RuntimeSnapshot()
+
 	// === 结果投递计数：Dropped 持续增长说明下游跟不上或队列太小 ===
 	if sink := m.OutputSink(); sink != nil {
 		st := sink.Stats()

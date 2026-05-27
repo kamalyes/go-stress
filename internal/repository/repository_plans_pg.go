@@ -12,6 +12,8 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 
 	"github.com/kamalyes/go-stress/internal/model"
 )
@@ -96,6 +98,13 @@ func planToRecord(p *model.Plan) *PlanRecord {
 		lastRunAt := p.LastRunAt
 		row.LastRunAt = &lastRunAt
 	}
+	// 目标闸门整体以 JSON 落一列：描述、标准与最近判定总是一起读写，拆列只会增加映射噪音
+	// [EN] The goal is persisted as one JSON column: description, criteria and verdict are always read/written together.
+	if p.Goal != nil {
+		if data, err := json.Marshal(p.Goal); err == nil {
+			row.GoalText = string(data)
+		}
+	}
 
 	stages := make([]PlanStageRecord, 0, len(p.Stages))
 	for index, stage := range p.Stages {
@@ -156,6 +165,12 @@ func planFromRecord(record *PlanRecord) *model.Plan {
 	}
 	if len(record.RunIDs) > 0 {
 		p.LastRunIDs = append([]string(nil), record.RunIDs...)
+	}
+	if strings.TrimSpace(row.GoalText) != "" {
+		var goal model.PlanGoal
+		if err := json.Unmarshal([]byte(row.GoalText), &goal); err == nil {
+			p.Goal = &goal
+		}
 	}
 	return p
 }

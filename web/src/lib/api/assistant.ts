@@ -1,4 +1,4 @@
-import { ApiError, errorMessage, parseBody, request } from './transport'
+import { ApiError, authHeaders, errorMessage, parseBody, request } from './transport'
 
 export const assistantApi = {
   assistantStatus: (): Promise<AssistantStatus> => request('/api/v1/assistant/status'),
@@ -72,6 +72,21 @@ export const assistantApi = {
   assistantAgents: (): Promise<AssistantAgentsResponse> =>
     request('/api/v1/assistant/agents'),
 
+  /** 新增或更新子 agent 角色：内置角色可改可复制不可删 */
+  saveAssistantAgent: (input: AssistantAgentRole): Promise<{ agent: AssistantAgentRole }> =>
+    request('/api/v1/assistant/agents', { method: 'POST', body: JSON.stringify(input) }),
+
+  /** 从已有角色复制出新的自定义角色 */
+  copyAssistantAgent: (source: string, name: string): Promise<{ agent: AssistantAgentRole }> =>
+    request('/api/v1/assistant/agents', {
+      method: 'POST',
+      body: JSON.stringify({ copy_from: source, name }),
+    }),
+
+  /** 删除自定义角色：内置角色不可删除 */
+  deleteAssistantAgent: (name: string): Promise<{ ok: boolean }> =>
+    request(`/api/v1/assistant/agents?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+
   /** Agent Hub 总览：运行中的轮次、待审批、最近会话 */
   assistantHub: (): Promise<AssistantHubSnapshot> => request('/api/v1/assistant/hub'),
 
@@ -124,6 +139,77 @@ export const assistantApi = {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
+
+  /** 多模型通道、运行统计与 token 预算 */
+  assistantChannels: (): Promise<AssistantChannelsResponse> =>
+    request('/api/v1/assistant/channels'),
+
+  saveAssistantChannels: (input: {
+    channels: AssistantChannel[]
+    daily_token_limit?: number
+    monthly_token_limit?: number
+    session_token_limit?: number
+  }): Promise<AssistantChannelsResponse> =>
+    request('/api/v1/assistant/channels', { method: 'PUT', body: JSON.stringify(input) }),
+
+  /** token 用量与成本分析：按时间区间、模型与供应商拆分 */
+  assistantUsage: (range = 'all', granularity = 'daily'): Promise<{ usage: AssistantUsageTotals }> =>
+    request(`/api/v1/assistant/usage?range=${encodeURIComponent(range)}&granularity=${encodeURIComponent(granularity)}`),
+
+  /** 审批策略列表 */
+  assistantApprovalPolicies: (): Promise<AssistantApprovalPoliciesResponse> =>
+    request('/api/v1/assistant/approval-policies'),
+
+  saveAssistantApprovalPolicy: (policy: AssistantApprovalPolicy): Promise<{ policy: AssistantApprovalPolicy }> =>
+    request('/api/v1/assistant/approval-policies', {
+      method: 'POST',
+      body: JSON.stringify(policy),
+    }),
+
+  deleteAssistantApprovalPolicy: (id: string): Promise<{ ok: boolean }> =>
+    request(`/api/v1/assistant/approval-policies?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  /** 自愈详情 */
+  assistantHeal: (id: string): Promise<AssistantHeal> =>
+    request(`/api/v1/assistant/heals/${encodeURIComponent(id)}`),
+
+  /** 应用自愈补丁并复跑 */
+  applyAssistantHeal: (id: string): Promise<AssistantHealActionResult> =>
+    request(`/api/v1/assistant/heals/${encodeURIComponent(id)}/apply`, { method: 'POST' }),
+
+  /** 回滚自愈补丁：恢复原配置快照 */
+  rollbackAssistantHeal: (id: string): Promise<AssistantHealActionResult> =>
+    request(`/api/v1/assistant/heals/${encodeURIComponent(id)}/rollback`, { method: 'POST' }),
+
+  /** 知识库文档列表与统计 */
+  assistantKnowledge: (): Promise<AssistantKnowledgeListResponse> =>
+    request('/api/v1/assistant/knowledge'),
+
+  /** 知识库检索测试：返回混合检索命中的分块 */
+  searchAssistantKnowledge: (query: string): Promise<{ hits: AssistantKnowledgeHit[] | null; query: string }> =>
+    request(`/api/v1/assistant/knowledge?q=${encodeURIComponent(query)}`),
+
+  /** 导入知识库文档：支持文本、URL 或 multipart 文件上传 */
+  addAssistantKnowledge: (
+    input: AssistantKnowledgeInput | FormData,
+  ): Promise<{ document: AssistantKnowledgeDocument }> => {
+    if (input instanceof FormData) {
+      return fetch('/api/v1/assistant/knowledge', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders(),
+        body: input,
+      }).then(async res => {
+        const body = parseBody(await res.text())
+        if (!res.ok) throw new ApiError(errorMessage(body, res.status), res.status)
+        return body as { document: AssistantKnowledgeDocument }
+      })
+    }
+    return request('/api/v1/assistant/knowledge', { method: 'POST', body: JSON.stringify(input) })
+  },
+
+  deleteAssistantKnowledge: (id: string): Promise<{ ok: boolean }> =>
+    request(`/api/v1/assistant/knowledge?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }
 
 /** AI 助手配置状态（未配置模型时 configured=false，页面提示怎么开启） */
@@ -228,6 +314,14 @@ export interface AssistantSettings {
   approval_mode?: ApprovalMode
   /** 可选模型列表；为空时从端点 /models 拉取 */
   models?: string[]
+  /** 多模型通道（脱敏视图） */
+  channels?: AssistantChannel[] | null
+  /** token 预算上限：0 表示不限制 */
+  daily_token_limit?: number
+  monthly_token_limit?: number
+  session_token_limit?: number
+  /** 助手回复语言：zh-CN / zh-TW / en */
+  language?: string
   source: string
   config_path?: string
 }
@@ -242,6 +336,211 @@ export interface AssistantSettingsInput {
   timeout_seconds: number
   /** 可选模型列表；不传表示不修改，空数组表示清空 */
   models?: string[]
+  daily_token_limit?: number
+  monthly_token_limit?: number
+  session_token_limit?: number
+  /** 助手回复语言：zh-CN / zh-TW / en */
+  language?: string
+}
+
+/** 目标闸门单条验收项 */
+export interface AssistantGoalCriterion {
+  metric: string
+  condition: string
+  actual: number
+  passed: boolean
+}
+
+/** 目标闸门判定：met / unmet / skipped */
+export interface AssistantGoal {
+  status: string
+  summary?: string
+  criteria?: AssistantGoalCriterion[] | null
+  run_id?: string
+  updated_at?: string
+}
+
+/** 上下文分层状态：索引、摘要与原文的划分 */
+export interface AssistantContextInfo {
+  total_turns: number
+  raw_turns: number
+  compacted_turns: number
+  summarized: boolean
+  index?: string[] | null
+  summary?: string
+}
+
+/** 多模型通道（接口返回脱敏字段 api_key_set，不回传密钥原文） */
+export interface AssistantChannel {
+  id: string
+  name?: string
+  base_url: string
+  api_key?: string
+  api_key_set?: boolean
+  model: string
+  roles?: string[] | null
+  priority?: number
+  weight?: number
+  enabled: boolean
+  failure_threshold?: number
+  cooldown_seconds?: number
+}
+
+/** 通道运行统计 */
+export interface AssistantChannelStats {
+  id: string
+  name?: string
+  base_url: string
+  model: string
+  roles?: string[] | null
+  priority?: number
+  weight?: number
+  enabled: boolean
+  requests: number
+  failures: number
+  consecutive_failures: number
+  circuit_opens: number
+  circuit_open: boolean
+}
+
+/** token 预算上限：0 表示不限制 */
+export interface AssistantBudget {
+  daily_token_limit: number
+  monthly_token_limit: number
+  session_token_limit: number
+}
+
+export interface AssistantChannelsResponse {
+  channels: AssistantChannel[] | null
+  stats: AssistantChannelStats[] | null
+  budget: AssistantBudget
+}
+
+/** token 用量与成本汇总：按模型、供应商与时间序列拆分 */
+export interface AssistantUsageTotals {
+  range?: string
+  granularity?: string
+  sessions: number
+  turns: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  today_tokens: number
+  month_tokens: number
+  total_cost_usd?: number
+  today_cost_usd?: number
+  month_cost_usd?: number
+  active_days?: number
+  tokens_per_active_day?: number
+  priced_tokens?: number
+  unpriced_tokens?: number
+  cost_quality?: { model_priced: number; unpriced: number }
+  by_model?: Record<string, AssistantUsageModel> | null
+  by_provider?: AssistantUsageProvider[] | null
+  time_series?: AssistantUsagePoint[] | null
+  top_sessions?: Array<{ id: string; title: string; total_tokens: number; turns: number; cost_usd?: number }> | null
+}
+
+/** 单个模型的用量与估算费用 */
+export interface AssistantUsageModel {
+  provider?: string
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cost_usd?: number
+  priced?: boolean
+  turns?: number
+}
+
+/** 单个供应商的用量、费用与占比 */
+export interface AssistantUsageProvider {
+  provider: string
+  name: string
+  tokens: number
+  cost_usd: number
+  share: number
+  turns?: number
+}
+
+/** 一个时间桶（天或月）的用量与费用 */
+export interface AssistantUsagePoint {
+  date: string
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cost_usd: number
+}
+
+/** 规则化审批策略 */
+export interface AssistantApprovalPolicy {
+  id?: string
+  name?: string
+  enabled: boolean
+  priority?: number
+  action: 'allow' | 'deny' | 'ask'
+  kinds?: string[]
+  tools?: string[]
+  risk_levels?: string[]
+  command_patterns?: string[]
+  path_prefixes?: string[]
+  host_patterns?: string[]
+  reason?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AssistantApprovalPoliciesResponse {
+  policies: AssistantApprovalPolicy[] | null
+  mode: ApprovalMode
+}
+
+/** 知识库文档摘要 */
+export interface AssistantKnowledgeDocument {
+  id: string
+  title: string
+  source?: string
+  content_type?: string
+  scope?: string
+  tags?: string[] | null
+  size: number
+  chunks: number
+  embedded: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AssistantKnowledgeStats {
+  documents: number
+  chunks: number
+  embeddings: number
+}
+
+export interface AssistantKnowledgeListResponse {
+  documents: AssistantKnowledgeDocument[] | null
+  stats: AssistantKnowledgeStats
+  dir: string
+}
+
+export interface AssistantKnowledgeHit {
+  document_id: string
+  title: string
+  source?: string
+  scope?: string
+  chunk_index: number
+  text: string
+  score: number
+  keyword_score: number
+  vector_score: number
+}
+
+export interface AssistantKnowledgeInput {
+  title?: string
+  source?: string
+  content?: string
+  content_type?: string
+  url?: string
+  scope?: string
+  tags?: string[]
 }
 
 /** 保存结果：saved 一定为 true；verified=false 时带 verify_error（密钥失效等） */
@@ -301,6 +600,12 @@ export interface AssistantEvent {
     | 'idle'
     /** 宠物情绪：服务端按任务进度下发，前端照演 */
     | 'pet'
+    /** 目标闸门判定：压测工具返回后下发 */
+    | 'goal'
+    /** 上下文分层状态：历史被压缩时下发 */
+    | 'context'
+    /** 试跑失败自愈：诊断与补丁待确认 / 已应用 / 已回滚 */
+    | 'heal'
   delta?: string
   id?: string
   name?: string
@@ -345,6 +650,38 @@ export interface AssistantEvent {
   running?: boolean
   /** 宠物情绪指令（type=pet） */
   pet?: AssistantPetCue
+  /** 目标闸门状态（type=goal） */
+  goal?: AssistantGoal
+  /** 上下文分层信息（type=context） */
+  context?: AssistantContextInfo
+  /** 自愈诊断与补丁（type=heal） */
+  heal?: AssistantHeal
+}
+
+/** 试跑失败自愈视图：与后端 HealView 对齐 */
+export interface AssistantHeal {
+  id: string
+  session_id?: string
+  category: string
+  summary: string
+  evidence?: string[] | null
+  patches?: Array<{ field?: string; path?: string; description?: string; [key: string]: unknown }> | null
+  diff?: string
+  patched_config?: string
+  format?: string
+  auto_fixable: boolean
+  /** pending 待确认 / applied 已应用 / rolled_back 已回滚 */
+  status: string
+  result?: string
+  created_at?: string
+  updated_at?: string
+}
+
+/** 自愈操作结果：应用/回滚后返回最新视图与还原的配置 */
+export interface AssistantHealActionResult {
+  ok: boolean
+  config?: string
+  heal: AssistantHeal
 }
 
 /** 宠物情绪指令：表情与台词都由服务端按任务进度算好 */
@@ -496,8 +833,16 @@ export interface AssistantAgentRole {
   name: string
   title: string
   description: string
+  system_prompt?: string
   tools?: string[] | null
+  /** 模型通道角色：main / agent / embedding 或通道自定义角色 */
+  model?: string
+  /** 额外注入的技能名，只在该角色执行时生效 */
+  skills?: string[] | null
   max_steps: number
+  timeout_seconds?: number
+  token_budget?: number
+  builtin?: boolean
 }
 
 export interface AssistantAgentsResponse {
@@ -615,7 +960,8 @@ export async function streamAssistant(
   try {
     res = await fetch('/api/v1/assistant/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       // 历史以服务端为准：带上 session_id 后只需送最后一条提问，服务端会拼上文
       body: JSON.stringify({
         messages: turns,
@@ -654,7 +1000,11 @@ export async function resumeAssistantStream(
 ): Promise<'stream' | 'idle'> {
   let res: Response
   try {
-    res = await fetch(`/api/v1/assistant/sessions/${sessionId}/stream`, { signal })
+    res = await fetch(`/api/v1/assistant/sessions/${sessionId}/stream`, {
+      credentials: 'same-origin',
+      headers: authHeaders(),
+      signal,
+    })
   } catch (error) {
     if (signal?.aborted) return 'idle'
     throw new ApiError(error instanceof Error ? error.message : '网络异常', 0)

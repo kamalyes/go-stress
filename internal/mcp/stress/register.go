@@ -28,4 +28,6 @@ func Register(s *core.Registry) {
 	registerGRPCTools(s)
 	registerSwaggerTools(s)
 	registerScriptGuideTool(s)
+	registerResourceTools(s)
+	registerRequirementTools(s)
 }

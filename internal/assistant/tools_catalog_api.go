@@ -106,6 +106,12 @@ func (s *Service) HandleSkillImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// 含 dir / files 的请求走技能包平铺导入；其它请求体仍交给 MCP skill_import 工具
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(args, &probe) == nil && (probe["dir"] != nil || probe["files"] != nil) {
+		s.handleSkillPackageImport(w, args)
+		return
+	}
 	s.callSkillTool(w, r, "skill_import", args)
 }
 

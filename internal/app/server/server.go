@@ -21,6 +21,7 @@ import (
 	"github.com/kamalyes/go-logger"
 	"github.com/kamalyes/go-stress/internal/distributed/common"
 	"github.com/kamalyes/go-stress/internal/distributed/master"
+	"github.com/kamalyes/go-stress/internal/infra/observability"
 )
 
 // MasterOptions Master 启动选项
@@ -100,6 +101,26 @@ func RunMaster(opts MasterOptions) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// 控制面链路追踪：按环境变量决定是否导出 span，未配置时保持无导出
+	shutdownTracing, tracingEnabled, traceErr := observability.SetupTracing(ctx, observability.Config{
+		ServiceName: "go-stress-master",
+		Version:     opts.Version,
+	})
+	if traceErr != nil {
+		opts.Logger.WarnKV("OpenTelemetry 初始化失败，继续无链路模式运行", "error", traceErr)
+	} else {
+		defer func() {
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutdownCancel()
+			if err := shutdownTracing(shutdownCtx); err != nil {
+				opts.Logger.WarnKV("OpenTelemetry 关闭失败", "error", err)
+			}
+		}()
+		if tracingEnabled {
+			opts.Logger.InfoKV("OpenTelemetry 链路追踪已启用", "service", "go-stress-master")
+		}
+	}
 
 	// 监听信号
 	watchStopSignal(opts.Logger, cancel)

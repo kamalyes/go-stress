@@ -30,6 +30,16 @@ export function ToolsPage() {
 
   const toolsQuery = useQuery({ queryKey: ['assistant-tools'], queryFn: api.assistantTools })
   const skillsQuery = useQuery({ queryKey: ['assistant-skills'], queryFn: api.listAssistantSkills })
+  const routerQuery = useQuery({ queryKey: ['assistant-tool-router'], queryFn: api.toolRouter })
+
+  const resetRouterMutation = useMutation({
+    mutationFn: api.resetToolRouter,
+    onSuccess: () => {
+      toast.success('工具路由统计已重置')
+      void queryClient.invalidateQueries({ queryKey: ['assistant-tool-router'] })
+    },
+    onError: error => toast.error(`重置失败：${errorText(error)}`),
+  })
 
   const tools = toolsQuery.data?.tools ?? []
   const skills = skillsQuery.data?.skills ?? []
@@ -164,6 +174,68 @@ export function ToolsPage() {
           </p>
         </div>
       </div>
+
+      <section className="rounded-[12px] border border-border bg-surface">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+          <h3 className="text-[13px] font-medium text-foreground">工具路由表现</h3>
+          <span className="text-[11px] text-subtle">按调用成功率与耗时计算权重，对话时优先注入高权重工具</span>
+          <button
+            type="button"
+            className="btn btn-xs ml-auto"
+            disabled={resetRouterMutation.isPending || (routerQuery.data?.stats?.length ?? 0) === 0}
+            onClick={() => resetRouterMutation.mutate()}
+          >
+            重置统计
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          {routerQuery.isLoading ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">加载中…</p>
+          ) : (routerQuery.data?.stats?.length ?? 0) === 0 ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">暂无调用统计，助手执行工具后会在这里沉淀成功率与延迟</p>
+          ) : (
+            <table className="gs-table">
+              <thead>
+                <tr>
+                  <th>工具</th>
+                  <th className="cell-num">调用次数</th>
+                  <th className="cell-num">成功率</th>
+                  <th className="cell-num">平均耗时</th>
+                  <th className="cell-num">权重</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(routerQuery.data?.stats ?? []).map(stat => {
+                  const weight = routerQuery.data?.weights?.find(item => item.name === stat.name)
+                  const successRate = stat.calls > 0 ? (stat.success / stat.calls) * 100 : 0
+                  const avgMS = stat.calls > 0 ? stat.total_ms / stat.calls : 0
+                  return (
+                    <tr key={stat.name}>
+                      <td className="cell-id font-mono text-[11.5px]">{stat.name}</td>
+                      <td className="cell-num">{stat.calls}</td>
+                      <td className="cell-num">{successRate.toFixed(1)}%</td>
+                      <td className="cell-num">{avgMS.toFixed(0)} ms</td>
+                      <td className="cell-num">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <div className="h-1 w-16 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${Math.min(100, Math.round((weight?.weight ?? 0) * 100))}%` }}
+                            />
+                          </div>
+                          <span className="w-9 text-right tabular-nums">
+                            {(weight?.weight ?? 0).toFixed(2)}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
 
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">

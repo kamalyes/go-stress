@@ -23,8 +23,10 @@ import (
 	consolepb "github.com/kamalyes/go-stress/apis/console"
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/internal/core/testcase"
+	"github.com/kamalyes/go-stress/internal/infra/notify"
 	"github.com/kamalyes/go-stress/internal/model"
 	repo "github.com/kamalyes/go-stress/internal/repository"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 )
 
 // 计划领域类型统一落在 model，领域与仓储共用同一表示
@@ -33,12 +35,27 @@ import (
 type (
 	// PlanStage 计划中的一个阶段 | [EN] one plan stage
 	PlanStage = model.PlanStage
+	// PlanStageProgress 阶段执行进度与失败原因 | [EN] stage execution progress and failure reason
+	PlanStageProgress = model.PlanStageProgress
 	// PlanTrigger 计划触发方式 | [EN] plan trigger mode
 	PlanTrigger = model.PlanTrigger
+	// PlanRetry 失败重试策略 | [EN] failure retry policy
+	PlanRetry = model.PlanRetry
 	// Plan 压测计划 | [EN] load-test plan
 	Plan = model.Plan
+	// PlanGoal 计划目标 | [EN] plan goal
+	PlanGoal = model.PlanGoal
 	// RunBrief 计划历史任务摘要 | [EN] recent run summary
 	RunBrief = model.RunBrief
+)
+
+// 阶段执行状态别名：与 model 常量保持一致
+const (
+	StageStatePending = model.StageStatePending
+	StageStateRunning = model.StageStateRunning
+	StageStateDone    = model.StageStateDone
+	StageStateFailed  = model.StageStateFailed
+	StageStateSkipped = model.StageStateSkipped
 )
 
 // 计划的目录与容量约定
@@ -61,6 +78,18 @@ const (
 	planTriggerManual   = "manual"
 	planTriggerInterval = "interval"
 	planTriggerCron     = "cron"
+	planTriggerOnce     = "once"
+	planTriggerHourly   = "hourly"
+	planTriggerDaily    = "daily"
+	planTriggerWeekly   = "weekly"
+)
+
+// 计划重试与自动暂停约定
+const (
+	planAutoPauseFailures    = 3   // 连续失败达到该次数自动暂停定时计划
+	planDefaultRetryInterval = 30  // 重试基础间隔默认 30 秒
+	planMaxRetryBackoffSecs  = 300 // 重试间隔上限 5 分钟
+	planMaxRetries           = 5   // 重试次数上限
 )
 
 // 计划阶段执行方式
@@ -193,6 +222,8 @@ func (s *PlanStore) Create(in *Plan) (*Plan, error) {
 	p.CurrentStage = ""
 	p.CurrentCase = ""
 	p.LastError = ""
+	p.StageProgress = nil
+	resetGoalVerdict(p)
 	if err := s.normalize(p); err != nil {
 		return nil, err
 	}
@@ -222,7 +253,15 @@ func (s *PlanStore) Update(id string, in *Plan) (*Plan, error) {
 	cur.SlaveIDs = in.SlaveIDs
 	cur.SlaveRegion = in.SlaveRegion
 	cur.Stages = in.Stages
+	cur.StageProgress = nil
 	cur.Trigger = in.Trigger
+	cur.Goal = in.Goal.Clone()
+	resetGoalVerdict(cur)
+	// 重新启用计划时清零连续失败与暂停原因，避免刚启用就被自动暂停
+	if in.Enabled {
+		cur.ConsecutiveFailures = 0
+		cur.PausedReason = ""
+	}
 	cur.UpdatedAt = time.Now()
 	if err := s.normalize(cur); err != nil {
 		return nil, err
@@ -253,6 +292,18 @@ func (s *PlanStore) Delete(id string) error {
 	return nil
 }
 
+// resetGoalVerdict 清空目标的上次判定，避免改完目标后仍展示旧结论
+//
+// [EN] Clears the last goal verdict so edited criteria never show a stale result.
+func resetGoalVerdict(p *Plan) {
+	if p == nil || p.Goal == nil {
+		return
+	}
+	p.Goal.Status = ""
+	p.Goal.Summary = ""
+	p.Goal.EvaluatedAt = nil
+}
+
 // normalize 校验并补齐计划定义
 func (s *PlanStore) normalize(p *Plan) error {
 	p.Name = strings.TrimSpace(p.Name)
@@ -263,6 +314,9 @@ func (s *PlanStore) normalize(p *Plan) error {
 	p.FolderID = strings.TrimSpace(p.FolderID)
 	p.Environment = strings.TrimSpace(p.Environment)
 	p.SlaveRegion = strings.TrimSpace(p.SlaveRegion)
+	if err := normalizePlanGoal(p); err != nil {
+		return err
+	}
 	p.SlaveIDs = normalizePlanCases(p.SlaveIDs)
 	if len(p.SlaveIDs) > 0 {
 		// 指定节点优先于区域，避免两个条件同时生效时把可选范围过滤成空
@@ -292,12 +346,14 @@ func (s *PlanStore) normalize(p *Plan) error {
 		p.Trigger.Mode = planTriggerManual
 		p.Trigger.IntervalSeconds = 0
 		p.Trigger.Cron = ""
+		p.Trigger.RunAt = nil
 	case planTriggerInterval:
 		if p.Trigger.IntervalSeconds < planMinIntervalSecs {
 			return fmt.Errorf("定时触发的间隔不能小于 %d 秒", planMinIntervalSecs)
 		}
 		p.Trigger.Mode = planTriggerInterval
 		p.Trigger.Cron = ""
+		p.Trigger.RunAt = nil
 	case planTriggerCron:
 		p.Trigger.Cron = strings.TrimSpace(p.Trigger.Cron)
 		if p.Trigger.Cron == "" {
@@ -308,8 +364,28 @@ func (s *PlanStore) normalize(p *Plan) error {
 		}
 		p.Trigger.Mode = planTriggerCron
 		p.Trigger.IntervalSeconds = 0
+		p.Trigger.RunAt = nil
+	case planTriggerOnce:
+		if p.Trigger.RunAt == nil || p.Trigger.RunAt.IsZero() {
+			return fmt.Errorf("一次性触发需要填写 run_at 时间")
+		}
+		p.Trigger.Mode = planTriggerOnce
+		p.Trigger.IntervalSeconds = 0
+		p.Trigger.Cron = ""
+	case planTriggerHourly, planTriggerDaily, planTriggerWeekly:
+		p.Trigger.Mode = mode
+		p.Trigger.IntervalSeconds = 0
+		p.Trigger.Cron = ""
 	default:
 		return fmt.Errorf("不支持的触发方式: %s", p.Trigger.Mode)
+	}
+
+	// 重试策略：次数与间隔都在合理范围，避免把重试配成无限循环
+	if p.Trigger.Retry.MaxRetries < 0 || p.Trigger.Retry.MaxRetries > planMaxRetries {
+		return fmt.Errorf("失败重试次数范围 0-%d", planMaxRetries)
+	}
+	if p.Trigger.Retry.RetryIntervalSeconds < 0 || p.Trigger.Retry.RetryIntervalSeconds > planMaxRetryBackoffSecs {
+		return fmt.Errorf("重试间隔范围 0-%d 秒", planMaxRetryBackoffSecs)
 	}
 
 	for i := range p.Stages {
@@ -506,9 +582,49 @@ func nextRunAt(p *Plan) time.Time {
 			return time.Time{}
 		}
 		return sched.Next(base)
+	case planTriggerOnce:
+		if p.Trigger.RunAt == nil || p.Trigger.RunAt.IsZero() {
+			return time.Time{}
+		}
+		// 已触发过（LastRunAt 不早于计划时刻）则不再触发
+		if !p.LastRunAt.IsZero() && !p.LastRunAt.Before(*p.Trigger.RunAt) {
+			return time.Time{}
+		}
+		return *p.Trigger.RunAt
+	case planTriggerHourly:
+		return base.Truncate(time.Hour).Add(time.Hour)
+	case planTriggerDaily:
+		return nextFixedSlot(base, p.Trigger.RunAt, 24*time.Hour)
+	case planTriggerWeekly:
+		return nextFixedSlot(base, p.Trigger.RunAt, 7*24*time.Hour)
 	default:
 		return time.Time{}
 	}
+}
+
+// nextFixedSlot 计算每天 / 每周固定时刻的下一次触发
+//
+// slot 指定时分（空则按 00:00）；先对齐到当天/本周的触发点，已过则顺延一个周期
+func nextFixedSlot(base time.Time, slot *time.Time, period time.Duration) time.Time {
+	hour, minute := 0, 0
+	if slot != nil {
+		hour, minute = slot.Hour(), slot.Minute()
+	}
+	loc := base.Location()
+	candidate := time.Date(base.Year(), base.Month(), base.Day(), hour, minute, 0, 0, loc)
+	if period == 7*24*time.Hour {
+		// 对齐到周一：Go 里 Sunday=0，换算成「距周一的天数」
+		offset := (int(base.Weekday()) + 6) % 7
+		monday := candidate.AddDate(0, 0, -offset)
+		if !monday.After(base) {
+			monday = monday.AddDate(0, 0, 7)
+		}
+		return monday
+	}
+	if !candidate.After(base) {
+		candidate = candidate.AddDate(0, 0, 1)
+	}
+	return candidate
 }
 
 // tickSchedule 检查一次所有定时计划
@@ -599,8 +715,78 @@ func (r *PlanRunner) Stop(planID string) error {
 	return nil
 }
 
-// execute 按阶段顺序执行计划
+// execute 执行计划并按重试策略重试；最终失败累计连续失败次数，达到阈值自动暂停定时计划
+//
+// 被用户停止不计入连续失败；重试间隔按 Backoff 决定是否指数退避，上限 5 分钟
+//
+// [EN] Executes a plan with the configured retry policy and tracks consecutive failures.
 func (r *PlanRunner) execute(ctx context.Context, plan *Plan) {
+	retry := plan.Trigger.Retry
+	attempts := 1
+	if retry.MaxRetries > 0 {
+		attempts += retry.MaxRetries
+	}
+	for attempt := 0; attempt < attempts; attempt++ {
+		failed, stopped := r.executeOnce(ctx, plan)
+		if !failed || stopped || ctx.Err() != nil {
+			if !failed && !stopped {
+				// 成功：清零连续失败与暂停原因
+				r.store.mutate(plan.ID, func(p *Plan) {
+					p.ConsecutiveFailures = 0
+					p.PausedReason = ""
+				})
+			}
+			return
+		}
+		if attempt >= attempts-1 {
+			break
+		}
+		delay := planRetryDelay(retry, attempt)
+		r.store.mutate(plan.ID, func(p *Plan) {
+			p.LastError = fmt.Sprintf("第 %d 次执行失败，%s 后重试", attempt+1, delay)
+		})
+		r.logger.WarnKV("计划执行失败，准备重试",
+			"plan_id", plan.ID, "attempt", attempt+1, "delay", delay.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+	}
+	// 最终失败：累计连续失败，定时计划达到阈值后自动暂停并写明原因
+	r.store.mutate(plan.ID, func(p *Plan) {
+		p.ConsecutiveFailures++
+		if p.Trigger.Mode != planTriggerManual && p.ConsecutiveFailures >= planAutoPauseFailures {
+			p.Enabled = false
+			p.PausedReason = fmt.Sprintf("连续失败 %d 次，已自动暂停", p.ConsecutiveFailures)
+		}
+	})
+}
+
+// planRetryDelay 计算重试等待时长：基础间隔默认 30 秒，开启退避时逐次翻倍并封顶
+func planRetryDelay(retry PlanRetry, attempt int) time.Duration {
+	base := retry.RetryIntervalSeconds
+	if base <= 0 {
+		base = planDefaultRetryInterval
+	}
+	seconds := base
+	if retry.Backoff {
+		for i := 0; i < attempt; i++ {
+			seconds *= 2
+			if seconds >= planMaxRetryBackoffSecs {
+				seconds = planMaxRetryBackoffSecs
+				break
+			}
+		}
+	}
+	if seconds > planMaxRetryBackoffSecs {
+		seconds = planMaxRetryBackoffSecs
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+// executeOnce 按阶段顺序执行一次计划，返回是否失败与是否被停止
+func (r *PlanRunner) executeOnce(ctx context.Context, plan *Plan) (bool, bool) {
 	planID := plan.ID
 	r.store.mutate(planID, func(p *Plan) {
 		p.Running = true
@@ -609,85 +795,204 @@ func (r *PlanRunner) execute(ctx context.Context, plan *Plan) {
 		p.LastError = ""
 		p.CurrentStage = ""
 		p.CurrentCase = ""
+		initStageProgress(p)
 	})
-	defer r.store.mutate(planID, func(p *Plan) {
-		p.Running = false
-		p.CurrentStage = ""
-		p.CurrentCase = ""
-	})
+	failed := false
+	stopped := false
+	defer func() {
+		stopped = stopped || ctx.Err() != nil
+		lastErr := ""
+		r.store.mutate(planID, func(p *Plan) {
+			p.Running = false
+			p.CurrentStage = ""
+			p.CurrentCase = ""
+			finalizeStageProgress(p, stopped)
+			applyGoalVerdict(p, failed, stopped)
+			lastErr = p.LastError
+		})
+		notifyPlanResult(planID, plan.Name, failed, stopped, lastErr)
+	}()
 
 	r.logger.InfoKV("计划开始执行",
 		"plan_id", planID, "name", plan.Name, "stages", len(plan.Stages), "mode", plan.ExecutionMode)
 
 	if plan.ExecutionMode == planExecParallel {
-		r.executeParallel(ctx, plan)
-		if ctx.Err() == nil {
+		failed = r.executeParallel(ctx, plan)
+		stopped = ctx.Err() != nil
+		if !stopped && !failed {
 			r.logger.InfoKV("计划执行完成", "plan_id", planID, "name", plan.Name)
 		}
-		return
+		return failed, stopped
 	}
 
-	for _, stage := range plan.Stages {
+	for index, stage := range plan.Stages {
 		if ctx.Err() != nil {
-			return
+			return false, true
 		}
-		if err := r.runStage(ctx, plan, stage); err != nil {
-			if ctx.Err() == nil {
-				r.logger.WarnKV("计划已中止", "plan_id", planID, "stage", stage.Name)
+		if err := r.runStage(ctx, plan, stage, index); err != nil {
+			if ctx.Err() != nil {
+				return false, true
 			}
-			return
+			failed = true
+			r.logger.WarnKV("计划已中止", "plan_id", planID, "stage", stage.Name)
+			return failed, false
 		}
 	}
 
 	if ctx.Err() != nil {
-		return
+		return false, true
 	}
 	r.logger.InfoKV("计划执行完成", "plan_id", planID, "name", plan.Name)
+	return false, false
 }
 
 // executeParallel 阶段并行执行：任一阶段失败且不允许继续时取消其余阶段
-func (r *PlanRunner) executeParallel(ctx context.Context, plan *Plan) {
+//
+// 返回是否出现过阶段失败，供目标闸门判定
+//
+// [EN] Runs stages in parallel and reports whether any stage failed.
+func (r *PlanRunner) executeParallel(ctx context.Context, plan *Plan) bool {
 	stageCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	failed := false
+	var failMu sync.Mutex
 	var wg sync.WaitGroup
-	for _, stage := range plan.Stages {
+	for index, stage := range plan.Stages {
 		stage := stage
+		stageIndex := index
 		if stageCtx.Err() != nil {
 			break
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := r.runStage(stageCtx, plan, stage); err != nil && stageCtx.Err() == nil {
+			if err := r.runStage(stageCtx, plan, stage, stageIndex); err != nil && stageCtx.Err() == nil {
+				failMu.Lock()
+				failed = true
+				failMu.Unlock()
 				cancel()
 			}
 		}()
 	}
 	wg.Wait()
+	return failed
+}
+
+// applyGoalVerdict 按本次执行结果写入计划目标判定
+//
+// 未配置目标时不写任何字段；被停止的计划记为未达成，避免「中途停掉也算达标」
+//
+// [EN] Writes the goal verdict after execution; stopped runs are marked unmet instead of met.
+func applyGoalVerdict(p *Plan, failed, stopped bool) {
+	if p == nil || p.Goal == nil || len(p.Goal.Criteria) == 0 {
+		return
+	}
+	now := time.Now()
+	p.Goal.EvaluatedAt = &now
+	switch {
+	case stopped:
+		p.Goal.Status = string(statistics.GoalStatusUnmet)
+		p.Goal.Summary = "计划已停止，目标未完成"
+	case failed:
+		p.Goal.Status = string(statistics.GoalStatusUnmet)
+		p.Goal.Summary = "计划执行未通过目标闸门"
+	default:
+		p.Goal.Status = string(statistics.GoalStatusMet)
+		p.Goal.Summary = "全部目标达成"
+	}
+}
+
+// mergePlanGoalCriteria 把计划目标并入用例达标线
+//
+// 目标不是独立指标，而是加在每条用例上的验收标准：用例跑完即按达标线判定，
+// 失败会沿任务状态向上传导，计划层无需重复计算指标
+//
+// [EN] Merges plan goal criteria into the case thresholds so task verdicts propagate upward.
+func mergePlanGoalCriteria(cfg *config.Config, goal *PlanGoal) {
+	if cfg == nil || goal == nil || len(goal.Criteria) == 0 {
+		return
+	}
+	if cfg.Thresholds == nil {
+		cfg.Thresholds = make(map[string][]string, len(goal.Criteria))
+	}
+	for metric, exprs := range goal.Criteria {
+		if len(exprs) == 0 {
+			continue
+		}
+		cfg.Thresholds[metric] = append(cfg.Thresholds[metric], exprs...)
+	}
 }
 
 // runStage 执行一个阶段：阶段内用例按顺序跑完，再按需等待后返回
-func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage) error {
+//
+// 同步写入阶段进度与失败原因，前端阶段状态条与失败卡片直接读取
+//
+// [EN] Runs one stage in order, updating stage progress and failure reasons as it goes.
+func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage, stageIndex int) error {
 	planID := plan.ID
-	r.store.mutate(planID, func(p *Plan) { p.CurrentStage = stage.Name })
+	r.store.mutate(planID, func(p *Plan) {
+		p.CurrentStage = stage.Name
+		now := time.Now()
+		updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+			item.Name = stage.Name
+			item.State = StageStateRunning
+			item.CaseTotal = len(stage.Cases)
+			item.CaseDone = 0
+			item.CaseFailed = 0
+			item.CurrentCase = ""
+			item.Error = ""
+			item.TaskIDs = nil
+			item.StartedAt = &now
+			item.FinishedAt = nil
+		})
+	})
 
 	for _, caseID := range stage.Cases {
 		if ctx.Err() != nil {
+			r.store.mutate(planID, func(p *Plan) {
+				updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+					item.State = StageStateSkipped
+					item.Error = "计划已停止"
+					item.CurrentCase = ""
+					now := time.Now()
+					item.FinishedAt = &now
+				})
+			})
 			return ctx.Err()
 		}
-		r.store.mutate(planID, func(p *Plan) { p.CurrentCase = caseID })
+		r.store.mutate(planID, func(p *Plan) {
+			p.CurrentCase = caseID
+			updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+				item.CurrentCase = caseID
+			})
+		})
 
 		taskID, err := r.runCase(ctx, plan, stage, caseID)
 		if taskID != "" {
 			r.store.mutate(planID, func(p *Plan) {
 				p.LastRunIDs = appendPlanRunID(p.LastRunIDs, taskID)
+				updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+					item.TaskIDs = append(item.TaskIDs, taskID)
+				})
 			})
 		}
 		if err != nil {
 			// 并行阶段被兄弟阶段取消时不覆盖真正的失败原因
 			if ctx.Err() == nil {
-				r.store.mutate(planID, func(p *Plan) { p.LastError = err.Error() })
+				r.store.mutate(planID, func(p *Plan) {
+					p.LastError = err.Error()
+					updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+						item.CaseFailed++
+						item.Error = err.Error()
+						item.CurrentCase = ""
+						if !stage.ContinueOnError {
+							item.State = StageStateFailed
+							now := time.Now()
+							item.FinishedAt = &now
+						}
+					})
+				})
 			}
 			r.logger.WarnKV("计划用例执行失败",
 				"plan_id", planID, "stage", stage.Name, "case_id", caseID, "error", err)
@@ -696,7 +1001,26 @@ func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage) 
 			}
 			continue
 		}
+		r.store.mutate(planID, func(p *Plan) {
+			updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+				item.CaseDone++
+				item.CurrentCase = ""
+			})
+		})
 	}
+
+	r.store.mutate(planID, func(p *Plan) {
+		updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
+			item.CurrentCase = ""
+			if item.CaseFailed > 0 {
+				item.State = StageStateFailed
+			} else {
+				item.State = StageStateDone
+			}
+			now := time.Now()
+			item.FinishedAt = &now
+		})
+	})
 
 	if stage.PauseSeconds > 0 && ctx.Err() == nil {
 		select {
@@ -706,6 +1030,62 @@ func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage) 
 		}
 	}
 	return nil
+}
+
+// initStageProgress 按当前阶段清单重置进度
+func initStageProgress(p *Plan) {
+	if p == nil {
+		return
+	}
+	p.StageProgress = make([]PlanStageProgress, 0, len(p.Stages))
+	for index, stage := range p.Stages {
+		p.StageProgress = append(p.StageProgress, PlanStageProgress{
+			Index:     index,
+			Name:      stage.Name,
+			State:     StageStatePending,
+			CaseTotal: len(stage.Cases),
+		})
+	}
+}
+
+// updateStageProgress 按阶段下标更新进度；缺失时补齐
+func updateStageProgress(p *Plan, index int, fn func(*PlanStageProgress)) {
+	if p == nil || fn == nil || index < 0 {
+		return
+	}
+	for len(p.StageProgress) <= index {
+		p.StageProgress = append(p.StageProgress, PlanStageProgress{
+			Index: len(p.StageProgress),
+			State: StageStatePending,
+		})
+	}
+	fn(&p.StageProgress[index])
+}
+
+// finalizeStageProgress 计划结束时收尾：仍未结束的阶段按停止标记
+func finalizeStageProgress(p *Plan, stopped bool) {
+	if p == nil {
+		return
+	}
+	now := time.Now()
+	for i := range p.StageProgress {
+		item := &p.StageProgress[i]
+		if item.State != StageStateRunning {
+			continue
+		}
+		item.CurrentCase = ""
+		item.FinishedAt = &now
+		if stopped {
+			item.State = StageStateSkipped
+			if item.Error == "" {
+				item.Error = "计划已停止"
+			}
+		} else if item.CaseFailed > 0 {
+			item.State = StageStateFailed
+		} else {
+			item.State = StageStateDone
+		}
+	}
 }
 
 // runCaseDefault 加载用例、应用阶段覆盖、建任务并等待结束
@@ -744,6 +1124,8 @@ func (r *PlanRunner) runCaseDefault(ctx context.Context, plan *Plan, stage PlanS
 		cfg.Duration = time.Duration(stage.DurationSeconds) * time.Second
 		cfg.Requests = 0
 	}
+	// 计划目标并入用例达标线：用例层判定、计划层汇总
+	mergePlanGoalCriteria(cfg, plan.Goal)
 
 	if r.runtime == nil {
 		return "", fmt.Errorf("调度器不可用")
@@ -815,6 +1197,43 @@ func appendPlanRunID(ids []string, taskID string) []string {
 	return ids
 }
 
+// normalizePlanGoal 校验并归一计划目标
+//
+// 表达式在保存阶段就按达标线语法校验，写错的阈值不会等到跑完才判红；
+// 空标准整体视为未配置目标，避免留下一个永远 skipped 的空壳
+//
+// [EN] Validates plan goal criteria with the threshold dialect at save time; empty criteria clear the goal.
+func normalizePlanGoal(p *Plan) error {
+	if p == nil || p.Goal == nil {
+		return nil
+	}
+	goal := p.Goal
+	goal.Description = strings.TrimSpace(goal.Description)
+	cleaned := make(map[string][]string, len(goal.Criteria))
+	for metric, exprs := range goal.Criteria {
+		metric = strings.TrimSpace(metric)
+		if metric == "" {
+			continue
+		}
+		for _, expr := range exprs {
+			expr = strings.TrimSpace(expr)
+			if expr == "" {
+				continue
+			}
+			if err := statistics.ValidateThresholdCondition(metric, expr); err != nil {
+				return fmt.Errorf("计划目标校验失败: %w", err)
+			}
+			cleaned[metric] = append(cleaned[metric], expr)
+		}
+	}
+	if len(cleaned) == 0 {
+		p.Goal = nil
+		return nil
+	}
+	goal.Criteria = cleaned
+	return nil
+}
+
 // normalizePlanCases 去重并去掉空白的用例 ID
 func normalizePlanCases(cases []string) []string {
 	if len(cases) == 0 {
@@ -834,4 +1253,28 @@ func normalizePlanCases(cases []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// notifyPlanResult 计划执行结束后写入通知中心：成功 / 停止 / 失败带失败原因
+//
+// [EN] Publishes a plan terminal notification with failure reason when applicable.
+func notifyPlanResult(planID, name string, failed, stopped bool, lastErr string) {
+	level, title, message := notify.LevelSuccess, "计划执行完成", name
+	switch {
+	case stopped:
+		level, title, message = notify.LevelWarn, "计划已停止", name
+	case failed:
+		level, title = notify.LevelError, "计划执行失败"
+		message = name
+		if lastErr != "" {
+			message += "：" + lastErr
+		}
+	}
+	notify.Default().Publish(notify.Notification{
+		Level:   level,
+		Source:  "plan",
+		Title:   title,
+		Message: message,
+		Link:    "/plans/" + planID,
+	})
 }

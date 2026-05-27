@@ -28,7 +28,6 @@ import (
 	"github.com/kamalyes/go-logger"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
 	recorder "github.com/kamalyes/go-stress/internal/infra/record"
-	"github.com/kamalyes/go-stress/internal/model"
 )
 
 // 录制领域的可预期失败
@@ -114,12 +113,12 @@ func (s *Service) Close(ctx context.Context) error {
 
 // Snapshot 读取当前录制状态；代理不可用时 Available 为 false
 // [EN] Reads the current state; Available is false when the proxy never started
-func (s *Service) Snapshot() model.RecordSnapshot {
+func (s *Service) Snapshot() RecordSnapshot {
 	if s == nil || s.proxy == nil {
-		return model.RecordSnapshot{}
+		return RecordSnapshot{}
 	}
 	status := s.proxy.Status(recentLimit)
-	return model.RecordSnapshot{
+	return RecordSnapshot{
 		Available: true,
 		Enabled:   status.Enabled,
 		Addr:      status.Addr,

@@ -16,6 +16,7 @@ import (
 	proto "github.com/kamalyes/go-stress/apis"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
 	coreplan "github.com/kamalyes/go-stress/internal/core/plan"
+	"github.com/kamalyes/go-stress/internal/model"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -27,25 +28,34 @@ func planToPB(p *coreplan.Plan) *consolepb.Plan {
 		return nil
 	}
 	out := &consolepb.Plan{
-		Id:            p.ID,
-		Name:          p.Name,
-		Description:   p.Description,
-		FolderId:      p.FolderID,
-		Enabled:       p.Enabled,
-		Trigger:       planTriggerToPB(p.Trigger),
-		CreatedAt:     timeToPB(p.CreatedAt),
-		UpdatedAt:     timeToPB(p.UpdatedAt),
-		LastRunAt:     timeToPB(p.LastRunAt),
-		NextRunAt:     timeToPB(p.NextRunAt),
-		LastRunIds:    append([]string(nil), p.LastRunIDs...),
-		Running:       p.Running,
-		CurrentStage:  p.CurrentStage,
-		CurrentCase:   p.CurrentCase,
-		LastError:     p.LastError,
-		Environment:   p.Environment,
-		ExecutionMode: p.ExecutionMode,
-		SlaveIds:      append([]string(nil), p.SlaveIDs...),
-		SlaveRegion:   p.SlaveRegion,
+		Id:                  p.ID,
+		Name:                p.Name,
+		Description:         p.Description,
+		FolderId:            p.FolderID,
+		Enabled:             p.Enabled,
+		Trigger:             planTriggerToPB(p.Trigger),
+		CreatedAt:           timeToPB(p.CreatedAt),
+		UpdatedAt:           timeToPB(p.UpdatedAt),
+		LastRunAt:           timeToPB(p.LastRunAt),
+		NextRunAt:           timeToPB(p.NextRunAt),
+		LastRunIds:          append([]string(nil), p.LastRunIDs...),
+		Running:             p.Running,
+		CurrentStage:        p.CurrentStage,
+		CurrentCase:         p.CurrentCase,
+		LastError:           p.LastError,
+		Environment:         p.Environment,
+		ExecutionMode:       p.ExecutionMode,
+		SlaveIds:            append([]string(nil), p.SlaveIDs...),
+		SlaveRegion:         p.SlaveRegion,
+		Goal:                planGoalToPB(p.Goal),
+		ConsecutiveFailures: clampInt32(int64(p.ConsecutiveFailures)),
+		PausedReason:        p.PausedReason,
+	}
+	if len(p.StageProgress) > 0 {
+		out.StageProgress = make([]*consolepb.PlanStageProgress, 0, len(p.StageProgress))
+		for i := range p.StageProgress {
+			out.StageProgress = append(out.StageProgress, planStageProgressToPB(p.StageProgress[i]))
+		}
 	}
 	if len(p.Stages) > 0 {
 		out.Stages = make([]*consolepb.PlanStage, 0, len(p.Stages))
@@ -63,6 +73,52 @@ func plansToPB(items []*coreplan.Plan) []*consolepb.Plan {
 	out := make([]*consolepb.Plan, 0, len(items))
 	for _, item := range items {
 		out = append(out, planToPB(item))
+	}
+	return out
+}
+
+// planGoalToPB 计划目标转协议
+//
+// [EN] Converts a plan goal into its proto message.
+func planGoalToPB(goal *coreplan.PlanGoal) *consolepb.PlanGoal {
+	if goal == nil {
+		return nil
+	}
+	out := &consolepb.PlanGoal{
+		Description: goal.Description,
+		Status:      goal.Status,
+		Summary:     goal.Summary,
+	}
+	if len(goal.Criteria) > 0 {
+		out.Criteria = make(map[string]*consolepb.StringList, len(goal.Criteria))
+		for metric, exprs := range goal.Criteria {
+			out.Criteria[metric] = &consolepb.StringList{Values: append([]string(nil), exprs...)}
+		}
+	}
+	if goal.EvaluatedAt != nil {
+		out.EvaluatedAt = timeToPB(*goal.EvaluatedAt)
+	}
+	return out
+}
+
+// planGoalFromPB 计划目标协议转领域
+//
+// [EN] Converts a proto plan goal into the domain type.
+func planGoalFromPB(goal *consolepb.PlanGoal) *coreplan.PlanGoal {
+	if goal == nil {
+		return nil
+	}
+	out := &coreplan.PlanGoal{
+		Description: goal.GetDescription(),
+	}
+	if len(goal.GetCriteria()) > 0 {
+		out.Criteria = make(map[string][]string, len(goal.GetCriteria()))
+		for metric, list := range goal.GetCriteria() {
+			if list == nil {
+				continue
+			}
+			out.Criteria[metric] = append([]string(nil), list.GetValues()...)
+		}
 	}
 	return out
 }
@@ -86,11 +142,20 @@ func planStageToPB(stage coreplan.PlanStage) *consolepb.PlanStage {
 //
 // [EN] Converts a plan trigger into its proto message.
 func planTriggerToPB(trigger coreplan.PlanTrigger) *consolepb.PlanTrigger {
-	return &consolepb.PlanTrigger{
+	out := &consolepb.PlanTrigger{
 		Mode:            planTriggerModeToPB(trigger.Mode),
 		IntervalSeconds: clampInt32(int64(trigger.IntervalSeconds)),
 		Cron:            trigger.Cron,
+		Retry: &consolepb.PlanRetry{
+			MaxRetries:           clampInt32(int64(trigger.Retry.MaxRetries)),
+			RetryIntervalSeconds: clampInt32(int64(trigger.Retry.RetryIntervalSeconds)),
+			Backoff:              trigger.Retry.Backoff,
+		},
 	}
+	if trigger.RunAt != nil {
+		out.RunAt = timeToPB(*trigger.RunAt)
+	}
+	return out
 }
 
 // planTriggerModeToPB 触发模式字面量转枚举
@@ -104,6 +169,14 @@ func planTriggerModeToPB(mode string) consolepb.PlanTriggerMode {
 		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_INTERVAL
 	case "cron":
 		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_CRON
+	case "once":
+		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_ONCE
+	case "hourly":
+		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_HOURLY
+	case "daily":
+		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_DAILY
+	case "weekly":
+		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_WEEKLY
 	default:
 		return consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_UNSPECIFIED
 	}
@@ -120,6 +193,14 @@ func planTriggerModeFromPB(mode consolepb.PlanTriggerMode) string {
 		return "interval"
 	case consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_CRON:
 		return "cron"
+	case consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_ONCE:
+		return "once"
+	case consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_HOURLY:
+		return "hourly"
+	case consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_DAILY:
+		return "daily"
+	case consolepb.PlanTriggerMode_PLAN_TRIGGER_MODE_WEEKLY:
+		return "weekly"
 	default:
 		return ""
 	}
@@ -140,6 +221,7 @@ func planFromCreatePB(req *consolepb.CreatePlanRequest) coreplan.Plan {
 		SlaveRegion:   req.GetSlaveRegion(),
 		Stages:        planStagesFromPB(req.GetStages()),
 		Trigger:       planTriggerFromPB(req.GetTrigger()),
+		Goal:          planGoalFromPB(req.GetGoal()),
 	}
 }
 
@@ -158,6 +240,7 @@ func planFromUpdatePB(req *consolepb.UpdatePlanRequest) coreplan.Plan {
 		SlaveRegion:   req.GetSlaveRegion(),
 		Stages:        planStagesFromPB(req.GetStages()),
 		Trigger:       planTriggerFromPB(req.GetTrigger()),
+		Goal:          planGoalFromPB(req.GetGoal()),
 	}
 }
 
@@ -193,11 +276,23 @@ func planTriggerFromPB(item *consolepb.PlanTrigger) coreplan.PlanTrigger {
 	if item == nil {
 		return coreplan.PlanTrigger{}
 	}
-	return coreplan.PlanTrigger{
+	out := coreplan.PlanTrigger{
 		Mode:            planTriggerModeFromPB(item.GetMode()),
 		IntervalSeconds: int(item.GetIntervalSeconds()),
 		Cron:            item.GetCron(),
 	}
+	if item.GetRunAt() != nil {
+		at := item.GetRunAt().AsTime()
+		out.RunAt = &at
+	}
+	if retry := item.GetRetry(); retry != nil {
+		out.Retry = coreplan.PlanRetry{
+			MaxRetries:           int(retry.GetMaxRetries()),
+			RetryIntervalSeconds: int(retry.GetRetryIntervalSeconds()),
+			Backoff:              retry.GetBackoff(),
+		}
+	}
+	return out
 }
 
 // runBriefsToPB 运行摘要列表转协议
@@ -260,5 +355,45 @@ func clampInt32(v int64) int32 {
 		return -int32(^uint32(0)>>1) - 1
 	default:
 		return int32(v)
+	}
+}
+
+// planStageProgressToPB 阶段执行进度转协议
+func planStageProgressToPB(item coreplan.PlanStageProgress) *consolepb.PlanStageProgress {
+	out := &consolepb.PlanStageProgress{
+		Index:       clampInt32(int64(item.Index)),
+		Name:        item.Name,
+		State:       planStageStateToPB(item.State),
+		CaseTotal:   clampInt32(int64(item.CaseTotal)),
+		CaseDone:    clampInt32(int64(item.CaseDone)),
+		CaseFailed:  clampInt32(int64(item.CaseFailed)),
+		CurrentCase: item.CurrentCase,
+		TaskIds:     append([]string(nil), item.TaskIDs...),
+		Error:       item.Error,
+	}
+	if item.StartedAt != nil {
+		out.StartedAt = timeToPB(*item.StartedAt)
+	}
+	if item.FinishedAt != nil {
+		out.FinishedAt = timeToPB(*item.FinishedAt)
+	}
+	return out
+}
+
+// planStageStateToPB 阶段状态枚举映射
+func planStageStateToPB(state string) consolepb.PlanStageState {
+	switch state {
+	case model.StageStatePending:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_PENDING
+	case model.StageStateRunning:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_RUNNING
+	case model.StageStateDone:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_DONE
+	case model.StageStateFailed:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_FAILED
+	case model.StageStateSkipped:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_SKIPPED
+	default:
+		return consolepb.PlanStageState_PLAN_STAGE_STATE_UNSPECIFIED
 	}
 }

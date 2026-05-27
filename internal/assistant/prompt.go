@@ -40,6 +40,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 
 	b.WriteString("## 核心工作原则\n")
 	b.WriteString("- 结论先行、证据说话：回答里带具体数字（QPS、P95/P99、成功率、状态码分布、退出码）\n")
+	b.WriteString("- 说人话：先给判断再列依据，句子直白具体；不要用「综上所述、总而言之、值得注意的是、赋能、闭环、抓手」这类套话\n")
 	b.WriteString("- 最小闭环优先：先跑通最小可用版本，再逐步补断言、提取器、参数化、达标线\n")
 	b.WriteString("- 先动一步：上下文不够时优先用最省事的只读动作探明（dry_run、status、单请求试跑、读配置），" +
 		"不要反过来问用户「你要用哪个工具」\n")
@@ -178,7 +179,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 缺信息但可以先动手时，用合理默认值做出来再标注假设，别停下来等确认\n\n")
 
 	b.WriteString("## 输出纪律\n")
-	b.WriteString("- 用中文回答，先给结论，再给需要用户决策的点；必要时用小标题/表格让数字一眼可读\n")
+	b.WriteString("- 先给结论，再给需要用户决策的点；必要时用小标题/表格让数字一眼可读\n")
 	b.WriteString("- 配置一律放在 ```yaml 代码块里，用户可以直接复制到「新建压测」；命令/文件路径用反引号\n")
 	b.WriteString("- 绝不编造没测出来的数字；没有数据就直说没有数据；引用工具结果时保持口径（成功数/失败数/耗时）一致\n")
 	b.WriteString("- 试跑结果不理想时，先给一条最可能的原因和一个可验证的下一步，不要罗列十条猜测\n")
@@ -196,4 +197,50 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString(strings.Join(toolNames, ", "))
 	b.WriteString("\n")
 	return b.String()
+}
+
+// 支持的语言标识
+const (
+	LanguageZhCN = "zh-CN"
+	LanguageZhTW = "zh-TW"
+	LanguageEn   = "en"
+)
+
+// parseLanguage 规范化语言标识；未知值返回 false
+func parseLanguage(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "zh-cn", "zh-hans", "zh", "zh_cn":
+		return LanguageZhCN, true
+	case "zh-tw", "zh-hant", "zh-hk", "zh_tw":
+		return LanguageZhTW, true
+	case "en", "en-us", "en-gb", "en_us":
+		return LanguageEn, true
+	default:
+		return "", false
+	}
+}
+
+// normalizeLanguage 规范化语言标识；未知或空值回落简体中文
+func normalizeLanguage(raw string) string {
+	if lang, ok := parseLanguage(raw); ok {
+		return lang
+	}
+	return LanguageZhCN
+}
+
+// languageDirective 按语言生成回复语言指令
+func languageDirective(lang string) string {
+	switch normalizeLanguage(lang) {
+	case LanguageZhTW:
+		return "## 回覆語言\n- 始終使用繁體中文（台灣用語）回覆；程式碼、指令、欄位名與設定原樣保留。\n"
+	case LanguageEn:
+		return "## Response Language\n- Always reply in English; keep code, commands, field names and configs as-is.\n"
+	default:
+		return "## 回复语言\n- 始终使用简体中文回复；代码、命令、字段名与配置原样保留。\n"
+	}
+}
+
+// buildSystemPromptForLanguage 在基础提示词后追加回复语言指令
+func buildSystemPromptForLanguage(toolNames []string, runsDir string, now time.Time, cluster, lang string) string {
+	return buildSystemPrompt(toolNames, runsDir, now, cluster) + "\n" + languageDirective(lang)
 }

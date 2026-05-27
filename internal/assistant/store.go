@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kamalyes/go-stress/internal/assistant/llm"
 )
 
 // configFileName 默认文件名（与录制 CA 同放 ~/.go-stress/）
@@ -37,8 +39,16 @@ type storedSettings struct {
 	// Models 可选模型列表；留空时从端点 /models 拉取
 	Models []string `json:"models,omitempty"`
 	// Tips 底部推荐词；留空回落到内置文案
-	Tips      []string  `json:"tips,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Tips []string `json:"tips,omitempty"`
+	// Language 助手回复语言：zh-CN / zh-TW / en；留空回落 zh-CN
+	Language string `json:"language,omitempty"`
+	// Channels 多模型通道配置
+	Channels []llm.Channel `json:"channels,omitempty"`
+	// DailyTokenLimit / MonthlyTokenLimit / SessionTokenLimit token 预算上限，0 表示不限制
+	DailyTokenLimit   int       `json:"daily_token_limit,omitempty"`
+	MonthlyTokenLimit int       `json:"monthly_token_limit,omitempty"`
+	SessionTokenLimit int       `json:"session_token_limit,omitempty"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // defaultSettingsPath 配置路径：GO_STRESS_LLM_CONFIG 可覆盖，默认 ~/.go-stress/llm.json
@@ -119,6 +129,21 @@ func mergeStored(base Settings, stored storedSettings) Settings {
 	}
 	if len(stored.Tips) > 0 {
 		merged.Tips = normalizeTips(stored.Tips)
+	}
+	if len(stored.Channels) > 0 {
+		merged.Channels = append([]llm.Channel(nil), stored.Channels...)
+	}
+	if stored.DailyTokenLimit > 0 {
+		merged.DailyTokenLimit = stored.DailyTokenLimit
+	}
+	if stored.MonthlyTokenLimit > 0 {
+		merged.MonthlyTokenLimit = stored.MonthlyTokenLimit
+	}
+	if stored.SessionTokenLimit > 0 {
+		merged.SessionTokenLimit = stored.SessionTokenLimit
+	}
+	if stored.Language != "" {
+		merged.Language = normalizeLanguage(stored.Language)
 	}
 	return merged
 }

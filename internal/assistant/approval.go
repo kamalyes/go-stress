@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kamalyes/go-stress/internal/infra/metrics"
 	"github.com/kamalyes/go-stress/internal/mcp"
 )
 
@@ -121,19 +122,44 @@ func (s *Service) EnableApprovals() {
 	s.tools.SetApprover(s.approveTool)
 }
 
-// approveTool 实现 mcp.Approver：按审批模式决定放行、拒绝或下发卡片
+// approveTool 实现 mcp.Approver：先按规则化策略裁决，未命中再按审批模式兜底
 func (s *Service) approveTool(ctx context.Context, request mcp.ApprovalRequest) mcp.ApprovalDecision {
+	// 规则化策略优先于审批模式：命中的策略就是最终结论，不再弹卡片
+	if s.policies != nil {
+		action, matched := s.policies.Evaluate(request)
+		switch action {
+		case PolicyActionAllow:
+			reason := "策略放行: " + policyLabel(matched)
+			s.log.InfoKV("审批策略放行", "policy", policyLabel(matched),
+				"host", request.Host, "tool", request.Tool)
+			s.auditApproval(request, true, reason)
+			metrics.DefaultRegistry().RecordApproval("auto_allow")
+			return mcp.ApprovalDecision{Allowed: true, Scope: mcp.ApprovalScopeSession, Message: reason}
+		case PolicyActionDeny:
+			reason := "策略拒绝: " + policyLabel(matched)
+			s.log.WarnKV("审批策略拒绝", "policy", policyLabel(matched),
+				"host", request.Host, "tool", request.Tool)
+			s.auditApproval(request, false, reason)
+			metrics.DefaultRegistry().RecordApproval("auto_deny")
+			return mcp.ApprovalDecision{Allowed: false, Message: reason}
+		}
+	}
+
 	switch s.ApprovalMode() {
 	case ApprovalModeAuto, ApprovalModeFull:
 		// 两种模式当前行为一致：都自动放行区别留到接入更多敏感动作时按风险分级，
 		// 现在只记录审计，便于回溯「哪些域名是在免审批下被访问的」
 		s.log.InfoKV("审批模式自动放行", "mode", s.ApprovalMode(),
 			"host", request.Host, "tool", request.Tool, "reason", request.Reason)
+		s.auditApproval(request, true, "审批模式自动放行: "+s.ApprovalMode())
+		metrics.DefaultRegistry().RecordApproval("auto_allow")
 		return mcp.ApprovalDecision{Allowed: true, Scope: mcp.ApprovalScopeSession}
 	case ApprovalModeCustom:
 		// 不弹卡片：只允许配置文件与永久白名单，走到这里说明未被配置放行
 		s.log.WarnKV("自定义审批模式仅允许配置白名单内的域名",
 			"host", request.Host, "tool", request.Tool)
+		s.auditApproval(request, false, "自定义审批模式未命中白名单")
+		metrics.DefaultRegistry().RecordApproval("auto_deny")
 		return mcp.ApprovalDecision{}
 	}
 
@@ -142,8 +168,10 @@ func (s *Service) approveTool(ctx context.Context, request mcp.ApprovalRequest) 
 		// 没有前端可交互：浏览器域名维持拒绝并提示配置方式；
 		// 高风险工具（终端 REPL 场景）直接放行，否则终端里不能用 shell / 文件工具
 		if request.Kind == mcp.ApprovalKindTool {
+			metrics.DefaultRegistry().RecordApproval("auto_allow")
 			return mcp.ApprovalDecision{Allowed: true, Scope: mcp.ApprovalScopeSession}
 		}
+		metrics.DefaultRegistry().RecordApproval("deny")
 		return mcp.ApprovalDecision{}
 	}
 
@@ -206,7 +234,29 @@ func (s *Service) approveTool(ctx context.Context, request mcp.ApprovalRequest) 
 		result.Message = "已允许同类操作"
 	}
 	emit(result)
+	s.auditApproval(request, allowed, result.Message)
+	switch {
+	case !answered:
+		metrics.DefaultRegistry().RecordApproval("timeout")
+	case allowed:
+		metrics.DefaultRegistry().RecordApproval("allow")
+	default:
+		metrics.DefaultRegistry().RecordApproval("deny")
+	}
 	return decision
+}
+
+// policyLabel 策略展示标签：优先名称，其次 ID
+//
+// [EN] Returns a policy label preferring its name, falling back to its ID.
+func policyLabel(policy *ApprovalPolicy) string {
+	if policy == nil {
+		return "未命中"
+	}
+	if strings.TrimSpace(policy.Name) != "" {
+		return policy.Name
+	}
+	return policy.ID
 }
 
 // clearApproval 清理挂起记录；重复调用安全

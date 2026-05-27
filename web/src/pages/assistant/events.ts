@@ -39,6 +39,18 @@ export function applyEvent(message: ChatMessage, event: AssistantEvent): ChatMes
     case 'agent_end':
       return { ...message, tools: finishAgent(message.tools, event) }
 
+    // 目标闸门：压测工具返回后下发判定，直接挂到本轮消息上
+    case 'goal':
+      return event.goal ? { ...message, goal: event.goal } : message
+
+    // 上下文分层：历史被压缩时下发，展示压缩状态与摘要
+    case 'context':
+      return event.context ? { ...message, context: event.context } : message
+
+    // 试跑失败自愈：诊断与补丁挂到本轮消息，展示自愈卡片与阶段状态
+    case 'heal':
+      return event.heal ? { ...message, heal: event.heal } : message
+
     case 'done':
       return {
         ...message,

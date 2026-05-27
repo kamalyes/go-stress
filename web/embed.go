@@ -1,3 +1,5 @@
+//go:build !slim
+
 /*
  * @Author: kamalyes 501893067@qq.com
  * @Date: 2026-05-16 00:00:00
@@ -8,6 +10,7 @@
  *
  * Copyright (c) 2026 by kamalyes, All Rights Reserved.
  */
+
 package web
 
 import (

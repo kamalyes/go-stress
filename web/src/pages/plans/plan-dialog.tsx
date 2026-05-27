@@ -664,6 +664,33 @@ export function PlanDialog({
           </label>
         </div>
 
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+            目标闸门 · 验收标准（可选）
+          </span>
+          <Field label="目标描述" hint="告诉团队这次压测要达成什么">
+            <input
+              className="input"
+              value={draft.goalDescription}
+              placeholder="如 核心接口 P95 低于 300ms 且成功率不低于 99%"
+              onChange={event => patch({ goalDescription: event.target.value })}
+            />
+          </Field>
+          <Field
+            label="验收标准"
+            hint="每行「指标: 表达式列表」，如 http_req_duration: p(95)<300；支持 http_req_failed: rate<0.01、http_req_success: rate>=0.99、http_reqs: rate>=100"
+          >
+            <textarea
+              className="textarea mono"
+              rows={3}
+              spellCheck={false}
+              value={draft.goalCriteriaText}
+              placeholder={'http_req_duration: p(95)<300, p(99)<500\nhttp_req_failed: rate<0.01'}
+              onChange={event => patch({ goalCriteriaText: event.target.value })}
+            />
+          </Field>
+        </div>
+
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">

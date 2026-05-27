@@ -59,6 +59,32 @@ type sessionRun struct {
 	done   bool
 	subs   map[int64]chan runEvent
 	subSeq int64
+
+	// goal 本轮工具返回的目标闸门：结束时写入会话并下发 goal 事件
+	// | [EN] goal verdict reported by tools during this run
+	goalMu sync.Mutex
+	goal   *session.Goal
+}
+
+// setGoal 记录本轮最新的目标闸门结论
+//
+// [EN] Records the latest goal verdict observed in this run.
+func (r *sessionRun) setGoal(goal *session.Goal) {
+	if goal == nil {
+		return
+	}
+	r.goalMu.Lock()
+	r.goal = goal
+	r.goalMu.Unlock()
+}
+
+// getGoal 取本轮目标闸门结论；没有返回 nil
+//
+// [EN] Returns the goal verdict of this run, or nil.
+func (r *sessionRun) getGoal() *session.Goal {
+	r.goalMu.Lock()
+	defer r.goalMu.Unlock()
+	return r.goal
 }
 
 // pushSteer 记下一条中途插话，等模型下一步之前并入上下文
@@ -257,9 +283,17 @@ func (s *Service) executeRun(ctx context.Context, run *sessionRun, sess *session
 	// 工具过程：只落盘名字与截断后的入参/结果，刷新后仍能展开回看每一步
 	toolRecords := make([]session.ToolRecord, 0, 8)
 	pendingArgs := make(map[string]string, 8)
+	// 时间线：模型决策、工具调用、授权结论、耗时与 token，回放与导出都靠它
+	timeline := make([]session.TimelineEvent, 0, 16)
+	approvalIndex := make(map[string]int, 2)
 	// 中途插话：用户在这一轮跑着时补的要求，一起落盘，刷新后还能看到
 	steerTurns := make([]session.Turn, 0, 2)
+	// emit 会被并行工具调用与子 agent 过程回调并发触发，串行化后再改本轮缓冲与时间线
+	// | [EN] emit may be called concurrently by parallel tools and sub-agent trace callbacks
+	var emitMu sync.Mutex
 	emit := func(event Event) {
+		emitMu.Lock()
+		defer emitMu.Unlock()
 		if event.Type == "text" {
 			partial.WriteString(event.Delta)
 		}
@@ -267,6 +301,20 @@ func (s *Service) executeRun(ctx context.Context, run *sessionRun, sess *session
 			steerTurns = append(steerTurns, session.Turn{Role: "user", Content: event.Message})
 		}
 		collectToolRecord(&toolRecords, pendingArgs, event)
+		collectTimeline(&timeline, pendingArgs, approvalIndex, event, started)
+		// 压测工具返回目标闸门：记在运行态，结束时落进会话文件
+		if event.Type == "tool_end" && event.OK != nil && *event.OK && goalToolNames[event.Name] {
+			if goal := goalFromToolContent(event.Content); goal != nil {
+				run.setGoal(goal)
+				run.publish("goal", Event{Type: "goal", Goal: goal})
+			}
+		}
+		// 试跑失败：登记自愈记录并下发诊断与补丁，等用户确认后应用复跑
+		if event.Type == "tool_end" && event.Name == "stress_run" {
+			if heal := s.storeHeal(run.sessionID, event.Content); heal != nil {
+				run.publish("heal", Event{Type: "heal", Heal: heal})
+			}
+		}
 		if event.Type == "done" {
 			done = event
 			if event.Answer != "" {
@@ -331,13 +379,20 @@ func (s *Service) executeRun(ctx context.Context, run *sessionRun, sess *session
 	history = append(history, session.Turn{
 		Role:      "assistant",
 		Content:   answer,
+		Model:     done.Model,
 		Steps:     done.Steps,
 		ToolCalls: done.ToolCalls,
 		ElapsedMS: time.Since(started).Milliseconds(),
 		Usage:     turnUsage,
 		Direct:    done.Direct,
 		Tools:     toolRecords,
+		Timeline:  timeline,
 	})
+	if goal := run.getGoal(); goal != nil {
+		if _, err := s.sessions.SetGoal(sess.ID, goal); err != nil {
+			s.log.WarnKV("写入会话目标失败", "session_id", sess.ID, "error", err)
+		}
+	}
 	saved, appendErr := s.sessions.Append(sess.ID, history...)
 	if appendErr != nil {
 		s.log.WarnKV("保存会话失败", "error", appendErr, "session", sess.ID)

@@ -53,6 +53,99 @@ func registerReportTools(s *core.Registry) {
 		}),
 		Call: core.Bind(s, reportAnalyzeTool),
 	})
+
+	s.Add(&core.Tool{
+		Name: "stress_goal_check",
+		Description: "按 report.json 里的达标线判定目标闸门：返回 met / unmet / skipped、逐条实际值与结论" +
+			"不传 run_id 时检查最新一次运行；适合在修复后复跑前确认是否满足验收标准",
+		InputSchema: core.Object(map[string]any{
+			"run_id": core.Prop("string", "运行 ID（任务 ID）；留空检查最新一次"),
+			"dir":    core.Prop("string", "产物根目录；留空用服务端默认的 runs 目录"),
+		}),
+		Call: core.Bind(s, goalCheckTool),
+	})
+}
+
+// goalCheckTool 目标闸门检查：从报告里的达标线结果收敛为三态结论
+//
+// [EN] Evaluates the goal gate from the thresholds stored in report.json.
+func goalCheckTool(s *core.Registry, _ context.Context, args json.RawMessage) (any, error) {
+	var in struct {
+		RunID string `json:"run_id"`
+		Dir   string `json:"dir"`
+	}
+	if len(bytes.TrimSpace(args)) > 0 {
+		if err := json.Unmarshal(args, &in); err != nil {
+			return nil, fmt.Errorf("参数解析失败: %w", err)
+		}
+	}
+
+	root := resolveRunsDir(s, in.Dir)
+	runID := strings.TrimSpace(in.RunID)
+	if runID == "" {
+		latest, err := latestRunID(root)
+		if err != nil {
+			return nil, err
+		}
+		runID = latest
+	}
+	if strings.ContainsAny(runID, `/\`) || runID == "." || runID == ".." {
+		return nil, fmt.Errorf("run_id 不能包含路径分隔符: %s", runID)
+	}
+
+	dir := filepath.Join(root, runID)
+	data, err := os.ReadFile(filepath.Join(dir, reportFileName))
+	if err != nil {
+		return nil, fmt.Errorf("读取 %s 失败: %w", filepath.Join(dir, reportFileName), err)
+	}
+	report, err := decodeObject(data)
+	if err != nil {
+		return nil, fmt.Errorf("解析 report.json 失败: %w", err)
+	}
+
+	criteria := make([]map[string]any, 0, 4)
+	passedCount := 0
+	if raw, ok := report["thresholds"].([]any); ok {
+		for _, item := range raw {
+			entry, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			passed := asBool(entry, "passed")
+			if passed {
+				passedCount++
+			}
+			criteria = append(criteria, map[string]any{
+				"metric":    asString(entry, "metric"),
+				"condition": asString(entry, "condition"),
+				"actual":    round2(asFloat(entry, "actual")),
+				"passed":    passed,
+			})
+		}
+	}
+
+	status := "skipped"
+	summary := "未配置目标标准"
+	met := true
+	switch {
+	case len(criteria) == 0:
+	case passedCount == len(criteria):
+		status = "met"
+		summary = fmt.Sprintf("全部 %d 项目标达成", len(criteria))
+	default:
+		status = "unmet"
+		met = false
+		summary = fmt.Sprintf("%d/%d 项目标未达成", len(criteria)-passedCount, len(criteria))
+	}
+
+	return map[string]any{
+		"run_id":   runID,
+		"dir":      dir,
+		"goal":     map[string]any{"status": status, "summary": summary, "met": met, "criteria": criteria},
+		"goal_met": met,
+		"status":   status,
+		"summary":  summary,
+	}, nil
 }
 
 func resolveRunsDir(s *core.Registry, dir string) string {
@@ -288,6 +381,9 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 	if len(thresholds) > 0 {
 		detail["thresholds_passed"] = thresholdsPassed
 	}
+	goal := goalFromThresholds(thresholds, thresholdsPassed)
+	detail["goal"] = goal
+	detail["goal_met"] = goal["met"]
 
 	diagnosis, suggestions := diagnose(metrics, statusCodes, errors, thresholds, thresholdsPassed)
 	detail["diagnosis"] = diagnosis
@@ -442,6 +538,41 @@ func diagnose(metrics map[string]any, statusCodes map[string]uint64, errors map[
 		suggestions = append(suggestions, "指标正常，可以按 1.5~2 倍并发继续阶梯加压，观察拐点")
 	}
 	return diagnosis, suggestions
+}
+
+// goalFromThresholds 由达标线结果推导目标闸门视图
+//
+// 无达标线时 skipped；全部通过 met；否则 unmet
+//
+// [EN] Derives the goal gate view from threshold results: skipped / met / unmet.
+func goalFromThresholds(thresholds []map[string]any, passed bool) map[string]any {
+	if len(thresholds) == 0 {
+		return map[string]any{
+			"status":  "skipped",
+			"summary": "未配置目标标准",
+			"met":     true,
+		}
+	}
+	if passed {
+		return map[string]any{
+			"status":   "met",
+			"summary":  fmt.Sprintf("全部 %d 项目标达成", len(thresholds)),
+			"met":      true,
+			"criteria": thresholds,
+		}
+	}
+	failed := 0
+	for _, item := range thresholds {
+		if !asBool(item, "passed") {
+			failed++
+		}
+	}
+	return map[string]any{
+		"status":   "unmet",
+		"summary":  fmt.Sprintf("%d/%d 项目标未达成", failed, len(thresholds)),
+		"met":      false,
+		"criteria": thresholds,
+	}
 }
 
 // shrink 控制返回体积：请求级明细与时序曲线对归因没有帮助，直接不返回

@@ -66,6 +66,8 @@ func (f *failureSamples) record(result *types.RequestResult) {
 	}
 	sample.Body = truncateBytes(sample.Body, failureSampleBodyLimit)
 	sample.ResponseBody = truncateBytes(sample.ResponseBody, failureSampleBodyLimit)
+	// 复现命令用裁剪前的原始请求拼装：报文被截断会让 cURL 不可执行
+	sample.Curl = BuildCurl(result)
 
 	f.mu.Lock()
 	f.slots[f.next] = &sample

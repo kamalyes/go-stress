@@ -24,6 +24,7 @@ type Settings struct {
 	Store    *coreplan.PlanStore
 	Runner   *coreplan.PlanRunner
 	Database bool
+	RunsDir  string
 }
 
 // Service 计划库 RPC 服务实现：只做协议转换与错误映射，领域规则在 internal/core/plan
@@ -37,7 +38,13 @@ type Service struct {
 	store    *coreplan.PlanStore
 	runner   *coreplan.PlanRunner
 	database bool
+	runsDir  string
 }
+
+// PlanStore 返回底层计划库：趋势接口与运维脚本在服务层外读取计划状态
+//
+// [EN] Exposes the underlying plan store for trend and ops endpoints.
+func (s *Service) PlanStore() *coreplan.PlanStore { return s.store }
 
 // New 创建计划 RPC 服务
 //
@@ -52,5 +59,6 @@ func New(settings Settings) *Service {
 		store:    settings.Store,
 		runner:   settings.Runner,
 		database: settings.Database,
+		runsDir:  settings.RunsDir,
 	}
 }

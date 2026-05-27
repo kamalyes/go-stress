@@ -464,6 +464,90 @@ export enum V1ApiDefVerifyType {
 }
 
 /**
+ * [EN] Request to download, verify and apply an update.
+ */
+export interface V1ApplyUpdateRequest {
+  sha256?: string;
+  url?: string;
+  /**
+   * 使用后台下载已就绪的安装包 | [EN] apply the background-downloaded package
+   */
+  use_downloaded?: boolean;
+}
+
+/**
+ * [EN] Response of applying an update.
+ */
+export interface V1ApplyUpdateResponse {
+  backup?: string;
+  docker_hint?: string;
+  ok?: boolean;
+  sha256?: string;
+}
+
+/**
+ * [EN] Asset graph response.
+ */
+export interface V1AssetGraph {
+  edges?: Array<V1GraphEdge>;
+  nodes?: Array<V1GraphNode>;
+  summary?: V1GraphSummary;
+}
+
+/**
+ * [EN] Request to exchange an access token for a session cookie.
+ */
+export interface V1AuthLoginRequest {
+  /**
+   * 访问令牌 | [EN] access token
+   */
+  token?: string;
+}
+
+/**
+ * [EN] Result of a token login.
+ */
+export interface V1AuthLoginResponse {
+  /**
+   * 是否启用令牌鉴权 | [EN] whether token auth is enabled
+   */
+  auth_required?: boolean;
+  /**
+   * 是否成功 | [EN] whether login succeeded
+   */
+  ok?: boolean;
+}
+
+/**
+ * [EN] Request to clear the session cookie.
+ */
+export interface V1AuthLogoutRequest {}
+
+/**
+ * [EN] Result of clearing the session cookie.
+ */
+export interface V1AuthLogoutResponse {
+  /**
+   * 是否成功 | [EN] whether logout succeeded
+   */
+  ok?: boolean;
+}
+
+/**
+ * [EN] Authentication verification result.
+ */
+export interface V1AuthVerifyResponse {
+  /**
+   * 是否启用令牌鉴权 | [EN] whether token auth is enabled
+   */
+  auth_required?: boolean;
+  /**
+   * 是否通过 | [EN] whether authenticated
+   */
+  ok?: boolean;
+}
+
+/**
  * 批量删除用例请求
  */
 export interface V1BatchDeleteCasesRequest {
@@ -476,6 +560,27 @@ export interface V1BatchDeleteCasesRequest {
 export interface V1BatchMoveCasesRequest {
   folder_id?: string;
   ids?: Array<string>;
+}
+
+/**
+ * [EN] Request to cancel the background update download.
+ */
+export interface V1CancelUpdateDownloadRequest {}
+
+/**
+ * [EN] Case asset entry.
+ */
+export interface V1CaseAsset {
+  description?: string;
+  id?: string;
+  name?: string;
+  owner?: string;
+  priority?: V1PriorityLevel;
+  review_status?: V1ReviewStatus;
+  suite?: string;
+  tags?: Array<string>;
+  test_type?: V1CaseTestType;
+  updated_at?: string;
 }
 
 /**
@@ -956,6 +1061,23 @@ export interface V1CaseStepInput {
 }
 
 /**
+ * [EN] Case test type.
+ *
+ * - CASE_TEST_TYPE_UNSPECIFIED: 未设置 | [EN] unset
+ * - CASE_TEST_TYPE_API: 接口测试 | [EN] API test
+ * - CASE_TEST_TYPE_FUNCTIONAL: 功能测试 | [EN] functional test
+ * - CASE_TEST_TYPE_PERFORMANCE: 性能测试 | [EN] performance test
+ * - CASE_TEST_TYPE_INTEGRATION: 集成测试 | [EN] integration test
+ */
+export enum V1CaseTestType {
+  CASE_TEST_TYPE_UNSPECIFIED = 'CASE_TEST_TYPE_UNSPECIFIED',
+  CASE_TEST_TYPE_API = 'CASE_TEST_TYPE_API',
+  CASE_TEST_TYPE_FUNCTIONAL = 'CASE_TEST_TYPE_FUNCTIONAL',
+  CASE_TEST_TYPE_PERFORMANCE = 'CASE_TEST_TYPE_PERFORMANCE',
+  CASE_TEST_TYPE_INTEGRATION = 'CASE_TEST_TYPE_INTEGRATION',
+}
+
+/**
  * [EN] Case validation result
  */
 export interface V1CaseValidation {
@@ -1019,6 +1141,79 @@ export interface V1CaseValidation {
 export interface V1CommitCaseResponse {
   case?: V1CaseItem;
   revision?: V1CaseRevision;
+}
+
+/**
+ * [EN] Direction of a metric comparison.
+ *
+ * - COMPARE_DIRECTION_UNSPECIFIED: 未设置 | [EN] unset
+ * - COMPARE_DIRECTION_BETTER: 改善 | [EN] better
+ * - COMPARE_DIRECTION_WORSE: 变差 | [EN] worse
+ * - COMPARE_DIRECTION_UNCHANGED: 持平 | [EN] unchanged
+ */
+export enum V1CompareDirection {
+  COMPARE_DIRECTION_UNSPECIFIED = 'COMPARE_DIRECTION_UNSPECIFIED',
+  COMPARE_DIRECTION_BETTER = 'COMPARE_DIRECTION_BETTER',
+  COMPARE_DIRECTION_WORSE = 'COMPARE_DIRECTION_WORSE',
+  COMPARE_DIRECTION_UNCHANGED = 'COMPARE_DIRECTION_UNCHANGED',
+}
+
+/**
+ * [EN] Request to compare multiple run reports.
+ */
+export interface V1CompareReportsRequest {
+  /**
+   * GET 传入的运行 ID 列表 | [EN] run IDs supplied by GET
+   */
+  run_ids?: Array<string>;
+  /**
+   * POST 传入的运行描述 | [EN] runs supplied by POST
+   */
+  runs?: Array<V1ReportRunRef>;
+}
+
+/**
+ * [EN] Response of comparing run reports.
+ */
+export interface V1CompareReportsResponse {
+  comparison?: V1ReportComparison;
+  markdown?: string;
+}
+
+/**
+ * [EN] Overall trend of a multi-run comparison.
+ *
+ * - COMPARE_TREND_UNSPECIFIED: 未设置 | [EN] unset
+ * - COMPARE_TREND_IMPROVING: 向好 | [EN] improving
+ * - COMPARE_TREND_REGRESSING: 变差 | [EN] regressing
+ * - COMPARE_TREND_STABLE: 平稳 | [EN] stable
+ * - COMPARE_TREND_INSUFFICIENT: 数据不足 | [EN] insufficient
+ */
+export enum V1CompareTrend {
+  COMPARE_TREND_UNSPECIFIED = 'COMPARE_TREND_UNSPECIFIED',
+  COMPARE_TREND_IMPROVING = 'COMPARE_TREND_IMPROVING',
+  COMPARE_TREND_REGRESSING = 'COMPARE_TREND_REGRESSING',
+  COMPARE_TREND_STABLE = 'COMPARE_TREND_STABLE',
+  COMPARE_TREND_INSUFFICIENT = 'COMPARE_TREND_INSUFFICIENT',
+}
+
+/**
+ * [EN] One case created from a draft.
+ */
+export interface V1ConvertedRequirementCase {
+  case_id?: string;
+  name?: string;
+  priority?: V1PriorityLevel;
+  suite?: string;
+}
+
+/**
+ * [EN] Response of converting requirement drafts.
+ */
+export interface V1ConvertRequirementResponse {
+  created?: Array<V1ConvertedRequirementCase>;
+  ok?: boolean;
+  review?: V1RequirementReview;
 }
 
 /**
@@ -1232,6 +1427,10 @@ export interface V1CreatePlanRequest {
    */
   folder_id?: string;
   /**
+   * 目标闸门：可验收标准 | [EN] goal gate criteria
+   */
+  goal?: V1PlanGoal;
+  /**
    * 计划名称 | [EN] plan name
    */
   name?: string;
@@ -1261,6 +1460,53 @@ export interface V1CreatePlanResponse {
    * 新建的计划 | [EN] created plan
    */
   plan?: V1Plan;
+}
+
+/**
+ * [EN] Request to build regression specs from a run report or save one spec.
+ */
+export interface V1CreateRegressionsRequest {
+  run_id?: string;
+  /**
+   * 是否入库，缺省为 true | [EN] whether to persist, defaults to true
+   */
+  save?: boolean;
+  /**
+   * 直接保存单条规格 | [EN] save one spec directly
+   */
+  spec?: V1RegressionSpec;
+}
+
+/**
+ * [EN] Response of building or saving regression specs.
+ */
+export interface V1CreateRegressionsResponse {
+  levels?: V1EvidenceLevels;
+  ok?: boolean;
+  saved?: boolean;
+  specs?: Array<V1RegressionSpec>;
+}
+
+/**
+ * [EN] Request to review a requirement.
+ */
+export interface V1CreateRequirementRequest {
+  /**
+   * 需求正文 | [EN] requirement text
+   */
+  requirement?: string;
+  /**
+   * 需求标题 | [EN] requirement title
+   */
+  title?: string;
+}
+
+/**
+ * [EN] Response of reviewing a requirement.
+ */
+export interface V1CreateRequirementResponse {
+  ok?: boolean;
+  review?: V1RequirementReview;
 }
 
 /**
@@ -1386,6 +1632,22 @@ export enum V1DataSourceType {
 }
 
 /**
+ * [EN] Request to decide whether a checkpoint should resume.
+ */
+export interface V1DecideResilienceResumeRequest {
+  checkpoint?: V1ResilienceCheckpoint;
+  policy?: V1ResiliencePolicy;
+}
+
+/**
+ * [EN] Decision whether a checkpoint should resume.
+ */
+export interface V1DecideResilienceResumeResponse {
+  reason?: string;
+  resume?: boolean;
+}
+
+/**
  * [EN] Response of deleting an API definition.
  */
 export interface V1DeleteApiDefResponse {
@@ -1423,6 +1685,27 @@ export interface V1DeletePlanResponse {
 }
 
 /**
+ * [EN] Response of deleting a regression spec.
+ */
+export interface V1DeleteRegressionResponse {
+  ok?: boolean;
+}
+
+/**
+ * [EN] Response of deleting a requirement review.
+ */
+export interface V1DeleteRequirementResponse {
+  ok?: boolean;
+}
+
+/**
+ * [EN] Response of deleting a checkpoint.
+ */
+export interface V1DeleteResilienceCheckpointResponse {
+  ok?: boolean;
+}
+
+/**
  * 删除定时导入任务响应
  */
 export interface V1DeleteSwaggerScheduleResponse {
@@ -1444,6 +1727,75 @@ export interface V1DiffCaseResponse {
 export interface V1DiffCaseSnapshotResponse {
   changes?: Array<V1CaseSnapshotChange>;
   total?: number;
+}
+
+/**
+ * [EN] Egress policy configuration.
+ */
+export interface V1EgressConfig {
+  mode?: V1EgressMode;
+  proxies?: Array<string>;
+  require_receipt?: boolean;
+  ssh_jump?: V1EgressSSHJump;
+  strategy?: V1EgressStrategy;
+}
+
+/**
+ * [EN] Egress mode.
+ *
+ * - EGRESS_MODE_UNSPECIFIED: 未设置 | [EN] unset
+ * - EGRESS_MODE_DIRECT: 直连 | [EN] direct
+ * - EGRESS_MODE_PROXY: 代理 | [EN] proxy
+ */
+export enum V1EgressMode {
+  EGRESS_MODE_UNSPECIFIED = 'EGRESS_MODE_UNSPECIFIED',
+  EGRESS_MODE_DIRECT = 'EGRESS_MODE_DIRECT',
+  EGRESS_MODE_PROXY = 'EGRESS_MODE_PROXY',
+}
+
+/**
+ * [EN] Egress receipt of one request.
+ */
+export interface V1EgressReceipt {
+  at?: string;
+  id?: string;
+  jump?: string;
+  mode?: V1EgressMode;
+  proxy?: string;
+  success?: boolean;
+  target?: string;
+  task_id?: string;
+}
+
+/**
+ * [EN] SSH jump host configuration.
+ */
+export interface V1EgressSSHJump {
+  host?: string;
+  key_path?: string;
+  port?: number;
+  user?: string;
+}
+
+/**
+ * [EN] Proxy selection strategy.
+ *
+ * - EGRESS_STRATEGY_UNSPECIFIED: 未设置 | [EN] unset
+ * - EGRESS_STRATEGY_ROUND_ROBIN: 轮询 | [EN] round robin
+ * - EGRESS_STRATEGY_RANDOM: 随机 | [EN] random
+ */
+export enum V1EgressStrategy {
+  EGRESS_STRATEGY_UNSPECIFIED = 'EGRESS_STRATEGY_UNSPECIFIED',
+  EGRESS_STRATEGY_ROUND_ROBIN = 'EGRESS_STRATEGY_ROUND_ROBIN',
+  EGRESS_STRATEGY_RANDOM = 'EGRESS_STRATEGY_RANDOM',
+}
+
+/**
+ * [EN] Response of validating an egress policy.
+ */
+export interface V1EgressValidationResponse {
+  error?: string;
+  ok?: boolean;
 }
 
 /**
@@ -1536,6 +1888,33 @@ export interface V1ErTable {
    * 所属 schema | [EN] schema name
    */
   schema?: string;
+}
+
+/**
+ * [EN] Evidence level L1-L4.
+ *
+ * - EVIDENCE_LEVEL_UNSPECIFIED: 未设置 | [EN] unset
+ * - EVIDENCE_LEVEL_L1: 指标摘要 | [EN] metric summary
+ * - EVIDENCE_LEVEL_L2: 错误聚合 | [EN] error aggregation
+ * - EVIDENCE_LEVEL_L3: 失败样本 | [EN] failure samples
+ * - EVIDENCE_LEVEL_L4: 可重放请求 | [EN] replayable request
+ */
+export enum V1EvidenceLevel {
+  EVIDENCE_LEVEL_UNSPECIFIED = 'EVIDENCE_LEVEL_UNSPECIFIED',
+  EVIDENCE_LEVEL_L1 = 'EVIDENCE_LEVEL_L1',
+  EVIDENCE_LEVEL_L2 = 'EVIDENCE_LEVEL_L2',
+  EVIDENCE_LEVEL_L3 = 'EVIDENCE_LEVEL_L3',
+  EVIDENCE_LEVEL_L4 = 'EVIDENCE_LEVEL_L4',
+}
+
+/**
+ * [EN] Evidence level counts of a report.
+ */
+export interface V1EvidenceLevels {
+  l1?: number;
+  l2?: number;
+  l3?: number;
+  l4?: number;
 }
 
 /**
@@ -3137,6 +3516,106 @@ export interface V1GetPlanResponse {
 }
 
 /**
+ * [EN] Response with recent run trend points and summary.
+ */
+export interface V1GetPlanTrendResponse {
+  consecutive_failures?: number;
+  enabled?: boolean;
+  last_error?: string;
+  last_run_at?: string;
+  next_run_at?: string;
+  paused_reason?: string;
+  plan_id?: string;
+  plan_name?: string;
+  points?: Array<V1PlanTrendPoint>;
+  summary?: V1PlanTrendSummary;
+}
+
+/**
+ * [EN] Response with one requirement review.
+ */
+export interface V1GetRequirementResponse {
+  review?: V1RequirementReview;
+}
+
+/**
+ * [EN] Goal gate verdict.
+ *
+ * - GOAL_STATUS_UNSPECIFIED: 未设置 | [EN] unset
+ * - GOAL_STATUS_MET: 达标 | [EN] met
+ * - GOAL_STATUS_UNMET: 未达标 | [EN] unmet
+ * - GOAL_STATUS_SKIPPED: 未配置目标 | [EN] skipped
+ */
+export enum V1GoalStatus {
+  GOAL_STATUS_UNSPECIFIED = 'GOAL_STATUS_UNSPECIFIED',
+  GOAL_STATUS_MET = 'GOAL_STATUS_MET',
+  GOAL_STATUS_UNMET = 'GOAL_STATUS_UNMET',
+  GOAL_STATUS_SKIPPED = 'GOAL_STATUS_SKIPPED',
+}
+
+/**
+ * [EN] Asset graph edge.
+ */
+export interface V1GraphEdge {
+  from?: string;
+  kind?: V1GraphEdgeKind;
+  to?: string;
+}
+
+/**
+ * [EN] Asset graph edge kind.
+ *
+ * - GRAPH_EDGE_KIND_UNSPECIFIED: 未设置 | [EN] unset
+ * - GRAPH_EDGE_KIND_REFERENCES: 用例引用接口 | [EN] case references API
+ * - GRAPH_EDGE_KIND_DEPENDS_ON: 接口依赖接口 | [EN] API depends on API
+ * - GRAPH_EDGE_KIND_CONTAINS: 计划包含用例 | [EN] plan contains case
+ */
+export enum V1GraphEdgeKind {
+  GRAPH_EDGE_KIND_UNSPECIFIED = 'GRAPH_EDGE_KIND_UNSPECIFIED',
+  GRAPH_EDGE_KIND_REFERENCES = 'GRAPH_EDGE_KIND_REFERENCES',
+  GRAPH_EDGE_KIND_DEPENDS_ON = 'GRAPH_EDGE_KIND_DEPENDS_ON',
+  GRAPH_EDGE_KIND_CONTAINS = 'GRAPH_EDGE_KIND_CONTAINS',
+}
+
+/**
+ * [EN] Asset graph node.
+ */
+export interface V1GraphNode {
+  detail?: string;
+  id?: string;
+  kind?: V1GraphNodeKind;
+  label?: string;
+  meta?: Record<string, string>;
+}
+
+/**
+ * [EN] Asset graph node kind.
+ *
+ * - GRAPH_NODE_KIND_UNSPECIFIED: 未设置 | [EN] unset
+ * - GRAPH_NODE_KIND_API: 接口 | [EN] API
+ * - GRAPH_NODE_KIND_CASE: 用例 | [EN] case
+ * - GRAPH_NODE_KIND_PLAN: 计划 | [EN] plan
+ */
+export enum V1GraphNodeKind {
+  GRAPH_NODE_KIND_UNSPECIFIED = 'GRAPH_NODE_KIND_UNSPECIFIED',
+  GRAPH_NODE_KIND_API = 'GRAPH_NODE_KIND_API',
+  GRAPH_NODE_KIND_CASE = 'GRAPH_NODE_KIND_CASE',
+  GRAPH_NODE_KIND_PLAN = 'GRAPH_NODE_KIND_PLAN',
+}
+
+/**
+ * [EN] Asset graph summary.
+ */
+export interface V1GraphSummary {
+  apis?: number;
+  cases?: number;
+  dangling_edges?: number;
+  edges?: number;
+  orphans?: number;
+  plans?: number;
+}
+
+/**
  * [EN] One method discovered via gRPC reflection.
  */
 export interface V1GrpcMethodInfo {
@@ -3483,6 +3962,35 @@ export interface V1HarVariableChoice {
 }
 
 /**
+ * [EN] Request to import case assets from CSV.
+ */
+export interface V1ImportCaseAssetsRequest {
+  /**
+   * CSV 正文 | [EN] CSV content
+   */
+  csv?: string;
+  /**
+   * 目标目录 ID | [EN] target folder ID
+   */
+  folder_id?: string;
+}
+
+/**
+ * [EN] Response of importing case assets from CSV.
+ */
+export interface V1ImportCaseAssetsResponse {
+  /**
+   * 行级错误说明 | [EN] row-level errors
+   */
+  errors?: Array<string>;
+  /**
+   * 导入成功的用例 ID | [EN] created case IDs
+   */
+  imported?: Array<string>;
+  ok?: boolean;
+}
+
+/**
  * Git 导入用例请求
  */
 export interface V1ImportCasesGitRequest {
@@ -3760,6 +4268,13 @@ export interface V1ListApiDefsResponse {
 }
 
 /**
+ * [EN] Response listing case assets.
+ */
+export interface V1ListCaseAssetsResponse {
+  cases?: Array<V1CaseAsset>;
+}
+
+/**
  * 用例引用关系响应
  */
 export interface V1ListCaseReferencesResponse {
@@ -3825,6 +4340,13 @@ export interface V1ListDataSourcesResponse {
 }
 
 /**
+ * [EN] Response listing egress receipts.
+ */
+export interface V1ListEgressReceiptsResponse {
+  receipts?: Array<V1EgressReceipt>;
+}
+
+/**
  * [EN] Response listing plans.
  */
 export interface V1ListPlansResponse {
@@ -3847,6 +4369,27 @@ export interface V1ListPlansResponse {
 }
 
 /**
+ * [EN] Response listing regression specs.
+ */
+export interface V1ListRegressionsResponse {
+  specs?: Array<V1RegressionSpec>;
+}
+
+/**
+ * [EN] Response listing requirement reviews.
+ */
+export interface V1ListRequirementsResponse {
+  reviews?: Array<V1RequirementReview>;
+}
+
+/**
+ * [EN] Response listing checkpoints.
+ */
+export interface V1ListResilienceCheckpointsResponse {
+  checkpoints?: Array<V1ResilienceCheckpoint>;
+}
+
+/**
  * 定时导入任务列表响应
  */
 export interface V1ListSwaggerSchedulesResponse {
@@ -3854,9 +4397,20 @@ export interface V1ListSwaggerSchedulesResponse {
 }
 
 /**
+ * [EN] Response listing update records.
+ */
+export interface V1ListUpdateRecordsResponse {
+  records?: Array<V1UpdateRecord>;
+}
+
+/**
  * [EN] Load-test plan: cases grouped into stages with a trigger rule.
  */
 export interface V1Plan {
+  /**
+   * 连续失败次数 | [EN] consecutive failure count
+   */
+  consecutive_failures?: number;
   /**
    * 创建时间 | [EN] creation time
    */
@@ -3890,6 +4444,10 @@ export interface V1Plan {
    */
   folder_id?: string;
   /**
+   * 目标闸门：可验收标准与最近判定 | [EN] goal gate criteria and verdict
+   */
+  goal?: V1PlanGoal;
+  /**
    * 计划 ID | [EN] plan ID
    */
   id?: string;
@@ -3914,6 +4472,10 @@ export interface V1Plan {
    */
   next_run_at?: string;
   /**
+   * 暂停原因 | [EN] pause reason
+   */
+  paused_reason?: string;
+  /**
    * 是否正在运行 | [EN] whether the plan is running
    */
   running?: boolean;
@@ -3926,6 +4488,10 @@ export interface V1Plan {
    */
   slave_region?: string;
   /**
+   * 各阶段执行进度与失败原因 | [EN] per-stage execution progress
+   */
+  stage_progress?: Array<V1PlanStageProgress>;
+  /**
    * 阶段清单 | [EN] stages
    */
   stages?: Array<V1PlanStage>;
@@ -3937,6 +4503,50 @@ export interface V1Plan {
    * 更新时间 | [EN] update time
    */
   updated_at?: string;
+}
+
+/**
+ * [EN] Plan goal: acceptance criteria reusing the thresholds expression dialect.
+ */
+export interface V1PlanGoal {
+  /**
+   * 指标 → 表达式列表（如 p(95)<300） | [EN] metric to expressions
+   */
+  criteria?: Record<string, V1StringList>;
+  /**
+   * 目标描述 | [EN] goal description
+   */
+  description?: string;
+  /**
+   * 最近判定时间 | [EN] last evaluated time
+   */
+  evaluated_at?: string;
+  /**
+   * 最近一次判定：met / unmet / skipped | [EN] latest verdict
+   */
+  status?: string;
+  /**
+   * 判定摘要 | [EN] verdict summary
+   */
+  summary?: string;
+}
+
+/**
+ * [EN] Failure retry policy for plans.
+ */
+export interface V1PlanRetry {
+  /**
+   * 是否指数退避 | [EN] exponential backoff
+   */
+  backoff?: boolean;
+  /**
+   * 失败后最多重试次数 | [EN] max retries after failure
+   */
+  max_retries?: number;
+  /**
+   * 重试基础间隔（秒） | [EN] base retry interval in seconds
+   */
+  retry_interval_seconds?: number;
 }
 
 /**
@@ -3996,6 +4606,117 @@ export interface V1PlanStage {
 }
 
 /**
+ * [EN] Execution progress and failure reason of one plan stage.
+ */
+export interface V1PlanStageProgress {
+  /**
+   * 已完成用例数 | [EN] completed cases
+   */
+  case_done?: number;
+  /**
+   * 失败用例数 | [EN] failed cases
+   */
+  case_failed?: number;
+  /**
+   * 阶段用例总数 | [EN] total cases in stage
+   */
+  case_total?: number;
+  /**
+   * 当前执行用例 ID | [EN] current case ID
+   */
+  current_case?: string;
+  /**
+   * 阶段失败原因 | [EN] stage failure reason
+   */
+  error?: string;
+  /**
+   * 结束时间 | [EN] finish time
+   */
+  finished_at?: string;
+  /**
+   * 阶段下标（从 0 开始） | [EN] zero-based stage index
+   */
+  index?: number;
+  /**
+   * 阶段名称 | [EN] stage name
+   */
+  name?: string;
+  /**
+   * 开始时间 | [EN] start time
+   */
+  started_at?: string;
+  /**
+   * 执行状态 | [EN] execution state
+   */
+  state?: V1PlanStageState;
+  /**
+   * 本阶段产生的任务 ID | [EN] task IDs produced by this stage
+   */
+  task_ids?: Array<string>;
+}
+
+/**
+ * [EN] Execution state of a plan stage.
+ *
+ * - PLAN_STAGE_STATE_UNSPECIFIED: 未设置 | [EN] unset
+ * - PLAN_STAGE_STATE_PENDING: 等待执行 | [EN] pending
+ * - PLAN_STAGE_STATE_RUNNING: 执行中 | [EN] running
+ * - PLAN_STAGE_STATE_DONE: 已完成 | [EN] done
+ * - PLAN_STAGE_STATE_FAILED: 失败 | [EN] failed
+ * - PLAN_STAGE_STATE_SKIPPED: 已跳过 / 已停止 | [EN] skipped
+ */
+export enum V1PlanStageState {
+  PLAN_STAGE_STATE_UNSPECIFIED = 'PLAN_STAGE_STATE_UNSPECIFIED',
+  PLAN_STAGE_STATE_PENDING = 'PLAN_STAGE_STATE_PENDING',
+  PLAN_STAGE_STATE_RUNNING = 'PLAN_STAGE_STATE_RUNNING',
+  PLAN_STAGE_STATE_DONE = 'PLAN_STAGE_STATE_DONE',
+  PLAN_STAGE_STATE_FAILED = 'PLAN_STAGE_STATE_FAILED',
+  PLAN_STAGE_STATE_SKIPPED = 'PLAN_STAGE_STATE_SKIPPED',
+}
+
+/**
+ * [EN] One point on a plan trend.
+ */
+export interface V1PlanTrendPoint {
+  at?: string;
+  failed_requests?: string;
+  goal_status?: V1GoalStatus;
+  p95_ms?: number;
+  p99_ms?: number;
+  qps?: number;
+  state?: V1PlanTrendPointState;
+  success_rate?: number;
+  task_id?: string;
+  top_errors?: Array<string>;
+  total_requests?: string;
+}
+
+/**
+ * [EN] State of one plan trend point.
+ *
+ * - PLAN_TREND_POINT_STATE_UNSPECIFIED: 未设置 | [EN] unset
+ * - PLAN_TREND_POINT_STATE_COMPLETED: 完成 | [EN] completed
+ * - PLAN_TREND_POINT_STATE_FAILED: 有失败 | [EN] failed
+ */
+export enum V1PlanTrendPointState {
+  PLAN_TREND_POINT_STATE_UNSPECIFIED = 'PLAN_TREND_POINT_STATE_UNSPECIFIED',
+  PLAN_TREND_POINT_STATE_COMPLETED = 'PLAN_TREND_POINT_STATE_COMPLETED',
+  PLAN_TREND_POINT_STATE_FAILED = 'PLAN_TREND_POINT_STATE_FAILED',
+}
+
+/**
+ * [EN] Plan trend summary.
+ */
+export interface V1PlanTrendSummary {
+  avg_p95_ms?: number;
+  avg_qps?: number;
+  avg_success_rate?: number;
+  failed_runs?: number;
+  points?: number;
+  top_errors?: Array<string>;
+}
+
+/**
  * [EN] How a plan is triggered.
  */
 export interface V1PlanTrigger {
@@ -4011,6 +4732,14 @@ export interface V1PlanTrigger {
    * 触发模式 | [EN] trigger mode
    */
   mode?: V1PlanTriggerMode;
+  /**
+   * 失败重试策略 | [EN] failure retry policy
+   */
+  retry?: V1PlanRetry;
+  /**
+   * once 模式触发时刻；daily/weekly 可指定时分 | [EN] one-shot time or time-of-day
+   */
+  run_at?: string;
 }
 
 /**
@@ -4020,12 +4749,20 @@ export interface V1PlanTrigger {
  * - PLAN_TRIGGER_MODE_MANUAL: 手动触发 | [EN] manual trigger
  * - PLAN_TRIGGER_MODE_INTERVAL: 固定间隔 | [EN] fixed interval
  * - PLAN_TRIGGER_MODE_CRON: cron 表达式 | [EN] cron expression
+ * - PLAN_TRIGGER_MODE_ONCE: 一次性触发 | [EN] one-shot trigger
+ * - PLAN_TRIGGER_MODE_HOURLY: 每小时 | [EN] hourly
+ * - PLAN_TRIGGER_MODE_DAILY: 每天 | [EN] daily
+ * - PLAN_TRIGGER_MODE_WEEKLY: 每周 | [EN] weekly
  */
 export enum V1PlanTriggerMode {
   PLAN_TRIGGER_MODE_UNSPECIFIED = 'PLAN_TRIGGER_MODE_UNSPECIFIED',
   PLAN_TRIGGER_MODE_MANUAL = 'PLAN_TRIGGER_MODE_MANUAL',
   PLAN_TRIGGER_MODE_INTERVAL = 'PLAN_TRIGGER_MODE_INTERVAL',
   PLAN_TRIGGER_MODE_CRON = 'PLAN_TRIGGER_MODE_CRON',
+  PLAN_TRIGGER_MODE_ONCE = 'PLAN_TRIGGER_MODE_ONCE',
+  PLAN_TRIGGER_MODE_HOURLY = 'PLAN_TRIGGER_MODE_HOURLY',
+  PLAN_TRIGGER_MODE_DAILY = 'PLAN_TRIGGER_MODE_DAILY',
+  PLAN_TRIGGER_MODE_WEEKLY = 'PLAN_TRIGGER_MODE_WEEKLY',
 }
 
 /**
@@ -4036,6 +4773,23 @@ export interface V1PreviewCaseSyncResponse {
   definition_name?: string;
   definition_version?: number;
   diff?: string;
+}
+
+/**
+ * [EN] Priority level for cases and test points.
+ *
+ * - PRIORITY_LEVEL_UNSPECIFIED: 未设置 | [EN] unset
+ * - PRIORITY_LEVEL_P0: P0 最高 | [EN] P0 highest
+ * - PRIORITY_LEVEL_P1: P1 | [EN] P1
+ * - PRIORITY_LEVEL_P2: P2 | [EN] P2
+ * - PRIORITY_LEVEL_P3: P3 最低 | [EN] P3 lowest
+ */
+export enum V1PriorityLevel {
+  PRIORITY_LEVEL_UNSPECIFIED = 'PRIORITY_LEVEL_UNSPECIFIED',
+  PRIORITY_LEVEL_P0 = 'PRIORITY_LEVEL_P0',
+  PRIORITY_LEVEL_P1 = 'PRIORITY_LEVEL_P1',
+  PRIORITY_LEVEL_P2 = 'PRIORITY_LEVEL_P2',
+  PRIORITY_LEVEL_P3 = 'PRIORITY_LEVEL_P3',
 }
 
 /**
@@ -4220,6 +4974,338 @@ export enum V1RedisValueType {
 }
 
 /**
+ * [EN] Result of replaying a regression spec.
+ */
+export interface V1RegressionReplayResult {
+  body_snippet?: string;
+  elapsed_ms?: string;
+  error?: string;
+  expected_status?: number;
+  passed?: boolean;
+  replayed_at?: string;
+  spec_id?: string;
+  status_code?: number;
+}
+
+/**
+ * [EN] Deterministic regression spec.
+ */
+export interface V1RegressionSpec {
+  body?: string;
+  created_at?: string;
+  error_msg?: string;
+  evidence_level?: V1EvidenceLevel;
+  expected_status?: number;
+  headers?: Record<string, string>;
+  id?: string;
+  method?: string;
+  name?: string;
+  source_run_id?: string;
+  url?: string;
+}
+
+/**
+ * [EN] Response of replaying one regression spec.
+ */
+export interface V1ReplayRegressionResponse {
+  ok?: boolean;
+  result?: V1RegressionReplayResult;
+}
+
+/**
+ * [EN] Multi-run comparison result.
+ */
+export interface V1ReportComparison {
+  pairs?: Array<V1ReportPairComparison>;
+  runs?: Array<V1ReportMetricSummary>;
+  summary?: string;
+  trend?: V1CompareTrend;
+}
+
+/**
+ * [EN] Deliverable report export format.
+ *
+ * - REPORT_EXPORT_FORMAT_UNSPECIFIED: 未设置，默认 md | [EN] unset, defaults to md
+ * - REPORT_EXPORT_FORMAT_MD: Markdown | [EN] Markdown
+ * - REPORT_EXPORT_FORMAT_DOCX: docx | [EN] docx
+ * - REPORT_EXPORT_FORMAT_BOTH: 同时导出并返回下载地址 | [EN] export both and return URLs
+ */
+export enum V1ReportExportFormat {
+  REPORT_EXPORT_FORMAT_UNSPECIFIED = 'REPORT_EXPORT_FORMAT_UNSPECIFIED',
+  REPORT_EXPORT_FORMAT_MD = 'REPORT_EXPORT_FORMAT_MD',
+  REPORT_EXPORT_FORMAT_DOCX = 'REPORT_EXPORT_FORMAT_DOCX',
+  REPORT_EXPORT_FORMAT_BOTH = 'REPORT_EXPORT_FORMAT_BOTH',
+}
+
+/**
+ * [EN] Deliverable report language.
+ *
+ * - REPORT_LANGUAGE_UNSPECIFIED: 未设置，默认 zh-CN | [EN] unset, defaults to zh-CN
+ * - REPORT_LANGUAGE_ZH_CN: 简体中文 | [EN] Simplified Chinese
+ * - REPORT_LANGUAGE_ZH_TW: 繁体中文 | [EN] Traditional Chinese
+ * - REPORT_LANGUAGE_EN: 英文 | [EN] English
+ */
+export enum V1ReportLanguage {
+  REPORT_LANGUAGE_UNSPECIFIED = 'REPORT_LANGUAGE_UNSPECIFIED',
+  REPORT_LANGUAGE_ZH_CN = 'REPORT_LANGUAGE_ZH_CN',
+  REPORT_LANGUAGE_ZH_TW = 'REPORT_LANGUAGE_ZH_TW',
+  REPORT_LANGUAGE_EN = 'REPORT_LANGUAGE_EN',
+}
+
+/**
+ * [EN] Comparison result of one metric.
+ */
+export interface V1ReportMetricComparison {
+  base?: number;
+  candidate?: number;
+  delta?: number;
+  delta_percent?: number;
+  direction?: V1CompareDirection;
+  name?: string;
+  note?: string;
+  significant?: boolean;
+  unit?: string;
+}
+
+/**
+ * [EN] Comparable metric summary of one run.
+ */
+export interface V1ReportMetricSummary {
+  avg_latency_ms?: number;
+  environment?: string;
+  failed_requests?: string;
+  label?: string;
+  p95_latency_ms?: number;
+  p99_latency_ms?: number;
+  qps?: number;
+  run_id?: string;
+  success_rate?: number;
+  success_rate_lower?: number;
+  success_rate_upper?: number;
+  total_requests?: string;
+  version?: string;
+}
+
+/**
+ * [EN] Pairwise comparison between baseline and candidate runs.
+ */
+export interface V1ReportPairComparison {
+  base_run_id?: string;
+  candidate_run_id?: string;
+  hints?: Array<string>;
+  metrics?: Array<V1ReportMetricComparison>;
+  significant?: boolean;
+  success_rate_diff?: number;
+}
+
+/**
+ * [EN] One run descriptor in a comparison request.
+ */
+export interface V1ReportRunRef {
+  /**
+   * 环境 | [EN] environment
+   */
+  environment?: string;
+  /**
+   * 展示标签 | [EN] display label
+   */
+  label?: string;
+  /**
+   * 运行 ID | [EN] run ID
+   */
+  run_id?: string;
+  /**
+   * 版本号 | [EN] version
+   */
+  version?: string;
+}
+
+/**
+ * [EN] Case draft generated from a test point.
+ */
+export interface V1RequirementCaseDraft {
+  config?: string;
+  description?: string;
+  id?: string;
+  name?: string;
+  priority?: V1PriorityLevel;
+  review_status?: V1ReviewStatus;
+  steps?: Array<V1RequirementDraftStep>;
+  suite?: string;
+  test_point_id?: string;
+  test_type?: V1CaseTestType;
+}
+
+/**
+ * [EN] One review dimension score.
+ */
+export interface V1RequirementDimension {
+  key?: V1RequirementDimensionKey;
+  name?: string;
+  reason?: string;
+  score?: number;
+  suggestion?: string;
+}
+
+/**
+ * [EN] Requirement review dimension key.
+ *
+ * - REQUIREMENT_DIMENSION_KEY_UNSPECIFIED: 未设置 | [EN] unset
+ * - REQUIREMENT_DIMENSION_KEY_CLARITY: 清晰度 | [EN] clarity
+ * - REQUIREMENT_DIMENSION_KEY_TESTABILITY: 可测性 | [EN] testability
+ * - REQUIREMENT_DIMENSION_KEY_BOUNDARY: 边界条件 | [EN] boundary
+ * - REQUIREMENT_DIMENSION_KEY_DEPENDENCY: 依赖与数据 | [EN] dependency
+ * - REQUIREMENT_DIMENSION_KEY_PERFORMANCE: 性能与容量 | [EN] performance
+ * - REQUIREMENT_DIMENSION_KEY_SECURITY: 安全与权限 | [EN] security
+ */
+export enum V1RequirementDimensionKey {
+  REQUIREMENT_DIMENSION_KEY_UNSPECIFIED = 'REQUIREMENT_DIMENSION_KEY_UNSPECIFIED',
+  REQUIREMENT_DIMENSION_KEY_CLARITY = 'REQUIREMENT_DIMENSION_KEY_CLARITY',
+  REQUIREMENT_DIMENSION_KEY_TESTABILITY = 'REQUIREMENT_DIMENSION_KEY_TESTABILITY',
+  REQUIREMENT_DIMENSION_KEY_BOUNDARY = 'REQUIREMENT_DIMENSION_KEY_BOUNDARY',
+  REQUIREMENT_DIMENSION_KEY_DEPENDENCY = 'REQUIREMENT_DIMENSION_KEY_DEPENDENCY',
+  REQUIREMENT_DIMENSION_KEY_PERFORMANCE = 'REQUIREMENT_DIMENSION_KEY_PERFORMANCE',
+  REQUIREMENT_DIMENSION_KEY_SECURITY = 'REQUIREMENT_DIMENSION_KEY_SECURITY',
+}
+
+/**
+ * [EN] One step of a case draft.
+ */
+export interface V1RequirementDraftStep {
+  action?: string;
+  expected?: string;
+}
+
+/**
+ * [EN] Requirement review grade.
+ *
+ * - REQUIREMENT_GRADE_UNSPECIFIED: 未设置 | [EN] unset
+ * - REQUIREMENT_GRADE_A: A | [EN] A
+ * - REQUIREMENT_GRADE_B: B | [EN] B
+ * - REQUIREMENT_GRADE_C: C | [EN] C
+ * - REQUIREMENT_GRADE_D: D | [EN] D
+ */
+export enum V1RequirementGrade {
+  REQUIREMENT_GRADE_UNSPECIFIED = 'REQUIREMENT_GRADE_UNSPECIFIED',
+  REQUIREMENT_GRADE_A = 'REQUIREMENT_GRADE_A',
+  REQUIREMENT_GRADE_B = 'REQUIREMENT_GRADE_B',
+  REQUIREMENT_GRADE_C = 'REQUIREMENT_GRADE_C',
+  REQUIREMENT_GRADE_D = 'REQUIREMENT_GRADE_D',
+}
+
+/**
+ * [EN] One requirement review record.
+ */
+export interface V1RequirementReview {
+  converted_cases?: Array<string>;
+  created_at?: string;
+  dimensions?: Array<V1RequirementDimension>;
+  drafts?: Array<V1RequirementCaseDraft>;
+  grade?: V1RequirementGrade;
+  id?: string;
+  requirement?: string;
+  status?: V1RequirementStatus;
+  test_points?: Array<V1RequirementTestPoint>;
+  title?: string;
+  total_score?: number;
+  updated_at?: string;
+}
+
+/**
+ * [EN] Requirement review lifecycle status.
+ *
+ * - REQUIREMENT_STATUS_UNSPECIFIED: 未设置 | [EN] unset
+ * - REQUIREMENT_STATUS_REVIEWED: 已评审 | [EN] reviewed
+ * - REQUIREMENT_STATUS_CONVERTED: 已转用例 | [EN] converted
+ */
+export enum V1RequirementStatus {
+  REQUIREMENT_STATUS_UNSPECIFIED = 'REQUIREMENT_STATUS_UNSPECIFIED',
+  REQUIREMENT_STATUS_REVIEWED = 'REQUIREMENT_STATUS_REVIEWED',
+  REQUIREMENT_STATUS_CONVERTED = 'REQUIREMENT_STATUS_CONVERTED',
+}
+
+/**
+ * [EN] Test point extracted from a requirement.
+ */
+export interface V1RequirementTestPoint {
+  expected?: string;
+  id?: string;
+  priority?: V1PriorityLevel;
+  source?: string;
+  title?: string;
+  type?: V1RequirementTestPointType;
+}
+
+/**
+ * [EN] Test point type derived from a requirement.
+ *
+ * - REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED: 未设置 | [EN] unset
+ * - REQUIREMENT_TEST_POINT_TYPE_POSITIVE: 正向 | [EN] positive
+ * - REQUIREMENT_TEST_POINT_TYPE_NEGATIVE: 负向 | [EN] negative
+ * - REQUIREMENT_TEST_POINT_TYPE_BOUNDARY: 边界 | [EN] boundary
+ * - REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE: 性能 | [EN] performance
+ * - REQUIREMENT_TEST_POINT_TYPE_SECURITY: 安全 | [EN] security
+ */
+export enum V1RequirementTestPointType {
+  REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED = 'REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED',
+  REQUIREMENT_TEST_POINT_TYPE_POSITIVE = 'REQUIREMENT_TEST_POINT_TYPE_POSITIVE',
+  REQUIREMENT_TEST_POINT_TYPE_NEGATIVE = 'REQUIREMENT_TEST_POINT_TYPE_NEGATIVE',
+  REQUIREMENT_TEST_POINT_TYPE_BOUNDARY = 'REQUIREMENT_TEST_POINT_TYPE_BOUNDARY',
+  REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE = 'REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE',
+  REQUIREMENT_TEST_POINT_TYPE_SECURITY = 'REQUIREMENT_TEST_POINT_TYPE_SECURITY',
+}
+
+/**
+ * [EN] Resilience checkpoint snapshot.
+ */
+export interface V1ResilienceCheckpoint {
+  attempts?: number;
+  completed_requests?: string;
+  elapsed_ms?: string;
+  paused_reason?: string;
+  phase?: V1ResiliencePhase;
+  plan_id?: string;
+  started_at?: string;
+  task_id?: string;
+  total_requests?: string;
+  updated_at?: string;
+}
+
+/**
+ * [EN] Checkpoint phase.
+ *
+ * - RESILIENCE_PHASE_UNSPECIFIED: 未设置 | [EN] unset
+ * - RESILIENCE_PHASE_RUNNING: 运行中 | [EN] running
+ * - RESILIENCE_PHASE_PAUSED: 已暂停 | [EN] paused
+ * - RESILIENCE_PHASE_DONE: 已完成 | [EN] done
+ */
+export enum V1ResiliencePhase {
+  RESILIENCE_PHASE_UNSPECIFIED = 'RESILIENCE_PHASE_UNSPECIFIED',
+  RESILIENCE_PHASE_RUNNING = 'RESILIENCE_PHASE_RUNNING',
+  RESILIENCE_PHASE_PAUSED = 'RESILIENCE_PHASE_PAUSED',
+  RESILIENCE_PHASE_DONE = 'RESILIENCE_PHASE_DONE',
+}
+
+/**
+ * [EN] Long-running resilience policy.
+ */
+export interface V1ResiliencePolicy {
+  checkpoint_interval_seconds?: number;
+  max_attempts?: number;
+  max_error_rate?: number;
+  pause_windows?: Array<string>;
+  resume_on_restart?: boolean;
+}
+
+/**
+ * [EN] Response of validating a resilience policy.
+ */
+export interface V1ResilienceValidationResponse {
+  error?: string;
+  ok?: boolean;
+}
+
+/**
  * 恢复快照响应
  */
 export interface V1RestoreCaseSnapshotResponse {
@@ -4232,6 +5318,23 @@ export interface V1RestoreCaseSnapshotResponse {
 export interface V1RevertCaseResponse {
   case?: V1CaseItem;
   revision?: V1CaseRevision;
+}
+
+/**
+ * [EN] Case review status.
+ *
+ * - REVIEW_STATUS_UNSPECIFIED: 未设置 | [EN] unset
+ * - REVIEW_STATUS_DRAFT: 草稿 | [EN] draft
+ * - REVIEW_STATUS_PENDING: 待评审 | [EN] pending review
+ * - REVIEW_STATUS_APPROVED: 已通过 | [EN] approved
+ * - REVIEW_STATUS_REJECTED: 已驳回 | [EN] rejected
+ */
+export enum V1ReviewStatus {
+  REVIEW_STATUS_UNSPECIFIED = 'REVIEW_STATUS_UNSPECIFIED',
+  REVIEW_STATUS_DRAFT = 'REVIEW_STATUS_DRAFT',
+  REVIEW_STATUS_PENDING = 'REVIEW_STATUS_PENDING',
+  REVIEW_STATUS_APPROVED = 'REVIEW_STATUS_APPROVED',
+  REVIEW_STATUS_REJECTED = 'REVIEW_STATUS_REJECTED',
 }
 
 /**
@@ -4266,6 +5369,14 @@ export interface V1RunPlanResponse {
  */
 export interface V1SaveCaseFromDebugResponse {
   case?: V1CaseItem;
+}
+
+/**
+ * [EN] Response of saving a checkpoint.
+ */
+export interface V1SaveResilienceCheckpointResponse {
+  checkpoint?: V1ResilienceCheckpoint;
+  ok?: boolean;
 }
 
 /**
@@ -4573,6 +5684,15 @@ export interface V1SqlWriteResult {
    * 预计或已执行的 SQL | [EN] generated or executed statements
    */
   statements?: Array<string>;
+}
+
+/**
+ * [EN] Request to start downloading an update package in the background.
+ */
+export interface V1StartUpdateDownloadRequest {
+  sha256?: string;
+  url?: string;
+  version?: string;
 }
 
 /**
@@ -4896,6 +6016,14 @@ export enum V1TaskState {
 }
 
 /**
+ * [EN] Request to probe proxy connectivity.
+ */
+export interface V1TestEgressProxyRequest {
+  probe_url?: string;
+  proxy?: string;
+}
+
+/**
  * [EN] Response of updating an API definition.
  */
 export interface V1UpdateApiDefResponse {
@@ -4906,10 +6034,92 @@ export interface V1UpdateApiDefResponse {
 }
 
 /**
+ * [EN] One release artifact.
+ */
+export interface V1UpdateAsset {
+  name?: string;
+  sha256?: string;
+  size?: string;
+  url?: string;
+}
+
+/**
+ * [EN] Request to update case asset attributes.
+ */
+export interface V1UpdateCaseAssetRequest {
+  case_id?: string;
+  owner?: string;
+  priority?: V1PriorityLevel;
+  review_status?: V1ReviewStatus;
+  suite?: string;
+  tags?: Array<string>;
+  test_type?: V1CaseTestType;
+}
+
+/**
+ * [EN] Response of updating case asset attributes.
+ */
+export interface V1UpdateCaseAssetResponse {
+  case?: V1CaseAsset;
+  ok?: boolean;
+}
+
+/**
  * 更新用例响应
  */
 export interface V1UpdateCaseResponse {
   case?: V1CaseItem;
+}
+
+/**
+ * [EN] Result of checking the latest release.
+ */
+export interface V1UpdateCheckResult {
+  current_version?: string;
+  docker_hint?: string;
+  has_update?: boolean;
+  latest_version?: string;
+  platform_asset?: V1UpdateAsset;
+  release?: V1UpdateRelease;
+}
+
+/**
+ * [EN] Background update download phase.
+ *
+ * - UPDATE_DOWNLOAD_PHASE_UNSPECIFIED: 未设置 | [EN] unset
+ * - UPDATE_DOWNLOAD_PHASE_IDLE: 空闲 | [EN] idle
+ * - UPDATE_DOWNLOAD_PHASE_DOWNLOADING: 下载中 | [EN] downloading
+ * - UPDATE_DOWNLOAD_PHASE_VERIFYING: 校验中 | [EN] verifying
+ * - UPDATE_DOWNLOAD_PHASE_READY: 已就绪，可安装 | [EN] ready to install
+ * - UPDATE_DOWNLOAD_PHASE_APPLYING: 换装中 | [EN] applying
+ * - UPDATE_DOWNLOAD_PHASE_FAILED: 失败 | [EN] failed
+ * - UPDATE_DOWNLOAD_PHASE_CANCELED: 已取消 | [EN] canceled
+ */
+export enum V1UpdateDownloadPhase {
+  UPDATE_DOWNLOAD_PHASE_UNSPECIFIED = 'UPDATE_DOWNLOAD_PHASE_UNSPECIFIED',
+  UPDATE_DOWNLOAD_PHASE_IDLE = 'UPDATE_DOWNLOAD_PHASE_IDLE',
+  UPDATE_DOWNLOAD_PHASE_DOWNLOADING = 'UPDATE_DOWNLOAD_PHASE_DOWNLOADING',
+  UPDATE_DOWNLOAD_PHASE_VERIFYING = 'UPDATE_DOWNLOAD_PHASE_VERIFYING',
+  UPDATE_DOWNLOAD_PHASE_READY = 'UPDATE_DOWNLOAD_PHASE_READY',
+  UPDATE_DOWNLOAD_PHASE_APPLYING = 'UPDATE_DOWNLOAD_PHASE_APPLYING',
+  UPDATE_DOWNLOAD_PHASE_FAILED = 'UPDATE_DOWNLOAD_PHASE_FAILED',
+  UPDATE_DOWNLOAD_PHASE_CANCELED = 'UPDATE_DOWNLOAD_PHASE_CANCELED',
+}
+
+/**
+ * [EN] Background update download status.
+ */
+export interface V1UpdateDownloadStatus {
+  active?: boolean;
+  error?: string;
+  finished_at?: string;
+  phase?: V1UpdateDownloadPhase;
+  received_bytes?: string;
+  sha256?: string;
+  started_at?: string;
+  total_bytes?: string;
+  url?: string;
+  version?: string;
 }
 
 /**
@@ -4920,4 +6130,42 @@ export interface V1UpdatePlanResponse {
    * 更新后的计划 | [EN] updated plan
    */
   plan?: V1Plan;
+}
+
+/**
+ * [EN] One update record.
+ */
+export interface V1UpdateRecord {
+  at?: string;
+  error?: string;
+  previous_version?: string;
+  sha256?: string;
+  status?: V1UpdateStatus;
+  version?: string;
+}
+
+/**
+ * [EN] Release information.
+ */
+export interface V1UpdateRelease {
+  assets?: Array<V1UpdateAsset>;
+  notes?: string;
+  published_at?: string;
+  tag_name?: string;
+  version?: string;
+}
+
+/**
+ * [EN] Update record status.
+ *
+ * - UPDATE_STATUS_UNSPECIFIED: 未设置 | [EN] unset
+ * - UPDATE_STATUS_APPLIED: 已换装 | [EN] applied
+ * - UPDATE_STATUS_FAILED: 失败 | [EN] failed
+ * - UPDATE_STATUS_ROLLED_BACK: 已回滚 | [EN] rolled back
+ */
+export enum V1UpdateStatus {
+  UPDATE_STATUS_UNSPECIFIED = 'UPDATE_STATUS_UNSPECIFIED',
+  UPDATE_STATUS_APPLIED = 'UPDATE_STATUS_APPLIED',
+  UPDATE_STATUS_FAILED = 'UPDATE_STATUS_FAILED',
+  UPDATE_STATUS_ROLLED_BACK = 'UPDATE_STATUS_ROLLED_BACK',
 }

@@ -4,6 +4,7 @@ import type { ChatMessage, ToolRun } from '../types'
 import { EXAMPLES } from '../examples'
 import { RichText } from '../rich-text'
 import { ReasoningPanel } from '../reasoning'
+import { HealCard, PhaseBar } from '../phase-bar'
 import { MessageTools } from './message-tools'
 import { formatTokens, formatTurnDuration } from '../hooks/assistant-utils'
 
@@ -124,6 +125,12 @@ export function MessageList({
                         />
                       ) : null}
 
+                      <PhaseBar message={message} />
+
+                      {message.heal ? <HealCard heal={message.heal} /> : null}
+
+                      {message.goal ? <GoalCard goal={message.goal} /> : null}
+
                       {message.reasoning ? (
                         <ReasoningPanel
                           text={message.reasoning}
@@ -214,5 +221,38 @@ export function MessageList({
             </div>
           )}
     </>
+  )
+}
+
+/** 目标闸门卡片：展示压测验收项达成情况 */
+function GoalCard({ goal }: { goal: NonNullable<ChatMessage['goal']> }) {
+  const tone =
+    goal.status === 'met'
+      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+      : goal.status === 'unmet'
+        ? 'border-danger/40 bg-danger/10 text-danger'
+        : 'border-border bg-surface text-muted-fg'
+  const label = goal.status === 'met' ? '目标达成' : goal.status === 'unmet' ? '目标未达成' : '未判定'
+  return (
+    <div className={`rounded-[8px] border px-2.5 py-2 text-[11.5px] ${tone}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{label}</span>
+        {goal.summary ? <span className="opacity-80">{goal.summary}</span> : null}
+        {goal.run_id ? <span className="ml-auto font-mono opacity-70">{goal.run_id}</span> : null}
+      </div>
+      {goal.criteria && goal.criteria.length > 0 ? (
+        <div className="mt-1.5 flex flex-col gap-1">
+          {goal.criteria.map((item, index) => (
+            <div key={`${item.metric}-${item.condition}-${index}`} className="flex items-center gap-2">
+              <span>{item.passed ? '✓' : '✗'}</span>
+              <span className="font-mono">
+                {item.metric} {item.condition}
+              </span>
+              <span className="ml-auto font-mono opacity-70">实际 {Number(item.actual).toFixed(3)}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   )
 }

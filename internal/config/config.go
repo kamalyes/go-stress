@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kamalyes/go-logger"
+	"github.com/kamalyes/go-stress/internal/model"
 )
 
 // Config 压测配置
@@ -60,6 +61,11 @@ type Config struct {
 
 	// HTTP 特定配置
 	HTTP *HTTPConfig `json:"http,omitempty" yaml:"http,omitempty"`
+
+	// 出口治理：代理池轮询、跳板与出口回执
+	//
+	// [EN] Egress policy: proxy pool, jump host and egress receipts.
+	Egress *model.EgressConfig `json:"egress,omitempty" yaml:"egress,omitempty"`
 
 	// gRPC 特定配置
 	GRPC *GRPCConfig `json:"grpc,omitempty" yaml:"grpc,omitempty"`

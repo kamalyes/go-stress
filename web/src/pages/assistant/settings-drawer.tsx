@@ -9,6 +9,7 @@ import {
   type AssistantStatus,
 } from '@/lib/api'
 import { Field } from '@/components/ui'
+import { ChannelSettingsPanel } from './channel-settings'
 
 /**
  * 模型设置抽屉
@@ -39,6 +40,7 @@ export function AssistantSettingsDrawer({
   const [clearKey, setClearKey] = useState(false)
   const [maxSteps, setMaxSteps] = useState(6)
   const [timeoutSeconds, setTimeoutSeconds] = useState(120)
+  const [language, setLanguage] = useState('zh-CN')
 
   const data = settingsQuery.data
 
@@ -51,6 +53,7 @@ export function AssistantSettingsDrawer({
     setClearKey(false)
     setMaxSteps(data.max_steps || 6)
     setTimeoutSeconds(data.timeout_seconds || 120)
+    setLanguage(data.language || 'zh-CN')
   }, [open, data])
 
   const saveMutation = useMutation({
@@ -62,6 +65,7 @@ export function AssistantSettingsDrawer({
         clear_api_key: clearKey,
         max_steps: maxSteps,
         timeout_seconds: timeoutSeconds,
+        language,
         models: modelsText
           .split('\n')
           .map(item => item.trim())
@@ -193,6 +197,17 @@ export function AssistantSettingsDrawer({
                     onChange={event => setTimeoutSeconds(Number(event.target.value))}
                   />
                 </Field>
+                <Field label="助手回复语言" hint="与界面语言解耦，支持简 / 繁 / 英">
+                  <select
+                    className="input"
+                    value={language}
+                    onChange={event => setLanguage(event.target.value)}
+                  >
+                    <option value="zh-CN">简体中文</option>
+                    <option value="zh-TW">繁體中文</option>
+                    <option value="en">English</option>
+                  </select>
+                </Field>
               </div>
 
               <div className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-subtle">
@@ -202,6 +217,8 @@ export function AssistantSettingsDrawer({
               </div>
             </>
           )}
+
+          {open ? <ChannelSettingsPanel /> : null}
 
           {saveMutation.isError ? (
             <p className="text-sm text-[var(--danger)]">{errorText(saveMutation.error)}</p>

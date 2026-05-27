@@ -24,6 +24,7 @@ package consolepb
 import (
 	apis "github.com/kamalyes/go-stress/apis"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
+	httpbody "google.golang.org/genproto/googleapis/api/httpbody"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
@@ -453,6 +454,10 @@ const (
 	PlanTriggerMode_PLAN_TRIGGER_MODE_MANUAL      PlanTriggerMode = 1 // 手动触发 | [EN] manual trigger
 	PlanTriggerMode_PLAN_TRIGGER_MODE_INTERVAL    PlanTriggerMode = 2 // 固定间隔 | [EN] fixed interval
 	PlanTriggerMode_PLAN_TRIGGER_MODE_CRON        PlanTriggerMode = 3 // cron 表达式 | [EN] cron expression
+	PlanTriggerMode_PLAN_TRIGGER_MODE_ONCE        PlanTriggerMode = 4 // 一次性触发 | [EN] one-shot trigger
+	PlanTriggerMode_PLAN_TRIGGER_MODE_HOURLY      PlanTriggerMode = 5 // 每小时 | [EN] hourly
+	PlanTriggerMode_PLAN_TRIGGER_MODE_DAILY       PlanTriggerMode = 6 // 每天 | [EN] daily
+	PlanTriggerMode_PLAN_TRIGGER_MODE_WEEKLY      PlanTriggerMode = 7 // 每周 | [EN] weekly
 )
 
 // Enum value maps for PlanTriggerMode.
@@ -462,12 +467,20 @@ var (
 		1: "PLAN_TRIGGER_MODE_MANUAL",
 		2: "PLAN_TRIGGER_MODE_INTERVAL",
 		3: "PLAN_TRIGGER_MODE_CRON",
+		4: "PLAN_TRIGGER_MODE_ONCE",
+		5: "PLAN_TRIGGER_MODE_HOURLY",
+		6: "PLAN_TRIGGER_MODE_DAILY",
+		7: "PLAN_TRIGGER_MODE_WEEKLY",
 	}
 	PlanTriggerMode_value = map[string]int32{
 		"PLAN_TRIGGER_MODE_UNSPECIFIED": 0,
 		"PLAN_TRIGGER_MODE_MANUAL":      1,
 		"PLAN_TRIGGER_MODE_INTERVAL":    2,
 		"PLAN_TRIGGER_MODE_CRON":        3,
+		"PLAN_TRIGGER_MODE_ONCE":        4,
+		"PLAN_TRIGGER_MODE_HOURLY":      5,
+		"PLAN_TRIGGER_MODE_DAILY":       6,
+		"PLAN_TRIGGER_MODE_WEEKLY":      7,
 	}
 )
 
@@ -1296,6 +1309,1255 @@ func (x FlowNodeType) Number() protoreflect.EnumNumber {
 // Deprecated: Use FlowNodeType.Descriptor instead.
 func (FlowNodeType) EnumDescriptor() ([]byte, []int) {
 	return file_business_proto_rawDescGZIP(), []int{20}
+}
+
+// CaseTestType 用例测试类型
+//
+// [EN] Case test type.
+type CaseTestType int32
+
+const (
+	CaseTestType_CASE_TEST_TYPE_UNSPECIFIED CaseTestType = 0 // 未设置 | [EN] unset
+	CaseTestType_CASE_TEST_TYPE_API         CaseTestType = 1 // 接口测试 | [EN] API test
+	CaseTestType_CASE_TEST_TYPE_FUNCTIONAL  CaseTestType = 2 // 功能测试 | [EN] functional test
+	CaseTestType_CASE_TEST_TYPE_PERFORMANCE CaseTestType = 3 // 性能测试 | [EN] performance test
+	CaseTestType_CASE_TEST_TYPE_INTEGRATION CaseTestType = 4 // 集成测试 | [EN] integration test
+)
+
+// Enum value maps for CaseTestType.
+var (
+	CaseTestType_name = map[int32]string{
+		0: "CASE_TEST_TYPE_UNSPECIFIED",
+		1: "CASE_TEST_TYPE_API",
+		2: "CASE_TEST_TYPE_FUNCTIONAL",
+		3: "CASE_TEST_TYPE_PERFORMANCE",
+		4: "CASE_TEST_TYPE_INTEGRATION",
+	}
+	CaseTestType_value = map[string]int32{
+		"CASE_TEST_TYPE_UNSPECIFIED": 0,
+		"CASE_TEST_TYPE_API":         1,
+		"CASE_TEST_TYPE_FUNCTIONAL":  2,
+		"CASE_TEST_TYPE_PERFORMANCE": 3,
+		"CASE_TEST_TYPE_INTEGRATION": 4,
+	}
+)
+
+func (x CaseTestType) Enum() *CaseTestType {
+	p := new(CaseTestType)
+	*p = x
+	return p
+}
+
+func (x CaseTestType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CaseTestType) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[21].Descriptor()
+}
+
+func (CaseTestType) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[21]
+}
+
+func (x CaseTestType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CaseTestType.Descriptor instead.
+func (CaseTestType) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{21}
+}
+
+// PriorityLevel 用例与测试点优先级
+//
+// [EN] Priority level for cases and test points.
+type PriorityLevel int32
+
+const (
+	PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED PriorityLevel = 0 // 未设置 | [EN] unset
+	PriorityLevel_PRIORITY_LEVEL_P0          PriorityLevel = 1 // P0 最高 | [EN] P0 highest
+	PriorityLevel_PRIORITY_LEVEL_P1          PriorityLevel = 2 // P1 | [EN] P1
+	PriorityLevel_PRIORITY_LEVEL_P2          PriorityLevel = 3 // P2 | [EN] P2
+	PriorityLevel_PRIORITY_LEVEL_P3          PriorityLevel = 4 // P3 最低 | [EN] P3 lowest
+)
+
+// Enum value maps for PriorityLevel.
+var (
+	PriorityLevel_name = map[int32]string{
+		0: "PRIORITY_LEVEL_UNSPECIFIED",
+		1: "PRIORITY_LEVEL_P0",
+		2: "PRIORITY_LEVEL_P1",
+		3: "PRIORITY_LEVEL_P2",
+		4: "PRIORITY_LEVEL_P3",
+	}
+	PriorityLevel_value = map[string]int32{
+		"PRIORITY_LEVEL_UNSPECIFIED": 0,
+		"PRIORITY_LEVEL_P0":          1,
+		"PRIORITY_LEVEL_P1":          2,
+		"PRIORITY_LEVEL_P2":          3,
+		"PRIORITY_LEVEL_P3":          4,
+	}
+)
+
+func (x PriorityLevel) Enum() *PriorityLevel {
+	p := new(PriorityLevel)
+	*p = x
+	return p
+}
+
+func (x PriorityLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PriorityLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[22].Descriptor()
+}
+
+func (PriorityLevel) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[22]
+}
+
+func (x PriorityLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PriorityLevel.Descriptor instead.
+func (PriorityLevel) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{22}
+}
+
+// ReviewStatus 用例评审状态
+//
+// [EN] Case review status.
+type ReviewStatus int32
+
+const (
+	ReviewStatus_REVIEW_STATUS_UNSPECIFIED ReviewStatus = 0 // 未设置 | [EN] unset
+	ReviewStatus_REVIEW_STATUS_DRAFT       ReviewStatus = 1 // 草稿 | [EN] draft
+	ReviewStatus_REVIEW_STATUS_PENDING     ReviewStatus = 2 // 待评审 | [EN] pending review
+	ReviewStatus_REVIEW_STATUS_APPROVED    ReviewStatus = 3 // 已通过 | [EN] approved
+	ReviewStatus_REVIEW_STATUS_REJECTED    ReviewStatus = 4 // 已驳回 | [EN] rejected
+)
+
+// Enum value maps for ReviewStatus.
+var (
+	ReviewStatus_name = map[int32]string{
+		0: "REVIEW_STATUS_UNSPECIFIED",
+		1: "REVIEW_STATUS_DRAFT",
+		2: "REVIEW_STATUS_PENDING",
+		3: "REVIEW_STATUS_APPROVED",
+		4: "REVIEW_STATUS_REJECTED",
+	}
+	ReviewStatus_value = map[string]int32{
+		"REVIEW_STATUS_UNSPECIFIED": 0,
+		"REVIEW_STATUS_DRAFT":       1,
+		"REVIEW_STATUS_PENDING":     2,
+		"REVIEW_STATUS_APPROVED":    3,
+		"REVIEW_STATUS_REJECTED":    4,
+	}
+)
+
+func (x ReviewStatus) Enum() *ReviewStatus {
+	p := new(ReviewStatus)
+	*p = x
+	return p
+}
+
+func (x ReviewStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReviewStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[23].Descriptor()
+}
+
+func (ReviewStatus) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[23]
+}
+
+func (x ReviewStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReviewStatus.Descriptor instead.
+func (ReviewStatus) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{23}
+}
+
+// RequirementDimensionKey 需求评审六维评分键
+//
+// [EN] Requirement review dimension key.
+type RequirementDimensionKey int32
+
+const (
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_UNSPECIFIED RequirementDimensionKey = 0 // 未设置 | [EN] unset
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_CLARITY     RequirementDimensionKey = 1 // 清晰度 | [EN] clarity
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_TESTABILITY RequirementDimensionKey = 2 // 可测性 | [EN] testability
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_BOUNDARY    RequirementDimensionKey = 3 // 边界条件 | [EN] boundary
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_DEPENDENCY  RequirementDimensionKey = 4 // 依赖与数据 | [EN] dependency
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_PERFORMANCE RequirementDimensionKey = 5 // 性能与容量 | [EN] performance
+	RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_SECURITY    RequirementDimensionKey = 6 // 安全与权限 | [EN] security
+)
+
+// Enum value maps for RequirementDimensionKey.
+var (
+	RequirementDimensionKey_name = map[int32]string{
+		0: "REQUIREMENT_DIMENSION_KEY_UNSPECIFIED",
+		1: "REQUIREMENT_DIMENSION_KEY_CLARITY",
+		2: "REQUIREMENT_DIMENSION_KEY_TESTABILITY",
+		3: "REQUIREMENT_DIMENSION_KEY_BOUNDARY",
+		4: "REQUIREMENT_DIMENSION_KEY_DEPENDENCY",
+		5: "REQUIREMENT_DIMENSION_KEY_PERFORMANCE",
+		6: "REQUIREMENT_DIMENSION_KEY_SECURITY",
+	}
+	RequirementDimensionKey_value = map[string]int32{
+		"REQUIREMENT_DIMENSION_KEY_UNSPECIFIED": 0,
+		"REQUIREMENT_DIMENSION_KEY_CLARITY":     1,
+		"REQUIREMENT_DIMENSION_KEY_TESTABILITY": 2,
+		"REQUIREMENT_DIMENSION_KEY_BOUNDARY":    3,
+		"REQUIREMENT_DIMENSION_KEY_DEPENDENCY":  4,
+		"REQUIREMENT_DIMENSION_KEY_PERFORMANCE": 5,
+		"REQUIREMENT_DIMENSION_KEY_SECURITY":    6,
+	}
+)
+
+func (x RequirementDimensionKey) Enum() *RequirementDimensionKey {
+	p := new(RequirementDimensionKey)
+	*p = x
+	return p
+}
+
+func (x RequirementDimensionKey) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequirementDimensionKey) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[24].Descriptor()
+}
+
+func (RequirementDimensionKey) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[24]
+}
+
+func (x RequirementDimensionKey) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequirementDimensionKey.Descriptor instead.
+func (RequirementDimensionKey) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{24}
+}
+
+// RequirementTestPointType 测试点类型
+//
+// [EN] Test point type derived from a requirement.
+type RequirementTestPointType int32
+
+const (
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED RequirementTestPointType = 0 // 未设置 | [EN] unset
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_POSITIVE    RequirementTestPointType = 1 // 正向 | [EN] positive
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_NEGATIVE    RequirementTestPointType = 2 // 负向 | [EN] negative
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_BOUNDARY    RequirementTestPointType = 3 // 边界 | [EN] boundary
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE RequirementTestPointType = 4 // 性能 | [EN] performance
+	RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_SECURITY    RequirementTestPointType = 5 // 安全 | [EN] security
+)
+
+// Enum value maps for RequirementTestPointType.
+var (
+	RequirementTestPointType_name = map[int32]string{
+		0: "REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED",
+		1: "REQUIREMENT_TEST_POINT_TYPE_POSITIVE",
+		2: "REQUIREMENT_TEST_POINT_TYPE_NEGATIVE",
+		3: "REQUIREMENT_TEST_POINT_TYPE_BOUNDARY",
+		4: "REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE",
+		5: "REQUIREMENT_TEST_POINT_TYPE_SECURITY",
+	}
+	RequirementTestPointType_value = map[string]int32{
+		"REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED": 0,
+		"REQUIREMENT_TEST_POINT_TYPE_POSITIVE":    1,
+		"REQUIREMENT_TEST_POINT_TYPE_NEGATIVE":    2,
+		"REQUIREMENT_TEST_POINT_TYPE_BOUNDARY":    3,
+		"REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE": 4,
+		"REQUIREMENT_TEST_POINT_TYPE_SECURITY":    5,
+	}
+)
+
+func (x RequirementTestPointType) Enum() *RequirementTestPointType {
+	p := new(RequirementTestPointType)
+	*p = x
+	return p
+}
+
+func (x RequirementTestPointType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequirementTestPointType) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[25].Descriptor()
+}
+
+func (RequirementTestPointType) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[25]
+}
+
+func (x RequirementTestPointType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequirementTestPointType.Descriptor instead.
+func (RequirementTestPointType) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{25}
+}
+
+// RequirementGrade 需求评审等级
+//
+// [EN] Requirement review grade.
+type RequirementGrade int32
+
+const (
+	RequirementGrade_REQUIREMENT_GRADE_UNSPECIFIED RequirementGrade = 0 // 未设置 | [EN] unset
+	RequirementGrade_REQUIREMENT_GRADE_A           RequirementGrade = 1 // A | [EN] A
+	RequirementGrade_REQUIREMENT_GRADE_B           RequirementGrade = 2 // B | [EN] B
+	RequirementGrade_REQUIREMENT_GRADE_C           RequirementGrade = 3 // C | [EN] C
+	RequirementGrade_REQUIREMENT_GRADE_D           RequirementGrade = 4 // D | [EN] D
+)
+
+// Enum value maps for RequirementGrade.
+var (
+	RequirementGrade_name = map[int32]string{
+		0: "REQUIREMENT_GRADE_UNSPECIFIED",
+		1: "REQUIREMENT_GRADE_A",
+		2: "REQUIREMENT_GRADE_B",
+		3: "REQUIREMENT_GRADE_C",
+		4: "REQUIREMENT_GRADE_D",
+	}
+	RequirementGrade_value = map[string]int32{
+		"REQUIREMENT_GRADE_UNSPECIFIED": 0,
+		"REQUIREMENT_GRADE_A":           1,
+		"REQUIREMENT_GRADE_B":           2,
+		"REQUIREMENT_GRADE_C":           3,
+		"REQUIREMENT_GRADE_D":           4,
+	}
+)
+
+func (x RequirementGrade) Enum() *RequirementGrade {
+	p := new(RequirementGrade)
+	*p = x
+	return p
+}
+
+func (x RequirementGrade) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequirementGrade) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[26].Descriptor()
+}
+
+func (RequirementGrade) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[26]
+}
+
+func (x RequirementGrade) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequirementGrade.Descriptor instead.
+func (RequirementGrade) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{26}
+}
+
+// RequirementStatus 需求评审状态
+//
+// [EN] Requirement review lifecycle status.
+type RequirementStatus int32
+
+const (
+	RequirementStatus_REQUIREMENT_STATUS_UNSPECIFIED RequirementStatus = 0 // 未设置 | [EN] unset
+	RequirementStatus_REQUIREMENT_STATUS_REVIEWED    RequirementStatus = 1 // 已评审 | [EN] reviewed
+	RequirementStatus_REQUIREMENT_STATUS_CONVERTED   RequirementStatus = 2 // 已转用例 | [EN] converted
+)
+
+// Enum value maps for RequirementStatus.
+var (
+	RequirementStatus_name = map[int32]string{
+		0: "REQUIREMENT_STATUS_UNSPECIFIED",
+		1: "REQUIREMENT_STATUS_REVIEWED",
+		2: "REQUIREMENT_STATUS_CONVERTED",
+	}
+	RequirementStatus_value = map[string]int32{
+		"REQUIREMENT_STATUS_UNSPECIFIED": 0,
+		"REQUIREMENT_STATUS_REVIEWED":    1,
+		"REQUIREMENT_STATUS_CONVERTED":   2,
+	}
+)
+
+func (x RequirementStatus) Enum() *RequirementStatus {
+	p := new(RequirementStatus)
+	*p = x
+	return p
+}
+
+func (x RequirementStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequirementStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[27].Descriptor()
+}
+
+func (RequirementStatus) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[27]
+}
+
+func (x RequirementStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequirementStatus.Descriptor instead.
+func (RequirementStatus) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{27}
+}
+
+// EvidenceLevel 证据分级 L1-L4
+//
+// [EN] Evidence level L1-L4.
+type EvidenceLevel int32
+
+const (
+	EvidenceLevel_EVIDENCE_LEVEL_UNSPECIFIED EvidenceLevel = 0 // 未设置 | [EN] unset
+	EvidenceLevel_EVIDENCE_LEVEL_L1          EvidenceLevel = 1 // 指标摘要 | [EN] metric summary
+	EvidenceLevel_EVIDENCE_LEVEL_L2          EvidenceLevel = 2 // 错误聚合 | [EN] error aggregation
+	EvidenceLevel_EVIDENCE_LEVEL_L3          EvidenceLevel = 3 // 失败样本 | [EN] failure samples
+	EvidenceLevel_EVIDENCE_LEVEL_L4          EvidenceLevel = 4 // 可重放请求 | [EN] replayable request
+)
+
+// Enum value maps for EvidenceLevel.
+var (
+	EvidenceLevel_name = map[int32]string{
+		0: "EVIDENCE_LEVEL_UNSPECIFIED",
+		1: "EVIDENCE_LEVEL_L1",
+		2: "EVIDENCE_LEVEL_L2",
+		3: "EVIDENCE_LEVEL_L3",
+		4: "EVIDENCE_LEVEL_L4",
+	}
+	EvidenceLevel_value = map[string]int32{
+		"EVIDENCE_LEVEL_UNSPECIFIED": 0,
+		"EVIDENCE_LEVEL_L1":          1,
+		"EVIDENCE_LEVEL_L2":          2,
+		"EVIDENCE_LEVEL_L3":          3,
+		"EVIDENCE_LEVEL_L4":          4,
+	}
+)
+
+func (x EvidenceLevel) Enum() *EvidenceLevel {
+	p := new(EvidenceLevel)
+	*p = x
+	return p
+}
+
+func (x EvidenceLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EvidenceLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[28].Descriptor()
+}
+
+func (EvidenceLevel) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[28]
+}
+
+func (x EvidenceLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EvidenceLevel.Descriptor instead.
+func (EvidenceLevel) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{28}
+}
+
+// GraphNodeKind 资产图节点类型
+//
+// [EN] Asset graph node kind.
+type GraphNodeKind int32
+
+const (
+	GraphNodeKind_GRAPH_NODE_KIND_UNSPECIFIED GraphNodeKind = 0 // 未设置 | [EN] unset
+	GraphNodeKind_GRAPH_NODE_KIND_API         GraphNodeKind = 1 // 接口 | [EN] API
+	GraphNodeKind_GRAPH_NODE_KIND_CASE        GraphNodeKind = 2 // 用例 | [EN] case
+	GraphNodeKind_GRAPH_NODE_KIND_PLAN        GraphNodeKind = 3 // 计划 | [EN] plan
+)
+
+// Enum value maps for GraphNodeKind.
+var (
+	GraphNodeKind_name = map[int32]string{
+		0: "GRAPH_NODE_KIND_UNSPECIFIED",
+		1: "GRAPH_NODE_KIND_API",
+		2: "GRAPH_NODE_KIND_CASE",
+		3: "GRAPH_NODE_KIND_PLAN",
+	}
+	GraphNodeKind_value = map[string]int32{
+		"GRAPH_NODE_KIND_UNSPECIFIED": 0,
+		"GRAPH_NODE_KIND_API":         1,
+		"GRAPH_NODE_KIND_CASE":        2,
+		"GRAPH_NODE_KIND_PLAN":        3,
+	}
+)
+
+func (x GraphNodeKind) Enum() *GraphNodeKind {
+	p := new(GraphNodeKind)
+	*p = x
+	return p
+}
+
+func (x GraphNodeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GraphNodeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[29].Descriptor()
+}
+
+func (GraphNodeKind) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[29]
+}
+
+func (x GraphNodeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GraphNodeKind.Descriptor instead.
+func (GraphNodeKind) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{29}
+}
+
+// GraphEdgeKind 资产图边类型
+//
+// [EN] Asset graph edge kind.
+type GraphEdgeKind int32
+
+const (
+	GraphEdgeKind_GRAPH_EDGE_KIND_UNSPECIFIED GraphEdgeKind = 0 // 未设置 | [EN] unset
+	GraphEdgeKind_GRAPH_EDGE_KIND_REFERENCES  GraphEdgeKind = 1 // 用例引用接口 | [EN] case references API
+	GraphEdgeKind_GRAPH_EDGE_KIND_DEPENDS_ON  GraphEdgeKind = 2 // 接口依赖接口 | [EN] API depends on API
+	GraphEdgeKind_GRAPH_EDGE_KIND_CONTAINS    GraphEdgeKind = 3 // 计划包含用例 | [EN] plan contains case
+)
+
+// Enum value maps for GraphEdgeKind.
+var (
+	GraphEdgeKind_name = map[int32]string{
+		0: "GRAPH_EDGE_KIND_UNSPECIFIED",
+		1: "GRAPH_EDGE_KIND_REFERENCES",
+		2: "GRAPH_EDGE_KIND_DEPENDS_ON",
+		3: "GRAPH_EDGE_KIND_CONTAINS",
+	}
+	GraphEdgeKind_value = map[string]int32{
+		"GRAPH_EDGE_KIND_UNSPECIFIED": 0,
+		"GRAPH_EDGE_KIND_REFERENCES":  1,
+		"GRAPH_EDGE_KIND_DEPENDS_ON":  2,
+		"GRAPH_EDGE_KIND_CONTAINS":    3,
+	}
+)
+
+func (x GraphEdgeKind) Enum() *GraphEdgeKind {
+	p := new(GraphEdgeKind)
+	*p = x
+	return p
+}
+
+func (x GraphEdgeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GraphEdgeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[30].Descriptor()
+}
+
+func (GraphEdgeKind) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[30]
+}
+
+func (x GraphEdgeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GraphEdgeKind.Descriptor instead.
+func (GraphEdgeKind) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{30}
+}
+
+// EgressMode 出口模式
+//
+// [EN] Egress mode.
+type EgressMode int32
+
+const (
+	EgressMode_EGRESS_MODE_UNSPECIFIED EgressMode = 0 // 未设置 | [EN] unset
+	EgressMode_EGRESS_MODE_DIRECT      EgressMode = 1 // 直连 | [EN] direct
+	EgressMode_EGRESS_MODE_PROXY       EgressMode = 2 // 代理 | [EN] proxy
+)
+
+// Enum value maps for EgressMode.
+var (
+	EgressMode_name = map[int32]string{
+		0: "EGRESS_MODE_UNSPECIFIED",
+		1: "EGRESS_MODE_DIRECT",
+		2: "EGRESS_MODE_PROXY",
+	}
+	EgressMode_value = map[string]int32{
+		"EGRESS_MODE_UNSPECIFIED": 0,
+		"EGRESS_MODE_DIRECT":      1,
+		"EGRESS_MODE_PROXY":       2,
+	}
+)
+
+func (x EgressMode) Enum() *EgressMode {
+	p := new(EgressMode)
+	*p = x
+	return p
+}
+
+func (x EgressMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EgressMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[31].Descriptor()
+}
+
+func (EgressMode) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[31]
+}
+
+func (x EgressMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EgressMode.Descriptor instead.
+func (EgressMode) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{31}
+}
+
+// EgressStrategy 代理选择策略
+//
+// [EN] Proxy selection strategy.
+type EgressStrategy int32
+
+const (
+	EgressStrategy_EGRESS_STRATEGY_UNSPECIFIED EgressStrategy = 0 // 未设置 | [EN] unset
+	EgressStrategy_EGRESS_STRATEGY_ROUND_ROBIN EgressStrategy = 1 // 轮询 | [EN] round robin
+	EgressStrategy_EGRESS_STRATEGY_RANDOM      EgressStrategy = 2 // 随机 | [EN] random
+)
+
+// Enum value maps for EgressStrategy.
+var (
+	EgressStrategy_name = map[int32]string{
+		0: "EGRESS_STRATEGY_UNSPECIFIED",
+		1: "EGRESS_STRATEGY_ROUND_ROBIN",
+		2: "EGRESS_STRATEGY_RANDOM",
+	}
+	EgressStrategy_value = map[string]int32{
+		"EGRESS_STRATEGY_UNSPECIFIED": 0,
+		"EGRESS_STRATEGY_ROUND_ROBIN": 1,
+		"EGRESS_STRATEGY_RANDOM":      2,
+	}
+)
+
+func (x EgressStrategy) Enum() *EgressStrategy {
+	p := new(EgressStrategy)
+	*p = x
+	return p
+}
+
+func (x EgressStrategy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EgressStrategy) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[32].Descriptor()
+}
+
+func (EgressStrategy) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[32]
+}
+
+func (x EgressStrategy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EgressStrategy.Descriptor instead.
+func (EgressStrategy) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{32}
+}
+
+// ResiliencePhase 断点阶段
+//
+// [EN] Checkpoint phase.
+type ResiliencePhase int32
+
+const (
+	ResiliencePhase_RESILIENCE_PHASE_UNSPECIFIED ResiliencePhase = 0 // 未设置 | [EN] unset
+	ResiliencePhase_RESILIENCE_PHASE_RUNNING     ResiliencePhase = 1 // 运行中 | [EN] running
+	ResiliencePhase_RESILIENCE_PHASE_PAUSED      ResiliencePhase = 2 // 已暂停 | [EN] paused
+	ResiliencePhase_RESILIENCE_PHASE_DONE        ResiliencePhase = 3 // 已完成 | [EN] done
+)
+
+// Enum value maps for ResiliencePhase.
+var (
+	ResiliencePhase_name = map[int32]string{
+		0: "RESILIENCE_PHASE_UNSPECIFIED",
+		1: "RESILIENCE_PHASE_RUNNING",
+		2: "RESILIENCE_PHASE_PAUSED",
+		3: "RESILIENCE_PHASE_DONE",
+	}
+	ResiliencePhase_value = map[string]int32{
+		"RESILIENCE_PHASE_UNSPECIFIED": 0,
+		"RESILIENCE_PHASE_RUNNING":     1,
+		"RESILIENCE_PHASE_PAUSED":      2,
+		"RESILIENCE_PHASE_DONE":        3,
+	}
+)
+
+func (x ResiliencePhase) Enum() *ResiliencePhase {
+	p := new(ResiliencePhase)
+	*p = x
+	return p
+}
+
+func (x ResiliencePhase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ResiliencePhase) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[33].Descriptor()
+}
+
+func (ResiliencePhase) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[33]
+}
+
+func (x ResiliencePhase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ResiliencePhase.Descriptor instead.
+func (ResiliencePhase) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{33}
+}
+
+// GoalStatus 目标闸门判定状态
+//
+// [EN] Goal gate verdict.
+type GoalStatus int32
+
+const (
+	GoalStatus_GOAL_STATUS_UNSPECIFIED GoalStatus = 0 // 未设置 | [EN] unset
+	GoalStatus_GOAL_STATUS_MET         GoalStatus = 1 // 达标 | [EN] met
+	GoalStatus_GOAL_STATUS_UNMET       GoalStatus = 2 // 未达标 | [EN] unmet
+	GoalStatus_GOAL_STATUS_SKIPPED     GoalStatus = 3 // 未配置目标 | [EN] skipped
+)
+
+// Enum value maps for GoalStatus.
+var (
+	GoalStatus_name = map[int32]string{
+		0: "GOAL_STATUS_UNSPECIFIED",
+		1: "GOAL_STATUS_MET",
+		2: "GOAL_STATUS_UNMET",
+		3: "GOAL_STATUS_SKIPPED",
+	}
+	GoalStatus_value = map[string]int32{
+		"GOAL_STATUS_UNSPECIFIED": 0,
+		"GOAL_STATUS_MET":         1,
+		"GOAL_STATUS_UNMET":       2,
+		"GOAL_STATUS_SKIPPED":     3,
+	}
+)
+
+func (x GoalStatus) Enum() *GoalStatus {
+	p := new(GoalStatus)
+	*p = x
+	return p
+}
+
+func (x GoalStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GoalStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[34].Descriptor()
+}
+
+func (GoalStatus) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[34]
+}
+
+func (x GoalStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GoalStatus.Descriptor instead.
+func (GoalStatus) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{34}
+}
+
+// PlanTrendPointState 计划趋势点状态
+//
+// [EN] State of one plan trend point.
+type PlanTrendPointState int32
+
+const (
+	PlanTrendPointState_PLAN_TREND_POINT_STATE_UNSPECIFIED PlanTrendPointState = 0 // 未设置 | [EN] unset
+	PlanTrendPointState_PLAN_TREND_POINT_STATE_COMPLETED   PlanTrendPointState = 1 // 完成 | [EN] completed
+	PlanTrendPointState_PLAN_TREND_POINT_STATE_FAILED      PlanTrendPointState = 2 // 有失败 | [EN] failed
+)
+
+// Enum value maps for PlanTrendPointState.
+var (
+	PlanTrendPointState_name = map[int32]string{
+		0: "PLAN_TREND_POINT_STATE_UNSPECIFIED",
+		1: "PLAN_TREND_POINT_STATE_COMPLETED",
+		2: "PLAN_TREND_POINT_STATE_FAILED",
+	}
+	PlanTrendPointState_value = map[string]int32{
+		"PLAN_TREND_POINT_STATE_UNSPECIFIED": 0,
+		"PLAN_TREND_POINT_STATE_COMPLETED":   1,
+		"PLAN_TREND_POINT_STATE_FAILED":      2,
+	}
+)
+
+func (x PlanTrendPointState) Enum() *PlanTrendPointState {
+	p := new(PlanTrendPointState)
+	*p = x
+	return p
+}
+
+func (x PlanTrendPointState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlanTrendPointState) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[35].Descriptor()
+}
+
+func (PlanTrendPointState) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[35]
+}
+
+func (x PlanTrendPointState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlanTrendPointState.Descriptor instead.
+func (PlanTrendPointState) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{35}
+}
+
+// ReportExportFormat 报告导出格式
+//
+// [EN] Deliverable report export format.
+type ReportExportFormat int32
+
+const (
+	ReportExportFormat_REPORT_EXPORT_FORMAT_UNSPECIFIED ReportExportFormat = 0 // 未设置，默认 md | [EN] unset, defaults to md
+	ReportExportFormat_REPORT_EXPORT_FORMAT_MD          ReportExportFormat = 1 // Markdown | [EN] Markdown
+	ReportExportFormat_REPORT_EXPORT_FORMAT_DOCX        ReportExportFormat = 2 // docx | [EN] docx
+	ReportExportFormat_REPORT_EXPORT_FORMAT_BOTH        ReportExportFormat = 3 // 同时导出并返回下载地址 | [EN] export both and return URLs
+)
+
+// Enum value maps for ReportExportFormat.
+var (
+	ReportExportFormat_name = map[int32]string{
+		0: "REPORT_EXPORT_FORMAT_UNSPECIFIED",
+		1: "REPORT_EXPORT_FORMAT_MD",
+		2: "REPORT_EXPORT_FORMAT_DOCX",
+		3: "REPORT_EXPORT_FORMAT_BOTH",
+	}
+	ReportExportFormat_value = map[string]int32{
+		"REPORT_EXPORT_FORMAT_UNSPECIFIED": 0,
+		"REPORT_EXPORT_FORMAT_MD":          1,
+		"REPORT_EXPORT_FORMAT_DOCX":        2,
+		"REPORT_EXPORT_FORMAT_BOTH":        3,
+	}
+)
+
+func (x ReportExportFormat) Enum() *ReportExportFormat {
+	p := new(ReportExportFormat)
+	*p = x
+	return p
+}
+
+func (x ReportExportFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReportExportFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[36].Descriptor()
+}
+
+func (ReportExportFormat) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[36]
+}
+
+func (x ReportExportFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReportExportFormat.Descriptor instead.
+func (ReportExportFormat) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{36}
+}
+
+// ReportLanguage 报告语言
+//
+// [EN] Deliverable report language.
+type ReportLanguage int32
+
+const (
+	ReportLanguage_REPORT_LANGUAGE_UNSPECIFIED ReportLanguage = 0 // 未设置，默认 zh-CN | [EN] unset, defaults to zh-CN
+	ReportLanguage_REPORT_LANGUAGE_ZH_CN       ReportLanguage = 1 // 简体中文 | [EN] Simplified Chinese
+	ReportLanguage_REPORT_LANGUAGE_ZH_TW       ReportLanguage = 2 // 繁体中文 | [EN] Traditional Chinese
+	ReportLanguage_REPORT_LANGUAGE_EN          ReportLanguage = 3 // 英文 | [EN] English
+)
+
+// Enum value maps for ReportLanguage.
+var (
+	ReportLanguage_name = map[int32]string{
+		0: "REPORT_LANGUAGE_UNSPECIFIED",
+		1: "REPORT_LANGUAGE_ZH_CN",
+		2: "REPORT_LANGUAGE_ZH_TW",
+		3: "REPORT_LANGUAGE_EN",
+	}
+	ReportLanguage_value = map[string]int32{
+		"REPORT_LANGUAGE_UNSPECIFIED": 0,
+		"REPORT_LANGUAGE_ZH_CN":       1,
+		"REPORT_LANGUAGE_ZH_TW":       2,
+		"REPORT_LANGUAGE_EN":          3,
+	}
+)
+
+func (x ReportLanguage) Enum() *ReportLanguage {
+	p := new(ReportLanguage)
+	*p = x
+	return p
+}
+
+func (x ReportLanguage) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ReportLanguage) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[37].Descriptor()
+}
+
+func (ReportLanguage) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[37]
+}
+
+func (x ReportLanguage) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ReportLanguage.Descriptor instead.
+func (ReportLanguage) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{37}
+}
+
+// CompareDirection 指标对比方向
+//
+// [EN] Direction of a metric comparison.
+type CompareDirection int32
+
+const (
+	CompareDirection_COMPARE_DIRECTION_UNSPECIFIED CompareDirection = 0 // 未设置 | [EN] unset
+	CompareDirection_COMPARE_DIRECTION_BETTER      CompareDirection = 1 // 改善 | [EN] better
+	CompareDirection_COMPARE_DIRECTION_WORSE       CompareDirection = 2 // 变差 | [EN] worse
+	CompareDirection_COMPARE_DIRECTION_UNCHANGED   CompareDirection = 3 // 持平 | [EN] unchanged
+)
+
+// Enum value maps for CompareDirection.
+var (
+	CompareDirection_name = map[int32]string{
+		0: "COMPARE_DIRECTION_UNSPECIFIED",
+		1: "COMPARE_DIRECTION_BETTER",
+		2: "COMPARE_DIRECTION_WORSE",
+		3: "COMPARE_DIRECTION_UNCHANGED",
+	}
+	CompareDirection_value = map[string]int32{
+		"COMPARE_DIRECTION_UNSPECIFIED": 0,
+		"COMPARE_DIRECTION_BETTER":      1,
+		"COMPARE_DIRECTION_WORSE":       2,
+		"COMPARE_DIRECTION_UNCHANGED":   3,
+	}
+)
+
+func (x CompareDirection) Enum() *CompareDirection {
+	p := new(CompareDirection)
+	*p = x
+	return p
+}
+
+func (x CompareDirection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CompareDirection) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[38].Descriptor()
+}
+
+func (CompareDirection) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[38]
+}
+
+func (x CompareDirection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CompareDirection.Descriptor instead.
+func (CompareDirection) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{38}
+}
+
+// CompareTrend 多轮对比趋势
+//
+// [EN] Overall trend of a multi-run comparison.
+type CompareTrend int32
+
+const (
+	CompareTrend_COMPARE_TREND_UNSPECIFIED  CompareTrend = 0 // 未设置 | [EN] unset
+	CompareTrend_COMPARE_TREND_IMPROVING    CompareTrend = 1 // 向好 | [EN] improving
+	CompareTrend_COMPARE_TREND_REGRESSING   CompareTrend = 2 // 变差 | [EN] regressing
+	CompareTrend_COMPARE_TREND_STABLE       CompareTrend = 3 // 平稳 | [EN] stable
+	CompareTrend_COMPARE_TREND_INSUFFICIENT CompareTrend = 4 // 数据不足 | [EN] insufficient
+)
+
+// Enum value maps for CompareTrend.
+var (
+	CompareTrend_name = map[int32]string{
+		0: "COMPARE_TREND_UNSPECIFIED",
+		1: "COMPARE_TREND_IMPROVING",
+		2: "COMPARE_TREND_REGRESSING",
+		3: "COMPARE_TREND_STABLE",
+		4: "COMPARE_TREND_INSUFFICIENT",
+	}
+	CompareTrend_value = map[string]int32{
+		"COMPARE_TREND_UNSPECIFIED":  0,
+		"COMPARE_TREND_IMPROVING":    1,
+		"COMPARE_TREND_REGRESSING":   2,
+		"COMPARE_TREND_STABLE":       3,
+		"COMPARE_TREND_INSUFFICIENT": 4,
+	}
+)
+
+func (x CompareTrend) Enum() *CompareTrend {
+	p := new(CompareTrend)
+	*p = x
+	return p
+}
+
+func (x CompareTrend) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CompareTrend) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[39].Descriptor()
+}
+
+func (CompareTrend) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[39]
+}
+
+func (x CompareTrend) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CompareTrend.Descriptor instead.
+func (CompareTrend) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{39}
+}
+
+// UpdateStatus 更新记录状态
+//
+// [EN] Update record status.
+type UpdateStatus int32
+
+const (
+	UpdateStatus_UPDATE_STATUS_UNSPECIFIED UpdateStatus = 0 // 未设置 | [EN] unset
+	UpdateStatus_UPDATE_STATUS_APPLIED     UpdateStatus = 1 // 已换装 | [EN] applied
+	UpdateStatus_UPDATE_STATUS_FAILED      UpdateStatus = 2 // 失败 | [EN] failed
+	UpdateStatus_UPDATE_STATUS_ROLLED_BACK UpdateStatus = 3 // 已回滚 | [EN] rolled back
+)
+
+// Enum value maps for UpdateStatus.
+var (
+	UpdateStatus_name = map[int32]string{
+		0: "UPDATE_STATUS_UNSPECIFIED",
+		1: "UPDATE_STATUS_APPLIED",
+		2: "UPDATE_STATUS_FAILED",
+		3: "UPDATE_STATUS_ROLLED_BACK",
+	}
+	UpdateStatus_value = map[string]int32{
+		"UPDATE_STATUS_UNSPECIFIED": 0,
+		"UPDATE_STATUS_APPLIED":     1,
+		"UPDATE_STATUS_FAILED":      2,
+		"UPDATE_STATUS_ROLLED_BACK": 3,
+	}
+)
+
+func (x UpdateStatus) Enum() *UpdateStatus {
+	p := new(UpdateStatus)
+	*p = x
+	return p
+}
+
+func (x UpdateStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UpdateStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[40].Descriptor()
+}
+
+func (UpdateStatus) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[40]
+}
+
+func (x UpdateStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UpdateStatus.Descriptor instead.
+func (UpdateStatus) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{40}
+}
+
+// 后台更新下载阶段
+//
+// [EN] Background update download phase.
+type UpdateDownloadPhase int32
+
+const (
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_UNSPECIFIED UpdateDownloadPhase = 0 // 未设置 | [EN] unset
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_IDLE        UpdateDownloadPhase = 1 // 空闲 | [EN] idle
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_DOWNLOADING UpdateDownloadPhase = 2 // 下载中 | [EN] downloading
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_VERIFYING   UpdateDownloadPhase = 3 // 校验中 | [EN] verifying
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_READY       UpdateDownloadPhase = 4 // 已就绪，可安装 | [EN] ready to install
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_APPLYING    UpdateDownloadPhase = 5 // 换装中 | [EN] applying
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_FAILED      UpdateDownloadPhase = 6 // 失败 | [EN] failed
+	UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_CANCELED    UpdateDownloadPhase = 7 // 已取消 | [EN] canceled
+)
+
+// Enum value maps for UpdateDownloadPhase.
+var (
+	UpdateDownloadPhase_name = map[int32]string{
+		0: "UPDATE_DOWNLOAD_PHASE_UNSPECIFIED",
+		1: "UPDATE_DOWNLOAD_PHASE_IDLE",
+		2: "UPDATE_DOWNLOAD_PHASE_DOWNLOADING",
+		3: "UPDATE_DOWNLOAD_PHASE_VERIFYING",
+		4: "UPDATE_DOWNLOAD_PHASE_READY",
+		5: "UPDATE_DOWNLOAD_PHASE_APPLYING",
+		6: "UPDATE_DOWNLOAD_PHASE_FAILED",
+		7: "UPDATE_DOWNLOAD_PHASE_CANCELED",
+	}
+	UpdateDownloadPhase_value = map[string]int32{
+		"UPDATE_DOWNLOAD_PHASE_UNSPECIFIED": 0,
+		"UPDATE_DOWNLOAD_PHASE_IDLE":        1,
+		"UPDATE_DOWNLOAD_PHASE_DOWNLOADING": 2,
+		"UPDATE_DOWNLOAD_PHASE_VERIFYING":   3,
+		"UPDATE_DOWNLOAD_PHASE_READY":       4,
+		"UPDATE_DOWNLOAD_PHASE_APPLYING":    5,
+		"UPDATE_DOWNLOAD_PHASE_FAILED":      6,
+		"UPDATE_DOWNLOAD_PHASE_CANCELED":    7,
+	}
+)
+
+func (x UpdateDownloadPhase) Enum() *UpdateDownloadPhase {
+	p := new(UpdateDownloadPhase)
+	*p = x
+	return p
+}
+
+func (x UpdateDownloadPhase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UpdateDownloadPhase) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[41].Descriptor()
+}
+
+func (UpdateDownloadPhase) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[41]
+}
+
+func (x UpdateDownloadPhase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UpdateDownloadPhase.Descriptor instead.
+func (UpdateDownloadPhase) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{41}
+}
+
+// PlanStageState 计划阶段执行状态
+//
+// [EN] Execution state of a plan stage.
+type PlanStageState int32
+
+const (
+	PlanStageState_PLAN_STAGE_STATE_UNSPECIFIED PlanStageState = 0 // 未设置 | [EN] unset
+	PlanStageState_PLAN_STAGE_STATE_PENDING     PlanStageState = 1 // 等待执行 | [EN] pending
+	PlanStageState_PLAN_STAGE_STATE_RUNNING     PlanStageState = 2 // 执行中 | [EN] running
+	PlanStageState_PLAN_STAGE_STATE_DONE        PlanStageState = 3 // 已完成 | [EN] done
+	PlanStageState_PLAN_STAGE_STATE_FAILED      PlanStageState = 4 // 失败 | [EN] failed
+	PlanStageState_PLAN_STAGE_STATE_SKIPPED     PlanStageState = 5 // 已跳过 / 已停止 | [EN] skipped
+)
+
+// Enum value maps for PlanStageState.
+var (
+	PlanStageState_name = map[int32]string{
+		0: "PLAN_STAGE_STATE_UNSPECIFIED",
+		1: "PLAN_STAGE_STATE_PENDING",
+		2: "PLAN_STAGE_STATE_RUNNING",
+		3: "PLAN_STAGE_STATE_DONE",
+		4: "PLAN_STAGE_STATE_FAILED",
+		5: "PLAN_STAGE_STATE_SKIPPED",
+	}
+	PlanStageState_value = map[string]int32{
+		"PLAN_STAGE_STATE_UNSPECIFIED": 0,
+		"PLAN_STAGE_STATE_PENDING":     1,
+		"PLAN_STAGE_STATE_RUNNING":     2,
+		"PLAN_STAGE_STATE_DONE":        3,
+		"PLAN_STAGE_STATE_FAILED":      4,
+		"PLAN_STAGE_STATE_SKIPPED":     5,
+	}
+)
+
+func (x PlanStageState) Enum() *PlanStageState {
+	p := new(PlanStageState)
+	*p = x
+	return p
+}
+
+func (x PlanStageState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlanStageState) Descriptor() protoreflect.EnumDescriptor {
+	return file_business_proto_enumTypes[42].Descriptor()
+}
+
+func (PlanStageState) Type() protoreflect.EnumType {
+	return &file_business_proto_enumTypes[42]
+}
+
+func (x PlanStageState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlanStageState.Descriptor instead.
+func (PlanStageState) EnumDescriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{42}
 }
 
 // 列表里的一条录制记录（不含报文）
@@ -14981,6 +16243,133 @@ func (x *PlanStage) GetPauseSeconds() int32 {
 	return 0
 }
 
+// 阶段执行进度与失败原因
+//
+// [EN] Execution progress and failure reason of one plan stage.
+type PlanStageProgress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`                               // 阶段下标（从 0 开始） | [EN] zero-based stage index
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                  // 阶段名称 | [EN] stage name
+	State         PlanStageState         `protobuf:"varint,3,opt,name=state,proto3,enum=stress.v1.PlanStageState" json:"state,omitempty"` // 执行状态 | [EN] execution state
+	CaseTotal     int32                  `protobuf:"varint,4,opt,name=case_total,json=caseTotal,proto3" json:"case_total,omitempty"`      // 阶段用例总数 | [EN] total cases in stage
+	CaseDone      int32                  `protobuf:"varint,5,opt,name=case_done,json=caseDone,proto3" json:"case_done,omitempty"`         // 已完成用例数 | [EN] completed cases
+	CaseFailed    int32                  `protobuf:"varint,6,opt,name=case_failed,json=caseFailed,proto3" json:"case_failed,omitempty"`   // 失败用例数 | [EN] failed cases
+	CurrentCase   string                 `protobuf:"bytes,7,opt,name=current_case,json=currentCase,proto3" json:"current_case,omitempty"` // 当前执行用例 ID | [EN] current case ID
+	TaskIds       []string               `protobuf:"bytes,8,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`             // 本阶段产生的任务 ID | [EN] task IDs produced by this stage
+	Error         string                 `protobuf:"bytes,9,opt,name=error,proto3" json:"error,omitempty"`                                // 阶段失败原因 | [EN] stage failure reason
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`      // 开始时间 | [EN] start time
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`   // 结束时间 | [EN] finish time
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanStageProgress) Reset() {
+	*x = PlanStageProgress{}
+	mi := &file_business_proto_msgTypes[175]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanStageProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanStageProgress) ProtoMessage() {}
+
+func (x *PlanStageProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[175]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanStageProgress.ProtoReflect.Descriptor instead.
+func (*PlanStageProgress) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{175}
+}
+
+func (x *PlanStageProgress) GetIndex() int32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *PlanStageProgress) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PlanStageProgress) GetState() PlanStageState {
+	if x != nil {
+		return x.State
+	}
+	return PlanStageState_PLAN_STAGE_STATE_UNSPECIFIED
+}
+
+func (x *PlanStageProgress) GetCaseTotal() int32 {
+	if x != nil {
+		return x.CaseTotal
+	}
+	return 0
+}
+
+func (x *PlanStageProgress) GetCaseDone() int32 {
+	if x != nil {
+		return x.CaseDone
+	}
+	return 0
+}
+
+func (x *PlanStageProgress) GetCaseFailed() int32 {
+	if x != nil {
+		return x.CaseFailed
+	}
+	return 0
+}
+
+func (x *PlanStageProgress) GetCurrentCase() string {
+	if x != nil {
+		return x.CurrentCase
+	}
+	return ""
+}
+
+func (x *PlanStageProgress) GetTaskIds() []string {
+	if x != nil {
+		return x.TaskIds
+	}
+	return nil
+}
+
+func (x *PlanStageProgress) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *PlanStageProgress) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *PlanStageProgress) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
 // 计划触发方式
 //
 // [EN] How a plan is triggered.
@@ -14989,13 +16378,15 @@ type PlanTrigger struct {
 	Mode            PlanTriggerMode        `protobuf:"varint,1,opt,name=mode,proto3,enum=stress.v1.PlanTriggerMode" json:"mode,omitempty"`               // 触发模式 | [EN] trigger mode
 	IntervalSeconds int32                  `protobuf:"varint,2,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"` // interval 模式的间隔（秒） | [EN] interval in seconds for interval mode
 	Cron            string                 `protobuf:"bytes,3,opt,name=cron,proto3" json:"cron,omitempty"`                                               // cron 模式的 5 段表达式（分 时 日 月 周） | [EN] 5-field cron expression
+	RunAt           *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=run_at,json=runAt,proto3" json:"run_at,omitempty"`                                // once 模式触发时刻；daily/weekly 可指定时分 | [EN] one-shot time or time-of-day
+	Retry           *PlanRetry             `protobuf:"bytes,5,opt,name=retry,proto3" json:"retry,omitempty"`                                             // 失败重试策略 | [EN] failure retry policy
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PlanTrigger) Reset() {
 	*x = PlanTrigger{}
-	mi := &file_business_proto_msgTypes[175]
+	mi := &file_business_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15007,7 +16398,7 @@ func (x *PlanTrigger) String() string {
 func (*PlanTrigger) ProtoMessage() {}
 
 func (x *PlanTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[175]
+	mi := &file_business_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15020,7 +16411,7 @@ func (x *PlanTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTrigger.ProtoReflect.Descriptor instead.
 func (*PlanTrigger) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{175}
+	return file_business_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *PlanTrigger) GetMode() PlanTriggerMode {
@@ -15044,38 +16435,198 @@ func (x *PlanTrigger) GetCron() string {
 	return ""
 }
 
-// 压测计划：用例集合 + 阶段 + 触发方式
+func (x *PlanTrigger) GetRunAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RunAt
+	}
+	return nil
+}
+
+func (x *PlanTrigger) GetRetry() *PlanRetry {
+	if x != nil {
+		return x.Retry
+	}
+	return nil
+}
+
+// 计划失败重试策略
 //
-// [EN] Load-test plan: cases grouped into stages with a trigger rule.
-type Plan struct {
+// [EN] Failure retry policy for plans.
+type PlanRetry struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	MaxRetries           int32                  `protobuf:"varint,1,opt,name=max_retries,json=maxRetries,proto3" json:"max_retries,omitempty"`                                 // 失败后最多重试次数 | [EN] max retries after failure
+	RetryIntervalSeconds int32                  `protobuf:"varint,2,opt,name=retry_interval_seconds,json=retryIntervalSeconds,proto3" json:"retry_interval_seconds,omitempty"` // 重试基础间隔（秒） | [EN] base retry interval in seconds
+	Backoff              bool                   `protobuf:"varint,3,opt,name=backoff,proto3" json:"backoff,omitempty"`                                                         // 是否指数退避 | [EN] exponential backoff
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *PlanRetry) Reset() {
+	*x = PlanRetry{}
+	mi := &file_business_proto_msgTypes[177]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanRetry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanRetry) ProtoMessage() {}
+
+func (x *PlanRetry) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[177]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanRetry.ProtoReflect.Descriptor instead.
+func (*PlanRetry) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{177}
+}
+
+func (x *PlanRetry) GetMaxRetries() int32 {
+	if x != nil {
+		return x.MaxRetries
+	}
+	return 0
+}
+
+func (x *PlanRetry) GetRetryIntervalSeconds() int32 {
+	if x != nil {
+		return x.RetryIntervalSeconds
+	}
+	return 0
+}
+
+func (x *PlanRetry) GetBackoff() bool {
+	if x != nil {
+		return x.Backoff
+	}
+	return false
+}
+
+// 计划目标：可验收的达标标准（复用 thresholds 表达式语法）
+//
+// [EN] Plan goal: acceptance criteria reusing the thresholds expression dialect.
+type PlanGoal struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                             // 计划 ID | [EN] plan ID
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                         // 计划名称 | [EN] plan name
-	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`                           // 描述 | [EN] description
-	FolderId      string                 `protobuf:"bytes,4,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`                 // 所属目录 ID，空串表示未分组 | [EN] folder ID, empty means ungrouped
-	Enabled       bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`                                  // 是否启用定时触发 | [EN] whether scheduled triggering is enabled
-	Stages        []*PlanStage           `protobuf:"bytes,6,rep,name=stages,proto3" json:"stages,omitempty"`                                     // 阶段清单 | [EN] stages
-	Trigger       *PlanTrigger           `protobuf:"bytes,7,opt,name=trigger,proto3" json:"trigger,omitempty"`                                   // 触发方式 | [EN] trigger rule
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`              // 创建时间 | [EN] creation time
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`              // 更新时间 | [EN] update time
-	LastRunAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`           // 最近一次运行时间 | [EN] last run time
-	NextRunAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`           // 下次计划运行时间 | [EN] next scheduled run time
-	LastRunIds    []string               `protobuf:"bytes,12,rep,name=last_run_ids,json=lastRunIds,proto3" json:"last_run_ids,omitempty"`        // 最近运行的任务 ID 清单 | [EN] recent run task IDs
-	Running       bool                   `protobuf:"varint,13,opt,name=running,proto3" json:"running,omitempty"`                                 // 是否正在运行 | [EN] whether the plan is running
-	CurrentStage  string                 `protobuf:"bytes,14,opt,name=current_stage,json=currentStage,proto3" json:"current_stage,omitempty"`    // 当前执行阶段名 | [EN] current stage name
-	CurrentCase   string                 `protobuf:"bytes,15,opt,name=current_case,json=currentCase,proto3" json:"current_case,omitempty"`       // 当前执行用例 ID | [EN] current case ID
-	LastError     string                 `protobuf:"bytes,16,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`             // 最近一次错误 | [EN] last error message
-	Environment   string                 `protobuf:"bytes,17,opt,name=environment,proto3" json:"environment,omitempty"`                          // 执行时套用的环境名 | [EN] environment applied to each case
-	ExecutionMode string                 `protobuf:"bytes,18,opt,name=execution_mode,json=executionMode,proto3" json:"execution_mode,omitempty"` // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
-	SlaveIds      []string               `protobuf:"bytes,19,rep,name=slave_ids,json=slaveIds,proto3" json:"slave_ids,omitempty"`                // 指定执行节点 ID | [EN] selected slave IDs
-	SlaveRegion   string                 `protobuf:"bytes,20,opt,name=slave_region,json=slaveRegion,proto3" json:"slave_region,omitempty"`       // 指定执行区域 | [EN] selected slave region
+	Description   string                 `protobuf:"bytes,1,opt,name=description,proto3" json:"description,omitempty"`                                                                     // 目标描述 | [EN] goal description
+	Criteria      map[string]*StringList `protobuf:"bytes,2,rep,name=criteria,proto3" json:"criteria,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // 指标 → 表达式列表（如 p(95)<300） | [EN] metric to expressions
+	Status        string                 `protobuf:"bytes,3,opt,name=status,proto3" json:"status,omitempty"`                                                                               // 最近一次判定：met / unmet / skipped | [EN] latest verdict
+	Summary       string                 `protobuf:"bytes,4,opt,name=summary,proto3" json:"summary,omitempty"`                                                                             // 判定摘要 | [EN] verdict summary
+	EvaluatedAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=evaluated_at,json=evaluatedAt,proto3" json:"evaluated_at,omitempty"`                                                  // 最近判定时间 | [EN] last evaluated time
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *PlanGoal) Reset() {
+	*x = PlanGoal{}
+	mi := &file_business_proto_msgTypes[178]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanGoal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanGoal) ProtoMessage() {}
+
+func (x *PlanGoal) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[178]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanGoal.ProtoReflect.Descriptor instead.
+func (*PlanGoal) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{178}
+}
+
+func (x *PlanGoal) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *PlanGoal) GetCriteria() map[string]*StringList {
+	if x != nil {
+		return x.Criteria
+	}
+	return nil
+}
+
+func (x *PlanGoal) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *PlanGoal) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+func (x *PlanGoal) GetEvaluatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EvaluatedAt
+	}
+	return nil
+}
+
+// 压测计划：用例集合 + 阶段 + 触发方式
+//
+// [EN] Load-test plan: cases grouped into stages with a trigger rule.
+type Plan struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Id                  string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                                                // 计划 ID | [EN] plan ID
+	Name                string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                                            // 计划名称 | [EN] plan name
+	Description         string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`                                              // 描述 | [EN] description
+	FolderId            string                 `protobuf:"bytes,4,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`                                    // 所属目录 ID，空串表示未分组 | [EN] folder ID, empty means ungrouped
+	Enabled             bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`                                                     // 是否启用定时触发 | [EN] whether scheduled triggering is enabled
+	Stages              []*PlanStage           `protobuf:"bytes,6,rep,name=stages,proto3" json:"stages,omitempty"`                                                        // 阶段清单 | [EN] stages
+	Trigger             *PlanTrigger           `protobuf:"bytes,7,opt,name=trigger,proto3" json:"trigger,omitempty"`                                                      // 触发方式 | [EN] trigger rule
+	CreatedAt           *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`                                 // 创建时间 | [EN] creation time
+	UpdatedAt           *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`                                 // 更新时间 | [EN] update time
+	LastRunAt           *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`                              // 最近一次运行时间 | [EN] last run time
+	NextRunAt           *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`                              // 下次计划运行时间 | [EN] next scheduled run time
+	LastRunIds          []string               `protobuf:"bytes,12,rep,name=last_run_ids,json=lastRunIds,proto3" json:"last_run_ids,omitempty"`                           // 最近运行的任务 ID 清单 | [EN] recent run task IDs
+	Running             bool                   `protobuf:"varint,13,opt,name=running,proto3" json:"running,omitempty"`                                                    // 是否正在运行 | [EN] whether the plan is running
+	CurrentStage        string                 `protobuf:"bytes,14,opt,name=current_stage,json=currentStage,proto3" json:"current_stage,omitempty"`                       // 当前执行阶段名 | [EN] current stage name
+	CurrentCase         string                 `protobuf:"bytes,15,opt,name=current_case,json=currentCase,proto3" json:"current_case,omitempty"`                          // 当前执行用例 ID | [EN] current case ID
+	LastError           string                 `protobuf:"bytes,16,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`                                // 最近一次错误 | [EN] last error message
+	Environment         string                 `protobuf:"bytes,17,opt,name=environment,proto3" json:"environment,omitempty"`                                             // 执行时套用的环境名 | [EN] environment applied to each case
+	ExecutionMode       string                 `protobuf:"bytes,18,opt,name=execution_mode,json=executionMode,proto3" json:"execution_mode,omitempty"`                    // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
+	SlaveIds            []string               `protobuf:"bytes,19,rep,name=slave_ids,json=slaveIds,proto3" json:"slave_ids,omitempty"`                                   // 指定执行节点 ID | [EN] selected slave IDs
+	SlaveRegion         string                 `protobuf:"bytes,20,opt,name=slave_region,json=slaveRegion,proto3" json:"slave_region,omitempty"`                          // 指定执行区域 | [EN] selected slave region
+	Goal                *PlanGoal              `protobuf:"bytes,21,opt,name=goal,proto3" json:"goal,omitempty"`                                                           // 目标闸门：可验收标准与最近判定 | [EN] goal gate criteria and verdict
+	ConsecutiveFailures int32                  `protobuf:"varint,22,opt,name=consecutive_failures,json=consecutiveFailures,proto3" json:"consecutive_failures,omitempty"` // 连续失败次数 | [EN] consecutive failure count
+	PausedReason        string                 `protobuf:"bytes,23,opt,name=paused_reason,json=pausedReason,proto3" json:"paused_reason,omitempty"`                       // 暂停原因 | [EN] pause reason
+	StageProgress       []*PlanStageProgress   `protobuf:"bytes,24,rep,name=stage_progress,json=stageProgress,proto3" json:"stage_progress,omitempty"`                    // 各阶段执行进度与失败原因 | [EN] per-stage execution progress
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
 func (x *Plan) Reset() {
 	*x = Plan{}
-	mi := &file_business_proto_msgTypes[176]
+	mi := &file_business_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15087,7 +16638,7 @@ func (x *Plan) String() string {
 func (*Plan) ProtoMessage() {}
 
 func (x *Plan) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[176]
+	mi := &file_business_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15100,7 +16651,7 @@ func (x *Plan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Plan.ProtoReflect.Descriptor instead.
 func (*Plan) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{176}
+	return file_business_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *Plan) GetId() string {
@@ -15243,6 +16794,34 @@ func (x *Plan) GetSlaveRegion() string {
 	return ""
 }
 
+func (x *Plan) GetGoal() *PlanGoal {
+	if x != nil {
+		return x.Goal
+	}
+	return nil
+}
+
+func (x *Plan) GetConsecutiveFailures() int32 {
+	if x != nil {
+		return x.ConsecutiveFailures
+	}
+	return 0
+}
+
+func (x *Plan) GetPausedReason() string {
+	if x != nil {
+		return x.PausedReason
+	}
+	return ""
+}
+
+func (x *Plan) GetStageProgress() []*PlanStageProgress {
+	if x != nil {
+		return x.StageProgress
+	}
+	return nil
+}
+
 // 计划最近运行摘要
 //
 // [EN] Brief summary of a recent plan run.
@@ -15258,7 +16837,7 @@ type PlanRunBrief struct {
 
 func (x *PlanRunBrief) Reset() {
 	*x = PlanRunBrief{}
-	mi := &file_business_proto_msgTypes[177]
+	mi := &file_business_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15270,7 +16849,7 @@ func (x *PlanRunBrief) String() string {
 func (*PlanRunBrief) ProtoMessage() {}
 
 func (x *PlanRunBrief) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[177]
+	mi := &file_business_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15283,7 +16862,7 @@ func (x *PlanRunBrief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanRunBrief.ProtoReflect.Descriptor instead.
 func (*PlanRunBrief) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{177}
+	return file_business_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *PlanRunBrief) GetTaskId() string {
@@ -15325,7 +16904,7 @@ type ListPlansRequest struct {
 
 func (x *ListPlansRequest) Reset() {
 	*x = ListPlansRequest{}
-	mi := &file_business_proto_msgTypes[178]
+	mi := &file_business_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15337,7 +16916,7 @@ func (x *ListPlansRequest) String() string {
 func (*ListPlansRequest) ProtoMessage() {}
 
 func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[178]
+	mi := &file_business_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15350,7 +16929,7 @@ func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlansRequest.ProtoReflect.Descriptor instead.
 func (*ListPlansRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{178}
+	return file_business_proto_rawDescGZIP(), []int{181}
 }
 
 // 计划列表响应
@@ -15368,7 +16947,7 @@ type ListPlansResponse struct {
 
 func (x *ListPlansResponse) Reset() {
 	*x = ListPlansResponse{}
-	mi := &file_business_proto_msgTypes[179]
+	mi := &file_business_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15380,7 +16959,7 @@ func (x *ListPlansResponse) String() string {
 func (*ListPlansResponse) ProtoMessage() {}
 
 func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[179]
+	mi := &file_business_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15393,7 +16972,7 @@ func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlansResponse.ProtoReflect.Descriptor instead.
 func (*ListPlansResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{179}
+	return file_business_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *ListPlansResponse) GetPlans() []*Plan {
@@ -15439,13 +17018,14 @@ type CreatePlanRequest struct {
 	ExecutionMode string                 `protobuf:"bytes,8,opt,name=execution_mode,json=executionMode,proto3" json:"execution_mode,omitempty"` // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
 	SlaveIds      []string               `protobuf:"bytes,9,rep,name=slave_ids,json=slaveIds,proto3" json:"slave_ids,omitempty"`                // 指定执行节点 ID | [EN] selected slave IDs
 	SlaveRegion   string                 `protobuf:"bytes,10,opt,name=slave_region,json=slaveRegion,proto3" json:"slave_region,omitempty"`      // 指定执行区域 | [EN] selected slave region
+	Goal          *PlanGoal              `protobuf:"bytes,11,opt,name=goal,proto3" json:"goal,omitempty"`                                       // 目标闸门：可验收标准 | [EN] goal gate criteria
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreatePlanRequest) Reset() {
 	*x = CreatePlanRequest{}
-	mi := &file_business_proto_msgTypes[180]
+	mi := &file_business_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15457,7 +17037,7 @@ func (x *CreatePlanRequest) String() string {
 func (*CreatePlanRequest) ProtoMessage() {}
 
 func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[180]
+	mi := &file_business_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15470,7 +17050,7 @@ func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanRequest.ProtoReflect.Descriptor instead.
 func (*CreatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{180}
+	return file_business_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *CreatePlanRequest) GetName() string {
@@ -15543,6 +17123,13 @@ func (x *CreatePlanRequest) GetSlaveRegion() string {
 	return ""
 }
 
+func (x *CreatePlanRequest) GetGoal() *PlanGoal {
+	if x != nil {
+		return x.Goal
+	}
+	return nil
+}
+
 // 新建计划响应
 //
 // [EN] Response of creating a plan.
@@ -15555,7 +17142,7 @@ type CreatePlanResponse struct {
 
 func (x *CreatePlanResponse) Reset() {
 	*x = CreatePlanResponse{}
-	mi := &file_business_proto_msgTypes[181]
+	mi := &file_business_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15567,7 +17154,7 @@ func (x *CreatePlanResponse) String() string {
 func (*CreatePlanResponse) ProtoMessage() {}
 
 func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[181]
+	mi := &file_business_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15580,7 +17167,7 @@ func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanResponse.ProtoReflect.Descriptor instead.
 func (*CreatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{181}
+	return file_business_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *CreatePlanResponse) GetPlan() *Plan {
@@ -15602,7 +17189,7 @@ type GetPlanRequest struct {
 
 func (x *GetPlanRequest) Reset() {
 	*x = GetPlanRequest{}
-	mi := &file_business_proto_msgTypes[182]
+	mi := &file_business_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15614,7 +17201,7 @@ func (x *GetPlanRequest) String() string {
 func (*GetPlanRequest) ProtoMessage() {}
 
 func (x *GetPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[182]
+	mi := &file_business_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15627,7 +17214,7 @@ func (x *GetPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanRequest.ProtoReflect.Descriptor instead.
 func (*GetPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{182}
+	return file_business_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *GetPlanRequest) GetId() string {
@@ -15650,7 +17237,7 @@ type GetPlanResponse struct {
 
 func (x *GetPlanResponse) Reset() {
 	*x = GetPlanResponse{}
-	mi := &file_business_proto_msgTypes[183]
+	mi := &file_business_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15662,7 +17249,7 @@ func (x *GetPlanResponse) String() string {
 func (*GetPlanResponse) ProtoMessage() {}
 
 func (x *GetPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[183]
+	mi := &file_business_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15675,7 +17262,7 @@ func (x *GetPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanResponse.ProtoReflect.Descriptor instead.
 func (*GetPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{183}
+	return file_business_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *GetPlanResponse) GetPlan() *Plan {
@@ -15708,13 +17295,14 @@ type UpdatePlanRequest struct {
 	ExecutionMode string                 `protobuf:"bytes,9,opt,name=execution_mode,json=executionMode,proto3" json:"execution_mode,omitempty"` // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
 	SlaveIds      []string               `protobuf:"bytes,10,rep,name=slave_ids,json=slaveIds,proto3" json:"slave_ids,omitempty"`               // 指定执行节点 ID | [EN] selected slave IDs
 	SlaveRegion   string                 `protobuf:"bytes,11,opt,name=slave_region,json=slaveRegion,proto3" json:"slave_region,omitempty"`      // 指定执行区域 | [EN] selected slave region
+	Goal          *PlanGoal              `protobuf:"bytes,12,opt,name=goal,proto3" json:"goal,omitempty"`                                       // 目标闸门：可验收标准 | [EN] goal gate criteria
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdatePlanRequest) Reset() {
 	*x = UpdatePlanRequest{}
-	mi := &file_business_proto_msgTypes[184]
+	mi := &file_business_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15726,7 +17314,7 @@ func (x *UpdatePlanRequest) String() string {
 func (*UpdatePlanRequest) ProtoMessage() {}
 
 func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[184]
+	mi := &file_business_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15739,7 +17327,7 @@ func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{184}
+	return file_business_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *UpdatePlanRequest) GetId() string {
@@ -15819,6 +17407,13 @@ func (x *UpdatePlanRequest) GetSlaveRegion() string {
 	return ""
 }
 
+func (x *UpdatePlanRequest) GetGoal() *PlanGoal {
+	if x != nil {
+		return x.Goal
+	}
+	return nil
+}
+
 // 更新计划响应
 //
 // [EN] Response of updating a plan.
@@ -15831,7 +17426,7 @@ type UpdatePlanResponse struct {
 
 func (x *UpdatePlanResponse) Reset() {
 	*x = UpdatePlanResponse{}
-	mi := &file_business_proto_msgTypes[185]
+	mi := &file_business_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15843,7 +17438,7 @@ func (x *UpdatePlanResponse) String() string {
 func (*UpdatePlanResponse) ProtoMessage() {}
 
 func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[185]
+	mi := &file_business_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15856,7 +17451,7 @@ func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{185}
+	return file_business_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *UpdatePlanResponse) GetPlan() *Plan {
@@ -15878,7 +17473,7 @@ type DeletePlanRequest struct {
 
 func (x *DeletePlanRequest) Reset() {
 	*x = DeletePlanRequest{}
-	mi := &file_business_proto_msgTypes[186]
+	mi := &file_business_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15890,7 +17485,7 @@ func (x *DeletePlanRequest) String() string {
 func (*DeletePlanRequest) ProtoMessage() {}
 
 func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[186]
+	mi := &file_business_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15903,7 +17498,7 @@ func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanRequest.ProtoReflect.Descriptor instead.
 func (*DeletePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{186}
+	return file_business_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *DeletePlanRequest) GetId() string {
@@ -15925,7 +17520,7 @@ type DeletePlanResponse struct {
 
 func (x *DeletePlanResponse) Reset() {
 	*x = DeletePlanResponse{}
-	mi := &file_business_proto_msgTypes[187]
+	mi := &file_business_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15937,7 +17532,7 @@ func (x *DeletePlanResponse) String() string {
 func (*DeletePlanResponse) ProtoMessage() {}
 
 func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[187]
+	mi := &file_business_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15950,7 +17545,7 @@ func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanResponse.ProtoReflect.Descriptor instead.
 func (*DeletePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{187}
+	return file_business_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *DeletePlanResponse) GetMessage() string {
@@ -15972,7 +17567,7 @@ type RunPlanRequest struct {
 
 func (x *RunPlanRequest) Reset() {
 	*x = RunPlanRequest{}
-	mi := &file_business_proto_msgTypes[188]
+	mi := &file_business_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15984,7 +17579,7 @@ func (x *RunPlanRequest) String() string {
 func (*RunPlanRequest) ProtoMessage() {}
 
 func (x *RunPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[188]
+	mi := &file_business_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15997,7 +17592,7 @@ func (x *RunPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunPlanRequest.ProtoReflect.Descriptor instead.
 func (*RunPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{188}
+	return file_business_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *RunPlanRequest) GetId() string {
@@ -16020,7 +17615,7 @@ type RunPlanResponse struct {
 
 func (x *RunPlanResponse) Reset() {
 	*x = RunPlanResponse{}
-	mi := &file_business_proto_msgTypes[189]
+	mi := &file_business_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16032,7 +17627,7 @@ func (x *RunPlanResponse) String() string {
 func (*RunPlanResponse) ProtoMessage() {}
 
 func (x *RunPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[189]
+	mi := &file_business_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16045,7 +17640,7 @@ func (x *RunPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunPlanResponse.ProtoReflect.Descriptor instead.
 func (*RunPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{189}
+	return file_business_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *RunPlanResponse) GetPlanId() string {
@@ -16074,7 +17669,7 @@ type StopPlanRequest struct {
 
 func (x *StopPlanRequest) Reset() {
 	*x = StopPlanRequest{}
-	mi := &file_business_proto_msgTypes[190]
+	mi := &file_business_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16086,7 +17681,7 @@ func (x *StopPlanRequest) String() string {
 func (*StopPlanRequest) ProtoMessage() {}
 
 func (x *StopPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[190]
+	mi := &file_business_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16099,7 +17694,7 @@ func (x *StopPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPlanRequest.ProtoReflect.Descriptor instead.
 func (*StopPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{190}
+	return file_business_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *StopPlanRequest) GetId() string {
@@ -16122,7 +17717,7 @@ type StopPlanResponse struct {
 
 func (x *StopPlanResponse) Reset() {
 	*x = StopPlanResponse{}
-	mi := &file_business_proto_msgTypes[191]
+	mi := &file_business_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16134,7 +17729,7 @@ func (x *StopPlanResponse) String() string {
 func (*StopPlanResponse) ProtoMessage() {}
 
 func (x *StopPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[191]
+	mi := &file_business_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16147,7 +17742,7 @@ func (x *StopPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPlanResponse.ProtoReflect.Descriptor instead.
 func (*StopPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{191}
+	return file_business_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *StopPlanResponse) GetPlanId() string {
@@ -16191,7 +17786,7 @@ type DataSource struct {
 
 func (x *DataSource) Reset() {
 	*x = DataSource{}
-	mi := &file_business_proto_msgTypes[192]
+	mi := &file_business_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16203,7 +17798,7 @@ func (x *DataSource) String() string {
 func (*DataSource) ProtoMessage() {}
 
 func (x *DataSource) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[192]
+	mi := &file_business_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16216,7 +17811,7 @@ func (x *DataSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSource.ProtoReflect.Descriptor instead.
 func (*DataSource) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{192}
+	return file_business_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *DataSource) GetName() string {
@@ -16342,7 +17937,7 @@ type ListDataSourcesRequest struct {
 
 func (x *ListDataSourcesRequest) Reset() {
 	*x = ListDataSourcesRequest{}
-	mi := &file_business_proto_msgTypes[193]
+	mi := &file_business_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16354,7 +17949,7 @@ func (x *ListDataSourcesRequest) String() string {
 func (*ListDataSourcesRequest) ProtoMessage() {}
 
 func (x *ListDataSourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[193]
+	mi := &file_business_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16367,7 +17962,7 @@ func (x *ListDataSourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDataSourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListDataSourcesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{193}
+	return file_business_proto_rawDescGZIP(), []int{196}
 }
 
 // 数据源列表响应
@@ -16383,7 +17978,7 @@ type ListDataSourcesResponse struct {
 
 func (x *ListDataSourcesResponse) Reset() {
 	*x = ListDataSourcesResponse{}
-	mi := &file_business_proto_msgTypes[194]
+	mi := &file_business_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16395,7 +17990,7 @@ func (x *ListDataSourcesResponse) String() string {
 func (*ListDataSourcesResponse) ProtoMessage() {}
 
 func (x *ListDataSourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[194]
+	mi := &file_business_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16408,7 +18003,7 @@ func (x *ListDataSourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDataSourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListDataSourcesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{194}
+	return file_business_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *ListDataSourcesResponse) GetItems() []*DataSource {
@@ -16437,7 +18032,7 @@ type GetDataSourceRequest struct {
 
 func (x *GetDataSourceRequest) Reset() {
 	*x = GetDataSourceRequest{}
-	mi := &file_business_proto_msgTypes[195]
+	mi := &file_business_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16449,7 +18044,7 @@ func (x *GetDataSourceRequest) String() string {
 func (*GetDataSourceRequest) ProtoMessage() {}
 
 func (x *GetDataSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[195]
+	mi := &file_business_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16462,7 +18057,7 @@ func (x *GetDataSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDataSourceRequest.ProtoReflect.Descriptor instead.
 func (*GetDataSourceRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{195}
+	return file_business_proto_rawDescGZIP(), []int{198}
 }
 
 func (x *GetDataSourceRequest) GetName() string {
@@ -16484,7 +18079,7 @@ type DeleteDataSourceRequest struct {
 
 func (x *DeleteDataSourceRequest) Reset() {
 	*x = DeleteDataSourceRequest{}
-	mi := &file_business_proto_msgTypes[196]
+	mi := &file_business_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16496,7 +18091,7 @@ func (x *DeleteDataSourceRequest) String() string {
 func (*DeleteDataSourceRequest) ProtoMessage() {}
 
 func (x *DeleteDataSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[196]
+	mi := &file_business_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16509,7 +18104,7 @@ func (x *DeleteDataSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDataSourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDataSourceRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{196}
+	return file_business_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *DeleteDataSourceRequest) GetName() string {
@@ -16531,7 +18126,7 @@ type DeleteDataSourceResponse struct {
 
 func (x *DeleteDataSourceResponse) Reset() {
 	*x = DeleteDataSourceResponse{}
-	mi := &file_business_proto_msgTypes[197]
+	mi := &file_business_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16543,7 +18138,7 @@ func (x *DeleteDataSourceResponse) String() string {
 func (*DeleteDataSourceResponse) ProtoMessage() {}
 
 func (x *DeleteDataSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[197]
+	mi := &file_business_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16556,7 +18151,7 @@ func (x *DeleteDataSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDataSourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDataSourceResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{197}
+	return file_business_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *DeleteDataSourceResponse) GetDeleted() string {
@@ -16580,7 +18175,7 @@ type DataSourceTestResult struct {
 
 func (x *DataSourceTestResult) Reset() {
 	*x = DataSourceTestResult{}
-	mi := &file_business_proto_msgTypes[198]
+	mi := &file_business_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16592,7 +18187,7 @@ func (x *DataSourceTestResult) String() string {
 func (*DataSourceTestResult) ProtoMessage() {}
 
 func (x *DataSourceTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[198]
+	mi := &file_business_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16605,7 +18200,7 @@ func (x *DataSourceTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceTestResult.ProtoReflect.Descriptor instead.
 func (*DataSourceTestResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{198}
+	return file_business_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *DataSourceTestResult) GetOk() bool {
@@ -16642,7 +18237,7 @@ type SqlColumn struct {
 
 func (x *SqlColumn) Reset() {
 	*x = SqlColumn{}
-	mi := &file_business_proto_msgTypes[199]
+	mi := &file_business_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16654,7 +18249,7 @@ func (x *SqlColumn) String() string {
 func (*SqlColumn) ProtoMessage() {}
 
 func (x *SqlColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[199]
+	mi := &file_business_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16667,7 +18262,7 @@ func (x *SqlColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlColumn.ProtoReflect.Descriptor instead.
 func (*SqlColumn) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{199}
+	return file_business_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *SqlColumn) GetName() string {
@@ -16698,7 +18293,7 @@ type SqlQueryRequest struct {
 
 func (x *SqlQueryRequest) Reset() {
 	*x = SqlQueryRequest{}
-	mi := &file_business_proto_msgTypes[200]
+	mi := &file_business_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16710,7 +18305,7 @@ func (x *SqlQueryRequest) String() string {
 func (*SqlQueryRequest) ProtoMessage() {}
 
 func (x *SqlQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[200]
+	mi := &file_business_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16723,7 +18318,7 @@ func (x *SqlQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlQueryRequest.ProtoReflect.Descriptor instead.
 func (*SqlQueryRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{200}
+	return file_business_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *SqlQueryRequest) GetName() string {
@@ -16765,7 +18360,7 @@ type SqlQueryResult struct {
 
 func (x *SqlQueryResult) Reset() {
 	*x = SqlQueryResult{}
-	mi := &file_business_proto_msgTypes[201]
+	mi := &file_business_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16777,7 +18372,7 @@ func (x *SqlQueryResult) String() string {
 func (*SqlQueryResult) ProtoMessage() {}
 
 func (x *SqlQueryResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[201]
+	mi := &file_business_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16790,7 +18385,7 @@ func (x *SqlQueryResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlQueryResult.ProtoReflect.Descriptor instead.
 func (*SqlQueryResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{201}
+	return file_business_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *SqlQueryResult) GetColumns() []*SqlColumn {
@@ -16860,7 +18455,7 @@ type SqlTable struct {
 
 func (x *SqlTable) Reset() {
 	*x = SqlTable{}
-	mi := &file_business_proto_msgTypes[202]
+	mi := &file_business_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16872,7 +18467,7 @@ func (x *SqlTable) String() string {
 func (*SqlTable) ProtoMessage() {}
 
 func (x *SqlTable) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[202]
+	mi := &file_business_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16885,7 +18480,7 @@ func (x *SqlTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTable.ProtoReflect.Descriptor instead.
 func (*SqlTable) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{202}
+	return file_business_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *SqlTable) GetSchema() string {
@@ -16955,7 +18550,7 @@ type SqlField struct {
 
 func (x *SqlField) Reset() {
 	*x = SqlField{}
-	mi := &file_business_proto_msgTypes[203]
+	mi := &file_business_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16967,7 +18562,7 @@ func (x *SqlField) String() string {
 func (*SqlField) ProtoMessage() {}
 
 func (x *SqlField) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[203]
+	mi := &file_business_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16980,7 +18575,7 @@ func (x *SqlField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlField.ProtoReflect.Descriptor instead.
 func (*SqlField) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{203}
+	return file_business_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *SqlField) GetName() string {
@@ -17047,7 +18642,7 @@ type SqlIndex struct {
 
 func (x *SqlIndex) Reset() {
 	*x = SqlIndex{}
-	mi := &file_business_proto_msgTypes[204]
+	mi := &file_business_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17059,7 +18654,7 @@ func (x *SqlIndex) String() string {
 func (*SqlIndex) ProtoMessage() {}
 
 func (x *SqlIndex) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[204]
+	mi := &file_business_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17072,7 +18667,7 @@ func (x *SqlIndex) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlIndex.ProtoReflect.Descriptor instead.
 func (*SqlIndex) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{204}
+	return file_business_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *SqlIndex) GetName() string {
@@ -17120,7 +18715,7 @@ type SqlTableInfo struct {
 
 func (x *SqlTableInfo) Reset() {
 	*x = SqlTableInfo{}
-	mi := &file_business_proto_msgTypes[205]
+	mi := &file_business_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17132,7 +18727,7 @@ func (x *SqlTableInfo) String() string {
 func (*SqlTableInfo) ProtoMessage() {}
 
 func (x *SqlTableInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[205]
+	mi := &file_business_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17145,7 +18740,7 @@ func (x *SqlTableInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTableInfo.ProtoReflect.Descriptor instead.
 func (*SqlTableInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{205}
+	return file_business_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *SqlTableInfo) GetDriver() SqlDriver {
@@ -17205,7 +18800,7 @@ type SqlSchema struct {
 
 func (x *SqlSchema) Reset() {
 	*x = SqlSchema{}
-	mi := &file_business_proto_msgTypes[206]
+	mi := &file_business_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17217,7 +18812,7 @@ func (x *SqlSchema) String() string {
 func (*SqlSchema) ProtoMessage() {}
 
 func (x *SqlSchema) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[206]
+	mi := &file_business_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17230,7 +18825,7 @@ func (x *SqlSchema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlSchema.ProtoReflect.Descriptor instead.
 func (*SqlSchema) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{206}
+	return file_business_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *SqlSchema) GetDriver() SqlDriver {
@@ -17274,7 +18869,7 @@ type SqlSchemaRequest struct {
 
 func (x *SqlSchemaRequest) Reset() {
 	*x = SqlSchemaRequest{}
-	mi := &file_business_proto_msgTypes[207]
+	mi := &file_business_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17286,7 +18881,7 @@ func (x *SqlSchemaRequest) String() string {
 func (*SqlSchemaRequest) ProtoMessage() {}
 
 func (x *SqlSchemaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[207]
+	mi := &file_business_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17299,7 +18894,7 @@ func (x *SqlSchemaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlSchemaRequest.ProtoReflect.Descriptor instead.
 func (*SqlSchemaRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{207}
+	return file_business_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *SqlSchemaRequest) GetName() string {
@@ -17329,7 +18924,7 @@ type SqlTableRequest struct {
 
 func (x *SqlTableRequest) Reset() {
 	*x = SqlTableRequest{}
-	mi := &file_business_proto_msgTypes[208]
+	mi := &file_business_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17341,7 +18936,7 @@ func (x *SqlTableRequest) String() string {
 func (*SqlTableRequest) ProtoMessage() {}
 
 func (x *SqlTableRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[208]
+	mi := &file_business_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17354,7 +18949,7 @@ func (x *SqlTableRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTableRequest.ProtoReflect.Descriptor instead.
 func (*SqlTableRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{208}
+	return file_business_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *SqlTableRequest) GetName() string {
@@ -17390,7 +18985,7 @@ type SqlAssistRequest struct {
 
 func (x *SqlAssistRequest) Reset() {
 	*x = SqlAssistRequest{}
-	mi := &file_business_proto_msgTypes[209]
+	mi := &file_business_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17402,7 +18997,7 @@ func (x *SqlAssistRequest) String() string {
 func (*SqlAssistRequest) ProtoMessage() {}
 
 func (x *SqlAssistRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[209]
+	mi := &file_business_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17415,7 +19010,7 @@ func (x *SqlAssistRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlAssistRequest.ProtoReflect.Descriptor instead.
 func (*SqlAssistRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{209}
+	return file_business_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *SqlAssistRequest) GetName() string {
@@ -17489,7 +19084,7 @@ type SqlAssistResponse struct {
 
 func (x *SqlAssistResponse) Reset() {
 	*x = SqlAssistResponse{}
-	mi := &file_business_proto_msgTypes[210]
+	mi := &file_business_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17501,7 +19096,7 @@ func (x *SqlAssistResponse) String() string {
 func (*SqlAssistResponse) ProtoMessage() {}
 
 func (x *SqlAssistResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[210]
+	mi := &file_business_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17514,7 +19109,7 @@ func (x *SqlAssistResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlAssistResponse.ProtoReflect.Descriptor instead.
 func (*SqlAssistResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{210}
+	return file_business_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *SqlAssistResponse) GetSql() string {
@@ -17562,7 +19157,7 @@ type SqlRowUpdateRequest struct {
 
 func (x *SqlRowUpdateRequest) Reset() {
 	*x = SqlRowUpdateRequest{}
-	mi := &file_business_proto_msgTypes[211]
+	mi := &file_business_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17574,7 +19169,7 @@ func (x *SqlRowUpdateRequest) String() string {
 func (*SqlRowUpdateRequest) ProtoMessage() {}
 
 func (x *SqlRowUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[211]
+	mi := &file_business_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17587,7 +19182,7 @@ func (x *SqlRowUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlRowUpdateRequest.ProtoReflect.Descriptor instead.
 func (*SqlRowUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{211}
+	return file_business_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *SqlRowUpdateRequest) GetName() string {
@@ -17648,7 +19243,7 @@ type SqlRowsInsertRequest struct {
 
 func (x *SqlRowsInsertRequest) Reset() {
 	*x = SqlRowsInsertRequest{}
-	mi := &file_business_proto_msgTypes[212]
+	mi := &file_business_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17660,7 +19255,7 @@ func (x *SqlRowsInsertRequest) String() string {
 func (*SqlRowsInsertRequest) ProtoMessage() {}
 
 func (x *SqlRowsInsertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[212]
+	mi := &file_business_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17673,7 +19268,7 @@ func (x *SqlRowsInsertRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlRowsInsertRequest.ProtoReflect.Descriptor instead.
 func (*SqlRowsInsertRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{212}
+	return file_business_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *SqlRowsInsertRequest) GetName() string {
@@ -17725,7 +19320,7 @@ type SqlWriteResult struct {
 
 func (x *SqlWriteResult) Reset() {
 	*x = SqlWriteResult{}
-	mi := &file_business_proto_msgTypes[213]
+	mi := &file_business_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17737,7 +19332,7 @@ func (x *SqlWriteResult) String() string {
 func (*SqlWriteResult) ProtoMessage() {}
 
 func (x *SqlWriteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[213]
+	mi := &file_business_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17750,7 +19345,7 @@ func (x *SqlWriteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlWriteResult.ProtoReflect.Descriptor instead.
 func (*SqlWriteResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{213}
+	return file_business_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *SqlWriteResult) GetStatements() []string {
@@ -17787,7 +19382,7 @@ type RedisCommandRequest struct {
 
 func (x *RedisCommandRequest) Reset() {
 	*x = RedisCommandRequest{}
-	mi := &file_business_proto_msgTypes[214]
+	mi := &file_business_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17799,7 +19394,7 @@ func (x *RedisCommandRequest) String() string {
 func (*RedisCommandRequest) ProtoMessage() {}
 
 func (x *RedisCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[214]
+	mi := &file_business_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17812,7 +19407,7 @@ func (x *RedisCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedisCommandRequest.ProtoReflect.Descriptor instead.
 func (*RedisCommandRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{214}
+	return file_business_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *RedisCommandRequest) GetName() string {
@@ -17844,7 +19439,7 @@ type RedisResult struct {
 
 func (x *RedisResult) Reset() {
 	*x = RedisResult{}
-	mi := &file_business_proto_msgTypes[215]
+	mi := &file_business_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17856,7 +19451,7 @@ func (x *RedisResult) String() string {
 func (*RedisResult) ProtoMessage() {}
 
 func (x *RedisResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[215]
+	mi := &file_business_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17869,7 +19464,7 @@ func (x *RedisResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedisResult.ProtoReflect.Descriptor instead.
 func (*RedisResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{215}
+	return file_business_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *RedisResult) GetCommand() string {
@@ -17913,7 +19508,7 @@ type KafkaTopic struct {
 
 func (x *KafkaTopic) Reset() {
 	*x = KafkaTopic{}
-	mi := &file_business_proto_msgTypes[216]
+	mi := &file_business_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17925,7 +19520,7 @@ func (x *KafkaTopic) String() string {
 func (*KafkaTopic) ProtoMessage() {}
 
 func (x *KafkaTopic) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[216]
+	mi := &file_business_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17938,7 +19533,7 @@ func (x *KafkaTopic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaTopic.ProtoReflect.Descriptor instead.
 func (*KafkaTopic) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{216}
+	return file_business_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *KafkaTopic) GetName() string {
@@ -17967,7 +19562,7 @@ type KafkaTopicsResponse struct {
 
 func (x *KafkaTopicsResponse) Reset() {
 	*x = KafkaTopicsResponse{}
-	mi := &file_business_proto_msgTypes[217]
+	mi := &file_business_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17979,7 +19574,7 @@ func (x *KafkaTopicsResponse) String() string {
 func (*KafkaTopicsResponse) ProtoMessage() {}
 
 func (x *KafkaTopicsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[217]
+	mi := &file_business_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17992,7 +19587,7 @@ func (x *KafkaTopicsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaTopicsResponse.ProtoReflect.Descriptor instead.
 func (*KafkaTopicsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{217}
+	return file_business_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *KafkaTopicsResponse) GetTopics() []*KafkaTopic {
@@ -18016,7 +19611,7 @@ type KafkaMessagesRequest struct {
 
 func (x *KafkaMessagesRequest) Reset() {
 	*x = KafkaMessagesRequest{}
-	mi := &file_business_proto_msgTypes[218]
+	mi := &file_business_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18028,7 +19623,7 @@ func (x *KafkaMessagesRequest) String() string {
 func (*KafkaMessagesRequest) ProtoMessage() {}
 
 func (x *KafkaMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[218]
+	mi := &file_business_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18041,7 +19636,7 @@ func (x *KafkaMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessagesRequest.ProtoReflect.Descriptor instead.
 func (*KafkaMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{218}
+	return file_business_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *KafkaMessagesRequest) GetName() string {
@@ -18082,7 +19677,7 @@ type KafkaMessage struct {
 
 func (x *KafkaMessage) Reset() {
 	*x = KafkaMessage{}
-	mi := &file_business_proto_msgTypes[219]
+	mi := &file_business_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18094,7 +19689,7 @@ func (x *KafkaMessage) String() string {
 func (*KafkaMessage) ProtoMessage() {}
 
 func (x *KafkaMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[219]
+	mi := &file_business_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18107,7 +19702,7 @@ func (x *KafkaMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessage.ProtoReflect.Descriptor instead.
 func (*KafkaMessage) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{219}
+	return file_business_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *KafkaMessage) GetTopic() string {
@@ -18164,7 +19759,7 @@ type KafkaMessagesResponse struct {
 
 func (x *KafkaMessagesResponse) Reset() {
 	*x = KafkaMessagesResponse{}
-	mi := &file_business_proto_msgTypes[220]
+	mi := &file_business_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18176,7 +19771,7 @@ func (x *KafkaMessagesResponse) String() string {
 func (*KafkaMessagesResponse) ProtoMessage() {}
 
 func (x *KafkaMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[220]
+	mi := &file_business_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18189,7 +19784,7 @@ func (x *KafkaMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessagesResponse.ProtoReflect.Descriptor instead.
 func (*KafkaMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{220}
+	return file_business_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *KafkaMessagesResponse) GetMessages() []*KafkaMessage {
@@ -18214,7 +19809,7 @@ type ErColumn struct {
 
 func (x *ErColumn) Reset() {
 	*x = ErColumn{}
-	mi := &file_business_proto_msgTypes[221]
+	mi := &file_business_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18226,7 +19821,7 @@ func (x *ErColumn) String() string {
 func (*ErColumn) ProtoMessage() {}
 
 func (x *ErColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[221]
+	mi := &file_business_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18239,7 +19834,7 @@ func (x *ErColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErColumn.ProtoReflect.Descriptor instead.
 func (*ErColumn) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{221}
+	return file_business_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *ErColumn) GetName() string {
@@ -18284,7 +19879,7 @@ type ErTable struct {
 
 func (x *ErTable) Reset() {
 	*x = ErTable{}
-	mi := &file_business_proto_msgTypes[222]
+	mi := &file_business_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18296,7 +19891,7 @@ func (x *ErTable) String() string {
 func (*ErTable) ProtoMessage() {}
 
 func (x *ErTable) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[222]
+	mi := &file_business_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18309,7 +19904,7 @@ func (x *ErTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErTable.ProtoReflect.Descriptor instead.
 func (*ErTable) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{222}
+	return file_business_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *ErTable) GetSchema() string {
@@ -18350,7 +19945,7 @@ type ErRelation struct {
 
 func (x *ErRelation) Reset() {
 	*x = ErRelation{}
-	mi := &file_business_proto_msgTypes[223]
+	mi := &file_business_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18362,7 +19957,7 @@ func (x *ErRelation) String() string {
 func (*ErRelation) ProtoMessage() {}
 
 func (x *ErRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[223]
+	mi := &file_business_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18375,7 +19970,7 @@ func (x *ErRelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErRelation.ProtoReflect.Descriptor instead.
 func (*ErRelation) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{223}
+	return file_business_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *ErRelation) GetFromSchema() string {
@@ -18435,7 +20030,7 @@ type ErDiagram struct {
 
 func (x *ErDiagram) Reset() {
 	*x = ErDiagram{}
-	mi := &file_business_proto_msgTypes[224]
+	mi := &file_business_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18447,7 +20042,7 @@ func (x *ErDiagram) String() string {
 func (*ErDiagram) ProtoMessage() {}
 
 func (x *ErDiagram) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[224]
+	mi := &file_business_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18460,7 +20055,7 @@ func (x *ErDiagram) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErDiagram.ProtoReflect.Descriptor instead.
 func (*ErDiagram) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{224}
+	return file_business_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *ErDiagram) GetDriver() SqlDriver {
@@ -18503,7 +20098,7 @@ type SqlErRequest struct {
 
 func (x *SqlErRequest) Reset() {
 	*x = SqlErRequest{}
-	mi := &file_business_proto_msgTypes[225]
+	mi := &file_business_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18515,7 +20110,7 @@ func (x *SqlErRequest) String() string {
 func (*SqlErRequest) ProtoMessage() {}
 
 func (x *SqlErRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[225]
+	mi := &file_business_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18528,7 +20123,7 @@ func (x *SqlErRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlErRequest.ProtoReflect.Descriptor instead.
 func (*SqlErRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{225}
+	return file_business_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *SqlErRequest) GetName() string {
@@ -18556,7 +20151,7 @@ type FunctionDoc struct {
 
 func (x *FunctionDoc) Reset() {
 	*x = FunctionDoc{}
-	mi := &file_business_proto_msgTypes[226]
+	mi := &file_business_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18568,7 +20163,7 @@ func (x *FunctionDoc) String() string {
 func (*FunctionDoc) ProtoMessage() {}
 
 func (x *FunctionDoc) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[226]
+	mi := &file_business_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18581,7 +20176,7 @@ func (x *FunctionDoc) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionDoc.ProtoReflect.Descriptor instead.
 func (*FunctionDoc) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{226}
+	return file_business_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *FunctionDoc) GetName() string {
@@ -18644,7 +20239,7 @@ type GetFunctionCatalogRequest struct {
 
 func (x *GetFunctionCatalogRequest) Reset() {
 	*x = GetFunctionCatalogRequest{}
-	mi := &file_business_proto_msgTypes[227]
+	mi := &file_business_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18656,7 +20251,7 @@ func (x *GetFunctionCatalogRequest) String() string {
 func (*GetFunctionCatalogRequest) ProtoMessage() {}
 
 func (x *GetFunctionCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[227]
+	mi := &file_business_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18669,7 +20264,7 @@ func (x *GetFunctionCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFunctionCatalogRequest.ProtoReflect.Descriptor instead.
 func (*GetFunctionCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{227}
+	return file_business_proto_rawDescGZIP(), []int{230}
 }
 
 // 内置函数手册响应
@@ -18686,7 +20281,7 @@ type FunctionCatalogResponse struct {
 
 func (x *FunctionCatalogResponse) Reset() {
 	*x = FunctionCatalogResponse{}
-	mi := &file_business_proto_msgTypes[228]
+	mi := &file_business_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18698,7 +20293,7 @@ func (x *FunctionCatalogResponse) String() string {
 func (*FunctionCatalogResponse) ProtoMessage() {}
 
 func (x *FunctionCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[228]
+	mi := &file_business_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18711,7 +20306,7 @@ func (x *FunctionCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionCatalogResponse.ProtoReflect.Descriptor instead.
 func (*FunctionCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{228}
+	return file_business_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *FunctionCatalogResponse) GetFunctions() []*FunctionDoc {
@@ -18751,7 +20346,7 @@ type HarStep struct {
 
 func (x *HarStep) Reset() {
 	*x = HarStep{}
-	mi := &file_business_proto_msgTypes[229]
+	mi := &file_business_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18763,7 +20358,7 @@ func (x *HarStep) String() string {
 func (*HarStep) ProtoMessage() {}
 
 func (x *HarStep) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[229]
+	mi := &file_business_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18776,7 +20371,7 @@ func (x *HarStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarStep.ProtoReflect.Descriptor instead.
 func (*HarStep) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{229}
+	return file_business_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *HarStep) GetIndex() int32 {
@@ -18830,7 +20425,7 @@ type HarOccurrence struct {
 
 func (x *HarOccurrence) Reset() {
 	*x = HarOccurrence{}
-	mi := &file_business_proto_msgTypes[230]
+	mi := &file_business_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18842,7 +20437,7 @@ func (x *HarOccurrence) String() string {
 func (*HarOccurrence) ProtoMessage() {}
 
 func (x *HarOccurrence) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[230]
+	mi := &file_business_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18855,7 +20450,7 @@ func (x *HarOccurrence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarOccurrence.ProtoReflect.Descriptor instead.
 func (*HarOccurrence) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{230}
+	return file_business_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *HarOccurrence) GetStepIndex() int32 {
@@ -18912,7 +20507,7 @@ type HarVariableCandidate struct {
 
 func (x *HarVariableCandidate) Reset() {
 	*x = HarVariableCandidate{}
-	mi := &file_business_proto_msgTypes[231]
+	mi := &file_business_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18924,7 +20519,7 @@ func (x *HarVariableCandidate) String() string {
 func (*HarVariableCandidate) ProtoMessage() {}
 
 func (x *HarVariableCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[231]
+	mi := &file_business_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18937,7 +20532,7 @@ func (x *HarVariableCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarVariableCandidate.ProtoReflect.Descriptor instead.
 func (*HarVariableCandidate) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{231}
+	return file_business_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *HarVariableCandidate) GetStepIndex() int32 {
@@ -19009,7 +20604,7 @@ type HarAnalyzeRequest struct {
 
 func (x *HarAnalyzeRequest) Reset() {
 	*x = HarAnalyzeRequest{}
-	mi := &file_business_proto_msgTypes[232]
+	mi := &file_business_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19021,7 +20616,7 @@ func (x *HarAnalyzeRequest) String() string {
 func (*HarAnalyzeRequest) ProtoMessage() {}
 
 func (x *HarAnalyzeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[232]
+	mi := &file_business_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19034,7 +20629,7 @@ func (x *HarAnalyzeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarAnalyzeRequest.ProtoReflect.Descriptor instead.
 func (*HarAnalyzeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{232}
+	return file_business_proto_rawDescGZIP(), []int{235}
 }
 
 func (x *HarAnalyzeRequest) GetHar() string {
@@ -19064,7 +20659,7 @@ type HarAnalyzeResponse struct {
 
 func (x *HarAnalyzeResponse) Reset() {
 	*x = HarAnalyzeResponse{}
-	mi := &file_business_proto_msgTypes[233]
+	mi := &file_business_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19076,7 +20671,7 @@ func (x *HarAnalyzeResponse) String() string {
 func (*HarAnalyzeResponse) ProtoMessage() {}
 
 func (x *HarAnalyzeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[233]
+	mi := &file_business_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19089,7 +20684,7 @@ func (x *HarAnalyzeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarAnalyzeResponse.ProtoReflect.Descriptor instead.
 func (*HarAnalyzeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{233}
+	return file_business_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *HarAnalyzeResponse) GetSteps() []*HarStep {
@@ -19122,7 +20717,7 @@ type HarOccurrenceChoice struct {
 
 func (x *HarOccurrenceChoice) Reset() {
 	*x = HarOccurrenceChoice{}
-	mi := &file_business_proto_msgTypes[234]
+	mi := &file_business_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19134,7 +20729,7 @@ func (x *HarOccurrenceChoice) String() string {
 func (*HarOccurrenceChoice) ProtoMessage() {}
 
 func (x *HarOccurrenceChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[234]
+	mi := &file_business_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19147,7 +20742,7 @@ func (x *HarOccurrenceChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarOccurrenceChoice.ProtoReflect.Descriptor instead.
 func (*HarOccurrenceChoice) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{234}
+	return file_business_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *HarOccurrenceChoice) GetStepIndex() int32 {
@@ -19203,7 +20798,7 @@ type HarVariableChoice struct {
 
 func (x *HarVariableChoice) Reset() {
 	*x = HarVariableChoice{}
-	mi := &file_business_proto_msgTypes[235]
+	mi := &file_business_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19215,7 +20810,7 @@ func (x *HarVariableChoice) String() string {
 func (*HarVariableChoice) ProtoMessage() {}
 
 func (x *HarVariableChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[235]
+	mi := &file_business_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19228,7 +20823,7 @@ func (x *HarVariableChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarVariableChoice.ProtoReflect.Descriptor instead.
 func (*HarVariableChoice) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{235}
+	return file_business_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *HarVariableChoice) GetStepIndex() int32 {
@@ -19294,7 +20889,7 @@ type HarBuildRequest struct {
 
 func (x *HarBuildRequest) Reset() {
 	*x = HarBuildRequest{}
-	mi := &file_business_proto_msgTypes[236]
+	mi := &file_business_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19306,7 +20901,7 @@ func (x *HarBuildRequest) String() string {
 func (*HarBuildRequest) ProtoMessage() {}
 
 func (x *HarBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[236]
+	mi := &file_business_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19319,7 +20914,7 @@ func (x *HarBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarBuildRequest.ProtoReflect.Descriptor instead.
 func (*HarBuildRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{236}
+	return file_business_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *HarBuildRequest) GetHar() string {
@@ -19356,7 +20951,7 @@ type HarBuildResponse struct {
 
 func (x *HarBuildResponse) Reset() {
 	*x = HarBuildResponse{}
-	mi := &file_business_proto_msgTypes[237]
+	mi := &file_business_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19368,7 +20963,7 @@ func (x *HarBuildResponse) String() string {
 func (*HarBuildResponse) ProtoMessage() {}
 
 func (x *HarBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[237]
+	mi := &file_business_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19381,7 +20976,7 @@ func (x *HarBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarBuildResponse.ProtoReflect.Descriptor instead.
 func (*HarBuildResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{237}
+	return file_business_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *HarBuildResponse) GetYaml() string {
@@ -19411,7 +21006,7 @@ type JmeterImportRequest struct {
 
 func (x *JmeterImportRequest) Reset() {
 	*x = JmeterImportRequest{}
-	mi := &file_business_proto_msgTypes[238]
+	mi := &file_business_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19423,7 +21018,7 @@ func (x *JmeterImportRequest) String() string {
 func (*JmeterImportRequest) ProtoMessage() {}
 
 func (x *JmeterImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[238]
+	mi := &file_business_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19436,7 +21031,7 @@ func (x *JmeterImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterImportRequest.ProtoReflect.Descriptor instead.
 func (*JmeterImportRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{238}
+	return file_business_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *JmeterImportRequest) GetJmx() []byte {
@@ -19468,7 +21063,7 @@ type JmeterDrop struct {
 
 func (x *JmeterDrop) Reset() {
 	*x = JmeterDrop{}
-	mi := &file_business_proto_msgTypes[239]
+	mi := &file_business_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19480,7 +21075,7 @@ func (x *JmeterDrop) String() string {
 func (*JmeterDrop) ProtoMessage() {}
 
 func (x *JmeterDrop) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[239]
+	mi := &file_business_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19493,7 +21088,7 @@ func (x *JmeterDrop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterDrop.ProtoReflect.Descriptor instead.
 func (*JmeterDrop) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{239}
+	return file_business_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *JmeterDrop) GetElement() string {
@@ -19542,7 +21137,7 @@ type JmeterImportResponse struct {
 
 func (x *JmeterImportResponse) Reset() {
 	*x = JmeterImportResponse{}
-	mi := &file_business_proto_msgTypes[240]
+	mi := &file_business_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19554,7 +21149,7 @@ func (x *JmeterImportResponse) String() string {
 func (*JmeterImportResponse) ProtoMessage() {}
 
 func (x *JmeterImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[240]
+	mi := &file_business_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19567,7 +21162,7 @@ func (x *JmeterImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterImportResponse.ProtoReflect.Descriptor instead.
 func (*JmeterImportResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{240}
+	return file_business_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *JmeterImportResponse) GetVersion() string {
@@ -19635,7 +21230,7 @@ type GrpcProbeRequest struct {
 
 func (x *GrpcProbeRequest) Reset() {
 	*x = GrpcProbeRequest{}
-	mi := &file_business_proto_msgTypes[241]
+	mi := &file_business_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19647,7 +21242,7 @@ func (x *GrpcProbeRequest) String() string {
 func (*GrpcProbeRequest) ProtoMessage() {}
 
 func (x *GrpcProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[241]
+	mi := &file_business_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19660,7 +21255,7 @@ func (x *GrpcProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcProbeRequest.ProtoReflect.Descriptor instead.
 func (*GrpcProbeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{241}
+	return file_business_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *GrpcProbeRequest) GetTarget() string {
@@ -19715,7 +21310,7 @@ type GrpcMethodInfo struct {
 
 func (x *GrpcMethodInfo) Reset() {
 	*x = GrpcMethodInfo{}
-	mi := &file_business_proto_msgTypes[242]
+	mi := &file_business_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19727,7 +21322,7 @@ func (x *GrpcMethodInfo) String() string {
 func (*GrpcMethodInfo) ProtoMessage() {}
 
 func (x *GrpcMethodInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[242]
+	mi := &file_business_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19740,7 +21335,7 @@ func (x *GrpcMethodInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcMethodInfo.ProtoReflect.Descriptor instead.
 func (*GrpcMethodInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{242}
+	return file_business_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *GrpcMethodInfo) GetName() string {
@@ -19798,7 +21393,7 @@ type GrpcServiceInfo struct {
 
 func (x *GrpcServiceInfo) Reset() {
 	*x = GrpcServiceInfo{}
-	mi := &file_business_proto_msgTypes[243]
+	mi := &file_business_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19810,7 +21405,7 @@ func (x *GrpcServiceInfo) String() string {
 func (*GrpcServiceInfo) ProtoMessage() {}
 
 func (x *GrpcServiceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[243]
+	mi := &file_business_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19823,7 +21418,7 @@ func (x *GrpcServiceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcServiceInfo.ProtoReflect.Descriptor instead.
 func (*GrpcServiceInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{243}
+	return file_business_proto_rawDescGZIP(), []int{246}
 }
 
 func (x *GrpcServiceInfo) GetName() string {
@@ -19859,7 +21454,7 @@ type GrpcProbeResponse struct {
 
 func (x *GrpcProbeResponse) Reset() {
 	*x = GrpcProbeResponse{}
-	mi := &file_business_proto_msgTypes[244]
+	mi := &file_business_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19871,7 +21466,7 @@ func (x *GrpcProbeResponse) String() string {
 func (*GrpcProbeResponse) ProtoMessage() {}
 
 func (x *GrpcProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[244]
+	mi := &file_business_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19884,7 +21479,7 @@ func (x *GrpcProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcProbeResponse.ProtoReflect.Descriptor instead.
 func (*GrpcProbeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{244}
+	return file_business_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *GrpcProbeResponse) GetTarget() string {
@@ -19960,7 +21555,7 @@ type SwaggerParamInfo struct {
 
 func (x *SwaggerParamInfo) Reset() {
 	*x = SwaggerParamInfo{}
-	mi := &file_business_proto_msgTypes[245]
+	mi := &file_business_proto_msgTypes[248]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19972,7 +21567,7 @@ func (x *SwaggerParamInfo) String() string {
 func (*SwaggerParamInfo) ProtoMessage() {}
 
 func (x *SwaggerParamInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[245]
+	mi := &file_business_proto_msgTypes[248]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19985,7 +21580,7 @@ func (x *SwaggerParamInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerParamInfo.ProtoReflect.Descriptor instead.
 func (*SwaggerParamInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{245}
+	return file_business_proto_rawDescGZIP(), []int{248}
 }
 
 func (x *SwaggerParamInfo) GetName() string {
@@ -20049,7 +21644,7 @@ type SwaggerOperation struct {
 
 func (x *SwaggerOperation) Reset() {
 	*x = SwaggerOperation{}
-	mi := &file_business_proto_msgTypes[246]
+	mi := &file_business_proto_msgTypes[249]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20061,7 +21656,7 @@ func (x *SwaggerOperation) String() string {
 func (*SwaggerOperation) ProtoMessage() {}
 
 func (x *SwaggerOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[246]
+	mi := &file_business_proto_msgTypes[249]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20074,7 +21669,7 @@ func (x *SwaggerOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerOperation.ProtoReflect.Descriptor instead.
 func (*SwaggerOperation) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{246}
+	return file_business_proto_rawDescGZIP(), []int{249}
 }
 
 func (x *SwaggerOperation) GetIndex() int32 {
@@ -20147,7 +21742,7 @@ type SwaggerAnalyzeRequest struct {
 
 func (x *SwaggerAnalyzeRequest) Reset() {
 	*x = SwaggerAnalyzeRequest{}
-	mi := &file_business_proto_msgTypes[247]
+	mi := &file_business_proto_msgTypes[250]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20159,7 +21754,7 @@ func (x *SwaggerAnalyzeRequest) String() string {
 func (*SwaggerAnalyzeRequest) ProtoMessage() {}
 
 func (x *SwaggerAnalyzeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[247]
+	mi := &file_business_proto_msgTypes[250]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20172,7 +21767,7 @@ func (x *SwaggerAnalyzeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerAnalyzeRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerAnalyzeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{247}
+	return file_business_proto_rawDescGZIP(), []int{250}
 }
 
 func (x *SwaggerAnalyzeRequest) GetSource() string {
@@ -20213,7 +21808,7 @@ type SwaggerAnalysis struct {
 
 func (x *SwaggerAnalysis) Reset() {
 	*x = SwaggerAnalysis{}
-	mi := &file_business_proto_msgTypes[248]
+	mi := &file_business_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20225,7 +21820,7 @@ func (x *SwaggerAnalysis) String() string {
 func (*SwaggerAnalysis) ProtoMessage() {}
 
 func (x *SwaggerAnalysis) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[248]
+	mi := &file_business_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20238,7 +21833,7 @@ func (x *SwaggerAnalysis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerAnalysis.ProtoReflect.Descriptor instead.
 func (*SwaggerAnalysis) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{248}
+	return file_business_proto_rawDescGZIP(), []int{251}
 }
 
 func (x *SwaggerAnalysis) GetTitle() string {
@@ -20299,7 +21894,7 @@ type SwaggerBuildRequest struct {
 
 func (x *SwaggerBuildRequest) Reset() {
 	*x = SwaggerBuildRequest{}
-	mi := &file_business_proto_msgTypes[249]
+	mi := &file_business_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20311,7 +21906,7 @@ func (x *SwaggerBuildRequest) String() string {
 func (*SwaggerBuildRequest) ProtoMessage() {}
 
 func (x *SwaggerBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[249]
+	mi := &file_business_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20324,7 +21919,7 @@ func (x *SwaggerBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerBuildRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerBuildRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{249}
+	return file_business_proto_rawDescGZIP(), []int{252}
 }
 
 func (x *SwaggerBuildRequest) GetSource() string {
@@ -20379,7 +21974,7 @@ type SwaggerBuildResponse struct {
 
 func (x *SwaggerBuildResponse) Reset() {
 	*x = SwaggerBuildResponse{}
-	mi := &file_business_proto_msgTypes[250]
+	mi := &file_business_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20391,7 +21986,7 @@ func (x *SwaggerBuildResponse) String() string {
 func (*SwaggerBuildResponse) ProtoMessage() {}
 
 func (x *SwaggerBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[250]
+	mi := &file_business_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20404,7 +21999,7 @@ func (x *SwaggerBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerBuildResponse.ProtoReflect.Descriptor instead.
 func (*SwaggerBuildResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{250}
+	return file_business_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *SwaggerBuildResponse) GetTitle() string {
@@ -20463,7 +22058,7 @@ type SwaggerImportWizardRequest struct {
 
 func (x *SwaggerImportWizardRequest) Reset() {
 	*x = SwaggerImportWizardRequest{}
-	mi := &file_business_proto_msgTypes[251]
+	mi := &file_business_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20475,7 +22070,7 @@ func (x *SwaggerImportWizardRequest) String() string {
 func (*SwaggerImportWizardRequest) ProtoMessage() {}
 
 func (x *SwaggerImportWizardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[251]
+	mi := &file_business_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20488,7 +22083,7 @@ func (x *SwaggerImportWizardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerImportWizardRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerImportWizardRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{251}
+	return file_business_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *SwaggerImportWizardRequest) GetSource() string {
@@ -20512,11 +22107,5931 @@ func (x *SwaggerImportWizardRequest) GetFilter() string {
 	return ""
 }
 
+// 校验请求是否已通过鉴权
+//
+// [EN] Request to verify whether the current request is authenticated.
+type AuthVerifyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthVerifyRequest) Reset() {
+	*x = AuthVerifyRequest{}
+	mi := &file_business_proto_msgTypes[255]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthVerifyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthVerifyRequest) ProtoMessage() {}
+
+func (x *AuthVerifyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[255]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthVerifyRequest.ProtoReflect.Descriptor instead.
+func (*AuthVerifyRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{255}
+}
+
+// 鉴权校验结果
+//
+// [EN] Authentication verification result.
+type AuthVerifyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                         // 是否通过 | [EN] whether authenticated
+	AuthRequired  bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"` // 是否启用令牌鉴权 | [EN] whether token auth is enabled
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthVerifyResponse) Reset() {
+	*x = AuthVerifyResponse{}
+	mi := &file_business_proto_msgTypes[256]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthVerifyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthVerifyResponse) ProtoMessage() {}
+
+func (x *AuthVerifyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[256]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthVerifyResponse.ProtoReflect.Descriptor instead.
+func (*AuthVerifyResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{256}
+}
+
+func (x *AuthVerifyResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AuthVerifyResponse) GetAuthRequired() bool {
+	if x != nil {
+		return x.AuthRequired
+	}
+	return false
+}
+
+// 令牌登录请求
+//
+// [EN] Request to exchange an access token for a session cookie.
+type AuthLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"` // 访问令牌 | [EN] access token
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthLoginRequest) Reset() {
+	*x = AuthLoginRequest{}
+	mi := &file_business_proto_msgTypes[257]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthLoginRequest) ProtoMessage() {}
+
+func (x *AuthLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[257]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthLoginRequest.ProtoReflect.Descriptor instead.
+func (*AuthLoginRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{257}
+}
+
+func (x *AuthLoginRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// 令牌登录结果
+//
+// [EN] Result of a token login.
+type AuthLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`                                         // 是否成功 | [EN] whether login succeeded
+	AuthRequired  bool                   `protobuf:"varint,2,opt,name=auth_required,json=authRequired,proto3" json:"auth_required,omitempty"` // 是否启用令牌鉴权 | [EN] whether token auth is enabled
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthLoginResponse) Reset() {
+	*x = AuthLoginResponse{}
+	mi := &file_business_proto_msgTypes[258]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthLoginResponse) ProtoMessage() {}
+
+func (x *AuthLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[258]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthLoginResponse.ProtoReflect.Descriptor instead.
+func (*AuthLoginResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{258}
+}
+
+func (x *AuthLoginResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *AuthLoginResponse) GetAuthRequired() bool {
+	if x != nil {
+		return x.AuthRequired
+	}
+	return false
+}
+
+// 退出登录请求
+//
+// [EN] Request to clear the session cookie.
+type AuthLogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthLogoutRequest) Reset() {
+	*x = AuthLogoutRequest{}
+	mi := &file_business_proto_msgTypes[259]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthLogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthLogoutRequest) ProtoMessage() {}
+
+func (x *AuthLogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[259]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthLogoutRequest.ProtoReflect.Descriptor instead.
+func (*AuthLogoutRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{259}
+}
+
+// 退出登录结果
+//
+// [EN] Result of clearing the session cookie.
+type AuthLogoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"` // 是否成功 | [EN] whether logout succeeded
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthLogoutResponse) Reset() {
+	*x = AuthLogoutResponse{}
+	mi := &file_business_proto_msgTypes[260]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthLogoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthLogoutResponse) ProtoMessage() {}
+
+func (x *AuthLogoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[260]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthLogoutResponse.ProtoReflect.Descriptor instead.
+func (*AuthLogoutResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{260}
+}
+
+func (x *AuthLogoutResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 交付级报告导出请求
+//
+// [EN] Request to export a deliverable report for one run.
+type ExportReportRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`                         // 运行 ID | [EN] run ID
+	Format        ReportExportFormat     `protobuf:"varint,2,opt,name=format,proto3,enum=stress.v1.ReportExportFormat" json:"format,omitempty"` // 导出格式 | [EN] export format
+	Lang          ReportLanguage         `protobuf:"varint,3,opt,name=lang,proto3,enum=stress.v1.ReportLanguage" json:"lang,omitempty"`         // 报告语言 | [EN] report language
+	Project       string                 `protobuf:"bytes,4,opt,name=project,proto3" json:"project,omitempty"`                                  // 项目名称 | [EN] project name
+	Issuer        string                 `protobuf:"bytes,5,opt,name=issuer,proto3" json:"issuer,omitempty"`                                    // 出具方 | [EN] issuer
+	Operator      string                 `protobuf:"bytes,6,opt,name=operator,proto3" json:"operator,omitempty"`                                // 执行人 | [EN] operator
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportReportRequest) Reset() {
+	*x = ExportReportRequest{}
+	mi := &file_business_proto_msgTypes[261]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportReportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportReportRequest) ProtoMessage() {}
+
+func (x *ExportReportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[261]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportReportRequest.ProtoReflect.Descriptor instead.
+func (*ExportReportRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{261}
+}
+
+func (x *ExportReportRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ExportReportRequest) GetFormat() ReportExportFormat {
+	if x != nil {
+		return x.Format
+	}
+	return ReportExportFormat_REPORT_EXPORT_FORMAT_UNSPECIFIED
+}
+
+func (x *ExportReportRequest) GetLang() ReportLanguage {
+	if x != nil {
+		return x.Lang
+	}
+	return ReportLanguage_REPORT_LANGUAGE_UNSPECIFIED
+}
+
+func (x *ExportReportRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *ExportReportRequest) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *ExportReportRequest) GetOperator() string {
+	if x != nil {
+		return x.Operator
+	}
+	return ""
+}
+
+// 对比请求里的单次运行描述
+//
+// [EN] One run descriptor in a comparison request.
+type ReportRunRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"` // 运行 ID | [EN] run ID
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`              // 展示标签 | [EN] display label
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`          // 版本号 | [EN] version
+	Environment   string                 `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`  // 环境 | [EN] environment
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportRunRef) Reset() {
+	*x = ReportRunRef{}
+	mi := &file_business_proto_msgTypes[262]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportRunRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportRunRef) ProtoMessage() {}
+
+func (x *ReportRunRef) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[262]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportRunRef.ProtoReflect.Descriptor instead.
+func (*ReportRunRef) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{262}
+}
+
+func (x *ReportRunRef) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ReportRunRef) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ReportRunRef) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ReportRunRef) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+// 多轮对比请求
+//
+// [EN] Request to compare multiple run reports.
+type CompareReportsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Runs          []*ReportRunRef        `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`                   // POST 传入的运行描述 | [EN] runs supplied by POST
+	RunIds        []string               `protobuf:"bytes,2,rep,name=run_ids,json=runIds,proto3" json:"run_ids,omitempty"` // GET 传入的运行 ID 列表 | [EN] run IDs supplied by GET
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareReportsRequest) Reset() {
+	*x = CompareReportsRequest{}
+	mi := &file_business_proto_msgTypes[263]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareReportsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareReportsRequest) ProtoMessage() {}
+
+func (x *CompareReportsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[263]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareReportsRequest.ProtoReflect.Descriptor instead.
+func (*CompareReportsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{263}
+}
+
+func (x *CompareReportsRequest) GetRuns() []*ReportRunRef {
+	if x != nil {
+		return x.Runs
+	}
+	return nil
+}
+
+func (x *CompareReportsRequest) GetRunIds() []string {
+	if x != nil {
+		return x.RunIds
+	}
+	return nil
+}
+
+// 单次运行的可比指标摘要
+//
+// [EN] Comparable metric summary of one run.
+type ReportMetricSummary struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	RunId            string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Label            string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Version          string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	Environment      string                 `protobuf:"bytes,4,opt,name=environment,proto3" json:"environment,omitempty"`
+	TotalRequests    uint64                 `protobuf:"varint,5,opt,name=total_requests,json=totalRequests,proto3" json:"total_requests,omitempty"`
+	FailedRequests   uint64                 `protobuf:"varint,6,opt,name=failed_requests,json=failedRequests,proto3" json:"failed_requests,omitempty"`
+	SuccessRate      float64                `protobuf:"fixed64,7,opt,name=success_rate,json=successRate,proto3" json:"success_rate,omitempty"`
+	SuccessRateLower float64                `protobuf:"fixed64,8,opt,name=success_rate_lower,json=successRateLower,proto3" json:"success_rate_lower,omitempty"`
+	SuccessRateUpper float64                `protobuf:"fixed64,9,opt,name=success_rate_upper,json=successRateUpper,proto3" json:"success_rate_upper,omitempty"`
+	Qps              float64                `protobuf:"fixed64,10,opt,name=qps,proto3" json:"qps,omitempty"`
+	AvgLatencyMs     float64                `protobuf:"fixed64,11,opt,name=avg_latency_ms,json=avgLatencyMs,proto3" json:"avg_latency_ms,omitempty"`
+	P95LatencyMs     float64                `protobuf:"fixed64,12,opt,name=p95_latency_ms,json=p95LatencyMs,proto3" json:"p95_latency_ms,omitempty"`
+	P99LatencyMs     float64                `protobuf:"fixed64,13,opt,name=p99_latency_ms,json=p99LatencyMs,proto3" json:"p99_latency_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ReportMetricSummary) Reset() {
+	*x = ReportMetricSummary{}
+	mi := &file_business_proto_msgTypes[264]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportMetricSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportMetricSummary) ProtoMessage() {}
+
+func (x *ReportMetricSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[264]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportMetricSummary.ProtoReflect.Descriptor instead.
+func (*ReportMetricSummary) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{264}
+}
+
+func (x *ReportMetricSummary) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ReportMetricSummary) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ReportMetricSummary) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ReportMetricSummary) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+func (x *ReportMetricSummary) GetTotalRequests() uint64 {
+	if x != nil {
+		return x.TotalRequests
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetFailedRequests() uint64 {
+	if x != nil {
+		return x.FailedRequests
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetSuccessRate() float64 {
+	if x != nil {
+		return x.SuccessRate
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetSuccessRateLower() float64 {
+	if x != nil {
+		return x.SuccessRateLower
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetSuccessRateUpper() float64 {
+	if x != nil {
+		return x.SuccessRateUpper
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetQps() float64 {
+	if x != nil {
+		return x.Qps
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetAvgLatencyMs() float64 {
+	if x != nil {
+		return x.AvgLatencyMs
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetP95LatencyMs() float64 {
+	if x != nil {
+		return x.P95LatencyMs
+	}
+	return 0
+}
+
+func (x *ReportMetricSummary) GetP99LatencyMs() float64 {
+	if x != nil {
+		return x.P99LatencyMs
+	}
+	return 0
+}
+
+// 单个指标的对比结果
+//
+// [EN] Comparison result of one metric.
+type ReportMetricComparison struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
+	Base          float64                `protobuf:"fixed64,3,opt,name=base,proto3" json:"base,omitempty"`
+	Candidate     float64                `protobuf:"fixed64,4,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	Delta         float64                `protobuf:"fixed64,5,opt,name=delta,proto3" json:"delta,omitempty"`
+	DeltaPercent  float64                `protobuf:"fixed64,6,opt,name=delta_percent,json=deltaPercent,proto3" json:"delta_percent,omitempty"`
+	Direction     CompareDirection       `protobuf:"varint,7,opt,name=direction,proto3,enum=stress.v1.CompareDirection" json:"direction,omitempty"`
+	Significant   bool                   `protobuf:"varint,8,opt,name=significant,proto3" json:"significant,omitempty"`
+	Note          string                 `protobuf:"bytes,9,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportMetricComparison) Reset() {
+	*x = ReportMetricComparison{}
+	mi := &file_business_proto_msgTypes[265]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportMetricComparison) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportMetricComparison) ProtoMessage() {}
+
+func (x *ReportMetricComparison) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[265]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportMetricComparison.ProtoReflect.Descriptor instead.
+func (*ReportMetricComparison) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{265}
+}
+
+func (x *ReportMetricComparison) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ReportMetricComparison) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *ReportMetricComparison) GetBase() float64 {
+	if x != nil {
+		return x.Base
+	}
+	return 0
+}
+
+func (x *ReportMetricComparison) GetCandidate() float64 {
+	if x != nil {
+		return x.Candidate
+	}
+	return 0
+}
+
+func (x *ReportMetricComparison) GetDelta() float64 {
+	if x != nil {
+		return x.Delta
+	}
+	return 0
+}
+
+func (x *ReportMetricComparison) GetDeltaPercent() float64 {
+	if x != nil {
+		return x.DeltaPercent
+	}
+	return 0
+}
+
+func (x *ReportMetricComparison) GetDirection() CompareDirection {
+	if x != nil {
+		return x.Direction
+	}
+	return CompareDirection_COMPARE_DIRECTION_UNSPECIFIED
+}
+
+func (x *ReportMetricComparison) GetSignificant() bool {
+	if x != nil {
+		return x.Significant
+	}
+	return false
+}
+
+func (x *ReportMetricComparison) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+// 基线与候选两次运行的对比
+//
+// [EN] Pairwise comparison between baseline and candidate runs.
+type ReportPairComparison struct {
+	state           protoimpl.MessageState    `protogen:"open.v1"`
+	BaseRunId       string                    `protobuf:"bytes,1,opt,name=base_run_id,json=baseRunId,proto3" json:"base_run_id,omitempty"`
+	CandidateRunId  string                    `protobuf:"bytes,2,opt,name=candidate_run_id,json=candidateRunId,proto3" json:"candidate_run_id,omitempty"`
+	Metrics         []*ReportMetricComparison `protobuf:"bytes,3,rep,name=metrics,proto3" json:"metrics,omitempty"`
+	Significant     bool                      `protobuf:"varint,4,opt,name=significant,proto3" json:"significant,omitempty"`
+	Hints           []string                  `protobuf:"bytes,5,rep,name=hints,proto3" json:"hints,omitempty"`
+	SuccessRateDiff float64                   `protobuf:"fixed64,6,opt,name=success_rate_diff,json=successRateDiff,proto3" json:"success_rate_diff,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ReportPairComparison) Reset() {
+	*x = ReportPairComparison{}
+	mi := &file_business_proto_msgTypes[266]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportPairComparison) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportPairComparison) ProtoMessage() {}
+
+func (x *ReportPairComparison) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[266]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportPairComparison.ProtoReflect.Descriptor instead.
+func (*ReportPairComparison) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{266}
+}
+
+func (x *ReportPairComparison) GetBaseRunId() string {
+	if x != nil {
+		return x.BaseRunId
+	}
+	return ""
+}
+
+func (x *ReportPairComparison) GetCandidateRunId() string {
+	if x != nil {
+		return x.CandidateRunId
+	}
+	return ""
+}
+
+func (x *ReportPairComparison) GetMetrics() []*ReportMetricComparison {
+	if x != nil {
+		return x.Metrics
+	}
+	return nil
+}
+
+func (x *ReportPairComparison) GetSignificant() bool {
+	if x != nil {
+		return x.Significant
+	}
+	return false
+}
+
+func (x *ReportPairComparison) GetHints() []string {
+	if x != nil {
+		return x.Hints
+	}
+	return nil
+}
+
+func (x *ReportPairComparison) GetSuccessRateDiff() float64 {
+	if x != nil {
+		return x.SuccessRateDiff
+	}
+	return 0
+}
+
+// 多轮对比结果
+//
+// [EN] Multi-run comparison result.
+type ReportComparison struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Runs          []*ReportMetricSummary  `protobuf:"bytes,1,rep,name=runs,proto3" json:"runs,omitempty"`
+	Pairs         []*ReportPairComparison `protobuf:"bytes,2,rep,name=pairs,proto3" json:"pairs,omitempty"`
+	Trend         CompareTrend            `protobuf:"varint,3,opt,name=trend,proto3,enum=stress.v1.CompareTrend" json:"trend,omitempty"`
+	Summary       string                  `protobuf:"bytes,4,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportComparison) Reset() {
+	*x = ReportComparison{}
+	mi := &file_business_proto_msgTypes[267]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportComparison) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportComparison) ProtoMessage() {}
+
+func (x *ReportComparison) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[267]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportComparison.ProtoReflect.Descriptor instead.
+func (*ReportComparison) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{267}
+}
+
+func (x *ReportComparison) GetRuns() []*ReportMetricSummary {
+	if x != nil {
+		return x.Runs
+	}
+	return nil
+}
+
+func (x *ReportComparison) GetPairs() []*ReportPairComparison {
+	if x != nil {
+		return x.Pairs
+	}
+	return nil
+}
+
+func (x *ReportComparison) GetTrend() CompareTrend {
+	if x != nil {
+		return x.Trend
+	}
+	return CompareTrend_COMPARE_TREND_UNSPECIFIED
+}
+
+func (x *ReportComparison) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+// 多轮对比响应
+//
+// [EN] Response of comparing run reports.
+type CompareReportsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Comparison    *ReportComparison      `protobuf:"bytes,1,opt,name=comparison,proto3" json:"comparison,omitempty"`
+	Markdown      string                 `protobuf:"bytes,2,opt,name=markdown,proto3" json:"markdown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareReportsResponse) Reset() {
+	*x = CompareReportsResponse{}
+	mi := &file_business_proto_msgTypes[268]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareReportsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareReportsResponse) ProtoMessage() {}
+
+func (x *CompareReportsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[268]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareReportsResponse.ProtoReflect.Descriptor instead.
+func (*CompareReportsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{268}
+}
+
+func (x *CompareReportsResponse) GetComparison() *ReportComparison {
+	if x != nil {
+		return x.Comparison
+	}
+	return nil
+}
+
+func (x *CompareReportsResponse) GetMarkdown() string {
+	if x != nil {
+		return x.Markdown
+	}
+	return ""
+}
+
+// 单个评分维度
+//
+// [EN] One review dimension score.
+type RequirementDimension struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Key           RequirementDimensionKey `protobuf:"varint,1,opt,name=key,proto3,enum=stress.v1.RequirementDimensionKey" json:"key,omitempty"`
+	Name          string                  `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Score         int32                   `protobuf:"varint,3,opt,name=score,proto3" json:"score,omitempty"`
+	Reason        string                  `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Suggestion    string                  `protobuf:"bytes,5,opt,name=suggestion,proto3" json:"suggestion,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequirementDimension) Reset() {
+	*x = RequirementDimension{}
+	mi := &file_business_proto_msgTypes[269]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequirementDimension) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequirementDimension) ProtoMessage() {}
+
+func (x *RequirementDimension) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[269]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequirementDimension.ProtoReflect.Descriptor instead.
+func (*RequirementDimension) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{269}
+}
+
+func (x *RequirementDimension) GetKey() RequirementDimensionKey {
+	if x != nil {
+		return x.Key
+	}
+	return RequirementDimensionKey_REQUIREMENT_DIMENSION_KEY_UNSPECIFIED
+}
+
+func (x *RequirementDimension) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RequirementDimension) GetScore() int32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *RequirementDimension) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *RequirementDimension) GetSuggestion() string {
+	if x != nil {
+		return x.Suggestion
+	}
+	return ""
+}
+
+// 从需求提取的测试点
+//
+// [EN] Test point extracted from a requirement.
+type RequirementTestPoint struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Id            string                   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title         string                   `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Type          RequirementTestPointType `protobuf:"varint,3,opt,name=type,proto3,enum=stress.v1.RequirementTestPointType" json:"type,omitempty"`
+	Priority      PriorityLevel            `protobuf:"varint,4,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`
+	Expected      string                   `protobuf:"bytes,5,opt,name=expected,proto3" json:"expected,omitempty"`
+	Source        string                   `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequirementTestPoint) Reset() {
+	*x = RequirementTestPoint{}
+	mi := &file_business_proto_msgTypes[270]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequirementTestPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequirementTestPoint) ProtoMessage() {}
+
+func (x *RequirementTestPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[270]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequirementTestPoint.ProtoReflect.Descriptor instead.
+func (*RequirementTestPoint) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{270}
+}
+
+func (x *RequirementTestPoint) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RequirementTestPoint) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *RequirementTestPoint) GetType() RequirementTestPointType {
+	if x != nil {
+		return x.Type
+	}
+	return RequirementTestPointType_REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED
+}
+
+func (x *RequirementTestPoint) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *RequirementTestPoint) GetExpected() string {
+	if x != nil {
+		return x.Expected
+	}
+	return ""
+}
+
+func (x *RequirementTestPoint) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+// 用例草稿步骤
+//
+// [EN] One step of a case draft.
+type RequirementDraftStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	Expected      string                 `protobuf:"bytes,2,opt,name=expected,proto3" json:"expected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequirementDraftStep) Reset() {
+	*x = RequirementDraftStep{}
+	mi := &file_business_proto_msgTypes[271]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequirementDraftStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequirementDraftStep) ProtoMessage() {}
+
+func (x *RequirementDraftStep) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[271]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequirementDraftStep.ProtoReflect.Descriptor instead.
+func (*RequirementDraftStep) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{271}
+}
+
+func (x *RequirementDraftStep) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *RequirementDraftStep) GetExpected() string {
+	if x != nil {
+		return x.Expected
+	}
+	return ""
+}
+
+// 由测试点生成的用例草稿
+//
+// [EN] Case draft generated from a test point.
+type RequirementCaseDraft struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Id            string                  `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TestPointId   string                  `protobuf:"bytes,2,opt,name=test_point_id,json=testPointId,proto3" json:"test_point_id,omitempty"`
+	Name          string                  `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                  `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	TestType      CaseTestType            `protobuf:"varint,5,opt,name=test_type,json=testType,proto3,enum=stress.v1.CaseTestType" json:"test_type,omitempty"`
+	Priority      PriorityLevel           `protobuf:"varint,6,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`
+	Suite         string                  `protobuf:"bytes,7,opt,name=suite,proto3" json:"suite,omitempty"`
+	ReviewStatus  ReviewStatus            `protobuf:"varint,8,opt,name=review_status,json=reviewStatus,proto3,enum=stress.v1.ReviewStatus" json:"review_status,omitempty"`
+	Steps         []*RequirementDraftStep `protobuf:"bytes,9,rep,name=steps,proto3" json:"steps,omitempty"`
+	Config        string                  `protobuf:"bytes,10,opt,name=config,proto3" json:"config,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequirementCaseDraft) Reset() {
+	*x = RequirementCaseDraft{}
+	mi := &file_business_proto_msgTypes[272]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequirementCaseDraft) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequirementCaseDraft) ProtoMessage() {}
+
+func (x *RequirementCaseDraft) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[272]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequirementCaseDraft.ProtoReflect.Descriptor instead.
+func (*RequirementCaseDraft) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{272}
+}
+
+func (x *RequirementCaseDraft) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RequirementCaseDraft) GetTestPointId() string {
+	if x != nil {
+		return x.TestPointId
+	}
+	return ""
+}
+
+func (x *RequirementCaseDraft) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RequirementCaseDraft) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *RequirementCaseDraft) GetTestType() CaseTestType {
+	if x != nil {
+		return x.TestType
+	}
+	return CaseTestType_CASE_TEST_TYPE_UNSPECIFIED
+}
+
+func (x *RequirementCaseDraft) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *RequirementCaseDraft) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+func (x *RequirementCaseDraft) GetReviewStatus() ReviewStatus {
+	if x != nil {
+		return x.ReviewStatus
+	}
+	return ReviewStatus_REVIEW_STATUS_UNSPECIFIED
+}
+
+func (x *RequirementCaseDraft) GetSteps() []*RequirementDraftStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+func (x *RequirementCaseDraft) GetConfig() string {
+	if x != nil {
+		return x.Config
+	}
+	return ""
+}
+
+// 一次需求评审结果
+//
+// [EN] One requirement review record.
+type RequirementReview struct {
+	state          protoimpl.MessageState  `protogen:"open.v1"`
+	Id             string                  `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Title          string                  `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Requirement    string                  `protobuf:"bytes,3,opt,name=requirement,proto3" json:"requirement,omitempty"`
+	Dimensions     []*RequirementDimension `protobuf:"bytes,4,rep,name=dimensions,proto3" json:"dimensions,omitempty"`
+	TotalScore     int32                   `protobuf:"varint,5,opt,name=total_score,json=totalScore,proto3" json:"total_score,omitempty"`
+	Grade          RequirementGrade        `protobuf:"varint,6,opt,name=grade,proto3,enum=stress.v1.RequirementGrade" json:"grade,omitempty"`
+	TestPoints     []*RequirementTestPoint `protobuf:"bytes,7,rep,name=test_points,json=testPoints,proto3" json:"test_points,omitempty"`
+	Drafts         []*RequirementCaseDraft `protobuf:"bytes,8,rep,name=drafts,proto3" json:"drafts,omitempty"`
+	Status         RequirementStatus       `protobuf:"varint,9,opt,name=status,proto3,enum=stress.v1.RequirementStatus" json:"status,omitempty"`
+	ConvertedCases []string                `protobuf:"bytes,10,rep,name=converted_cases,json=convertedCases,proto3" json:"converted_cases,omitempty"`
+	CreatedAt      *timestamppb.Timestamp  `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt      *timestamppb.Timestamp  `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RequirementReview) Reset() {
+	*x = RequirementReview{}
+	mi := &file_business_proto_msgTypes[273]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequirementReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequirementReview) ProtoMessage() {}
+
+func (x *RequirementReview) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[273]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequirementReview.ProtoReflect.Descriptor instead.
+func (*RequirementReview) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{273}
+}
+
+func (x *RequirementReview) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RequirementReview) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *RequirementReview) GetRequirement() string {
+	if x != nil {
+		return x.Requirement
+	}
+	return ""
+}
+
+func (x *RequirementReview) GetDimensions() []*RequirementDimension {
+	if x != nil {
+		return x.Dimensions
+	}
+	return nil
+}
+
+func (x *RequirementReview) GetTotalScore() int32 {
+	if x != nil {
+		return x.TotalScore
+	}
+	return 0
+}
+
+func (x *RequirementReview) GetGrade() RequirementGrade {
+	if x != nil {
+		return x.Grade
+	}
+	return RequirementGrade_REQUIREMENT_GRADE_UNSPECIFIED
+}
+
+func (x *RequirementReview) GetTestPoints() []*RequirementTestPoint {
+	if x != nil {
+		return x.TestPoints
+	}
+	return nil
+}
+
+func (x *RequirementReview) GetDrafts() []*RequirementCaseDraft {
+	if x != nil {
+		return x.Drafts
+	}
+	return nil
+}
+
+func (x *RequirementReview) GetStatus() RequirementStatus {
+	if x != nil {
+		return x.Status
+	}
+	return RequirementStatus_REQUIREMENT_STATUS_UNSPECIFIED
+}
+
+func (x *RequirementReview) GetConvertedCases() []string {
+	if x != nil {
+		return x.ConvertedCases
+	}
+	return nil
+}
+
+func (x *RequirementReview) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *RequirementReview) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// 需求评审列表请求
+//
+// [EN] Request to list requirement reviews.
+type ListRequirementsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"` // 返回条数上限 | [EN] max entries
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRequirementsRequest) Reset() {
+	*x = ListRequirementsRequest{}
+	mi := &file_business_proto_msgTypes[274]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRequirementsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRequirementsRequest) ProtoMessage() {}
+
+func (x *ListRequirementsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[274]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRequirementsRequest.ProtoReflect.Descriptor instead.
+func (*ListRequirementsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{274}
+}
+
+func (x *ListRequirementsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+// 需求评审列表响应
+//
+// [EN] Response listing requirement reviews.
+type ListRequirementsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reviews       []*RequirementReview   `protobuf:"bytes,1,rep,name=reviews,proto3" json:"reviews,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRequirementsResponse) Reset() {
+	*x = ListRequirementsResponse{}
+	mi := &file_business_proto_msgTypes[275]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRequirementsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRequirementsResponse) ProtoMessage() {}
+
+func (x *ListRequirementsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[275]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRequirementsResponse.ProtoReflect.Descriptor instead.
+func (*ListRequirementsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{275}
+}
+
+func (x *ListRequirementsResponse) GetReviews() []*RequirementReview {
+	if x != nil {
+		return x.Reviews
+	}
+	return nil
+}
+
+// 提交需求评审请求
+//
+// [EN] Request to review a requirement.
+type CreateRequirementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`             // 需求标题 | [EN] requirement title
+	Requirement   string                 `protobuf:"bytes,2,opt,name=requirement,proto3" json:"requirement,omitempty"` // 需求正文 | [EN] requirement text
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRequirementRequest) Reset() {
+	*x = CreateRequirementRequest{}
+	mi := &file_business_proto_msgTypes[276]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRequirementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRequirementRequest) ProtoMessage() {}
+
+func (x *CreateRequirementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[276]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRequirementRequest.ProtoReflect.Descriptor instead.
+func (*CreateRequirementRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{276}
+}
+
+func (x *CreateRequirementRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CreateRequirementRequest) GetRequirement() string {
+	if x != nil {
+		return x.Requirement
+	}
+	return ""
+}
+
+// 提交需求评审响应
+//
+// [EN] Response of reviewing a requirement.
+type CreateRequirementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Review        *RequirementReview     `protobuf:"bytes,2,opt,name=review,proto3" json:"review,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRequirementResponse) Reset() {
+	*x = CreateRequirementResponse{}
+	mi := &file_business_proto_msgTypes[277]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRequirementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRequirementResponse) ProtoMessage() {}
+
+func (x *CreateRequirementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[277]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRequirementResponse.ProtoReflect.Descriptor instead.
+func (*CreateRequirementResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{277}
+}
+
+func (x *CreateRequirementResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CreateRequirementResponse) GetReview() *RequirementReview {
+	if x != nil {
+		return x.Review
+	}
+	return nil
+}
+
+// 需求评审详情请求
+//
+// [EN] Request to get one requirement review.
+type GetRequirementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRequirementRequest) Reset() {
+	*x = GetRequirementRequest{}
+	mi := &file_business_proto_msgTypes[278]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRequirementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRequirementRequest) ProtoMessage() {}
+
+func (x *GetRequirementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[278]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRequirementRequest.ProtoReflect.Descriptor instead.
+func (*GetRequirementRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{278}
+}
+
+func (x *GetRequirementRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// 需求评审详情响应
+//
+// [EN] Response with one requirement review.
+type GetRequirementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Review        *RequirementReview     `protobuf:"bytes,1,opt,name=review,proto3" json:"review,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRequirementResponse) Reset() {
+	*x = GetRequirementResponse{}
+	mi := &file_business_proto_msgTypes[279]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRequirementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRequirementResponse) ProtoMessage() {}
+
+func (x *GetRequirementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[279]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRequirementResponse.ProtoReflect.Descriptor instead.
+func (*GetRequirementResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{279}
+}
+
+func (x *GetRequirementResponse) GetReview() *RequirementReview {
+	if x != nil {
+		return x.Review
+	}
+	return nil
+}
+
+// 删除需求评审请求
+//
+// [EN] Request to delete a requirement review.
+type DeleteRequirementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRequirementRequest) Reset() {
+	*x = DeleteRequirementRequest{}
+	mi := &file_business_proto_msgTypes[280]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRequirementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRequirementRequest) ProtoMessage() {}
+
+func (x *DeleteRequirementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[280]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRequirementRequest.ProtoReflect.Descriptor instead.
+func (*DeleteRequirementRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{280}
+}
+
+func (x *DeleteRequirementRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// 删除需求评审响应
+//
+// [EN] Response of deleting a requirement review.
+type DeleteRequirementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRequirementResponse) Reset() {
+	*x = DeleteRequirementResponse{}
+	mi := &file_business_proto_msgTypes[281]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRequirementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRequirementResponse) ProtoMessage() {}
+
+func (x *DeleteRequirementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[281]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRequirementResponse.ProtoReflect.Descriptor instead.
+func (*DeleteRequirementResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{281}
+}
+
+func (x *DeleteRequirementResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 草稿转正式用例请求
+//
+// [EN] Request to convert requirement drafts into formal cases.
+type ConvertRequirementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                             // 评审 ID | [EN] review ID
+	DraftIds      []string               `protobuf:"bytes,2,rep,name=draft_ids,json=draftIds,proto3" json:"draft_ids,omitempty"` // 指定草稿子集，空表示全部 | [EN] draft subset, empty means all
+	FolderId      string                 `protobuf:"bytes,3,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"` // 目标目录 ID | [EN] target folder ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConvertRequirementRequest) Reset() {
+	*x = ConvertRequirementRequest{}
+	mi := &file_business_proto_msgTypes[282]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConvertRequirementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConvertRequirementRequest) ProtoMessage() {}
+
+func (x *ConvertRequirementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[282]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConvertRequirementRequest.ProtoReflect.Descriptor instead.
+func (*ConvertRequirementRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{282}
+}
+
+func (x *ConvertRequirementRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ConvertRequirementRequest) GetDraftIds() []string {
+	if x != nil {
+		return x.DraftIds
+	}
+	return nil
+}
+
+func (x *ConvertRequirementRequest) GetFolderId() string {
+	if x != nil {
+		return x.FolderId
+	}
+	return ""
+}
+
+// 转换生成的一条用例
+//
+// [EN] One case created from a draft.
+type ConvertedRequirementCase struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Priority      PriorityLevel          `protobuf:"varint,3,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`
+	Suite         string                 `protobuf:"bytes,4,opt,name=suite,proto3" json:"suite,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConvertedRequirementCase) Reset() {
+	*x = ConvertedRequirementCase{}
+	mi := &file_business_proto_msgTypes[283]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConvertedRequirementCase) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConvertedRequirementCase) ProtoMessage() {}
+
+func (x *ConvertedRequirementCase) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[283]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConvertedRequirementCase.ProtoReflect.Descriptor instead.
+func (*ConvertedRequirementCase) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{283}
+}
+
+func (x *ConvertedRequirementCase) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *ConvertedRequirementCase) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConvertedRequirementCase) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *ConvertedRequirementCase) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+// 草稿转正式用例响应
+//
+// [EN] Response of converting requirement drafts.
+type ConvertRequirementResponse struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Ok            bool                        `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Created       []*ConvertedRequirementCase `protobuf:"bytes,2,rep,name=created,proto3" json:"created,omitempty"`
+	Review        *RequirementReview          `protobuf:"bytes,3,opt,name=review,proto3" json:"review,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConvertRequirementResponse) Reset() {
+	*x = ConvertRequirementResponse{}
+	mi := &file_business_proto_msgTypes[284]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConvertRequirementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConvertRequirementResponse) ProtoMessage() {}
+
+func (x *ConvertRequirementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[284]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConvertRequirementResponse.ProtoReflect.Descriptor instead.
+func (*ConvertRequirementResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{284}
+}
+
+func (x *ConvertRequirementResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ConvertRequirementResponse) GetCreated() []*ConvertedRequirementCase {
+	if x != nil {
+		return x.Created
+	}
+	return nil
+}
+
+func (x *ConvertRequirementResponse) GetReview() *RequirementReview {
+	if x != nil {
+		return x.Review
+	}
+	return nil
+}
+
+// 用例资产条目
+//
+// [EN] Case asset entry.
+type CaseAsset struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	TestType      CaseTestType           `protobuf:"varint,4,opt,name=test_type,json=testType,proto3,enum=stress.v1.CaseTestType" json:"test_type,omitempty"`
+	Priority      PriorityLevel          `protobuf:"varint,5,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`
+	Suite         string                 `protobuf:"bytes,6,opt,name=suite,proto3" json:"suite,omitempty"`
+	ReviewStatus  ReviewStatus           `protobuf:"varint,7,opt,name=review_status,json=reviewStatus,proto3,enum=stress.v1.ReviewStatus" json:"review_status,omitempty"`
+	Owner         string                 `protobuf:"bytes,8,opt,name=owner,proto3" json:"owner,omitempty"`
+	Tags          []string               `protobuf:"bytes,9,rep,name=tags,proto3" json:"tags,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CaseAsset) Reset() {
+	*x = CaseAsset{}
+	mi := &file_business_proto_msgTypes[285]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CaseAsset) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CaseAsset) ProtoMessage() {}
+
+func (x *CaseAsset) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[285]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CaseAsset.ProtoReflect.Descriptor instead.
+func (*CaseAsset) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{285}
+}
+
+func (x *CaseAsset) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CaseAsset) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CaseAsset) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *CaseAsset) GetTestType() CaseTestType {
+	if x != nil {
+		return x.TestType
+	}
+	return CaseTestType_CASE_TEST_TYPE_UNSPECIFIED
+}
+
+func (x *CaseAsset) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *CaseAsset) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+func (x *CaseAsset) GetReviewStatus() ReviewStatus {
+	if x != nil {
+		return x.ReviewStatus
+	}
+	return ReviewStatus_REVIEW_STATUS_UNSPECIFIED
+}
+
+func (x *CaseAsset) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *CaseAsset) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *CaseAsset) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// 用例资产列表请求
+//
+// [EN] Request to list case assets.
+type ListCaseAssetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Suite         string                 `protobuf:"bytes,1,opt,name=suite,proto3" json:"suite,omitempty"`                                                    // 套件过滤 | [EN] suite filter
+	Priority      PriorityLevel          `protobuf:"varint,2,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`                // 优先级过滤 | [EN] priority filter
+	TestType      CaseTestType           `protobuf:"varint,3,opt,name=test_type,json=testType,proto3,enum=stress.v1.CaseTestType" json:"test_type,omitempty"` // 测试类型过滤 | [EN] test type filter
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCaseAssetsRequest) Reset() {
+	*x = ListCaseAssetsRequest{}
+	mi := &file_business_proto_msgTypes[286]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCaseAssetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCaseAssetsRequest) ProtoMessage() {}
+
+func (x *ListCaseAssetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[286]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCaseAssetsRequest.ProtoReflect.Descriptor instead.
+func (*ListCaseAssetsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{286}
+}
+
+func (x *ListCaseAssetsRequest) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+func (x *ListCaseAssetsRequest) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *ListCaseAssetsRequest) GetTestType() CaseTestType {
+	if x != nil {
+		return x.TestType
+	}
+	return CaseTestType_CASE_TEST_TYPE_UNSPECIFIED
+}
+
+// 用例资产列表响应
+//
+// [EN] Response listing case assets.
+type ListCaseAssetsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cases         []*CaseAsset           `protobuf:"bytes,1,rep,name=cases,proto3" json:"cases,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCaseAssetsResponse) Reset() {
+	*x = ListCaseAssetsResponse{}
+	mi := &file_business_proto_msgTypes[287]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCaseAssetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCaseAssetsResponse) ProtoMessage() {}
+
+func (x *ListCaseAssetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[287]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCaseAssetsResponse.ProtoReflect.Descriptor instead.
+func (*ListCaseAssetsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{287}
+}
+
+func (x *ListCaseAssetsResponse) GetCases() []*CaseAsset {
+	if x != nil {
+		return x.Cases
+	}
+	return nil
+}
+
+// 更新用例资产属性请求
+//
+// [EN] Request to update case asset attributes.
+type UpdateCaseAssetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	TestType      CaseTestType           `protobuf:"varint,2,opt,name=test_type,json=testType,proto3,enum=stress.v1.CaseTestType" json:"test_type,omitempty"`
+	Priority      PriorityLevel          `protobuf:"varint,3,opt,name=priority,proto3,enum=stress.v1.PriorityLevel" json:"priority,omitempty"`
+	Suite         string                 `protobuf:"bytes,4,opt,name=suite,proto3" json:"suite,omitempty"`
+	ReviewStatus  ReviewStatus           `protobuf:"varint,5,opt,name=review_status,json=reviewStatus,proto3,enum=stress.v1.ReviewStatus" json:"review_status,omitempty"`
+	Owner         string                 `protobuf:"bytes,6,opt,name=owner,proto3" json:"owner,omitempty"`
+	Tags          []string               `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCaseAssetRequest) Reset() {
+	*x = UpdateCaseAssetRequest{}
+	mi := &file_business_proto_msgTypes[288]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCaseAssetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCaseAssetRequest) ProtoMessage() {}
+
+func (x *UpdateCaseAssetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[288]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCaseAssetRequest.ProtoReflect.Descriptor instead.
+func (*UpdateCaseAssetRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{288}
+}
+
+func (x *UpdateCaseAssetRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *UpdateCaseAssetRequest) GetTestType() CaseTestType {
+	if x != nil {
+		return x.TestType
+	}
+	return CaseTestType_CASE_TEST_TYPE_UNSPECIFIED
+}
+
+func (x *UpdateCaseAssetRequest) GetPriority() PriorityLevel {
+	if x != nil {
+		return x.Priority
+	}
+	return PriorityLevel_PRIORITY_LEVEL_UNSPECIFIED
+}
+
+func (x *UpdateCaseAssetRequest) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+func (x *UpdateCaseAssetRequest) GetReviewStatus() ReviewStatus {
+	if x != nil {
+		return x.ReviewStatus
+	}
+	return ReviewStatus_REVIEW_STATUS_UNSPECIFIED
+}
+
+func (x *UpdateCaseAssetRequest) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *UpdateCaseAssetRequest) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+// 更新用例资产属性响应
+//
+// [EN] Response of updating case asset attributes.
+type UpdateCaseAssetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Case          *CaseAsset             `protobuf:"bytes,2,opt,name=case,proto3" json:"case,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCaseAssetResponse) Reset() {
+	*x = UpdateCaseAssetResponse{}
+	mi := &file_business_proto_msgTypes[289]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCaseAssetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCaseAssetResponse) ProtoMessage() {}
+
+func (x *UpdateCaseAssetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[289]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCaseAssetResponse.ProtoReflect.Descriptor instead.
+func (*UpdateCaseAssetResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{289}
+}
+
+func (x *UpdateCaseAssetResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *UpdateCaseAssetResponse) GetCase() *CaseAsset {
+	if x != nil {
+		return x.Case
+	}
+	return nil
+}
+
+// 用例资产 CSV 导出请求
+//
+// [EN] Request to export case assets as CSV.
+type ExportCaseAssetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Suite         string                 `protobuf:"bytes,1,opt,name=suite,proto3" json:"suite,omitempty"` // 套件过滤 | [EN] suite filter
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExportCaseAssetsRequest) Reset() {
+	*x = ExportCaseAssetsRequest{}
+	mi := &file_business_proto_msgTypes[290]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExportCaseAssetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExportCaseAssetsRequest) ProtoMessage() {}
+
+func (x *ExportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[290]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExportCaseAssetsRequest.ProtoReflect.Descriptor instead.
+func (*ExportCaseAssetsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{290}
+}
+
+func (x *ExportCaseAssetsRequest) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+// 用例资产 CSV 导入请求
+//
+// [EN] Request to import case assets from CSV.
+type ImportCaseAssetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Csv           string                 `protobuf:"bytes,1,opt,name=csv,proto3" json:"csv,omitempty"`                           // CSV 正文 | [EN] CSV content
+	FolderId      string                 `protobuf:"bytes,2,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"` // 目标目录 ID | [EN] target folder ID
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportCaseAssetsRequest) Reset() {
+	*x = ImportCaseAssetsRequest{}
+	mi := &file_business_proto_msgTypes[291]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportCaseAssetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportCaseAssetsRequest) ProtoMessage() {}
+
+func (x *ImportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[291]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportCaseAssetsRequest.ProtoReflect.Descriptor instead.
+func (*ImportCaseAssetsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{291}
+}
+
+func (x *ImportCaseAssetsRequest) GetCsv() string {
+	if x != nil {
+		return x.Csv
+	}
+	return ""
+}
+
+func (x *ImportCaseAssetsRequest) GetFolderId() string {
+	if x != nil {
+		return x.FolderId
+	}
+	return ""
+}
+
+// 用例资产 CSV 导入响应
+//
+// [EN] Response of importing case assets from CSV.
+type ImportCaseAssetsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Imported      []string               `protobuf:"bytes,2,rep,name=imported,proto3" json:"imported,omitempty"` // 导入成功的用例 ID | [EN] created case IDs
+	Errors        []string               `protobuf:"bytes,3,rep,name=errors,proto3" json:"errors,omitempty"`     // 行级错误说明 | [EN] row-level errors
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportCaseAssetsResponse) Reset() {
+	*x = ImportCaseAssetsResponse{}
+	mi := &file_business_proto_msgTypes[292]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportCaseAssetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportCaseAssetsResponse) ProtoMessage() {}
+
+func (x *ImportCaseAssetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[292]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportCaseAssetsResponse.ProtoReflect.Descriptor instead.
+func (*ImportCaseAssetsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{292}
+}
+
+func (x *ImportCaseAssetsResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ImportCaseAssetsResponse) GetImported() []string {
+	if x != nil {
+		return x.Imported
+	}
+	return nil
+}
+
+func (x *ImportCaseAssetsResponse) GetErrors() []string {
+	if x != nil {
+		return x.Errors
+	}
+	return nil
+}
+
+// 趋势上的一个点
+//
+// [EN] One point on a plan trend.
+type PlanTrendPoint struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TaskId         string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	State          PlanTrendPointState    `protobuf:"varint,2,opt,name=state,proto3,enum=stress.v1.PlanTrendPointState" json:"state,omitempty"`
+	At             *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	TotalRequests  uint64                 `protobuf:"varint,4,opt,name=total_requests,json=totalRequests,proto3" json:"total_requests,omitempty"`
+	FailedRequests uint64                 `protobuf:"varint,5,opt,name=failed_requests,json=failedRequests,proto3" json:"failed_requests,omitempty"`
+	SuccessRate    float64                `protobuf:"fixed64,6,opt,name=success_rate,json=successRate,proto3" json:"success_rate,omitempty"`
+	Qps            float64                `protobuf:"fixed64,7,opt,name=qps,proto3" json:"qps,omitempty"`
+	P95Ms          float64                `protobuf:"fixed64,8,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`
+	P99Ms          float64                `protobuf:"fixed64,9,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`
+	TopErrors      []string               `protobuf:"bytes,10,rep,name=top_errors,json=topErrors,proto3" json:"top_errors,omitempty"`
+	GoalStatus     GoalStatus             `protobuf:"varint,11,opt,name=goal_status,json=goalStatus,proto3,enum=stress.v1.GoalStatus" json:"goal_status,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PlanTrendPoint) Reset() {
+	*x = PlanTrendPoint{}
+	mi := &file_business_proto_msgTypes[293]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanTrendPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanTrendPoint) ProtoMessage() {}
+
+func (x *PlanTrendPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[293]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanTrendPoint.ProtoReflect.Descriptor instead.
+func (*PlanTrendPoint) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{293}
+}
+
+func (x *PlanTrendPoint) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *PlanTrendPoint) GetState() PlanTrendPointState {
+	if x != nil {
+		return x.State
+	}
+	return PlanTrendPointState_PLAN_TREND_POINT_STATE_UNSPECIFIED
+}
+
+func (x *PlanTrendPoint) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *PlanTrendPoint) GetTotalRequests() uint64 {
+	if x != nil {
+		return x.TotalRequests
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetFailedRequests() uint64 {
+	if x != nil {
+		return x.FailedRequests
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetSuccessRate() float64 {
+	if x != nil {
+		return x.SuccessRate
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetQps() float64 {
+	if x != nil {
+		return x.Qps
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetP95Ms() float64 {
+	if x != nil {
+		return x.P95Ms
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetP99Ms() float64 {
+	if x != nil {
+		return x.P99Ms
+	}
+	return 0
+}
+
+func (x *PlanTrendPoint) GetTopErrors() []string {
+	if x != nil {
+		return x.TopErrors
+	}
+	return nil
+}
+
+func (x *PlanTrendPoint) GetGoalStatus() GoalStatus {
+	if x != nil {
+		return x.GoalStatus
+	}
+	return GoalStatus_GOAL_STATUS_UNSPECIFIED
+}
+
+// 趋势汇总
+//
+// [EN] Plan trend summary.
+type PlanTrendSummary struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Points         int32                  `protobuf:"varint,1,opt,name=points,proto3" json:"points,omitempty"`
+	AvgSuccessRate float64                `protobuf:"fixed64,2,opt,name=avg_success_rate,json=avgSuccessRate,proto3" json:"avg_success_rate,omitempty"`
+	AvgQps         float64                `protobuf:"fixed64,3,opt,name=avg_qps,json=avgQps,proto3" json:"avg_qps,omitempty"`
+	AvgP95Ms       float64                `protobuf:"fixed64,4,opt,name=avg_p95_ms,json=avgP95Ms,proto3" json:"avg_p95_ms,omitempty"`
+	FailedRuns     int32                  `protobuf:"varint,5,opt,name=failed_runs,json=failedRuns,proto3" json:"failed_runs,omitempty"`
+	TopErrors      []string               `protobuf:"bytes,6,rep,name=top_errors,json=topErrors,proto3" json:"top_errors,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PlanTrendSummary) Reset() {
+	*x = PlanTrendSummary{}
+	mi := &file_business_proto_msgTypes[294]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanTrendSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanTrendSummary) ProtoMessage() {}
+
+func (x *PlanTrendSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[294]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanTrendSummary.ProtoReflect.Descriptor instead.
+func (*PlanTrendSummary) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{294}
+}
+
+func (x *PlanTrendSummary) GetPoints() int32 {
+	if x != nil {
+		return x.Points
+	}
+	return 0
+}
+
+func (x *PlanTrendSummary) GetAvgSuccessRate() float64 {
+	if x != nil {
+		return x.AvgSuccessRate
+	}
+	return 0
+}
+
+func (x *PlanTrendSummary) GetAvgQps() float64 {
+	if x != nil {
+		return x.AvgQps
+	}
+	return 0
+}
+
+func (x *PlanTrendSummary) GetAvgP95Ms() float64 {
+	if x != nil {
+		return x.AvgP95Ms
+	}
+	return 0
+}
+
+func (x *PlanTrendSummary) GetFailedRuns() int32 {
+	if x != nil {
+		return x.FailedRuns
+	}
+	return 0
+}
+
+func (x *PlanTrendSummary) GetTopErrors() []string {
+	if x != nil {
+		return x.TopErrors
+	}
+	return nil
+}
+
+// 计划运行趋势请求
+//
+// [EN] Request for a plan's recent run trend.
+type GetPlanTrendRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PlanId        string                 `protobuf:"bytes,1,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"` // 计划 ID | [EN] plan ID
+	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`                // 最近运行条数 | [EN] recent run count
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPlanTrendRequest) Reset() {
+	*x = GetPlanTrendRequest{}
+	mi := &file_business_proto_msgTypes[295]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlanTrendRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlanTrendRequest) ProtoMessage() {}
+
+func (x *GetPlanTrendRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[295]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlanTrendRequest.ProtoReflect.Descriptor instead.
+func (*GetPlanTrendRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{295}
+}
+
+func (x *GetPlanTrendRequest) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *GetPlanTrendRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+// 计划运行趋势响应
+//
+// [EN] Response with recent run trend points and summary.
+type GetPlanTrendResponse struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	PlanId              string                 `protobuf:"bytes,1,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	PlanName            string                 `protobuf:"bytes,2,opt,name=plan_name,json=planName,proto3" json:"plan_name,omitempty"`
+	Enabled             bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	NextRunAt           *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=next_run_at,json=nextRunAt,proto3" json:"next_run_at,omitempty"`
+	LastRunAt           *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=last_run_at,json=lastRunAt,proto3" json:"last_run_at,omitempty"`
+	LastError           string                 `protobuf:"bytes,6,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	ConsecutiveFailures int32                  `protobuf:"varint,7,opt,name=consecutive_failures,json=consecutiveFailures,proto3" json:"consecutive_failures,omitempty"`
+	PausedReason        string                 `protobuf:"bytes,8,opt,name=paused_reason,json=pausedReason,proto3" json:"paused_reason,omitempty"`
+	Points              []*PlanTrendPoint      `protobuf:"bytes,9,rep,name=points,proto3" json:"points,omitempty"`
+	Summary             *PlanTrendSummary      `protobuf:"bytes,10,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *GetPlanTrendResponse) Reset() {
+	*x = GetPlanTrendResponse{}
+	mi := &file_business_proto_msgTypes[296]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlanTrendResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlanTrendResponse) ProtoMessage() {}
+
+func (x *GetPlanTrendResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[296]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlanTrendResponse.ProtoReflect.Descriptor instead.
+func (*GetPlanTrendResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{296}
+}
+
+func (x *GetPlanTrendResponse) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *GetPlanTrendResponse) GetPlanName() string {
+	if x != nil {
+		return x.PlanName
+	}
+	return ""
+}
+
+func (x *GetPlanTrendResponse) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GetPlanTrendResponse) GetNextRunAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.NextRunAt
+	}
+	return nil
+}
+
+func (x *GetPlanTrendResponse) GetLastRunAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastRunAt
+	}
+	return nil
+}
+
+func (x *GetPlanTrendResponse) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *GetPlanTrendResponse) GetConsecutiveFailures() int32 {
+	if x != nil {
+		return x.ConsecutiveFailures
+	}
+	return 0
+}
+
+func (x *GetPlanTrendResponse) GetPausedReason() string {
+	if x != nil {
+		return x.PausedReason
+	}
+	return ""
+}
+
+func (x *GetPlanTrendResponse) GetPoints() []*PlanTrendPoint {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *GetPlanTrendResponse) GetSummary() *PlanTrendSummary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+// 确定性回归规格
+//
+// [EN] Deterministic regression spec.
+type RegressionSpec struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	SourceRunId    string                 `protobuf:"bytes,3,opt,name=source_run_id,json=sourceRunId,proto3" json:"source_run_id,omitempty"`
+	EvidenceLevel  EvidenceLevel          `protobuf:"varint,4,opt,name=evidence_level,json=evidenceLevel,proto3,enum=stress.v1.EvidenceLevel" json:"evidence_level,omitempty"`
+	Method         string                 `protobuf:"bytes,5,opt,name=method,proto3" json:"method,omitempty"`
+	Url            string                 `protobuf:"bytes,6,opt,name=url,proto3" json:"url,omitempty"`
+	Headers        map[string]string      `protobuf:"bytes,7,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Body           string                 `protobuf:"bytes,8,opt,name=body,proto3" json:"body,omitempty"`
+	ExpectedStatus int32                  `protobuf:"varint,9,opt,name=expected_status,json=expectedStatus,proto3" json:"expected_status,omitempty"`
+	ErrorMsg       string                 `protobuf:"bytes,10,opt,name=error_msg,json=errorMsg,proto3" json:"error_msg,omitempty"`
+	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RegressionSpec) Reset() {
+	*x = RegressionSpec{}
+	mi := &file_business_proto_msgTypes[297]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegressionSpec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegressionSpec) ProtoMessage() {}
+
+func (x *RegressionSpec) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[297]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegressionSpec.ProtoReflect.Descriptor instead.
+func (*RegressionSpec) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{297}
+}
+
+func (x *RegressionSpec) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetSourceRunId() string {
+	if x != nil {
+		return x.SourceRunId
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetEvidenceLevel() EvidenceLevel {
+	if x != nil {
+		return x.EvidenceLevel
+	}
+	return EvidenceLevel_EVIDENCE_LEVEL_UNSPECIFIED
+}
+
+func (x *RegressionSpec) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetHeaders() map[string]string {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *RegressionSpec) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetExpectedStatus() int32 {
+	if x != nil {
+		return x.ExpectedStatus
+	}
+	return 0
+}
+
+func (x *RegressionSpec) GetErrorMsg() string {
+	if x != nil {
+		return x.ErrorMsg
+	}
+	return ""
+}
+
+func (x *RegressionSpec) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// 一次重放结果
+//
+// [EN] Result of replaying a regression spec.
+type RegressionReplayResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SpecId         string                 `protobuf:"bytes,1,opt,name=spec_id,json=specId,proto3" json:"spec_id,omitempty"`
+	Passed         bool                   `protobuf:"varint,2,opt,name=passed,proto3" json:"passed,omitempty"`
+	StatusCode     int32                  `protobuf:"varint,3,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	ExpectedStatus int32                  `protobuf:"varint,4,opt,name=expected_status,json=expectedStatus,proto3" json:"expected_status,omitempty"`
+	ElapsedMs      int64                  `protobuf:"varint,5,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
+	BodySnippet    string                 `protobuf:"bytes,6,opt,name=body_snippet,json=bodySnippet,proto3" json:"body_snippet,omitempty"`
+	Error          string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	ReplayedAt     string                 `protobuf:"bytes,8,opt,name=replayed_at,json=replayedAt,proto3" json:"replayed_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RegressionReplayResult) Reset() {
+	*x = RegressionReplayResult{}
+	mi := &file_business_proto_msgTypes[298]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegressionReplayResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegressionReplayResult) ProtoMessage() {}
+
+func (x *RegressionReplayResult) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[298]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegressionReplayResult.ProtoReflect.Descriptor instead.
+func (*RegressionReplayResult) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{298}
+}
+
+func (x *RegressionReplayResult) GetSpecId() string {
+	if x != nil {
+		return x.SpecId
+	}
+	return ""
+}
+
+func (x *RegressionReplayResult) GetPassed() bool {
+	if x != nil {
+		return x.Passed
+	}
+	return false
+}
+
+func (x *RegressionReplayResult) GetStatusCode() int32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+func (x *RegressionReplayResult) GetExpectedStatus() int32 {
+	if x != nil {
+		return x.ExpectedStatus
+	}
+	return 0
+}
+
+func (x *RegressionReplayResult) GetElapsedMs() int64 {
+	if x != nil {
+		return x.ElapsedMs
+	}
+	return 0
+}
+
+func (x *RegressionReplayResult) GetBodySnippet() string {
+	if x != nil {
+		return x.BodySnippet
+	}
+	return ""
+}
+
+func (x *RegressionReplayResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *RegressionReplayResult) GetReplayedAt() string {
+	if x != nil {
+		return x.ReplayedAt
+	}
+	return ""
+}
+
+// 报告证据分级统计
+//
+// [EN] Evidence level counts of a report.
+type EvidenceLevels struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	L1            int32                  `protobuf:"varint,1,opt,name=l1,proto3" json:"l1,omitempty"`
+	L2            int32                  `protobuf:"varint,2,opt,name=l2,proto3" json:"l2,omitempty"`
+	L3            int32                  `protobuf:"varint,3,opt,name=l3,proto3" json:"l3,omitempty"`
+	L4            int32                  `protobuf:"varint,4,opt,name=l4,proto3" json:"l4,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EvidenceLevels) Reset() {
+	*x = EvidenceLevels{}
+	mi := &file_business_proto_msgTypes[299]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvidenceLevels) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvidenceLevels) ProtoMessage() {}
+
+func (x *EvidenceLevels) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[299]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvidenceLevels.ProtoReflect.Descriptor instead.
+func (*EvidenceLevels) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{299}
+}
+
+func (x *EvidenceLevels) GetL1() int32 {
+	if x != nil {
+		return x.L1
+	}
+	return 0
+}
+
+func (x *EvidenceLevels) GetL2() int32 {
+	if x != nil {
+		return x.L2
+	}
+	return 0
+}
+
+func (x *EvidenceLevels) GetL3() int32 {
+	if x != nil {
+		return x.L3
+	}
+	return 0
+}
+
+func (x *EvidenceLevels) GetL4() int32 {
+	if x != nil {
+		return x.L4
+	}
+	return 0
+}
+
+// 回归规格列表请求
+//
+// [EN] Request to list regression specs.
+type ListRegressionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRegressionsRequest) Reset() {
+	*x = ListRegressionsRequest{}
+	mi := &file_business_proto_msgTypes[300]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRegressionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRegressionsRequest) ProtoMessage() {}
+
+func (x *ListRegressionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[300]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRegressionsRequest.ProtoReflect.Descriptor instead.
+func (*ListRegressionsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{300}
+}
+
+// 回归规格列表响应
+//
+// [EN] Response listing regression specs.
+type ListRegressionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Specs         []*RegressionSpec      `protobuf:"bytes,1,rep,name=specs,proto3" json:"specs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRegressionsResponse) Reset() {
+	*x = ListRegressionsResponse{}
+	mi := &file_business_proto_msgTypes[301]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRegressionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRegressionsResponse) ProtoMessage() {}
+
+func (x *ListRegressionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[301]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRegressionsResponse.ProtoReflect.Descriptor instead.
+func (*ListRegressionsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{301}
+}
+
+func (x *ListRegressionsResponse) GetSpecs() []*RegressionSpec {
+	if x != nil {
+		return x.Specs
+	}
+	return nil
+}
+
+// 生成或保存回归规格请求
+//
+// [EN] Request to build regression specs from a run report or save one spec.
+type CreateRegressionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Save          *bool                  `protobuf:"varint,2,opt,name=save,proto3,oneof" json:"save,omitempty"` // 是否入库，缺省为 true | [EN] whether to persist, defaults to true
+	Spec          *RegressionSpec        `protobuf:"bytes,3,opt,name=spec,proto3" json:"spec,omitempty"`        // 直接保存单条规格 | [EN] save one spec directly
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRegressionsRequest) Reset() {
+	*x = CreateRegressionsRequest{}
+	mi := &file_business_proto_msgTypes[302]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRegressionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRegressionsRequest) ProtoMessage() {}
+
+func (x *CreateRegressionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[302]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRegressionsRequest.ProtoReflect.Descriptor instead.
+func (*CreateRegressionsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{302}
+}
+
+func (x *CreateRegressionsRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *CreateRegressionsRequest) GetSave() bool {
+	if x != nil && x.Save != nil {
+		return *x.Save
+	}
+	return false
+}
+
+func (x *CreateRegressionsRequest) GetSpec() *RegressionSpec {
+	if x != nil {
+		return x.Spec
+	}
+	return nil
+}
+
+// 生成或保存回归规格响应
+//
+// [EN] Response of building or saving regression specs.
+type CreateRegressionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Specs         []*RegressionSpec      `protobuf:"bytes,2,rep,name=specs,proto3" json:"specs,omitempty"`
+	Levels        *EvidenceLevels        `protobuf:"bytes,3,opt,name=levels,proto3" json:"levels,omitempty"`
+	Saved         bool                   `protobuf:"varint,4,opt,name=saved,proto3" json:"saved,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateRegressionsResponse) Reset() {
+	*x = CreateRegressionsResponse{}
+	mi := &file_business_proto_msgTypes[303]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateRegressionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateRegressionsResponse) ProtoMessage() {}
+
+func (x *CreateRegressionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[303]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateRegressionsResponse.ProtoReflect.Descriptor instead.
+func (*CreateRegressionsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{303}
+}
+
+func (x *CreateRegressionsResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *CreateRegressionsResponse) GetSpecs() []*RegressionSpec {
+	if x != nil {
+		return x.Specs
+	}
+	return nil
+}
+
+func (x *CreateRegressionsResponse) GetLevels() *EvidenceLevels {
+	if x != nil {
+		return x.Levels
+	}
+	return nil
+}
+
+func (x *CreateRegressionsResponse) GetSaved() bool {
+	if x != nil {
+		return x.Saved
+	}
+	return false
+}
+
+// 删除回归规格请求
+//
+// [EN] Request to delete a regression spec.
+type DeleteRegressionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRegressionRequest) Reset() {
+	*x = DeleteRegressionRequest{}
+	mi := &file_business_proto_msgTypes[304]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRegressionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRegressionRequest) ProtoMessage() {}
+
+func (x *DeleteRegressionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[304]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRegressionRequest.ProtoReflect.Descriptor instead.
+func (*DeleteRegressionRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{304}
+}
+
+func (x *DeleteRegressionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// 删除回归规格响应
+//
+// [EN] Response of deleting a regression spec.
+type DeleteRegressionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRegressionResponse) Reset() {
+	*x = DeleteRegressionResponse{}
+	mi := &file_business_proto_msgTypes[305]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRegressionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRegressionResponse) ProtoMessage() {}
+
+func (x *DeleteRegressionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[305]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRegressionResponse.ProtoReflect.Descriptor instead.
+func (*DeleteRegressionResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{305}
+}
+
+func (x *DeleteRegressionResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 重放回归规格请求
+//
+// [EN] Request to replay one regression spec.
+type ReplayRegressionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplayRegressionRequest) Reset() {
+	*x = ReplayRegressionRequest{}
+	mi := &file_business_proto_msgTypes[306]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplayRegressionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplayRegressionRequest) ProtoMessage() {}
+
+func (x *ReplayRegressionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[306]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplayRegressionRequest.ProtoReflect.Descriptor instead.
+func (*ReplayRegressionRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{306}
+}
+
+func (x *ReplayRegressionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// 重放回归规格响应
+//
+// [EN] Response of replaying one regression spec.
+type ReplayRegressionResponse struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Ok            bool                    `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Result        *RegressionReplayResult `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplayRegressionResponse) Reset() {
+	*x = ReplayRegressionResponse{}
+	mi := &file_business_proto_msgTypes[307]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplayRegressionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplayRegressionResponse) ProtoMessage() {}
+
+func (x *ReplayRegressionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[307]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplayRegressionResponse.ProtoReflect.Descriptor instead.
+func (*ReplayRegressionResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{307}
+}
+
+func (x *ReplayRegressionResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ReplayRegressionResponse) GetResult() *RegressionReplayResult {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+// SSH 跳板配置
+//
+// [EN] SSH jump host configuration.
+type EgressSSHJump struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int32                  `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	User          string                 `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	KeyPath       string                 `protobuf:"bytes,4,opt,name=key_path,json=keyPath,proto3" json:"key_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EgressSSHJump) Reset() {
+	*x = EgressSSHJump{}
+	mi := &file_business_proto_msgTypes[308]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressSSHJump) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressSSHJump) ProtoMessage() {}
+
+func (x *EgressSSHJump) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[308]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressSSHJump.ProtoReflect.Descriptor instead.
+func (*EgressSSHJump) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{308}
+}
+
+func (x *EgressSSHJump) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *EgressSSHJump) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *EgressSSHJump) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *EgressSSHJump) GetKeyPath() string {
+	if x != nil {
+		return x.KeyPath
+	}
+	return ""
+}
+
+// 出口治理配置
+//
+// [EN] Egress policy configuration.
+type EgressConfig struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Mode           EgressMode             `protobuf:"varint,1,opt,name=mode,proto3,enum=stress.v1.EgressMode" json:"mode,omitempty"`
+	Proxies        []string               `protobuf:"bytes,2,rep,name=proxies,proto3" json:"proxies,omitempty"`
+	Strategy       EgressStrategy         `protobuf:"varint,3,opt,name=strategy,proto3,enum=stress.v1.EgressStrategy" json:"strategy,omitempty"`
+	SshJump        *EgressSSHJump         `protobuf:"bytes,4,opt,name=ssh_jump,json=sshJump,proto3" json:"ssh_jump,omitempty"`
+	RequireReceipt bool                   `protobuf:"varint,5,opt,name=require_receipt,json=requireReceipt,proto3" json:"require_receipt,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *EgressConfig) Reset() {
+	*x = EgressConfig{}
+	mi := &file_business_proto_msgTypes[309]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressConfig) ProtoMessage() {}
+
+func (x *EgressConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[309]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressConfig.ProtoReflect.Descriptor instead.
+func (*EgressConfig) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{309}
+}
+
+func (x *EgressConfig) GetMode() EgressMode {
+	if x != nil {
+		return x.Mode
+	}
+	return EgressMode_EGRESS_MODE_UNSPECIFIED
+}
+
+func (x *EgressConfig) GetProxies() []string {
+	if x != nil {
+		return x.Proxies
+	}
+	return nil
+}
+
+func (x *EgressConfig) GetStrategy() EgressStrategy {
+	if x != nil {
+		return x.Strategy
+	}
+	return EgressStrategy_EGRESS_STRATEGY_UNSPECIFIED
+}
+
+func (x *EgressConfig) GetSshJump() *EgressSSHJump {
+	if x != nil {
+		return x.SshJump
+	}
+	return nil
+}
+
+func (x *EgressConfig) GetRequireReceipt() bool {
+	if x != nil {
+		return x.RequireReceipt
+	}
+	return false
+}
+
+// 出口回执
+//
+// [EN] Egress receipt of one request.
+type EgressReceipt struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Target        string                 `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	Mode          EgressMode             `protobuf:"varint,4,opt,name=mode,proto3,enum=stress.v1.EgressMode" json:"mode,omitempty"`
+	Proxy         string                 `protobuf:"bytes,5,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	Jump          string                 `protobuf:"bytes,6,opt,name=jump,proto3" json:"jump,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=at,proto3" json:"at,omitempty"`
+	Success       bool                   `protobuf:"varint,8,opt,name=success,proto3" json:"success,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EgressReceipt) Reset() {
+	*x = EgressReceipt{}
+	mi := &file_business_proto_msgTypes[310]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressReceipt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressReceipt) ProtoMessage() {}
+
+func (x *EgressReceipt) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[310]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressReceipt.ProtoReflect.Descriptor instead.
+func (*EgressReceipt) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{310}
+}
+
+func (x *EgressReceipt) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *EgressReceipt) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *EgressReceipt) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *EgressReceipt) GetMode() EgressMode {
+	if x != nil {
+		return x.Mode
+	}
+	return EgressMode_EGRESS_MODE_UNSPECIFIED
+}
+
+func (x *EgressReceipt) GetProxy() string {
+	if x != nil {
+		return x.Proxy
+	}
+	return ""
+}
+
+func (x *EgressReceipt) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *EgressReceipt) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *EgressReceipt) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+// 出口回执列表请求
+//
+// [EN] Request to list recent egress receipts.
+type ListEgressReceiptsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEgressReceiptsRequest) Reset() {
+	*x = ListEgressReceiptsRequest{}
+	mi := &file_business_proto_msgTypes[311]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEgressReceiptsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEgressReceiptsRequest) ProtoMessage() {}
+
+func (x *ListEgressReceiptsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[311]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEgressReceiptsRequest.ProtoReflect.Descriptor instead.
+func (*ListEgressReceiptsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{311}
+}
+
+func (x *ListEgressReceiptsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+// 出口回执列表响应
+//
+// [EN] Response listing egress receipts.
+type ListEgressReceiptsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Receipts      []*EgressReceipt       `protobuf:"bytes,1,rep,name=receipts,proto3" json:"receipts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEgressReceiptsResponse) Reset() {
+	*x = ListEgressReceiptsResponse{}
+	mi := &file_business_proto_msgTypes[312]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEgressReceiptsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEgressReceiptsResponse) ProtoMessage() {}
+
+func (x *ListEgressReceiptsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[312]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEgressReceiptsResponse.ProtoReflect.Descriptor instead.
+func (*ListEgressReceiptsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{312}
+}
+
+func (x *ListEgressReceiptsResponse) GetReceipts() []*EgressReceipt {
+	if x != nil {
+		return x.Receipts
+	}
+	return nil
+}
+
+// 出口策略校验响应
+//
+// [EN] Response of validating an egress policy.
+type EgressValidationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EgressValidationResponse) Reset() {
+	*x = EgressValidationResponse{}
+	mi := &file_business_proto_msgTypes[313]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressValidationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressValidationResponse) ProtoMessage() {}
+
+func (x *EgressValidationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[313]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressValidationResponse.ProtoReflect.Descriptor instead.
+func (*EgressValidationResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{313}
+}
+
+func (x *EgressValidationResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *EgressValidationResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// 代理探测请求
+//
+// [EN] Request to probe proxy connectivity.
+type TestEgressProxyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Proxy         string                 `protobuf:"bytes,1,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	ProbeUrl      string                 `protobuf:"bytes,2,opt,name=probe_url,json=probeUrl,proto3" json:"probe_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestEgressProxyRequest) Reset() {
+	*x = TestEgressProxyRequest{}
+	mi := &file_business_proto_msgTypes[314]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestEgressProxyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestEgressProxyRequest) ProtoMessage() {}
+
+func (x *TestEgressProxyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[314]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestEgressProxyRequest.ProtoReflect.Descriptor instead.
+func (*TestEgressProxyRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{314}
+}
+
+func (x *TestEgressProxyRequest) GetProxy() string {
+	if x != nil {
+		return x.Proxy
+	}
+	return ""
+}
+
+func (x *TestEgressProxyRequest) GetProbeUrl() string {
+	if x != nil {
+		return x.ProbeUrl
+	}
+	return ""
+}
+
+// 资产图节点
+//
+// [EN] Asset graph node.
+type GraphNode struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind          GraphNodeKind          `protobuf:"varint,2,opt,name=kind,proto3,enum=stress.v1.GraphNodeKind" json:"kind,omitempty"`
+	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Detail        string                 `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
+	Meta          map[string]string      `protobuf:"bytes,5,rep,name=meta,proto3" json:"meta,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphNode) Reset() {
+	*x = GraphNode{}
+	mi := &file_business_proto_msgTypes[315]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphNode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphNode) ProtoMessage() {}
+
+func (x *GraphNode) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[315]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphNode.ProtoReflect.Descriptor instead.
+func (*GraphNode) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{315}
+}
+
+func (x *GraphNode) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GraphNode) GetKind() GraphNodeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return GraphNodeKind_GRAPH_NODE_KIND_UNSPECIFIED
+}
+
+func (x *GraphNode) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *GraphNode) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *GraphNode) GetMeta() map[string]string {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+// 资产图边
+//
+// [EN] Asset graph edge.
+type GraphEdge struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Kind          GraphEdgeKind          `protobuf:"varint,3,opt,name=kind,proto3,enum=stress.v1.GraphEdgeKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphEdge) Reset() {
+	*x = GraphEdge{}
+	mi := &file_business_proto_msgTypes[316]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphEdge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphEdge) ProtoMessage() {}
+
+func (x *GraphEdge) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[316]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphEdge.ProtoReflect.Descriptor instead.
+func (*GraphEdge) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{316}
+}
+
+func (x *GraphEdge) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *GraphEdge) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *GraphEdge) GetKind() GraphEdgeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return GraphEdgeKind_GRAPH_EDGE_KIND_UNSPECIFIED
+}
+
+// 资产图概览
+//
+// [EN] Asset graph summary.
+type GraphSummary struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Apis          int32                  `protobuf:"varint,1,opt,name=apis,proto3" json:"apis,omitempty"`
+	Cases         int32                  `protobuf:"varint,2,opt,name=cases,proto3" json:"cases,omitempty"`
+	Plans         int32                  `protobuf:"varint,3,opt,name=plans,proto3" json:"plans,omitempty"`
+	Edges         int32                  `protobuf:"varint,4,opt,name=edges,proto3" json:"edges,omitempty"`
+	Orphans       int32                  `protobuf:"varint,5,opt,name=orphans,proto3" json:"orphans,omitempty"`
+	DanglingEdges int32                  `protobuf:"varint,6,opt,name=dangling_edges,json=danglingEdges,proto3" json:"dangling_edges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GraphSummary) Reset() {
+	*x = GraphSummary{}
+	mi := &file_business_proto_msgTypes[317]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GraphSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GraphSummary) ProtoMessage() {}
+
+func (x *GraphSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[317]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GraphSummary.ProtoReflect.Descriptor instead.
+func (*GraphSummary) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{317}
+}
+
+func (x *GraphSummary) GetApis() int32 {
+	if x != nil {
+		return x.Apis
+	}
+	return 0
+}
+
+func (x *GraphSummary) GetCases() int32 {
+	if x != nil {
+		return x.Cases
+	}
+	return 0
+}
+
+func (x *GraphSummary) GetPlans() int32 {
+	if x != nil {
+		return x.Plans
+	}
+	return 0
+}
+
+func (x *GraphSummary) GetEdges() int32 {
+	if x != nil {
+		return x.Edges
+	}
+	return 0
+}
+
+func (x *GraphSummary) GetOrphans() int32 {
+	if x != nil {
+		return x.Orphans
+	}
+	return 0
+}
+
+func (x *GraphSummary) GetDanglingEdges() int32 {
+	if x != nil {
+		return x.DanglingEdges
+	}
+	return 0
+}
+
+// 资产图请求
+//
+// [EN] Request for the asset graph.
+type GetAssetGraphRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAssetGraphRequest) Reset() {
+	*x = GetAssetGraphRequest{}
+	mi := &file_business_proto_msgTypes[318]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAssetGraphRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAssetGraphRequest) ProtoMessage() {}
+
+func (x *GetAssetGraphRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[318]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAssetGraphRequest.ProtoReflect.Descriptor instead.
+func (*GetAssetGraphRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{318}
+}
+
+// 资产图响应
+//
+// [EN] Asset graph response.
+type AssetGraph struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Nodes         []*GraphNode           `protobuf:"bytes,1,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	Edges         []*GraphEdge           `protobuf:"bytes,2,rep,name=edges,proto3" json:"edges,omitempty"`
+	Summary       *GraphSummary          `protobuf:"bytes,3,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetGraph) Reset() {
+	*x = AssetGraph{}
+	mi := &file_business_proto_msgTypes[319]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetGraph) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetGraph) ProtoMessage() {}
+
+func (x *AssetGraph) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[319]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetGraph.ProtoReflect.Descriptor instead.
+func (*AssetGraph) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{319}
+}
+
+func (x *AssetGraph) GetNodes() []*GraphNode {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
+func (x *AssetGraph) GetEdges() []*GraphEdge {
+	if x != nil {
+		return x.Edges
+	}
+	return nil
+}
+
+func (x *AssetGraph) GetSummary() *GraphSummary {
+	if x != nil {
+		return x.Summary
+	}
+	return nil
+}
+
+// 长稳策略配置
+//
+// [EN] Long-running resilience policy.
+type ResiliencePolicy struct {
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	CheckpointIntervalSeconds int32                  `protobuf:"varint,1,opt,name=checkpoint_interval_seconds,json=checkpointIntervalSeconds,proto3" json:"checkpoint_interval_seconds,omitempty"`
+	PauseWindows              []string               `protobuf:"bytes,2,rep,name=pause_windows,json=pauseWindows,proto3" json:"pause_windows,omitempty"`
+	ResumeOnRestart           bool                   `protobuf:"varint,3,opt,name=resume_on_restart,json=resumeOnRestart,proto3" json:"resume_on_restart,omitempty"`
+	MaxAttempts               int32                  `protobuf:"varint,4,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
+	MaxErrorRate              float64                `protobuf:"fixed64,5,opt,name=max_error_rate,json=maxErrorRate,proto3" json:"max_error_rate,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *ResiliencePolicy) Reset() {
+	*x = ResiliencePolicy{}
+	mi := &file_business_proto_msgTypes[320]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResiliencePolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResiliencePolicy) ProtoMessage() {}
+
+func (x *ResiliencePolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[320]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResiliencePolicy.ProtoReflect.Descriptor instead.
+func (*ResiliencePolicy) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{320}
+}
+
+func (x *ResiliencePolicy) GetCheckpointIntervalSeconds() int32 {
+	if x != nil {
+		return x.CheckpointIntervalSeconds
+	}
+	return 0
+}
+
+func (x *ResiliencePolicy) GetPauseWindows() []string {
+	if x != nil {
+		return x.PauseWindows
+	}
+	return nil
+}
+
+func (x *ResiliencePolicy) GetResumeOnRestart() bool {
+	if x != nil {
+		return x.ResumeOnRestart
+	}
+	return false
+}
+
+func (x *ResiliencePolicy) GetMaxAttempts() int32 {
+	if x != nil {
+		return x.MaxAttempts
+	}
+	return 0
+}
+
+func (x *ResiliencePolicy) GetMaxErrorRate() float64 {
+	if x != nil {
+		return x.MaxErrorRate
+	}
+	return 0
+}
+
+// 断点快照
+//
+// [EN] Resilience checkpoint snapshot.
+type ResilienceCheckpoint struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	TaskId            string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	PlanId            string                 `protobuf:"bytes,2,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
+	TotalRequests     uint64                 `protobuf:"varint,3,opt,name=total_requests,json=totalRequests,proto3" json:"total_requests,omitempty"`
+	CompletedRequests uint64                 `protobuf:"varint,4,opt,name=completed_requests,json=completedRequests,proto3" json:"completed_requests,omitempty"`
+	ElapsedMs         int64                  `protobuf:"varint,5,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
+	Phase             ResiliencePhase        `protobuf:"varint,6,opt,name=phase,proto3,enum=stress.v1.ResiliencePhase" json:"phase,omitempty"`
+	PausedReason      string                 `protobuf:"bytes,7,opt,name=paused_reason,json=pausedReason,proto3" json:"paused_reason,omitempty"`
+	Attempts          int32                  `protobuf:"varint,8,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	StartedAt         *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	UpdatedAt         *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ResilienceCheckpoint) Reset() {
+	*x = ResilienceCheckpoint{}
+	mi := &file_business_proto_msgTypes[321]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResilienceCheckpoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResilienceCheckpoint) ProtoMessage() {}
+
+func (x *ResilienceCheckpoint) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[321]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResilienceCheckpoint.ProtoReflect.Descriptor instead.
+func (*ResilienceCheckpoint) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{321}
+}
+
+func (x *ResilienceCheckpoint) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *ResilienceCheckpoint) GetPlanId() string {
+	if x != nil {
+		return x.PlanId
+	}
+	return ""
+}
+
+func (x *ResilienceCheckpoint) GetTotalRequests() uint64 {
+	if x != nil {
+		return x.TotalRequests
+	}
+	return 0
+}
+
+func (x *ResilienceCheckpoint) GetCompletedRequests() uint64 {
+	if x != nil {
+		return x.CompletedRequests
+	}
+	return 0
+}
+
+func (x *ResilienceCheckpoint) GetElapsedMs() int64 {
+	if x != nil {
+		return x.ElapsedMs
+	}
+	return 0
+}
+
+func (x *ResilienceCheckpoint) GetPhase() ResiliencePhase {
+	if x != nil {
+		return x.Phase
+	}
+	return ResiliencePhase_RESILIENCE_PHASE_UNSPECIFIED
+}
+
+func (x *ResilienceCheckpoint) GetPausedReason() string {
+	if x != nil {
+		return x.PausedReason
+	}
+	return ""
+}
+
+func (x *ResilienceCheckpoint) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *ResilienceCheckpoint) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *ResilienceCheckpoint) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// 断点列表请求
+//
+// [EN] Request to list checkpoints.
+type ListResilienceCheckpointsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResilienceCheckpointsRequest) Reset() {
+	*x = ListResilienceCheckpointsRequest{}
+	mi := &file_business_proto_msgTypes[322]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResilienceCheckpointsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResilienceCheckpointsRequest) ProtoMessage() {}
+
+func (x *ListResilienceCheckpointsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[322]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResilienceCheckpointsRequest.ProtoReflect.Descriptor instead.
+func (*ListResilienceCheckpointsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{322}
+}
+
+// 断点列表响应
+//
+// [EN] Response listing checkpoints.
+type ListResilienceCheckpointsResponse struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Checkpoints   []*ResilienceCheckpoint `protobuf:"bytes,1,rep,name=checkpoints,proto3" json:"checkpoints,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResilienceCheckpointsResponse) Reset() {
+	*x = ListResilienceCheckpointsResponse{}
+	mi := &file_business_proto_msgTypes[323]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResilienceCheckpointsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResilienceCheckpointsResponse) ProtoMessage() {}
+
+func (x *ListResilienceCheckpointsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[323]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResilienceCheckpointsResponse.ProtoReflect.Descriptor instead.
+func (*ListResilienceCheckpointsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{323}
+}
+
+func (x *ListResilienceCheckpointsResponse) GetCheckpoints() []*ResilienceCheckpoint {
+	if x != nil {
+		return x.Checkpoints
+	}
+	return nil
+}
+
+// 保存断点响应
+//
+// [EN] Response of saving a checkpoint.
+type SaveResilienceCheckpointResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Checkpoint    *ResilienceCheckpoint  `protobuf:"bytes,2,opt,name=checkpoint,proto3" json:"checkpoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveResilienceCheckpointResponse) Reset() {
+	*x = SaveResilienceCheckpointResponse{}
+	mi := &file_business_proto_msgTypes[324]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveResilienceCheckpointResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveResilienceCheckpointResponse) ProtoMessage() {}
+
+func (x *SaveResilienceCheckpointResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[324]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveResilienceCheckpointResponse.ProtoReflect.Descriptor instead.
+func (*SaveResilienceCheckpointResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{324}
+}
+
+func (x *SaveResilienceCheckpointResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *SaveResilienceCheckpointResponse) GetCheckpoint() *ResilienceCheckpoint {
+	if x != nil {
+		return x.Checkpoint
+	}
+	return nil
+}
+
+// 删除断点请求
+//
+// [EN] Request to delete a checkpoint.
+type DeleteResilienceCheckpointRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TaskId        string                 `protobuf:"bytes,1,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteResilienceCheckpointRequest) Reset() {
+	*x = DeleteResilienceCheckpointRequest{}
+	mi := &file_business_proto_msgTypes[325]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteResilienceCheckpointRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteResilienceCheckpointRequest) ProtoMessage() {}
+
+func (x *DeleteResilienceCheckpointRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[325]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteResilienceCheckpointRequest.ProtoReflect.Descriptor instead.
+func (*DeleteResilienceCheckpointRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{325}
+}
+
+func (x *DeleteResilienceCheckpointRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+// 删除断点响应
+//
+// [EN] Response of deleting a checkpoint.
+type DeleteResilienceCheckpointResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteResilienceCheckpointResponse) Reset() {
+	*x = DeleteResilienceCheckpointResponse{}
+	mi := &file_business_proto_msgTypes[326]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteResilienceCheckpointResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteResilienceCheckpointResponse) ProtoMessage() {}
+
+func (x *DeleteResilienceCheckpointResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[326]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteResilienceCheckpointResponse.ProtoReflect.Descriptor instead.
+func (*DeleteResilienceCheckpointResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{326}
+}
+
+func (x *DeleteResilienceCheckpointResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+// 韧性策略校验响应
+//
+// [EN] Response of validating a resilience policy.
+type ResilienceValidationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResilienceValidationResponse) Reset() {
+	*x = ResilienceValidationResponse{}
+	mi := &file_business_proto_msgTypes[327]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResilienceValidationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResilienceValidationResponse) ProtoMessage() {}
+
+func (x *ResilienceValidationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[327]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResilienceValidationResponse.ProtoReflect.Descriptor instead.
+func (*ResilienceValidationResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{327}
+}
+
+func (x *ResilienceValidationResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ResilienceValidationResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// 续压决策请求
+//
+// [EN] Request to decide whether a checkpoint should resume.
+type DecideResilienceResumeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Policy        *ResiliencePolicy      `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	Checkpoint    *ResilienceCheckpoint  `protobuf:"bytes,2,opt,name=checkpoint,proto3" json:"checkpoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideResilienceResumeRequest) Reset() {
+	*x = DecideResilienceResumeRequest{}
+	mi := &file_business_proto_msgTypes[328]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideResilienceResumeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideResilienceResumeRequest) ProtoMessage() {}
+
+func (x *DecideResilienceResumeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[328]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideResilienceResumeRequest.ProtoReflect.Descriptor instead.
+func (*DecideResilienceResumeRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{328}
+}
+
+func (x *DecideResilienceResumeRequest) GetPolicy() *ResiliencePolicy {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *DecideResilienceResumeRequest) GetCheckpoint() *ResilienceCheckpoint {
+	if x != nil {
+		return x.Checkpoint
+	}
+	return nil
+}
+
+// 续压决策响应
+//
+// [EN] Decision whether a checkpoint should resume.
+type DecideResilienceResumeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Resume        bool                   `protobuf:"varint,1,opt,name=resume,proto3" json:"resume,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideResilienceResumeResponse) Reset() {
+	*x = DecideResilienceResumeResponse{}
+	mi := &file_business_proto_msgTypes[329]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideResilienceResumeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideResilienceResumeResponse) ProtoMessage() {}
+
+func (x *DecideResilienceResumeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[329]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideResilienceResumeResponse.ProtoReflect.Descriptor instead.
+func (*DecideResilienceResumeResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{329}
+}
+
+func (x *DecideResilienceResumeResponse) GetResume() bool {
+	if x != nil {
+		return x.Resume
+	}
+	return false
+}
+
+func (x *DecideResilienceResumeResponse) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// 发布包产物
+//
+// [EN] One release artifact.
+type UpdateAsset struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	Size          int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	Sha256        string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAsset) Reset() {
+	*x = UpdateAsset{}
+	mi := &file_business_proto_msgTypes[330]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAsset) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAsset) ProtoMessage() {}
+
+func (x *UpdateAsset) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[330]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAsset.ProtoReflect.Descriptor instead.
+func (*UpdateAsset) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{330}
+}
+
+func (x *UpdateAsset) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UpdateAsset) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *UpdateAsset) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *UpdateAsset) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+// 一次发布信息
+//
+// [EN] Release information.
+type UpdateRelease struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	TagName       string                 `protobuf:"bytes,2,opt,name=tag_name,json=tagName,proto3" json:"tag_name,omitempty"`
+	Notes         string                 `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
+	PublishedAt   string                 `protobuf:"bytes,4,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
+	Assets        []*UpdateAsset         `protobuf:"bytes,5,rep,name=assets,proto3" json:"assets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateRelease) Reset() {
+	*x = UpdateRelease{}
+	mi := &file_business_proto_msgTypes[331]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateRelease) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateRelease) ProtoMessage() {}
+
+func (x *UpdateRelease) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[331]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateRelease.ProtoReflect.Descriptor instead.
+func (*UpdateRelease) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{331}
+}
+
+func (x *UpdateRelease) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *UpdateRelease) GetTagName() string {
+	if x != nil {
+		return x.TagName
+	}
+	return ""
+}
+
+func (x *UpdateRelease) GetNotes() string {
+	if x != nil {
+		return x.Notes
+	}
+	return ""
+}
+
+func (x *UpdateRelease) GetPublishedAt() string {
+	if x != nil {
+		return x.PublishedAt
+	}
+	return ""
+}
+
+func (x *UpdateRelease) GetAssets() []*UpdateAsset {
+	if x != nil {
+		return x.Assets
+	}
+	return nil
+}
+
+// 更新检查结果
+//
+// [EN] Result of checking the latest release.
+type UpdateCheckResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CurrentVersion string                 `protobuf:"bytes,1,opt,name=current_version,json=currentVersion,proto3" json:"current_version,omitempty"`
+	LatestVersion  string                 `protobuf:"bytes,2,opt,name=latest_version,json=latestVersion,proto3" json:"latest_version,omitempty"`
+	HasUpdate      bool                   `protobuf:"varint,3,opt,name=has_update,json=hasUpdate,proto3" json:"has_update,omitempty"`
+	Release        *UpdateRelease         `protobuf:"bytes,4,opt,name=release,proto3" json:"release,omitempty"`
+	PlatformAsset  *UpdateAsset           `protobuf:"bytes,5,opt,name=platform_asset,json=platformAsset,proto3" json:"platform_asset,omitempty"`
+	DockerHint     string                 `protobuf:"bytes,6,opt,name=docker_hint,json=dockerHint,proto3" json:"docker_hint,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *UpdateCheckResult) Reset() {
+	*x = UpdateCheckResult{}
+	mi := &file_business_proto_msgTypes[332]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCheckResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCheckResult) ProtoMessage() {}
+
+func (x *UpdateCheckResult) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[332]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCheckResult.ProtoReflect.Descriptor instead.
+func (*UpdateCheckResult) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{332}
+}
+
+func (x *UpdateCheckResult) GetCurrentVersion() string {
+	if x != nil {
+		return x.CurrentVersion
+	}
+	return ""
+}
+
+func (x *UpdateCheckResult) GetLatestVersion() string {
+	if x != nil {
+		return x.LatestVersion
+	}
+	return ""
+}
+
+func (x *UpdateCheckResult) GetHasUpdate() bool {
+	if x != nil {
+		return x.HasUpdate
+	}
+	return false
+}
+
+func (x *UpdateCheckResult) GetRelease() *UpdateRelease {
+	if x != nil {
+		return x.Release
+	}
+	return nil
+}
+
+func (x *UpdateCheckResult) GetPlatformAsset() *UpdateAsset {
+	if x != nil {
+		return x.PlatformAsset
+	}
+	return nil
+}
+
+func (x *UpdateCheckResult) GetDockerHint() string {
+	if x != nil {
+		return x.DockerHint
+	}
+	return ""
+}
+
+// 更新检查请求
+//
+// [EN] Request to check for a newer release.
+type CheckUpdateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"` // 当前版本，缺省取构建版本 | [EN] current version, defaults to build version
+	Repo          string                 `protobuf:"bytes,2,opt,name=repo,proto3" json:"repo,omitempty"`       // GitHub 仓库，缺省 kamalyes/go-stress | [EN] GitHub repo, defaults to kamalyes/go-stress
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckUpdateRequest) Reset() {
+	*x = CheckUpdateRequest{}
+	mi := &file_business_proto_msgTypes[333]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckUpdateRequest) ProtoMessage() {}
+
+func (x *CheckUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[333]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckUpdateRequest.ProtoReflect.Descriptor instead.
+func (*CheckUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{333}
+}
+
+func (x *CheckUpdateRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *CheckUpdateRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+// 更新记录
+//
+// [EN] One update record.
+type UpdateRecord struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Version         string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	PreviousVersion string                 `protobuf:"bytes,2,opt,name=previous_version,json=previousVersion,proto3" json:"previous_version,omitempty"`
+	Sha256          string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Status          UpdateStatus           `protobuf:"varint,4,opt,name=status,proto3,enum=stress.v1.UpdateStatus" json:"status,omitempty"`
+	Error           string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	At              *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *UpdateRecord) Reset() {
+	*x = UpdateRecord{}
+	mi := &file_business_proto_msgTypes[334]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateRecord) ProtoMessage() {}
+
+func (x *UpdateRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[334]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateRecord.ProtoReflect.Descriptor instead.
+func (*UpdateRecord) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{334}
+}
+
+func (x *UpdateRecord) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *UpdateRecord) GetPreviousVersion() string {
+	if x != nil {
+		return x.PreviousVersion
+	}
+	return ""
+}
+
+func (x *UpdateRecord) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *UpdateRecord) GetStatus() UpdateStatus {
+	if x != nil {
+		return x.Status
+	}
+	return UpdateStatus_UPDATE_STATUS_UNSPECIFIED
+}
+
+func (x *UpdateRecord) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *UpdateRecord) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+// 更新记录列表请求
+//
+// [EN] Request to list update records.
+type ListUpdateRecordsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUpdateRecordsRequest) Reset() {
+	*x = ListUpdateRecordsRequest{}
+	mi := &file_business_proto_msgTypes[335]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUpdateRecordsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUpdateRecordsRequest) ProtoMessage() {}
+
+func (x *ListUpdateRecordsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[335]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUpdateRecordsRequest.ProtoReflect.Descriptor instead.
+func (*ListUpdateRecordsRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{335}
+}
+
+// 更新记录列表响应
+//
+// [EN] Response listing update records.
+type ListUpdateRecordsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Records       []*UpdateRecord        `protobuf:"bytes,1,rep,name=records,proto3" json:"records,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUpdateRecordsResponse) Reset() {
+	*x = ListUpdateRecordsResponse{}
+	mi := &file_business_proto_msgTypes[336]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUpdateRecordsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUpdateRecordsResponse) ProtoMessage() {}
+
+func (x *ListUpdateRecordsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[336]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUpdateRecordsResponse.ProtoReflect.Descriptor instead.
+func (*ListUpdateRecordsResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{336}
+}
+
+func (x *ListUpdateRecordsResponse) GetRecords() []*UpdateRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+// 应用更新请求
+//
+// [EN] Request to download, verify and apply an update.
+type ApplyUpdateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	UseDownloaded bool                   `protobuf:"varint,3,opt,name=use_downloaded,json=useDownloaded,proto3" json:"use_downloaded,omitempty"` // 使用后台下载已就绪的安装包 | [EN] apply the background-downloaded package
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplyUpdateRequest) Reset() {
+	*x = ApplyUpdateRequest{}
+	mi := &file_business_proto_msgTypes[337]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplyUpdateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplyUpdateRequest) ProtoMessage() {}
+
+func (x *ApplyUpdateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[337]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplyUpdateRequest.ProtoReflect.Descriptor instead.
+func (*ApplyUpdateRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{337}
+}
+
+func (x *ApplyUpdateRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *ApplyUpdateRequest) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *ApplyUpdateRequest) GetUseDownloaded() bool {
+	if x != nil {
+		return x.UseDownloaded
+	}
+	return false
+}
+
+// 应用更新响应
+//
+// [EN] Response of applying an update.
+type ApplyUpdateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Backup        string                 `protobuf:"bytes,2,opt,name=backup,proto3" json:"backup,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	DockerHint    string                 `protobuf:"bytes,4,opt,name=docker_hint,json=dockerHint,proto3" json:"docker_hint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplyUpdateResponse) Reset() {
+	*x = ApplyUpdateResponse{}
+	mi := &file_business_proto_msgTypes[338]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplyUpdateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplyUpdateResponse) ProtoMessage() {}
+
+func (x *ApplyUpdateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[338]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplyUpdateResponse.ProtoReflect.Descriptor instead.
+func (*ApplyUpdateResponse) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{338}
+}
+
+func (x *ApplyUpdateResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ApplyUpdateResponse) GetBackup() string {
+	if x != nil {
+		return x.Backup
+	}
+	return ""
+}
+
+func (x *ApplyUpdateResponse) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *ApplyUpdateResponse) GetDockerHint() string {
+	if x != nil {
+		return x.DockerHint
+	}
+	return ""
+}
+
+// 开始后台下载更新包请求
+//
+// [EN] Request to start downloading an update package in the background.
+type StartUpdateDownloadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartUpdateDownloadRequest) Reset() {
+	*x = StartUpdateDownloadRequest{}
+	mi := &file_business_proto_msgTypes[339]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartUpdateDownloadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartUpdateDownloadRequest) ProtoMessage() {}
+
+func (x *StartUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[339]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartUpdateDownloadRequest.ProtoReflect.Descriptor instead.
+func (*StartUpdateDownloadRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{339}
+}
+
+func (x *StartUpdateDownloadRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *StartUpdateDownloadRequest) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *StartUpdateDownloadRequest) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+// 查询后台更新下载状态请求
+//
+// [EN] Request for the background update download status.
+type GetUpdateDownloadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUpdateDownloadRequest) Reset() {
+	*x = GetUpdateDownloadRequest{}
+	mi := &file_business_proto_msgTypes[340]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUpdateDownloadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUpdateDownloadRequest) ProtoMessage() {}
+
+func (x *GetUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[340]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUpdateDownloadRequest.ProtoReflect.Descriptor instead.
+func (*GetUpdateDownloadRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{340}
+}
+
+// 取消后台更新下载请求
+//
+// [EN] Request to cancel the background update download.
+type CancelUpdateDownloadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelUpdateDownloadRequest) Reset() {
+	*x = CancelUpdateDownloadRequest{}
+	mi := &file_business_proto_msgTypes[341]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelUpdateDownloadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelUpdateDownloadRequest) ProtoMessage() {}
+
+func (x *CancelUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[341]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelUpdateDownloadRequest.ProtoReflect.Descriptor instead.
+func (*CancelUpdateDownloadRequest) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{341}
+}
+
+// 后台更新下载状态
+//
+// [EN] Background update download status.
+type UpdateDownloadStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Phase         UpdateDownloadPhase    `protobuf:"varint,1,opt,name=phase,proto3,enum=stress.v1.UpdateDownloadPhase" json:"phase,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	Sha256        string                 `protobuf:"bytes,4,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ReceivedBytes int64                  `protobuf:"varint,5,opt,name=received_bytes,json=receivedBytes,proto3" json:"received_bytes,omitempty"`
+	TotalBytes    int64                  `protobuf:"varint,6,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	Error         string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"`
+	Active        bool                   `protobuf:"varint,8,opt,name=active,proto3" json:"active,omitempty"`
+	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDownloadStatus) Reset() {
+	*x = UpdateDownloadStatus{}
+	mi := &file_business_proto_msgTypes[342]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDownloadStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDownloadStatus) ProtoMessage() {}
+
+func (x *UpdateDownloadStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[342]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDownloadStatus.ProtoReflect.Descriptor instead.
+func (*UpdateDownloadStatus) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{342}
+}
+
+func (x *UpdateDownloadStatus) GetPhase() UpdateDownloadPhase {
+	if x != nil {
+		return x.Phase
+	}
+	return UpdateDownloadPhase_UPDATE_DOWNLOAD_PHASE_UNSPECIFIED
+}
+
+func (x *UpdateDownloadStatus) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *UpdateDownloadStatus) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *UpdateDownloadStatus) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *UpdateDownloadStatus) GetReceivedBytes() int64 {
+	if x != nil {
+		return x.ReceivedBytes
+	}
+	return 0
+}
+
+func (x *UpdateDownloadStatus) GetTotalBytes() int64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *UpdateDownloadStatus) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *UpdateDownloadStatus) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *UpdateDownloadStatus) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *UpdateDownloadStatus) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
 var File_business_proto protoreflect.FileDescriptor
 
 const file_business_proto_rawDesc = "" +
 	"\n" +
-	"\x0ebusiness.proto\x12\tstress.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15stress.internal.proto\"\x95\x01\n" +
+	"\x0ebusiness.proto\x12\tstress.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x19google/api/httpbody.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15stress.internal.proto\"\x95\x01\n" +
 	"\x0fRecordEntryView\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x05R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -21771,11 +29286,44 @@ const file_business_proto_rawDesc = "" +
 	"\x10duration_seconds\x18\x04 \x01(\x05R\x0fdurationSeconds\x12\x1a\n" +
 	"\brequests\x18\x05 \x01(\x01R\brequests\x12*\n" +
 	"\x11continue_on_error\x18\x06 \x01(\bR\x0fcontinueOnError\x12#\n" +
-	"\rpause_seconds\x18\a \x01(\x05R\fpauseSeconds\"|\n" +
+	"\rpause_seconds\x18\a \x01(\x05R\fpauseSeconds\"\x97\x03\n" +
+	"\x11PlanStageProgress\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x05R\x05index\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
+	"\x05state\x18\x03 \x01(\x0e2\x19.stress.v1.PlanStageStateR\x05state\x12\x1d\n" +
+	"\n" +
+	"case_total\x18\x04 \x01(\x05R\tcaseTotal\x12\x1b\n" +
+	"\tcase_done\x18\x05 \x01(\x05R\bcaseDone\x12\x1f\n" +
+	"\vcase_failed\x18\x06 \x01(\x05R\n" +
+	"caseFailed\x12!\n" +
+	"\fcurrent_case\x18\a \x01(\tR\vcurrentCase\x12\x19\n" +
+	"\btask_ids\x18\b \x03(\tR\ataskIds\x12\x14\n" +
+	"\x05error\x18\t \x01(\tR\x05error\x129\n" +
+	"\n" +
+	"started_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\"\xdb\x01\n" +
 	"\vPlanTrigger\x12.\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x1a.stress.v1.PlanTriggerModeR\x04mode\x12)\n" +
 	"\x10interval_seconds\x18\x02 \x01(\x05R\x0fintervalSeconds\x12\x12\n" +
-	"\x04cron\x18\x03 \x01(\tR\x04cron\"\xfd\x05\n" +
+	"\x04cron\x18\x03 \x01(\tR\x04cron\x121\n" +
+	"\x06run_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05runAt\x12*\n" +
+	"\x05retry\x18\x05 \x01(\v2\x14.stress.v1.PlanRetryR\x05retry\"|\n" +
+	"\tPlanRetry\x12\x1f\n" +
+	"\vmax_retries\x18\x01 \x01(\x05R\n" +
+	"maxRetries\x124\n" +
+	"\x16retry_interval_seconds\x18\x02 \x01(\x05R\x14retryIntervalSeconds\x12\x18\n" +
+	"\abackoff\x18\x03 \x01(\bR\abackoff\"\xb0\x02\n" +
+	"\bPlanGoal\x12 \n" +
+	"\vdescription\x18\x01 \x01(\tR\vdescription\x12=\n" +
+	"\bcriteria\x18\x02 \x03(\v2!.stress.v1.PlanGoal.CriteriaEntryR\bcriteria\x12\x16\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\x12\x18\n" +
+	"\asummary\x18\x04 \x01(\tR\asummary\x12=\n" +
+	"\fevaluated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vevaluatedAt\x1aR\n" +
+	"\rCriteriaEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.stress.v1.StringListR\x05value:\x028\x01\"\xc3\a\n" +
 	"\x04Plan\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -21801,7 +29349,11 @@ const file_business_proto_rawDesc = "" +
 	"\venvironment\x18\x11 \x01(\tR\venvironment\x12%\n" +
 	"\x0eexecution_mode\x18\x12 \x01(\tR\rexecutionMode\x12\x1b\n" +
 	"\tslave_ids\x18\x13 \x03(\tR\bslaveIds\x12!\n" +
-	"\fslave_region\x18\x14 \x01(\tR\vslaveRegion\"\x8a\x01\n" +
+	"\fslave_region\x18\x14 \x01(\tR\vslaveRegion\x12'\n" +
+	"\x04goal\x18\x15 \x01(\v2\x13.stress.v1.PlanGoalR\x04goal\x121\n" +
+	"\x14consecutive_failures\x18\x16 \x01(\x05R\x13consecutiveFailures\x12#\n" +
+	"\rpaused_reason\x18\x17 \x01(\tR\fpausedReason\x12C\n" +
+	"\x0estage_progress\x18\x18 \x03(\v2\x1c.stress.v1.PlanStageProgressR\rstageProgress\"\x8a\x01\n" +
 	"\fPlanRunBrief\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12*\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x14.stress.v1.TaskStateR\x05state\x12\x16\n" +
@@ -21813,7 +29365,7 @@ const file_business_proto_rawDesc = "" +
 	"\x05plans\x18\x01 \x03(\v2\x0f.stress.v1.PlanR\x05plans\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x19\n" +
 	"\bbase_dir\x18\x03 \x01(\tR\abaseDir\x12\x1a\n" +
-	"\bdatabase\x18\x04 \x01(\bR\bdatabase\"\xe9\x02\n" +
+	"\bdatabase\x18\x04 \x01(\bR\bdatabase\"\x92\x03\n" +
 	"\x11CreatePlanRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1b\n" +
@@ -21825,14 +29377,15 @@ const file_business_proto_rawDesc = "" +
 	"\x0eexecution_mode\x18\b \x01(\tR\rexecutionMode\x12\x1b\n" +
 	"\tslave_ids\x18\t \x03(\tR\bslaveIds\x12!\n" +
 	"\fslave_region\x18\n" +
-	" \x01(\tR\vslaveRegion\"9\n" +
+	" \x01(\tR\vslaveRegion\x12'\n" +
+	"\x04goal\x18\v \x01(\v2\x13.stress.v1.PlanGoalR\x04goal\"9\n" +
 	"\x12CreatePlanResponse\x12#\n" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.stress.v1.PlanR\x04plan\" \n" +
 	"\x0eGetPlanRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"c\n" +
 	"\x0fGetPlanResponse\x12#\n" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.stress.v1.PlanR\x04plan\x12+\n" +
-	"\x04runs\x18\x02 \x03(\v2\x17.stress.v1.PlanRunBriefR\x04runs\"\xf9\x02\n" +
+	"\x04runs\x18\x02 \x03(\v2\x17.stress.v1.PlanRunBriefR\x04runs\"\xa2\x03\n" +
 	"\x11UpdatePlanRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -21845,7 +29398,8 @@ const file_business_proto_rawDesc = "" +
 	"\x0eexecution_mode\x18\t \x01(\tR\rexecutionMode\x12\x1b\n" +
 	"\tslave_ids\x18\n" +
 	" \x03(\tR\bslaveIds\x12!\n" +
-	"\fslave_region\x18\v \x01(\tR\vslaveRegion\"9\n" +
+	"\fslave_region\x18\v \x01(\tR\vslaveRegion\x12'\n" +
+	"\x04goal\x18\f \x01(\v2\x13.stress.v1.PlanGoalR\x04goal\"9\n" +
 	"\x12UpdatePlanResponse\x12#\n" +
 	"\x04plan\x18\x01 \x01(\v2\x0f.stress.v1.PlanR\x04plan\"#\n" +
 	"\x11DeletePlanRequest\x12\x0e\n" +
@@ -22207,7 +29761,457 @@ const file_business_proto_rawDesc = "" +
 	"\x1aSwaggerImportWizardRequest\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x16\n" +
-	"\x06filter\x18\x03 \x01(\tR\x06filter*\x88\x01\n" +
+	"\x06filter\x18\x03 \x01(\tR\x06filter\"\x13\n" +
+	"\x11AuthVerifyRequest\"I\n" +
+	"\x12AuthVerifyResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12#\n" +
+	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\"(\n" +
+	"\x10AuthLoginRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"H\n" +
+	"\x11AuthLoginResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12#\n" +
+	"\rauth_required\x18\x02 \x01(\bR\fauthRequired\"\x13\n" +
+	"\x11AuthLogoutRequest\"$\n" +
+	"\x12AuthLogoutResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"\xe0\x01\n" +
+	"\x13ExportReportRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x125\n" +
+	"\x06format\x18\x02 \x01(\x0e2\x1d.stress.v1.ReportExportFormatR\x06format\x12-\n" +
+	"\x04lang\x18\x03 \x01(\x0e2\x19.stress.v1.ReportLanguageR\x04lang\x12\x18\n" +
+	"\aproject\x18\x04 \x01(\tR\aproject\x12\x16\n" +
+	"\x06issuer\x18\x05 \x01(\tR\x06issuer\x12\x1a\n" +
+	"\boperator\x18\x06 \x01(\tR\boperator\"w\n" +
+	"\fReportRunRef\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\"]\n" +
+	"\x15CompareReportsRequest\x12+\n" +
+	"\x04runs\x18\x01 \x03(\v2\x17.stress.v1.ReportRunRefR\x04runs\x12\x17\n" +
+	"\arun_ids\x18\x02 \x03(\tR\x06runIds\"\xd1\x03\n" +
+	"\x13ReportMetricSummary\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12 \n" +
+	"\venvironment\x18\x04 \x01(\tR\venvironment\x12%\n" +
+	"\x0etotal_requests\x18\x05 \x01(\x04R\rtotalRequests\x12'\n" +
+	"\x0ffailed_requests\x18\x06 \x01(\x04R\x0efailedRequests\x12!\n" +
+	"\fsuccess_rate\x18\a \x01(\x01R\vsuccessRate\x12,\n" +
+	"\x12success_rate_lower\x18\b \x01(\x01R\x10successRateLower\x12,\n" +
+	"\x12success_rate_upper\x18\t \x01(\x01R\x10successRateUpper\x12\x10\n" +
+	"\x03qps\x18\n" +
+	" \x01(\x01R\x03qps\x12$\n" +
+	"\x0eavg_latency_ms\x18\v \x01(\x01R\favgLatencyMs\x12$\n" +
+	"\x0ep95_latency_ms\x18\f \x01(\x01R\fp95LatencyMs\x12$\n" +
+	"\x0ep99_latency_ms\x18\r \x01(\x01R\fp99LatencyMs\"\x9e\x02\n" +
+	"\x16ReportMetricComparison\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x12\n" +
+	"\x04base\x18\x03 \x01(\x01R\x04base\x12\x1c\n" +
+	"\tcandidate\x18\x04 \x01(\x01R\tcandidate\x12\x14\n" +
+	"\x05delta\x18\x05 \x01(\x01R\x05delta\x12#\n" +
+	"\rdelta_percent\x18\x06 \x01(\x01R\fdeltaPercent\x129\n" +
+	"\tdirection\x18\a \x01(\x0e2\x1b.stress.v1.CompareDirectionR\tdirection\x12 \n" +
+	"\vsignificant\x18\b \x01(\bR\vsignificant\x12\x12\n" +
+	"\x04note\x18\t \x01(\tR\x04note\"\x81\x02\n" +
+	"\x14ReportPairComparison\x12\x1e\n" +
+	"\vbase_run_id\x18\x01 \x01(\tR\tbaseRunId\x12(\n" +
+	"\x10candidate_run_id\x18\x02 \x01(\tR\x0ecandidateRunId\x12;\n" +
+	"\ametrics\x18\x03 \x03(\v2!.stress.v1.ReportMetricComparisonR\ametrics\x12 \n" +
+	"\vsignificant\x18\x04 \x01(\bR\vsignificant\x12\x14\n" +
+	"\x05hints\x18\x05 \x03(\tR\x05hints\x12*\n" +
+	"\x11success_rate_diff\x18\x06 \x01(\x01R\x0fsuccessRateDiff\"\xc6\x01\n" +
+	"\x10ReportComparison\x122\n" +
+	"\x04runs\x18\x01 \x03(\v2\x1e.stress.v1.ReportMetricSummaryR\x04runs\x125\n" +
+	"\x05pairs\x18\x02 \x03(\v2\x1f.stress.v1.ReportPairComparisonR\x05pairs\x12-\n" +
+	"\x05trend\x18\x03 \x01(\x0e2\x17.stress.v1.CompareTrendR\x05trend\x12\x18\n" +
+	"\asummary\x18\x04 \x01(\tR\asummary\"q\n" +
+	"\x16CompareReportsResponse\x12;\n" +
+	"\n" +
+	"comparison\x18\x01 \x01(\v2\x1b.stress.v1.ReportComparisonR\n" +
+	"comparison\x12\x1a\n" +
+	"\bmarkdown\x18\x02 \x01(\tR\bmarkdown\"\xae\x01\n" +
+	"\x14RequirementDimension\x124\n" +
+	"\x03key\x18\x01 \x01(\x0e2\".stress.v1.RequirementDimensionKeyR\x03key\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05score\x18\x03 \x01(\x05R\x05score\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1e\n" +
+	"\n" +
+	"suggestion\x18\x05 \x01(\tR\n" +
+	"suggestion\"\xdf\x01\n" +
+	"\x14RequirementTestPoint\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x127\n" +
+	"\x04type\x18\x03 \x01(\x0e2#.stress.v1.RequirementTestPointTypeR\x04type\x124\n" +
+	"\bpriority\x18\x04 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x12\x1a\n" +
+	"\bexpected\x18\x05 \x01(\tR\bexpected\x12\x16\n" +
+	"\x06source\x18\x06 \x01(\tR\x06source\"J\n" +
+	"\x14RequirementDraftStep\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\x1a\n" +
+	"\bexpected\x18\x02 \x01(\tR\bexpected\"\x8f\x03\n" +
+	"\x14RequirementCaseDraft\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\"\n" +
+	"\rtest_point_id\x18\x02 \x01(\tR\vtestPointId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x124\n" +
+	"\ttest_type\x18\x05 \x01(\x0e2\x17.stress.v1.CaseTestTypeR\btestType\x124\n" +
+	"\bpriority\x18\x06 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x12\x14\n" +
+	"\x05suite\x18\a \x01(\tR\x05suite\x12<\n" +
+	"\rreview_status\x18\b \x01(\x0e2\x17.stress.v1.ReviewStatusR\freviewStatus\x125\n" +
+	"\x05steps\x18\t \x03(\v2\x1f.stress.v1.RequirementDraftStepR\x05steps\x12\x16\n" +
+	"\x06config\x18\n" +
+	" \x01(\tR\x06config\"\xc0\x04\n" +
+	"\x11RequirementReview\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
+	"\vrequirement\x18\x03 \x01(\tR\vrequirement\x12?\n" +
+	"\n" +
+	"dimensions\x18\x04 \x03(\v2\x1f.stress.v1.RequirementDimensionR\n" +
+	"dimensions\x12\x1f\n" +
+	"\vtotal_score\x18\x05 \x01(\x05R\n" +
+	"totalScore\x121\n" +
+	"\x05grade\x18\x06 \x01(\x0e2\x1b.stress.v1.RequirementGradeR\x05grade\x12@\n" +
+	"\vtest_points\x18\a \x03(\v2\x1f.stress.v1.RequirementTestPointR\n" +
+	"testPoints\x127\n" +
+	"\x06drafts\x18\b \x03(\v2\x1f.stress.v1.RequirementCaseDraftR\x06drafts\x124\n" +
+	"\x06status\x18\t \x01(\x0e2\x1c.stress.v1.RequirementStatusR\x06status\x12'\n" +
+	"\x0fconverted_cases\x18\n" +
+	" \x03(\tR\x0econvertedCases\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"/\n" +
+	"\x17ListRequirementsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"R\n" +
+	"\x18ListRequirementsResponse\x126\n" +
+	"\areviews\x18\x01 \x03(\v2\x1c.stress.v1.RequirementReviewR\areviews\"R\n" +
+	"\x18CreateRequirementRequest\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
+	"\vrequirement\x18\x02 \x01(\tR\vrequirement\"a\n" +
+	"\x19CreateRequirementResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x124\n" +
+	"\x06review\x18\x02 \x01(\v2\x1c.stress.v1.RequirementReviewR\x06review\"'\n" +
+	"\x15GetRequirementRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"N\n" +
+	"\x16GetRequirementResponse\x124\n" +
+	"\x06review\x18\x01 \x01(\v2\x1c.stress.v1.RequirementReviewR\x06review\"*\n" +
+	"\x18DeleteRequirementRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"+\n" +
+	"\x19DeleteRequirementResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"e\n" +
+	"\x19ConvertRequirementRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\tdraft_ids\x18\x02 \x03(\tR\bdraftIds\x12\x1b\n" +
+	"\tfolder_id\x18\x03 \x01(\tR\bfolderId\"\x93\x01\n" +
+	"\x18ConvertedRequirementCase\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x124\n" +
+	"\bpriority\x18\x03 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x12\x14\n" +
+	"\x05suite\x18\x04 \x01(\tR\x05suite\"\xa1\x01\n" +
+	"\x1aConvertRequirementResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12=\n" +
+	"\acreated\x18\x02 \x03(\v2#.stress.v1.ConvertedRequirementCaseR\acreated\x124\n" +
+	"\x06review\x18\x03 \x01(\v2\x1c.stress.v1.RequirementReviewR\x06review\"\xf6\x02\n" +
+	"\tCaseAsset\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x124\n" +
+	"\ttest_type\x18\x04 \x01(\x0e2\x17.stress.v1.CaseTestTypeR\btestType\x124\n" +
+	"\bpriority\x18\x05 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x12\x14\n" +
+	"\x05suite\x18\x06 \x01(\tR\x05suite\x12<\n" +
+	"\rreview_status\x18\a \x01(\x0e2\x17.stress.v1.ReviewStatusR\freviewStatus\x12\x14\n" +
+	"\x05owner\x18\b \x01(\tR\x05owner\x12\x12\n" +
+	"\x04tags\x18\t \x03(\tR\x04tags\x129\n" +
+	"\n" +
+	"updated_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x99\x01\n" +
+	"\x15ListCaseAssetsRequest\x12\x14\n" +
+	"\x05suite\x18\x01 \x01(\tR\x05suite\x124\n" +
+	"\bpriority\x18\x02 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x124\n" +
+	"\ttest_type\x18\x03 \x01(\x0e2\x17.stress.v1.CaseTestTypeR\btestType\"D\n" +
+	"\x16ListCaseAssetsResponse\x12*\n" +
+	"\x05cases\x18\x01 \x03(\v2\x14.stress.v1.CaseAssetR\x05cases\"\x9b\x02\n" +
+	"\x16UpdateCaseAssetRequest\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x124\n" +
+	"\ttest_type\x18\x02 \x01(\x0e2\x17.stress.v1.CaseTestTypeR\btestType\x124\n" +
+	"\bpriority\x18\x03 \x01(\x0e2\x18.stress.v1.PriorityLevelR\bpriority\x12\x14\n" +
+	"\x05suite\x18\x04 \x01(\tR\x05suite\x12<\n" +
+	"\rreview_status\x18\x05 \x01(\x0e2\x17.stress.v1.ReviewStatusR\freviewStatus\x12\x14\n" +
+	"\x05owner\x18\x06 \x01(\tR\x05owner\x12\x12\n" +
+	"\x04tags\x18\a \x03(\tR\x04tags\"S\n" +
+	"\x17UpdateCaseAssetResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12(\n" +
+	"\x04case\x18\x02 \x01(\v2\x14.stress.v1.CaseAssetR\x04case\"/\n" +
+	"\x17ExportCaseAssetsRequest\x12\x14\n" +
+	"\x05suite\x18\x01 \x01(\tR\x05suite\"H\n" +
+	"\x17ImportCaseAssetsRequest\x12\x10\n" +
+	"\x03csv\x18\x01 \x01(\tR\x03csv\x12\x1b\n" +
+	"\tfolder_id\x18\x02 \x01(\tR\bfolderId\"^\n" +
+	"\x18ImportCaseAssetsResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1a\n" +
+	"\bimported\x18\x02 \x03(\tR\bimported\x12\x16\n" +
+	"\x06errors\x18\x03 \x03(\tR\x06errors\"\x95\x03\n" +
+	"\x0ePlanTrendPoint\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x124\n" +
+	"\x05state\x18\x02 \x01(\x0e2\x1e.stress.v1.PlanTrendPointStateR\x05state\x12*\n" +
+	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12%\n" +
+	"\x0etotal_requests\x18\x04 \x01(\x04R\rtotalRequests\x12'\n" +
+	"\x0ffailed_requests\x18\x05 \x01(\x04R\x0efailedRequests\x12!\n" +
+	"\fsuccess_rate\x18\x06 \x01(\x01R\vsuccessRate\x12\x10\n" +
+	"\x03qps\x18\a \x01(\x01R\x03qps\x12\x15\n" +
+	"\x06p95_ms\x18\b \x01(\x01R\x05p95Ms\x12\x15\n" +
+	"\x06p99_ms\x18\t \x01(\x01R\x05p99Ms\x12\x1d\n" +
+	"\n" +
+	"top_errors\x18\n" +
+	" \x03(\tR\ttopErrors\x126\n" +
+	"\vgoal_status\x18\v \x01(\x0e2\x15.stress.v1.GoalStatusR\n" +
+	"goalStatus\"\xcb\x01\n" +
+	"\x10PlanTrendSummary\x12\x16\n" +
+	"\x06points\x18\x01 \x01(\x05R\x06points\x12(\n" +
+	"\x10avg_success_rate\x18\x02 \x01(\x01R\x0eavgSuccessRate\x12\x17\n" +
+	"\aavg_qps\x18\x03 \x01(\x01R\x06avgQps\x12\x1c\n" +
+	"\n" +
+	"avg_p95_ms\x18\x04 \x01(\x01R\bavgP95Ms\x12\x1f\n" +
+	"\vfailed_runs\x18\x05 \x01(\x05R\n" +
+	"failedRuns\x12\x1d\n" +
+	"\n" +
+	"top_errors\x18\x06 \x03(\tR\ttopErrors\"D\n" +
+	"\x13GetPlanTrendRequest\x12\x17\n" +
+	"\aplan_id\x18\x01 \x01(\tR\x06planId\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xbf\x03\n" +
+	"\x14GetPlanTrendResponse\x12\x17\n" +
+	"\aplan_id\x18\x01 \x01(\tR\x06planId\x12\x1b\n" +
+	"\tplan_name\x18\x02 \x01(\tR\bplanName\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\x12:\n" +
+	"\vnext_run_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\x12:\n" +
+	"\vlast_run_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tlastRunAt\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\x06 \x01(\tR\tlastError\x121\n" +
+	"\x14consecutive_failures\x18\a \x01(\x05R\x13consecutiveFailures\x12#\n" +
+	"\rpaused_reason\x18\b \x01(\tR\fpausedReason\x121\n" +
+	"\x06points\x18\t \x03(\v2\x19.stress.v1.PlanTrendPointR\x06points\x125\n" +
+	"\asummary\x18\n" +
+	" \x01(\v2\x1b.stress.v1.PlanTrendSummaryR\asummary\"\xd6\x03\n" +
+	"\x0eRegressionSpec\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +
+	"\rsource_run_id\x18\x03 \x01(\tR\vsourceRunId\x12?\n" +
+	"\x0eevidence_level\x18\x04 \x01(\x0e2\x18.stress.v1.EvidenceLevelR\revidenceLevel\x12\x16\n" +
+	"\x06method\x18\x05 \x01(\tR\x06method\x12\x10\n" +
+	"\x03url\x18\x06 \x01(\tR\x03url\x12@\n" +
+	"\aheaders\x18\a \x03(\v2&.stress.v1.RegressionSpec.HeadersEntryR\aheaders\x12\x12\n" +
+	"\x04body\x18\b \x01(\tR\x04body\x12'\n" +
+	"\x0fexpected_status\x18\t \x01(\x05R\x0eexpectedStatus\x12\x1b\n" +
+	"\terror_msg\x18\n" +
+	" \x01(\tR\berrorMsg\x129\n" +
+	"\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x1a:\n" +
+	"\fHeadersEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x02\n" +
+	"\x16RegressionReplayResult\x12\x17\n" +
+	"\aspec_id\x18\x01 \x01(\tR\x06specId\x12\x16\n" +
+	"\x06passed\x18\x02 \x01(\bR\x06passed\x12\x1f\n" +
+	"\vstatus_code\x18\x03 \x01(\x05R\n" +
+	"statusCode\x12'\n" +
+	"\x0fexpected_status\x18\x04 \x01(\x05R\x0eexpectedStatus\x12\x1d\n" +
+	"\n" +
+	"elapsed_ms\x18\x05 \x01(\x03R\telapsedMs\x12!\n" +
+	"\fbody_snippet\x18\x06 \x01(\tR\vbodySnippet\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x1f\n" +
+	"\vreplayed_at\x18\b \x01(\tR\n" +
+	"replayedAt\"P\n" +
+	"\x0eEvidenceLevels\x12\x0e\n" +
+	"\x02l1\x18\x01 \x01(\x05R\x02l1\x12\x0e\n" +
+	"\x02l2\x18\x02 \x01(\x05R\x02l2\x12\x0e\n" +
+	"\x02l3\x18\x03 \x01(\x05R\x02l3\x12\x0e\n" +
+	"\x02l4\x18\x04 \x01(\x05R\x02l4\"\x18\n" +
+	"\x16ListRegressionsRequest\"J\n" +
+	"\x17ListRegressionsResponse\x12/\n" +
+	"\x05specs\x18\x01 \x03(\v2\x19.stress.v1.RegressionSpecR\x05specs\"\x82\x01\n" +
+	"\x18CreateRegressionsRequest\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x17\n" +
+	"\x04save\x18\x02 \x01(\bH\x00R\x04save\x88\x01\x01\x12-\n" +
+	"\x04spec\x18\x03 \x01(\v2\x19.stress.v1.RegressionSpecR\x04specB\a\n" +
+	"\x05_save\"\xa5\x01\n" +
+	"\x19CreateRegressionsResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12/\n" +
+	"\x05specs\x18\x02 \x03(\v2\x19.stress.v1.RegressionSpecR\x05specs\x121\n" +
+	"\x06levels\x18\x03 \x01(\v2\x19.stress.v1.EvidenceLevelsR\x06levels\x12\x14\n" +
+	"\x05saved\x18\x04 \x01(\bR\x05saved\")\n" +
+	"\x17DeleteRegressionRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"*\n" +
+	"\x18DeleteRegressionResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\")\n" +
+	"\x17ReplayRegressionRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"e\n" +
+	"\x18ReplayRegressionResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x129\n" +
+	"\x06result\x18\x02 \x01(\v2!.stress.v1.RegressionReplayResultR\x06result\"f\n" +
+	"\rEgressSSHJump\x12\x12\n" +
+	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\x05R\x04port\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x19\n" +
+	"\bkey_path\x18\x04 \x01(\tR\akeyPath\"\xe8\x01\n" +
+	"\fEgressConfig\x12)\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x15.stress.v1.EgressModeR\x04mode\x12\x18\n" +
+	"\aproxies\x18\x02 \x03(\tR\aproxies\x125\n" +
+	"\bstrategy\x18\x03 \x01(\x0e2\x19.stress.v1.EgressStrategyR\bstrategy\x123\n" +
+	"\bssh_jump\x18\x04 \x01(\v2\x18.stress.v1.EgressSSHJumpR\asshJump\x12'\n" +
+	"\x0frequire_receipt\x18\x05 \x01(\bR\x0erequireReceipt\"\xeb\x01\n" +
+	"\rEgressReceipt\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x16\n" +
+	"\x06target\x18\x03 \x01(\tR\x06target\x12)\n" +
+	"\x04mode\x18\x04 \x01(\x0e2\x15.stress.v1.EgressModeR\x04mode\x12\x14\n" +
+	"\x05proxy\x18\x05 \x01(\tR\x05proxy\x12\x12\n" +
+	"\x04jump\x18\x06 \x01(\tR\x04jump\x12*\n" +
+	"\x02at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x18\n" +
+	"\asuccess\x18\b \x01(\bR\asuccess\"1\n" +
+	"\x19ListEgressReceiptsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"R\n" +
+	"\x1aListEgressReceiptsResponse\x124\n" +
+	"\breceipts\x18\x01 \x03(\v2\x18.stress.v1.EgressReceiptR\breceipts\"@\n" +
+	"\x18EgressValidationResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"K\n" +
+	"\x16TestEgressProxyRequest\x12\x14\n" +
+	"\x05proxy\x18\x01 \x01(\tR\x05proxy\x12\x1b\n" +
+	"\tprobe_url\x18\x02 \x01(\tR\bprobeUrl\"\xe4\x01\n" +
+	"\tGraphNode\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12,\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x18.stress.v1.GraphNodeKindR\x04kind\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x12\x16\n" +
+	"\x06detail\x18\x04 \x01(\tR\x06detail\x122\n" +
+	"\x04meta\x18\x05 \x03(\v2\x1e.stress.v1.GraphNode.MetaEntryR\x04meta\x1a7\n" +
+	"\tMetaEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"]\n" +
+	"\tGraphEdge\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12,\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x18.stress.v1.GraphEdgeKindR\x04kind\"\xa5\x01\n" +
+	"\fGraphSummary\x12\x12\n" +
+	"\x04apis\x18\x01 \x01(\x05R\x04apis\x12\x14\n" +
+	"\x05cases\x18\x02 \x01(\x05R\x05cases\x12\x14\n" +
+	"\x05plans\x18\x03 \x01(\x05R\x05plans\x12\x14\n" +
+	"\x05edges\x18\x04 \x01(\x05R\x05edges\x12\x18\n" +
+	"\aorphans\x18\x05 \x01(\x05R\aorphans\x12%\n" +
+	"\x0edangling_edges\x18\x06 \x01(\x05R\rdanglingEdges\"\x16\n" +
+	"\x14GetAssetGraphRequest\"\x97\x01\n" +
+	"\n" +
+	"AssetGraph\x12*\n" +
+	"\x05nodes\x18\x01 \x03(\v2\x14.stress.v1.GraphNodeR\x05nodes\x12*\n" +
+	"\x05edges\x18\x02 \x03(\v2\x14.stress.v1.GraphEdgeR\x05edges\x121\n" +
+	"\asummary\x18\x03 \x01(\v2\x17.stress.v1.GraphSummaryR\asummary\"\xec\x01\n" +
+	"\x10ResiliencePolicy\x12>\n" +
+	"\x1bcheckpoint_interval_seconds\x18\x01 \x01(\x05R\x19checkpointIntervalSeconds\x12#\n" +
+	"\rpause_windows\x18\x02 \x03(\tR\fpauseWindows\x12*\n" +
+	"\x11resume_on_restart\x18\x03 \x01(\bR\x0fresumeOnRestart\x12!\n" +
+	"\fmax_attempts\x18\x04 \x01(\x05R\vmaxAttempts\x12$\n" +
+	"\x0emax_error_rate\x18\x05 \x01(\x01R\fmaxErrorRate\"\xa6\x03\n" +
+	"\x14ResilienceCheckpoint\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x17\n" +
+	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12%\n" +
+	"\x0etotal_requests\x18\x03 \x01(\x04R\rtotalRequests\x12-\n" +
+	"\x12completed_requests\x18\x04 \x01(\x04R\x11completedRequests\x12\x1d\n" +
+	"\n" +
+	"elapsed_ms\x18\x05 \x01(\x03R\telapsedMs\x120\n" +
+	"\x05phase\x18\x06 \x01(\x0e2\x1a.stress.v1.ResiliencePhaseR\x05phase\x12#\n" +
+	"\rpaused_reason\x18\a \x01(\tR\fpausedReason\x12\x1a\n" +
+	"\battempts\x18\b \x01(\x05R\battempts\x129\n" +
+	"\n" +
+	"started_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\"\n" +
+	" ListResilienceCheckpointsRequest\"f\n" +
+	"!ListResilienceCheckpointsResponse\x12A\n" +
+	"\vcheckpoints\x18\x01 \x03(\v2\x1f.stress.v1.ResilienceCheckpointR\vcheckpoints\"s\n" +
+	" SaveResilienceCheckpointResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12?\n" +
+	"\n" +
+	"checkpoint\x18\x02 \x01(\v2\x1f.stress.v1.ResilienceCheckpointR\n" +
+	"checkpoint\"<\n" +
+	"!DeleteResilienceCheckpointRequest\x12\x17\n" +
+	"\atask_id\x18\x01 \x01(\tR\x06taskId\"4\n" +
+	"\"DeleteResilienceCheckpointResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"D\n" +
+	"\x1cResilienceValidationResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\x95\x01\n" +
+	"\x1dDecideResilienceResumeRequest\x123\n" +
+	"\x06policy\x18\x01 \x01(\v2\x1b.stress.v1.ResiliencePolicyR\x06policy\x12?\n" +
+	"\n" +
+	"checkpoint\x18\x02 \x01(\v2\x1f.stress.v1.ResilienceCheckpointR\n" +
+	"checkpoint\"P\n" +
+	"\x1eDecideResilienceResumeResponse\x12\x16\n" +
+	"\x06resume\x18\x01 \x01(\bR\x06resume\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"_\n" +
+	"\vUpdateAsset\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\"\xad\x01\n" +
+	"\rUpdateRelease\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x19\n" +
+	"\btag_name\x18\x02 \x01(\tR\atagName\x12\x14\n" +
+	"\x05notes\x18\x03 \x01(\tR\x05notes\x12!\n" +
+	"\fpublished_at\x18\x04 \x01(\tR\vpublishedAt\x12.\n" +
+	"\x06assets\x18\x05 \x03(\v2\x16.stress.v1.UpdateAssetR\x06assets\"\x96\x02\n" +
+	"\x11UpdateCheckResult\x12'\n" +
+	"\x0fcurrent_version\x18\x01 \x01(\tR\x0ecurrentVersion\x12%\n" +
+	"\x0elatest_version\x18\x02 \x01(\tR\rlatestVersion\x12\x1d\n" +
+	"\n" +
+	"has_update\x18\x03 \x01(\bR\thasUpdate\x122\n" +
+	"\arelease\x18\x04 \x01(\v2\x18.stress.v1.UpdateReleaseR\arelease\x12=\n" +
+	"\x0eplatform_asset\x18\x05 \x01(\v2\x16.stress.v1.UpdateAssetR\rplatformAsset\x12\x1f\n" +
+	"\vdocker_hint\x18\x06 \x01(\tR\n" +
+	"dockerHint\"B\n" +
+	"\x12CheckUpdateRequest\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x12\n" +
+	"\x04repo\x18\x02 \x01(\tR\x04repo\"\xde\x01\n" +
+	"\fUpdateRecord\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12)\n" +
+	"\x10previous_version\x18\x02 \x01(\tR\x0fpreviousVersion\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12/\n" +
+	"\x06status\x18\x04 \x01(\x0e2\x17.stress.v1.UpdateStatusR\x06status\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12*\n" +
+	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x1a\n" +
+	"\x18ListUpdateRecordsRequest\"N\n" +
+	"\x19ListUpdateRecordsResponse\x121\n" +
+	"\arecords\x18\x01 \x03(\v2\x17.stress.v1.UpdateRecordR\arecords\"e\n" +
+	"\x12ApplyUpdateRequest\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12%\n" +
+	"\x0euse_downloaded\x18\x03 \x01(\bR\ruseDownloaded\"v\n" +
+	"\x13ApplyUpdateResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x16\n" +
+	"\x06backup\x18\x02 \x01(\tR\x06backup\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1f\n" +
+	"\vdocker_hint\x18\x04 \x01(\tR\n" +
+	"dockerHint\"`\n" +
+	"\x1aStartUpdateDownloadRequest\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\"\x1a\n" +
+	"\x18GetUpdateDownloadRequest\"\x1d\n" +
+	"\x1bCancelUpdateDownloadRequest\"\xfe\x02\n" +
+	"\x14UpdateDownloadStatus\x124\n" +
+	"\x05phase\x18\x01 \x01(\x0e2\x1e.stress.v1.UpdateDownloadPhaseR\x05phase\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x10\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url\x12\x16\n" +
+	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12%\n" +
+	"\x0ereceived_bytes\x18\x05 \x01(\x03R\rreceivedBytes\x12\x1f\n" +
+	"\vtotal_bytes\x18\x06 \x01(\x03R\n" +
+	"totalBytes\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05error\x12\x16\n" +
+	"\x06active\x18\b \x01(\bR\x06active\x129\n" +
+	"\n" +
+	"started_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt*\x88\x01\n" +
 	"\fApiDefStatus\x12\x1e\n" +
 	"\x1aAPI_DEF_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17API_DEF_STATUS_UNDERWAY\x10\x01\x12\x1c\n" +
@@ -22262,12 +30266,16 @@ const file_business_proto_rawDesc = "" +
 	"\x1cAPI_DEF_EXTRACTOR_TYPE_REGEX\x10\x02\x12#\n" +
 	"\x1fAPI_DEF_EXTRACTOR_TYPE_BOUNDARY\x10\x03\x12!\n" +
 	"\x1dAPI_DEF_EXTRACTOR_TYPE_HEADER\x10\x04\x12%\n" +
-	"!API_DEF_EXTRACTOR_TYPE_EXPRESSION\x10\x05*\x8e\x01\n" +
+	"!API_DEF_EXTRACTOR_TYPE_EXPRESSION\x10\x05*\x83\x02\n" +
 	"\x0fPlanTriggerMode\x12!\n" +
 	"\x1dPLAN_TRIGGER_MODE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18PLAN_TRIGGER_MODE_MANUAL\x10\x01\x12\x1e\n" +
 	"\x1aPLAN_TRIGGER_MODE_INTERVAL\x10\x02\x12\x1a\n" +
-	"\x16PLAN_TRIGGER_MODE_CRON\x10\x03*\x84\x01\n" +
+	"\x16PLAN_TRIGGER_MODE_CRON\x10\x03\x12\x1a\n" +
+	"\x16PLAN_TRIGGER_MODE_ONCE\x10\x04\x12\x1c\n" +
+	"\x18PLAN_TRIGGER_MODE_HOURLY\x10\x05\x12\x1b\n" +
+	"\x17PLAN_TRIGGER_MODE_DAILY\x10\x06\x12\x1c\n" +
+	"\x18PLAN_TRIGGER_MODE_WEEKLY\x10\a*\x84\x01\n" +
 	"\x0eDataSourceType\x12 \n" +
 	"\x1cDATA_SOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DATA_SOURCE_TYPE_SQL\x10\x01\x12\x1a\n" +
@@ -22348,7 +30356,132 @@ const file_business_proto_rawDesc = "" +
 	"\x17FLOW_NODE_TYPE_PARALLEL\x10\v\x12\x17\n" +
 	"\x13FLOW_NODE_TYPE_ONCE\x10\f\x12\x1a\n" +
 	"\x16FLOW_NODE_TYPE_SUBFLOW\x10\r\x12\x1f\n" +
-	"\x1bFLOW_NODE_TYPE_CHAOS_INJECT\x10\x0e2\x8a\a\n" +
+	"\x1bFLOW_NODE_TYPE_CHAOS_INJECT\x10\x0e*\xa5\x01\n" +
+	"\fCaseTestType\x12\x1e\n" +
+	"\x1aCASE_TEST_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12CASE_TEST_TYPE_API\x10\x01\x12\x1d\n" +
+	"\x19CASE_TEST_TYPE_FUNCTIONAL\x10\x02\x12\x1e\n" +
+	"\x1aCASE_TEST_TYPE_PERFORMANCE\x10\x03\x12\x1e\n" +
+	"\x1aCASE_TEST_TYPE_INTEGRATION\x10\x04*\x8b\x01\n" +
+	"\rPriorityLevel\x12\x1e\n" +
+	"\x1aPRIORITY_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11PRIORITY_LEVEL_P0\x10\x01\x12\x15\n" +
+	"\x11PRIORITY_LEVEL_P1\x10\x02\x12\x15\n" +
+	"\x11PRIORITY_LEVEL_P2\x10\x03\x12\x15\n" +
+	"\x11PRIORITY_LEVEL_P3\x10\x04*\x99\x01\n" +
+	"\fReviewStatus\x12\x1d\n" +
+	"\x19REVIEW_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13REVIEW_STATUS_DRAFT\x10\x01\x12\x19\n" +
+	"\x15REVIEW_STATUS_PENDING\x10\x02\x12\x1a\n" +
+	"\x16REVIEW_STATUS_APPROVED\x10\x03\x12\x1a\n" +
+	"\x16REVIEW_STATUS_REJECTED\x10\x04*\xbb\x02\n" +
+	"\x17RequirementDimensionKey\x12)\n" +
+	"%REQUIREMENT_DIMENSION_KEY_UNSPECIFIED\x10\x00\x12%\n" +
+	"!REQUIREMENT_DIMENSION_KEY_CLARITY\x10\x01\x12)\n" +
+	"%REQUIREMENT_DIMENSION_KEY_TESTABILITY\x10\x02\x12&\n" +
+	"\"REQUIREMENT_DIMENSION_KEY_BOUNDARY\x10\x03\x12(\n" +
+	"$REQUIREMENT_DIMENSION_KEY_DEPENDENCY\x10\x04\x12)\n" +
+	"%REQUIREMENT_DIMENSION_KEY_PERFORMANCE\x10\x05\x12&\n" +
+	"\"REQUIREMENT_DIMENSION_KEY_SECURITY\x10\x06*\x9c\x02\n" +
+	"\x18RequirementTestPointType\x12+\n" +
+	"'REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED\x10\x00\x12(\n" +
+	"$REQUIREMENT_TEST_POINT_TYPE_POSITIVE\x10\x01\x12(\n" +
+	"$REQUIREMENT_TEST_POINT_TYPE_NEGATIVE\x10\x02\x12(\n" +
+	"$REQUIREMENT_TEST_POINT_TYPE_BOUNDARY\x10\x03\x12+\n" +
+	"'REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE\x10\x04\x12(\n" +
+	"$REQUIREMENT_TEST_POINT_TYPE_SECURITY\x10\x05*\x99\x01\n" +
+	"\x10RequirementGrade\x12!\n" +
+	"\x1dREQUIREMENT_GRADE_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13REQUIREMENT_GRADE_A\x10\x01\x12\x17\n" +
+	"\x13REQUIREMENT_GRADE_B\x10\x02\x12\x17\n" +
+	"\x13REQUIREMENT_GRADE_C\x10\x03\x12\x17\n" +
+	"\x13REQUIREMENT_GRADE_D\x10\x04*z\n" +
+	"\x11RequirementStatus\x12\"\n" +
+	"\x1eREQUIREMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bREQUIREMENT_STATUS_REVIEWED\x10\x01\x12 \n" +
+	"\x1cREQUIREMENT_STATUS_CONVERTED\x10\x02*\x8b\x01\n" +
+	"\rEvidenceLevel\x12\x1e\n" +
+	"\x1aEVIDENCE_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11EVIDENCE_LEVEL_L1\x10\x01\x12\x15\n" +
+	"\x11EVIDENCE_LEVEL_L2\x10\x02\x12\x15\n" +
+	"\x11EVIDENCE_LEVEL_L3\x10\x03\x12\x15\n" +
+	"\x11EVIDENCE_LEVEL_L4\x10\x04*}\n" +
+	"\rGraphNodeKind\x12\x1f\n" +
+	"\x1bGRAPH_NODE_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13GRAPH_NODE_KIND_API\x10\x01\x12\x18\n" +
+	"\x14GRAPH_NODE_KIND_CASE\x10\x02\x12\x18\n" +
+	"\x14GRAPH_NODE_KIND_PLAN\x10\x03*\x8e\x01\n" +
+	"\rGraphEdgeKind\x12\x1f\n" +
+	"\x1bGRAPH_EDGE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aGRAPH_EDGE_KIND_REFERENCES\x10\x01\x12\x1e\n" +
+	"\x1aGRAPH_EDGE_KIND_DEPENDS_ON\x10\x02\x12\x1c\n" +
+	"\x18GRAPH_EDGE_KIND_CONTAINS\x10\x03*X\n" +
+	"\n" +
+	"EgressMode\x12\x1b\n" +
+	"\x17EGRESS_MODE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12EGRESS_MODE_DIRECT\x10\x01\x12\x15\n" +
+	"\x11EGRESS_MODE_PROXY\x10\x02*n\n" +
+	"\x0eEgressStrategy\x12\x1f\n" +
+	"\x1bEGRESS_STRATEGY_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bEGRESS_STRATEGY_ROUND_ROBIN\x10\x01\x12\x1a\n" +
+	"\x16EGRESS_STRATEGY_RANDOM\x10\x02*\x89\x01\n" +
+	"\x0fResiliencePhase\x12 \n" +
+	"\x1cRESILIENCE_PHASE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18RESILIENCE_PHASE_RUNNING\x10\x01\x12\x1b\n" +
+	"\x17RESILIENCE_PHASE_PAUSED\x10\x02\x12\x19\n" +
+	"\x15RESILIENCE_PHASE_DONE\x10\x03*n\n" +
+	"\n" +
+	"GoalStatus\x12\x1b\n" +
+	"\x17GOAL_STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fGOAL_STATUS_MET\x10\x01\x12\x15\n" +
+	"\x11GOAL_STATUS_UNMET\x10\x02\x12\x17\n" +
+	"\x13GOAL_STATUS_SKIPPED\x10\x03*\x86\x01\n" +
+	"\x13PlanTrendPointState\x12&\n" +
+	"\"PLAN_TREND_POINT_STATE_UNSPECIFIED\x10\x00\x12$\n" +
+	" PLAN_TREND_POINT_STATE_COMPLETED\x10\x01\x12!\n" +
+	"\x1dPLAN_TREND_POINT_STATE_FAILED\x10\x02*\x95\x01\n" +
+	"\x12ReportExportFormat\x12$\n" +
+	" REPORT_EXPORT_FORMAT_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17REPORT_EXPORT_FORMAT_MD\x10\x01\x12\x1d\n" +
+	"\x19REPORT_EXPORT_FORMAT_DOCX\x10\x02\x12\x1d\n" +
+	"\x19REPORT_EXPORT_FORMAT_BOTH\x10\x03*\x7f\n" +
+	"\x0eReportLanguage\x12\x1f\n" +
+	"\x1bREPORT_LANGUAGE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15REPORT_LANGUAGE_ZH_CN\x10\x01\x12\x19\n" +
+	"\x15REPORT_LANGUAGE_ZH_TW\x10\x02\x12\x16\n" +
+	"\x12REPORT_LANGUAGE_EN\x10\x03*\x91\x01\n" +
+	"\x10CompareDirection\x12!\n" +
+	"\x1dCOMPARE_DIRECTION_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18COMPARE_DIRECTION_BETTER\x10\x01\x12\x1b\n" +
+	"\x17COMPARE_DIRECTION_WORSE\x10\x02\x12\x1f\n" +
+	"\x1bCOMPARE_DIRECTION_UNCHANGED\x10\x03*\xa2\x01\n" +
+	"\fCompareTrend\x12\x1d\n" +
+	"\x19COMPARE_TREND_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17COMPARE_TREND_IMPROVING\x10\x01\x12\x1c\n" +
+	"\x18COMPARE_TREND_REGRESSING\x10\x02\x12\x18\n" +
+	"\x14COMPARE_TREND_STABLE\x10\x03\x12\x1e\n" +
+	"\x1aCOMPARE_TREND_INSUFFICIENT\x10\x04*\x81\x01\n" +
+	"\fUpdateStatus\x12\x1d\n" +
+	"\x19UPDATE_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15UPDATE_STATUS_APPLIED\x10\x01\x12\x18\n" +
+	"\x14UPDATE_STATUS_FAILED\x10\x02\x12\x1d\n" +
+	"\x19UPDATE_STATUS_ROLLED_BACK\x10\x03*\xb3\x02\n" +
+	"\x13UpdateDownloadPhase\x12%\n" +
+	"!UPDATE_DOWNLOAD_PHASE_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aUPDATE_DOWNLOAD_PHASE_IDLE\x10\x01\x12%\n" +
+	"!UPDATE_DOWNLOAD_PHASE_DOWNLOADING\x10\x02\x12#\n" +
+	"\x1fUPDATE_DOWNLOAD_PHASE_VERIFYING\x10\x03\x12\x1f\n" +
+	"\x1bUPDATE_DOWNLOAD_PHASE_READY\x10\x04\x12\"\n" +
+	"\x1eUPDATE_DOWNLOAD_PHASE_APPLYING\x10\x05\x12 \n" +
+	"\x1cUPDATE_DOWNLOAD_PHASE_FAILED\x10\x06\x12\"\n" +
+	"\x1eUPDATE_DOWNLOAD_PHASE_CANCELED\x10\a*\xc4\x01\n" +
+	"\x0ePlanStageState\x12 \n" +
+	"\x1cPLAN_STAGE_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18PLAN_STAGE_STATE_PENDING\x10\x01\x12\x1c\n" +
+	"\x18PLAN_STAGE_STATE_RUNNING\x10\x02\x12\x19\n" +
+	"\x15PLAN_STAGE_STATE_DONE\x10\x03\x12\x1b\n" +
+	"\x17PLAN_STAGE_STATE_FAILED\x10\x04\x12\x1c\n" +
+	"\x18PLAN_STAGE_STATE_SKIPPED\x10\x052\x8a\a\n" +
 	"\rRecordService\x12n\n" +
 	"\fRecordStatus\x12\x1e.stress.v1.RecordStatusRequest\x1a\x1f.stress.v1.RecordStatusResponse\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/api/v1/record/status\x12m\n" +
 	"\vRecordStart\x12\x1d.stress.v1.RecordStartRequest\x1a\x1e.stress.v1.RecordStartResponse\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/api/v1/record/start\x12i\n" +
@@ -22358,7 +30491,7 @@ const file_business_proto_rawDesc = "" +
 	"\vRecordEntry\x12\x1d.stress.v1.RecordEntryRequest\x1a\x1e.stress.v1.RecordEntryResponse\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/record/entry\x12|\n" +
 	"\x11RecordEntryDelete\x12#.stress.v1.RecordEntryDeleteRequest\x1a$.stress.v1.RecordEntryDeleteResponse\"\x1c\x82\xd3\xe4\x93\x02\x16*\x14/api/v1/record/entry\x12v\n" +
 	"\x0eRecordSnapshot\x12 .stress.v1.RecordSnapshotRequest\x1a!.stress.v1.RecordSnapshotResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/record/snapshot\x12^\n" +
-	"\bRecordCA\x12\x1a.stress.v1.RecordCARequest\x1a\x1b.stress.v1.RecordCAResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/api/v1/record/ca2\xc3!\n" +
+	"\bRecordCA\x12\x1a.stress.v1.RecordCARequest\x1a\x1b.stress.v1.RecordCAResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/api/v1/record/ca2\xa8%\n" +
 	"\vCaseService\x12]\n" +
 	"\tListCases\x12\x1b.stress.v1.ListCasesRequest\x1a\x1c.stress.v1.ListCasesResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/api/v1/cases\x12c\n" +
 	"\n" +
@@ -22398,7 +30531,11 @@ const file_business_proto_rawDesc = "" +
 	"\x0fPreviewCaseSync\x12!.stress.v1.PreviewCaseSyncRequest\x1a\".stress.v1.PreviewCaseSyncResponse\"(\x82\xd3\xe4\x93\x02\"\x12 /api/v1/cases/{case_id}/sync-api\x12y\n" +
 	"\vSyncCaseAPI\x12\x1d.stress.v1.SyncCaseAPIRequest\x1a\x1e.stress.v1.SyncCaseAPIResponse\"+\x82\xd3\xe4\x93\x02%:\x01*\" /api/v1/cases/{case_id}/sync-api\x12n\n" +
 	"\tDebugCase\x12\x1b.stress.v1.DebugCaseRequest\x1a\x1a.stress.v1.CaseDebugResult\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/api/v1/cases/{case_id}/debug\x12\x8d\x01\n" +
-	"\x11SaveCaseFromDebug\x12#.stress.v1.SaveCaseFromDebugRequest\x1a$.stress.v1.SaveCaseFromDebugResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/api/v1/cases/{case_id}/debug-save2\xd4\x06\n" +
+	"\x11SaveCaseFromDebug\x12#.stress.v1.SaveCaseFromDebugRequest\x1a$.stress.v1.SaveCaseFromDebugResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/api/v1/cases/{case_id}/debug-save\x12r\n" +
+	"\x0eListCaseAssets\x12 .stress.v1.ListCaseAssetsRequest\x1a!.stress.v1.ListCaseAssetsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/case-assets\x12x\n" +
+	"\x0fUpdateCaseAsset\x12!.stress.v1.UpdateCaseAssetRequest\x1a\".stress.v1.UpdateCaseAssetResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/v1/case-assets\x12p\n" +
+	"\x10ExportCaseAssets\x12\".stress.v1.ExportCaseAssetsRequest\x1a\x14.google.api.HttpBody\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/v1/case-assets/export\x12\x82\x01\n" +
+	"\x10ImportCaseAssets\x12\".stress.v1.ImportCaseAssetsRequest\x1a#.stress.v1.ImportCaseAssetsResponse\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/v1/case-assets/import2\xd4\x06\n" +
 	"\rApiDefService\x12f\n" +
 	"\vListApiDefs\x12\x1d.stress.v1.ListApiDefsRequest\x1a\x1e.stress.v1.ListApiDefsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/api-defs\x12l\n" +
 	"\fCreateApiDef\x12\x1e.stress.v1.CreateApiDefRequest\x1a\x1f.stress.v1.CreateApiDefResponse\"\x1b\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/api/v1/api-defs\x12e\n" +
@@ -22406,7 +30543,7 @@ const file_business_proto_rawDesc = "" +
 	"\fUpdateApiDef\x12\x1e.stress.v1.UpdateApiDefRequest\x1a\x1f.stress.v1.UpdateApiDefResponse\" \x82\xd3\xe4\x93\x02\x1a:\x01*\x1a\x15/api/v1/api-defs/{id}\x12n\n" +
 	"\fDeleteApiDef\x12\x1e.stress.v1.DeleteApiDefRequest\x1a\x1f.stress.v1.DeleteApiDefResponse\"\x1d\x82\xd3\xe4\x93\x02\x17*\x15/api/v1/api-defs/{id}\x12\x91\x01\n" +
 	"\x14ListApiDefReferences\x12&.stress.v1.ListApiDefReferencesRequest\x1a'.stress.v1.ListApiDefReferencesResponse\"(\x82\xd3\xe4\x93\x02\"\x12 /api/v1/api-defs/{id}/references\x12\x8e\x01\n" +
-	"\x14CreateCaseFromApiDef\x12&.stress.v1.CreateCaseFromApiDefRequest\x1a'.stress.v1.CreateCaseFromApiDefResponse\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/v1/api-defs/{id}/case2\xce\x05\n" +
+	"\x14CreateCaseFromApiDef\x12&.stress.v1.CreateCaseFromApiDefRequest\x1a'.stress.v1.CreateCaseFromApiDefResponse\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/v1/api-defs/{id}/case2\xbc\x06\n" +
 	"\vPlanService\x12]\n" +
 	"\tListPlans\x12\x1b.stress.v1.ListPlansRequest\x1a\x1c.stress.v1.ListPlansResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/api/v1/plans\x12c\n" +
 	"\n" +
@@ -22417,7 +30554,8 @@ const file_business_proto_rawDesc = "" +
 	"\n" +
 	"DeletePlan\x12\x1c.stress.v1.DeletePlanRequest\x1a\x1d.stress.v1.DeletePlanResponse\"\x1a\x82\xd3\xe4\x93\x02\x14*\x12/api/v1/plans/{id}\x12c\n" +
 	"\aRunPlan\x12\x19.stress.v1.RunPlanRequest\x1a\x1a.stress.v1.RunPlanResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/api/v1/plans/{id}/run\x12g\n" +
-	"\bStopPlan\x12\x1a.stress.v1.StopPlanRequest\x1a\x1b.stress.v1.StopPlanResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/api/v1/plans/{id}/stop2\xe8\r\n" +
+	"\bStopPlan\x12\x1a.stress.v1.StopPlanRequest\x1a\x1b.stress.v1.StopPlanResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/api/v1/plans/{id}/stop\x12l\n" +
+	"\fGetPlanTrend\x12\x1e.stress.v1.GetPlanTrendRequest\x1a\x1f.stress.v1.GetPlanTrendResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/plans/trend2\xe8\r\n" +
 	"\x11DataSourceService\x12u\n" +
 	"\x0fListDataSources\x12!.stress.v1.ListDataSourcesRequest\x1a\".stress.v1.ListDataSourcesResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/datasources\x12`\n" +
 	"\x10UpsertDataSource\x12\x15.stress.v1.DataSource\x1a\x15.stress.v1.DataSource\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/v1/datasources\x12m\n" +
@@ -22449,7 +30587,46 @@ const file_business_proto_rawDesc = "" +
 	"\bFlowSave\x12\x1a.stress.v1.FlowSaveRequest\x1a\x1b.stress.v1.FlowSaveResponse\"'\x82\xd3\xe4\x93\x02!:\x01*\x1a\x1c/api/v1/cases/{case_id}/flow\x12r\n" +
 	"\fFlowValidate\x12\x1e.stress.v1.FlowValidateRequest\x1a\x1f.stress.v1.FlowValidateResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/api/v1/flows/validate\x12w\n" +
 	"\rFlowDebugNode\x12\x1f.stress.v1.FlowDebugNodeRequest\x1a .stress.v1.FlowDebugNodeResponse\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/api/v1/flows/debug-node\x12n\n" +
-	"\vFlowCompile\x12\x1d.stress.v1.FlowCompileRequest\x1a\x1e.stress.v1.FlowCompileResponse\" \x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/api/v1/flows/compileB6Z4github.com/kamalyes/go-stress/apis/console;consolepbb\x06proto3"
+	"\vFlowCompile\x12\x1d.stress.v1.FlowCompileRequest\x1a\x1e.stress.v1.FlowCompileResponse\" \x82\xd3\xe4\x93\x02\x1a:\x01*\"\x15/api/v1/flows/compile2\xc7\x02\n" +
+	"\vAuthService\x12f\n" +
+	"\n" +
+	"AuthVerify\x12\x1c.stress.v1.AuthVerifyRequest\x1a\x1d.stress.v1.AuthVerifyResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/auth/verify\x12e\n" +
+	"\tAuthLogin\x12\x1b.stress.v1.AuthLoginRequest\x1a\x1c.stress.v1.AuthLoginResponse\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/api/v1/auth/login\x12i\n" +
+	"\n" +
+	"AuthLogout\x12\x1c.stress.v1.AuthLogoutRequest\x1a\x1d.stress.v1.AuthLogoutResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/v1/auth/logout2\x89\x02\n" +
+	"\rReportService\x12c\n" +
+	"\fExportReport\x12\x1e.stress.v1.ExportReportRequest\x1a\x14.google.api.HttpBody\"\x1d\x82\xd3\xe4\x93\x02\x17\x12\x15/api/v1/report/export\x12\x92\x01\n" +
+	"\x0eCompareReports\x12 .stress.v1.CompareReportsRequest\x1a!.stress.v1.CompareReportsResponse\";\x82\xd3\xe4\x93\x025:\x01*Z\x18\x12\x16/api/v1/report-compare\"\x16/api/v1/report-compare2\xa0\x05\n" +
+	"\x12RequirementService\x12y\n" +
+	"\x10ListRequirements\x12\".stress.v1.ListRequirementsRequest\x1a#.stress.v1.ListRequirementsResponse\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/requirements\x12\x7f\n" +
+	"\x11CreateRequirement\x12#.stress.v1.CreateRequirementRequest\x1a$.stress.v1.CreateRequirementResponse\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/api/v1/requirements\x12x\n" +
+	"\x0eGetRequirement\x12 .stress.v1.GetRequirementRequest\x1a!.stress.v1.GetRequirementResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/api/v1/requirements/{id}\x12\x81\x01\n" +
+	"\x11DeleteRequirement\x12#.stress.v1.DeleteRequirementRequest\x1a$.stress.v1.DeleteRequirementResponse\"!\x82\xd3\xe4\x93\x02\x1b*\x19/api/v1/requirements/{id}\x12\x8f\x01\n" +
+	"\x12ConvertRequirement\x12$.stress.v1.ConvertRequirementRequest\x1a%.stress.v1.ConvertRequirementResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/api/v1/requirements/{id}/convert2\x90\x04\n" +
+	"\x11RegressionService\x12u\n" +
+	"\x0fListRegressions\x12!.stress.v1.ListRegressionsRequest\x1a\".stress.v1.ListRegressionsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/regressions\x12~\n" +
+	"\x11CreateRegressions\x12#.stress.v1.CreateRegressionsRequest\x1a$.stress.v1.CreateRegressionsResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/v1/regressions\x12}\n" +
+	"\x10DeleteRegression\x12\".stress.v1.DeleteRegressionRequest\x1a#.stress.v1.DeleteRegressionResponse\" \x82\xd3\xe4\x93\x02\x1a*\x18/api/v1/regressions/{id}\x12\x84\x01\n" +
+	"\x10ReplayRegression\x12\".stress.v1.ReplayRegressionRequest\x1a#.stress.v1.ReplayRegressionResponse\"'\x82\xd3\xe4\x93\x02!\"\x1f/api/v1/regressions/{id}/replay2\x89\x03\n" +
+	"\rEgressService\x12\x82\x01\n" +
+	"\x12ListEgressReceipts\x12$.stress.v1.ListEgressReceiptsRequest\x1a%.stress.v1.ListEgressReceiptsResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/egress/receipts\x12x\n" +
+	"\x14ValidateEgressPolicy\x12\x17.stress.v1.EgressConfig\x1a#.stress.v1.EgressValidationResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/api/v1/egress/validate\x12y\n" +
+	"\x0fTestEgressProxy\x12!.stress.v1.TestEgressProxyRequest\x1a#.stress.v1.EgressValidationResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/v1/egress/test2n\n" +
+	"\fGraphService\x12^\n" +
+	"\rGetAssetGraph\x12\x1f.stress.v1.GetAssetGraphRequest\x1a\x15.stress.v1.AssetGraph\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/api/v1/graph2\x99\x06\n" +
+	"\x11ResilienceService\x12\x9e\x01\n" +
+	"\x19ListResilienceCheckpoints\x12+.stress.v1.ListResilienceCheckpointsRequest\x1a,.stress.v1.ListResilienceCheckpointsResponse\"&\x82\xd3\xe4\x93\x02 \x12\x1e/api/v1/resilience/checkpoints\x12\x93\x01\n" +
+	"\x18SaveResilienceCheckpoint\x12\x1f.stress.v1.ResilienceCheckpoint\x1a+.stress.v1.SaveResilienceCheckpointResponse\")\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/api/v1/resilience/checkpoints\x12\xab\x01\n" +
+	"\x1aDeleteResilienceCheckpoint\x12,.stress.v1.DeleteResilienceCheckpointRequest\x1a-.stress.v1.DeleteResilienceCheckpointResponse\"0\x82\xd3\xe4\x93\x02**(/api/v1/resilience/checkpoints/{task_id}\x12\x88\x01\n" +
+	"\x18ValidateResiliencePolicy\x12\x1b.stress.v1.ResiliencePolicy\x1a'.stress.v1.ResilienceValidationResponse\"&\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/api/v1/resilience/validate\x12\x93\x01\n" +
+	"\x16DecideResilienceResume\x12(.stress.v1.DecideResilienceResumeRequest\x1a).stress.v1.DecideResilienceResumeResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/api/v1/resilience/decide2\xf5\x05\n" +
+	"\rUpdateService\x12h\n" +
+	"\vCheckUpdate\x12\x1d.stress.v1.CheckUpdateRequest\x1a\x1c.stress.v1.UpdateCheckResult\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/update/check\x12~\n" +
+	"\x11ListUpdateRecords\x12#.stress.v1.ListUpdateRecordsRequest\x1a$.stress.v1.ListUpdateRecordsResponse\"\x1e\x82\xd3\xe4\x93\x02\x18\x12\x16/api/v1/update/records\x12m\n" +
+	"\vApplyUpdate\x12\x1d.stress.v1.ApplyUpdateRequest\x1a\x1e.stress.v1.ApplyUpdateResponse\"\x1f\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/api/v1/update/apply\x12\x81\x01\n" +
+	"\x13StartUpdateDownload\x12%.stress.v1.StartUpdateDownloadRequest\x1a\x1f.stress.v1.UpdateDownloadStatus\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/api/v1/update/download\x12z\n" +
+	"\x11GetUpdateDownload\x12#.stress.v1.GetUpdateDownloadRequest\x1a\x1f.stress.v1.UpdateDownloadStatus\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/update/download\x12\x8a\x01\n" +
+	"\x14CancelUpdateDownload\x12&.stress.v1.CancelUpdateDownloadRequest\x1a\x1f.stress.v1.UpdateDownloadStatus\")\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/api/v1/update/download/cancelB6Z4github.com/kamalyes/go-stress/apis/console;consolepbb\x06proto3"
 
 var (
 	file_business_proto_rawDescOnce sync.Once
@@ -22463,797 +30640,1077 @@ func file_business_proto_rawDescGZIP() []byte {
 	return file_business_proto_rawDescData
 }
 
-var file_business_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
-var file_business_proto_msgTypes = make([]protoimpl.MessageInfo, 276)
+var file_business_proto_enumTypes = make([]protoimpl.EnumInfo, 43)
+var file_business_proto_msgTypes = make([]protoimpl.MessageInfo, 370)
 var file_business_proto_goTypes = []any{
-	(ApiDefStatus)(0),                     // 0: stress.v1.ApiDefStatus
-	(ApiDefBodyType)(0),                   // 1: stress.v1.ApiDefBodyType
-	(ApiDefAuthType)(0),                   // 2: stress.v1.ApiDefAuthType
-	(ApiDefVerifyType)(0),                 // 3: stress.v1.ApiDefVerifyType
-	(ApiDefExtractorSource)(0),            // 4: stress.v1.ApiDefExtractorSource
-	(ApiDefExtractorType)(0),              // 5: stress.v1.ApiDefExtractorType
-	(PlanTriggerMode)(0),                  // 6: stress.v1.PlanTriggerMode
-	(DataSourceType)(0),                   // 7: stress.v1.DataSourceType
-	(SqlDriver)(0),                        // 8: stress.v1.SqlDriver
-	(KafkaSaslMechanism)(0),               // 9: stress.v1.KafkaSaslMechanism
-	(SqlStatementKind)(0),                 // 10: stress.v1.SqlStatementKind
-	(SqlTableKind)(0),                     // 11: stress.v1.SqlTableKind
-	(SqlFieldKey)(0),                      // 12: stress.v1.SqlFieldKey
-	(SqlAssistMode)(0),                    // 13: stress.v1.SqlAssistMode
-	(RedisValueType)(0),                   // 14: stress.v1.RedisValueType
-	(FunctionScope)(0),                    // 15: stress.v1.FunctionScope
-	(HarValueSource)(0),                   // 16: stress.v1.HarValueSource
-	(HarLocation)(0),                      // 17: stress.v1.HarLocation
-	(JmxDropSeverity)(0),                  // 18: stress.v1.JmxDropSeverity
-	(SwaggerParamLocation)(0),             // 19: stress.v1.SwaggerParamLocation
-	(FlowNodeType)(0),                     // 20: stress.v1.FlowNodeType
-	(*RecordEntryView)(nil),               // 21: stress.v1.RecordEntryView
-	(*RecordEntry)(nil),                   // 22: stress.v1.RecordEntry
-	(*RecordStatus)(nil),                  // 23: stress.v1.RecordStatus
-	(*RecordStatusRequest)(nil),           // 24: stress.v1.RecordStatusRequest
-	(*RecordStatusResponse)(nil),          // 25: stress.v1.RecordStatusResponse
-	(*RecordStartRequest)(nil),            // 26: stress.v1.RecordStartRequest
-	(*RecordStartResponse)(nil),           // 27: stress.v1.RecordStartResponse
-	(*RecordStopRequest)(nil),             // 28: stress.v1.RecordStopRequest
-	(*RecordStopResponse)(nil),            // 29: stress.v1.RecordStopResponse
-	(*RecordClearRequest)(nil),            // 30: stress.v1.RecordClearRequest
-	(*RecordClearResponse)(nil),           // 31: stress.v1.RecordClearResponse
-	(*RecordEntryRequest)(nil),            // 32: stress.v1.RecordEntryRequest
-	(*RecordEntryResponse)(nil),           // 33: stress.v1.RecordEntryResponse
-	(*RecordEntryDeleteRequest)(nil),      // 34: stress.v1.RecordEntryDeleteRequest
-	(*RecordEntryDeleteResponse)(nil),     // 35: stress.v1.RecordEntryDeleteResponse
-	(*RecordSnapshotRequest)(nil),         // 36: stress.v1.RecordSnapshotRequest
-	(*RecordSnapshotResponse)(nil),        // 37: stress.v1.RecordSnapshotResponse
-	(*RecordCARequest)(nil),               // 38: stress.v1.RecordCARequest
-	(*RecordCAResponse)(nil),              // 39: stress.v1.RecordCAResponse
-	(*CaseItem)(nil),                      // 40: stress.v1.CaseItem
-	(*CaseValidation)(nil),                // 41: stress.v1.CaseValidation
-	(*CaseRevision)(nil),                  // 42: stress.v1.CaseRevision
-	(*StringList)(nil),                    // 43: stress.v1.StringList
-	(*CasePreviewVerify)(nil),             // 44: stress.v1.CasePreviewVerify
-	(*CasePreviewExtractor)(nil),          // 45: stress.v1.CasePreviewExtractor
-	(*CasePreviewProcessor)(nil),          // 46: stress.v1.CasePreviewProcessor
-	(*CasePreviewProcessors)(nil),         // 47: stress.v1.CasePreviewProcessors
-	(*CasePreviewAPI)(nil),                // 48: stress.v1.CasePreviewAPI
-	(*CasePreview)(nil),                   // 49: stress.v1.CasePreview
-	(*ListCasesRequest)(nil),              // 50: stress.v1.ListCasesRequest
-	(*ListCasesResponse)(nil),             // 51: stress.v1.ListCasesResponse
-	(*CreateCaseRequest)(nil),             // 52: stress.v1.CreateCaseRequest
-	(*CreateCaseResponse)(nil),            // 53: stress.v1.CreateCaseResponse
-	(*GetCaseRequest)(nil),                // 54: stress.v1.GetCaseRequest
-	(*GetCaseResponse)(nil),               // 55: stress.v1.GetCaseResponse
-	(*UpdateCaseRequest)(nil),             // 56: stress.v1.UpdateCaseRequest
-	(*UpdateCaseResponse)(nil),            // 57: stress.v1.UpdateCaseResponse
-	(*DeleteCaseRequest)(nil),             // 58: stress.v1.DeleteCaseRequest
-	(*DeleteCaseResponse)(nil),            // 59: stress.v1.DeleteCaseResponse
-	(*ValidateCaseRequest)(nil),           // 60: stress.v1.ValidateCaseRequest
-	(*CommitCaseRequest)(nil),             // 61: stress.v1.CommitCaseRequest
-	(*CommitCaseResponse)(nil),            // 62: stress.v1.CommitCaseResponse
-	(*ListCaseRevisionsRequest)(nil),      // 63: stress.v1.ListCaseRevisionsRequest
-	(*ListCaseRevisionsResponse)(nil),     // 64: stress.v1.ListCaseRevisionsResponse
-	(*DiffCaseRequest)(nil),               // 65: stress.v1.DiffCaseRequest
-	(*DiffCaseResponse)(nil),              // 66: stress.v1.DiffCaseResponse
-	(*RevertCaseRequest)(nil),             // 67: stress.v1.RevertCaseRequest
-	(*RevertCaseResponse)(nil),            // 68: stress.v1.RevertCaseResponse
-	(*PreviewCaseRequest)(nil),            // 69: stress.v1.PreviewCaseRequest
-	(*BatchDeleteCasesRequest)(nil),       // 70: stress.v1.BatchDeleteCasesRequest
-	(*CaseBatchResult)(nil),               // 71: stress.v1.CaseBatchResult
-	(*BatchMoveCasesRequest)(nil),         // 72: stress.v1.BatchMoveCasesRequest
-	(*CaseScenarioStep)(nil),              // 73: stress.v1.CaseScenarioStep
-	(*ScenarioSaveRequest)(nil),           // 74: stress.v1.ScenarioSaveRequest
-	(*ScenarioSaveResponse)(nil),          // 75: stress.v1.ScenarioSaveResponse
-	(*CaseStepInput)(nil),                 // 76: stress.v1.CaseStepInput
-	(*AddCaseStepsRequest)(nil),           // 77: stress.v1.AddCaseStepsRequest
-	(*AddCaseStepsResponse)(nil),          // 78: stress.v1.AddCaseStepsResponse
-	(*CreateCaseFromDefsRequest)(nil),     // 79: stress.v1.CreateCaseFromDefsRequest
-	(*CreateCaseFromDefsResponse)(nil),    // 80: stress.v1.CreateCaseFromDefsResponse
-	(*FlowVariable)(nil),                  // 81: stress.v1.FlowVariable
-	(*FlowEdge)(nil),                      // 82: stress.v1.FlowEdge
-	(*FlowThinkTimeConfig)(nil),           // 83: stress.v1.FlowThinkTimeConfig
-	(*FlowDelayConfig)(nil),               // 84: stress.v1.FlowDelayConfig
-	(*FlowVerifyConfig)(nil),              // 85: stress.v1.FlowVerifyConfig
-	(*FlowTransformConfig)(nil),           // 86: stress.v1.FlowTransformConfig
-	(*FlowExtractorConfig)(nil),           // 87: stress.v1.FlowExtractorConfig
-	(*FlowProcessorConfig)(nil),           // 88: stress.v1.FlowProcessorConfig
-	(*FlowScriptConfig)(nil),              // 89: stress.v1.FlowScriptConfig
-	(*FlowExecScriptConfig)(nil),          // 90: stress.v1.FlowExecScriptConfig
-	(*FlowHTTPConfig)(nil),                // 91: stress.v1.FlowHTTPConfig
-	(*FlowTLSConfig)(nil),                 // 92: stress.v1.FlowTLSConfig
-	(*FlowGRPCStreamConfig)(nil),          // 93: stress.v1.FlowGRPCStreamConfig
-	(*FlowGRPCConfig)(nil),                // 94: stress.v1.FlowGRPCConfig
-	(*FlowWebSocketConfig)(nil),           // 95: stress.v1.FlowWebSocketConfig
-	(*FlowChaosConfig)(nil),               // 96: stress.v1.FlowChaosConfig
-	(*FlowStage)(nil),                     // 97: stress.v1.FlowStage
-	(*FlowAdvancedConfig)(nil),            // 98: stress.v1.FlowAdvancedConfig
-	(*FlowCSVDataConfig)(nil),             // 99: stress.v1.FlowCSVDataConfig
-	(*FlowEnvironmentConfig)(nil),         // 100: stress.v1.FlowEnvironmentConfig
-	(*FlowOutputConfig)(nil),              // 101: stress.v1.FlowOutputConfig
-	(*FlowNotifyConfig)(nil),              // 102: stress.v1.FlowNotifyConfig
-	(*FlowConnectionConfig)(nil),          // 103: stress.v1.FlowConnectionConfig
-	(*FlowTokenConfig)(nil),               // 104: stress.v1.FlowTokenConfig
-	(*FlowRequestConfig)(nil),             // 105: stress.v1.FlowRequestConfig
-	(*FlowAPIConfig)(nil),                 // 106: stress.v1.FlowAPIConfig
-	(*FlowHookConfig)(nil),                // 107: stress.v1.FlowHookConfig
-	(*FlowSetupConfig)(nil),               // 108: stress.v1.FlowSetupConfig
-	(*FlowSettings)(nil),                  // 109: stress.v1.FlowSettings
-	(*FlowNode)(nil),                      // 110: stress.v1.FlowNode
-	(*FlowGRPCRequestConfig)(nil),         // 111: stress.v1.FlowGRPCRequestConfig
-	(*FlowWSSessionConfig)(nil),           // 112: stress.v1.FlowWSSessionConfig
-	(*FlowAssertConfig)(nil),              // 113: stress.v1.FlowAssertConfig
-	(*FlowSetVariableConfig)(nil),         // 114: stress.v1.FlowSetVariableConfig
-	(*FlowLoopConfig)(nil),                // 115: stress.v1.FlowLoopConfig
-	(*FlowBranchConfig)(nil),              // 116: stress.v1.FlowBranchConfig
-	(*FlowParallelConfig)(nil),            // 117: stress.v1.FlowParallelConfig
-	(*FlowOnceConfig)(nil),                // 118: stress.v1.FlowOnceConfig
-	(*FlowSubflowConfig)(nil),             // 119: stress.v1.FlowSubflowConfig
-	(*Flow)(nil),                          // 120: stress.v1.Flow
-	(*FlowIssue)(nil),                     // 121: stress.v1.FlowIssue
-	(*FlowGetRequest)(nil),                // 122: stress.v1.FlowGetRequest
-	(*FlowGetResponse)(nil),               // 123: stress.v1.FlowGetResponse
-	(*FlowSaveRequest)(nil),               // 124: stress.v1.FlowSaveRequest
-	(*FlowSaveResponse)(nil),              // 125: stress.v1.FlowSaveResponse
-	(*FlowValidateRequest)(nil),           // 126: stress.v1.FlowValidateRequest
-	(*FlowValidateResponse)(nil),          // 127: stress.v1.FlowValidateResponse
-	(*FlowCompileRequest)(nil),            // 128: stress.v1.FlowCompileRequest
-	(*FlowCompileResponse)(nil),           // 129: stress.v1.FlowCompileResponse
-	(*FlowDebugNodeRequest)(nil),          // 130: stress.v1.FlowDebugNodeRequest
-	(*FlowDebugNodeResponse)(nil),         // 131: stress.v1.FlowDebugNodeResponse
-	(*CaseImportSkip)(nil),                // 132: stress.v1.CaseImportSkip
-	(*ImportCasesGitRequest)(nil),         // 133: stress.v1.ImportCasesGitRequest
-	(*ImportCasesResult)(nil),             // 134: stress.v1.ImportCasesResult
-	(*CaseSnapshotFile)(nil),              // 135: stress.v1.CaseSnapshotFile
-	(*CaseSnapshot)(nil),                  // 136: stress.v1.CaseSnapshot
-	(*ListCaseSnapshotsResponse)(nil),     // 137: stress.v1.ListCaseSnapshotsResponse
-	(*CaseSnapshotChange)(nil),            // 138: stress.v1.CaseSnapshotChange
-	(*DiffCaseSnapshotRequest)(nil),       // 139: stress.v1.DiffCaseSnapshotRequest
-	(*DiffCaseSnapshotResponse)(nil),      // 140: stress.v1.DiffCaseSnapshotResponse
-	(*RestoreCaseSnapshotRequest)(nil),    // 141: stress.v1.RestoreCaseSnapshotRequest
-	(*RestoreCaseSnapshotResponse)(nil),   // 142: stress.v1.RestoreCaseSnapshotResponse
-	(*CaseRunSummary)(nil),                // 143: stress.v1.CaseRunSummary
-	(*CaseRunRecord)(nil),                 // 144: stress.v1.CaseRunRecord
-	(*ListCaseRunsResponse)(nil),          // 145: stress.v1.ListCaseRunsResponse
-	(*CaseReference)(nil),                 // 146: stress.v1.CaseReference
-	(*ListCaseReferencesResponse)(nil),    // 147: stress.v1.ListCaseReferencesResponse
-	(*CreateCaseFromRunRequest)(nil),      // 148: stress.v1.CreateCaseFromRunRequest
-	(*CreateCaseFromRunResponse)(nil),     // 149: stress.v1.CreateCaseFromRunResponse
-	(*RunCaseRequest)(nil),                // 150: stress.v1.RunCaseRequest
-	(*RunCaseResponse)(nil),               // 151: stress.v1.RunCaseResponse
-	(*ImportCasesZipRequest)(nil),         // 152: stress.v1.ImportCasesZipRequest
-	(*ImportCasesSwaggerRequest)(nil),     // 153: stress.v1.ImportCasesSwaggerRequest
-	(*SwaggerSchedule)(nil),               // 154: stress.v1.SwaggerSchedule
-	(*SwaggerImportResponse)(nil),         // 155: stress.v1.SwaggerImportResponse
-	(*ListSwaggerSchedulesRequest)(nil),   // 156: stress.v1.ListSwaggerSchedulesRequest
-	(*ListSwaggerSchedulesResponse)(nil),  // 157: stress.v1.ListSwaggerSchedulesResponse
-	(*CreateSwaggerScheduleRequest)(nil),  // 158: stress.v1.CreateSwaggerScheduleRequest
-	(*CreateSwaggerScheduleResponse)(nil), // 159: stress.v1.CreateSwaggerScheduleResponse
-	(*DeleteSwaggerScheduleRequest)(nil),  // 160: stress.v1.DeleteSwaggerScheduleRequest
-	(*DeleteSwaggerScheduleResponse)(nil), // 161: stress.v1.DeleteSwaggerScheduleResponse
-	(*SyncSwaggerScheduleRequest)(nil),    // 162: stress.v1.SyncSwaggerScheduleRequest
-	(*SyncSwaggerScheduleResponse)(nil),   // 163: stress.v1.SyncSwaggerScheduleResponse
-	(*PreviewCaseSyncRequest)(nil),        // 164: stress.v1.PreviewCaseSyncRequest
-	(*PreviewCaseSyncResponse)(nil),       // 165: stress.v1.PreviewCaseSyncResponse
-	(*SyncCaseAPIRequest)(nil),            // 166: stress.v1.SyncCaseAPIRequest
-	(*SyncCaseAPIResponse)(nil),           // 167: stress.v1.SyncCaseAPIResponse
-	(*DebugCaseRequest)(nil),              // 168: stress.v1.DebugCaseRequest
-	(*CaseDebugAssertion)(nil),            // 169: stress.v1.CaseDebugAssertion
-	(*CaseDebugExtractor)(nil),            // 170: stress.v1.CaseDebugExtractor
-	(*CaseDebugResult)(nil),               // 171: stress.v1.CaseDebugResult
-	(*SaveCaseFromDebugRequest)(nil),      // 172: stress.v1.SaveCaseFromDebugRequest
-	(*SaveCaseFromDebugResponse)(nil),     // 173: stress.v1.SaveCaseFromDebugResponse
-	(*ApiDefKV)(nil),                      // 174: stress.v1.ApiDefKV
-	(*ApiDefAuth)(nil),                    // 175: stress.v1.ApiDefAuth
-	(*ApiDefVerify)(nil),                  // 176: stress.v1.ApiDefVerify
-	(*ApiDefTransform)(nil),               // 177: stress.v1.ApiDefTransform
-	(*ApiDefExtractor)(nil),               // 178: stress.v1.ApiDefExtractor
-	(*ApiDefinition)(nil),                 // 179: stress.v1.ApiDefinition
-	(*CreateApiDefRequest)(nil),           // 180: stress.v1.CreateApiDefRequest
-	(*CreateApiDefResponse)(nil),          // 181: stress.v1.CreateApiDefResponse
-	(*ListApiDefsRequest)(nil),            // 182: stress.v1.ListApiDefsRequest
-	(*ListApiDefsResponse)(nil),           // 183: stress.v1.ListApiDefsResponse
-	(*GetApiDefRequest)(nil),              // 184: stress.v1.GetApiDefRequest
-	(*GetApiDefResponse)(nil),             // 185: stress.v1.GetApiDefResponse
-	(*UpdateApiDefRequest)(nil),           // 186: stress.v1.UpdateApiDefRequest
-	(*UpdateApiDefResponse)(nil),          // 187: stress.v1.UpdateApiDefResponse
-	(*DeleteApiDefRequest)(nil),           // 188: stress.v1.DeleteApiDefRequest
-	(*DeleteApiDefResponse)(nil),          // 189: stress.v1.DeleteApiDefResponse
-	(*ApiDefReference)(nil),               // 190: stress.v1.ApiDefReference
-	(*ListApiDefReferencesRequest)(nil),   // 191: stress.v1.ListApiDefReferencesRequest
-	(*ListApiDefReferencesResponse)(nil),  // 192: stress.v1.ListApiDefReferencesResponse
-	(*CreateCaseFromApiDefRequest)(nil),   // 193: stress.v1.CreateCaseFromApiDefRequest
-	(*CreateCaseFromApiDefResponse)(nil),  // 194: stress.v1.CreateCaseFromApiDefResponse
-	(*PlanStage)(nil),                     // 195: stress.v1.PlanStage
-	(*PlanTrigger)(nil),                   // 196: stress.v1.PlanTrigger
-	(*Plan)(nil),                          // 197: stress.v1.Plan
-	(*PlanRunBrief)(nil),                  // 198: stress.v1.PlanRunBrief
-	(*ListPlansRequest)(nil),              // 199: stress.v1.ListPlansRequest
-	(*ListPlansResponse)(nil),             // 200: stress.v1.ListPlansResponse
-	(*CreatePlanRequest)(nil),             // 201: stress.v1.CreatePlanRequest
-	(*CreatePlanResponse)(nil),            // 202: stress.v1.CreatePlanResponse
-	(*GetPlanRequest)(nil),                // 203: stress.v1.GetPlanRequest
-	(*GetPlanResponse)(nil),               // 204: stress.v1.GetPlanResponse
-	(*UpdatePlanRequest)(nil),             // 205: stress.v1.UpdatePlanRequest
-	(*UpdatePlanResponse)(nil),            // 206: stress.v1.UpdatePlanResponse
-	(*DeletePlanRequest)(nil),             // 207: stress.v1.DeletePlanRequest
-	(*DeletePlanResponse)(nil),            // 208: stress.v1.DeletePlanResponse
-	(*RunPlanRequest)(nil),                // 209: stress.v1.RunPlanRequest
-	(*RunPlanResponse)(nil),               // 210: stress.v1.RunPlanResponse
-	(*StopPlanRequest)(nil),               // 211: stress.v1.StopPlanRequest
-	(*StopPlanResponse)(nil),              // 212: stress.v1.StopPlanResponse
-	(*DataSource)(nil),                    // 213: stress.v1.DataSource
-	(*ListDataSourcesRequest)(nil),        // 214: stress.v1.ListDataSourcesRequest
-	(*ListDataSourcesResponse)(nil),       // 215: stress.v1.ListDataSourcesResponse
-	(*GetDataSourceRequest)(nil),          // 216: stress.v1.GetDataSourceRequest
-	(*DeleteDataSourceRequest)(nil),       // 217: stress.v1.DeleteDataSourceRequest
-	(*DeleteDataSourceResponse)(nil),      // 218: stress.v1.DeleteDataSourceResponse
-	(*DataSourceTestResult)(nil),          // 219: stress.v1.DataSourceTestResult
-	(*SqlColumn)(nil),                     // 220: stress.v1.SqlColumn
-	(*SqlQueryRequest)(nil),               // 221: stress.v1.SqlQueryRequest
-	(*SqlQueryResult)(nil),                // 222: stress.v1.SqlQueryResult
-	(*SqlTable)(nil),                      // 223: stress.v1.SqlTable
-	(*SqlField)(nil),                      // 224: stress.v1.SqlField
-	(*SqlIndex)(nil),                      // 225: stress.v1.SqlIndex
-	(*SqlTableInfo)(nil),                  // 226: stress.v1.SqlTableInfo
-	(*SqlSchema)(nil),                     // 227: stress.v1.SqlSchema
-	(*SqlSchemaRequest)(nil),              // 228: stress.v1.SqlSchemaRequest
-	(*SqlTableRequest)(nil),               // 229: stress.v1.SqlTableRequest
-	(*SqlAssistRequest)(nil),              // 230: stress.v1.SqlAssistRequest
-	(*SqlAssistResponse)(nil),             // 231: stress.v1.SqlAssistResponse
-	(*SqlRowUpdateRequest)(nil),           // 232: stress.v1.SqlRowUpdateRequest
-	(*SqlRowsInsertRequest)(nil),          // 233: stress.v1.SqlRowsInsertRequest
-	(*SqlWriteResult)(nil),                // 234: stress.v1.SqlWriteResult
-	(*RedisCommandRequest)(nil),           // 235: stress.v1.RedisCommandRequest
-	(*RedisResult)(nil),                   // 236: stress.v1.RedisResult
-	(*KafkaTopic)(nil),                    // 237: stress.v1.KafkaTopic
-	(*KafkaTopicsResponse)(nil),           // 238: stress.v1.KafkaTopicsResponse
-	(*KafkaMessagesRequest)(nil),          // 239: stress.v1.KafkaMessagesRequest
-	(*KafkaMessage)(nil),                  // 240: stress.v1.KafkaMessage
-	(*KafkaMessagesResponse)(nil),         // 241: stress.v1.KafkaMessagesResponse
-	(*ErColumn)(nil),                      // 242: stress.v1.ErColumn
-	(*ErTable)(nil),                       // 243: stress.v1.ErTable
-	(*ErRelation)(nil),                    // 244: stress.v1.ErRelation
-	(*ErDiagram)(nil),                     // 245: stress.v1.ErDiagram
-	(*SqlErRequest)(nil),                  // 246: stress.v1.SqlErRequest
-	(*FunctionDoc)(nil),                   // 247: stress.v1.FunctionDoc
-	(*GetFunctionCatalogRequest)(nil),     // 248: stress.v1.GetFunctionCatalogRequest
-	(*FunctionCatalogResponse)(nil),       // 249: stress.v1.FunctionCatalogResponse
-	(*HarStep)(nil),                       // 250: stress.v1.HarStep
-	(*HarOccurrence)(nil),                 // 251: stress.v1.HarOccurrence
-	(*HarVariableCandidate)(nil),          // 252: stress.v1.HarVariableCandidate
-	(*HarAnalyzeRequest)(nil),             // 253: stress.v1.HarAnalyzeRequest
-	(*HarAnalyzeResponse)(nil),            // 254: stress.v1.HarAnalyzeResponse
-	(*HarOccurrenceChoice)(nil),           // 255: stress.v1.HarOccurrenceChoice
-	(*HarVariableChoice)(nil),             // 256: stress.v1.HarVariableChoice
-	(*HarBuildRequest)(nil),               // 257: stress.v1.HarBuildRequest
-	(*HarBuildResponse)(nil),              // 258: stress.v1.HarBuildResponse
-	(*JmeterImportRequest)(nil),           // 259: stress.v1.JmeterImportRequest
-	(*JmeterDrop)(nil),                    // 260: stress.v1.JmeterDrop
-	(*JmeterImportResponse)(nil),          // 261: stress.v1.JmeterImportResponse
-	(*GrpcProbeRequest)(nil),              // 262: stress.v1.GrpcProbeRequest
-	(*GrpcMethodInfo)(nil),                // 263: stress.v1.GrpcMethodInfo
-	(*GrpcServiceInfo)(nil),               // 264: stress.v1.GrpcServiceInfo
-	(*GrpcProbeResponse)(nil),             // 265: stress.v1.GrpcProbeResponse
-	(*SwaggerParamInfo)(nil),              // 266: stress.v1.SwaggerParamInfo
-	(*SwaggerOperation)(nil),              // 267: stress.v1.SwaggerOperation
-	(*SwaggerAnalyzeRequest)(nil),         // 268: stress.v1.SwaggerAnalyzeRequest
-	(*SwaggerAnalysis)(nil),               // 269: stress.v1.SwaggerAnalysis
-	(*SwaggerBuildRequest)(nil),           // 270: stress.v1.SwaggerBuildRequest
-	(*SwaggerBuildResponse)(nil),          // 271: stress.v1.SwaggerBuildResponse
-	(*SwaggerImportWizardRequest)(nil),    // 272: stress.v1.SwaggerImportWizardRequest
-	nil,                                   // 273: stress.v1.RecordEntry.RequestHeadersEntry
-	nil,                                   // 274: stress.v1.RecordEntry.ResponseHeadersEntry
-	nil,                                   // 275: stress.v1.CasePreviewAPI.HeadersEntry
-	nil,                                   // 276: stress.v1.CasePreview.ThresholdsEntry
-	nil,                                   // 277: stress.v1.CaseBatchResult.FailedEntry
-	nil,                                   // 278: stress.v1.FlowExecScriptConfig.EnvEntry
-	nil,                                   // 279: stress.v1.FlowGRPCConfig.MetadataEntry
-	nil,                                   // 280: stress.v1.FlowEnvironmentConfig.HeadersEntry
-	nil,                                   // 281: stress.v1.FlowEnvironmentConfig.VariablesEntry
-	nil,                                   // 282: stress.v1.FlowEnvironmentConfig.SecretsEntry
-	nil,                                   // 283: stress.v1.FlowRequestConfig.HeadersEntry
-	nil,                                   // 284: stress.v1.FlowSettings.HeadersEntry
-	nil,                                   // 285: stress.v1.FlowSettings.EnvironmentsEntry
-	nil,                                   // 286: stress.v1.FlowSettings.ThresholdsEntry
-	nil,                                   // 287: stress.v1.FlowSettings.ConnectionsEntry
-	nil,                                   // 288: stress.v1.FlowGRPCRequestConfig.MetadataEntry
-	nil,                                   // 289: stress.v1.FlowDebugNodeRequest.VariablesEntry
-	nil,                                   // 290: stress.v1.FlowDebugNodeResponse.VariablesEntry
-	nil,                                   // 291: stress.v1.DebugCaseRequest.HeadersEntry
-	nil,                                   // 292: stress.v1.CaseDebugResult.HeadersEntry
-	nil,                                   // 293: stress.v1.CaseDebugResult.RequestHeadersEntry
-	nil,                                   // 294: stress.v1.CaseDebugResult.VariablesEntry
-	nil,                                   // 295: stress.v1.SaveCaseFromDebugRequest.HeadersEntry
-	nil,                                   // 296: stress.v1.GrpcProbeRequest.MetadataEntry
-	(*timestamppb.Timestamp)(nil),         // 297: google.protobuf.Timestamp
-	(*structpb.Value)(nil),                // 298: google.protobuf.Value
-	(*durationpb.Duration)(nil),           // 299: google.protobuf.Duration
-	(apis.Protocol)(0),                    // 300: stress.v1.Protocol
-	(apis.TaskState)(0),                   // 301: stress.v1.TaskState
-	(*structpb.ListValue)(nil),            // 302: google.protobuf.ListValue
-	(*structpb.Struct)(nil),               // 303: google.protobuf.Struct
+	(ApiDefStatus)(0),                          // 0: stress.v1.ApiDefStatus
+	(ApiDefBodyType)(0),                        // 1: stress.v1.ApiDefBodyType
+	(ApiDefAuthType)(0),                        // 2: stress.v1.ApiDefAuthType
+	(ApiDefVerifyType)(0),                      // 3: stress.v1.ApiDefVerifyType
+	(ApiDefExtractorSource)(0),                 // 4: stress.v1.ApiDefExtractorSource
+	(ApiDefExtractorType)(0),                   // 5: stress.v1.ApiDefExtractorType
+	(PlanTriggerMode)(0),                       // 6: stress.v1.PlanTriggerMode
+	(DataSourceType)(0),                        // 7: stress.v1.DataSourceType
+	(SqlDriver)(0),                             // 8: stress.v1.SqlDriver
+	(KafkaSaslMechanism)(0),                    // 9: stress.v1.KafkaSaslMechanism
+	(SqlStatementKind)(0),                      // 10: stress.v1.SqlStatementKind
+	(SqlTableKind)(0),                          // 11: stress.v1.SqlTableKind
+	(SqlFieldKey)(0),                           // 12: stress.v1.SqlFieldKey
+	(SqlAssistMode)(0),                         // 13: stress.v1.SqlAssistMode
+	(RedisValueType)(0),                        // 14: stress.v1.RedisValueType
+	(FunctionScope)(0),                         // 15: stress.v1.FunctionScope
+	(HarValueSource)(0),                        // 16: stress.v1.HarValueSource
+	(HarLocation)(0),                           // 17: stress.v1.HarLocation
+	(JmxDropSeverity)(0),                       // 18: stress.v1.JmxDropSeverity
+	(SwaggerParamLocation)(0),                  // 19: stress.v1.SwaggerParamLocation
+	(FlowNodeType)(0),                          // 20: stress.v1.FlowNodeType
+	(CaseTestType)(0),                          // 21: stress.v1.CaseTestType
+	(PriorityLevel)(0),                         // 22: stress.v1.PriorityLevel
+	(ReviewStatus)(0),                          // 23: stress.v1.ReviewStatus
+	(RequirementDimensionKey)(0),               // 24: stress.v1.RequirementDimensionKey
+	(RequirementTestPointType)(0),              // 25: stress.v1.RequirementTestPointType
+	(RequirementGrade)(0),                      // 26: stress.v1.RequirementGrade
+	(RequirementStatus)(0),                     // 27: stress.v1.RequirementStatus
+	(EvidenceLevel)(0),                         // 28: stress.v1.EvidenceLevel
+	(GraphNodeKind)(0),                         // 29: stress.v1.GraphNodeKind
+	(GraphEdgeKind)(0),                         // 30: stress.v1.GraphEdgeKind
+	(EgressMode)(0),                            // 31: stress.v1.EgressMode
+	(EgressStrategy)(0),                        // 32: stress.v1.EgressStrategy
+	(ResiliencePhase)(0),                       // 33: stress.v1.ResiliencePhase
+	(GoalStatus)(0),                            // 34: stress.v1.GoalStatus
+	(PlanTrendPointState)(0),                   // 35: stress.v1.PlanTrendPointState
+	(ReportExportFormat)(0),                    // 36: stress.v1.ReportExportFormat
+	(ReportLanguage)(0),                        // 37: stress.v1.ReportLanguage
+	(CompareDirection)(0),                      // 38: stress.v1.CompareDirection
+	(CompareTrend)(0),                          // 39: stress.v1.CompareTrend
+	(UpdateStatus)(0),                          // 40: stress.v1.UpdateStatus
+	(UpdateDownloadPhase)(0),                   // 41: stress.v1.UpdateDownloadPhase
+	(PlanStageState)(0),                        // 42: stress.v1.PlanStageState
+	(*RecordEntryView)(nil),                    // 43: stress.v1.RecordEntryView
+	(*RecordEntry)(nil),                        // 44: stress.v1.RecordEntry
+	(*RecordStatus)(nil),                       // 45: stress.v1.RecordStatus
+	(*RecordStatusRequest)(nil),                // 46: stress.v1.RecordStatusRequest
+	(*RecordStatusResponse)(nil),               // 47: stress.v1.RecordStatusResponse
+	(*RecordStartRequest)(nil),                 // 48: stress.v1.RecordStartRequest
+	(*RecordStartResponse)(nil),                // 49: stress.v1.RecordStartResponse
+	(*RecordStopRequest)(nil),                  // 50: stress.v1.RecordStopRequest
+	(*RecordStopResponse)(nil),                 // 51: stress.v1.RecordStopResponse
+	(*RecordClearRequest)(nil),                 // 52: stress.v1.RecordClearRequest
+	(*RecordClearResponse)(nil),                // 53: stress.v1.RecordClearResponse
+	(*RecordEntryRequest)(nil),                 // 54: stress.v1.RecordEntryRequest
+	(*RecordEntryResponse)(nil),                // 55: stress.v1.RecordEntryResponse
+	(*RecordEntryDeleteRequest)(nil),           // 56: stress.v1.RecordEntryDeleteRequest
+	(*RecordEntryDeleteResponse)(nil),          // 57: stress.v1.RecordEntryDeleteResponse
+	(*RecordSnapshotRequest)(nil),              // 58: stress.v1.RecordSnapshotRequest
+	(*RecordSnapshotResponse)(nil),             // 59: stress.v1.RecordSnapshotResponse
+	(*RecordCARequest)(nil),                    // 60: stress.v1.RecordCARequest
+	(*RecordCAResponse)(nil),                   // 61: stress.v1.RecordCAResponse
+	(*CaseItem)(nil),                           // 62: stress.v1.CaseItem
+	(*CaseValidation)(nil),                     // 63: stress.v1.CaseValidation
+	(*CaseRevision)(nil),                       // 64: stress.v1.CaseRevision
+	(*StringList)(nil),                         // 65: stress.v1.StringList
+	(*CasePreviewVerify)(nil),                  // 66: stress.v1.CasePreviewVerify
+	(*CasePreviewExtractor)(nil),               // 67: stress.v1.CasePreviewExtractor
+	(*CasePreviewProcessor)(nil),               // 68: stress.v1.CasePreviewProcessor
+	(*CasePreviewProcessors)(nil),              // 69: stress.v1.CasePreviewProcessors
+	(*CasePreviewAPI)(nil),                     // 70: stress.v1.CasePreviewAPI
+	(*CasePreview)(nil),                        // 71: stress.v1.CasePreview
+	(*ListCasesRequest)(nil),                   // 72: stress.v1.ListCasesRequest
+	(*ListCasesResponse)(nil),                  // 73: stress.v1.ListCasesResponse
+	(*CreateCaseRequest)(nil),                  // 74: stress.v1.CreateCaseRequest
+	(*CreateCaseResponse)(nil),                 // 75: stress.v1.CreateCaseResponse
+	(*GetCaseRequest)(nil),                     // 76: stress.v1.GetCaseRequest
+	(*GetCaseResponse)(nil),                    // 77: stress.v1.GetCaseResponse
+	(*UpdateCaseRequest)(nil),                  // 78: stress.v1.UpdateCaseRequest
+	(*UpdateCaseResponse)(nil),                 // 79: stress.v1.UpdateCaseResponse
+	(*DeleteCaseRequest)(nil),                  // 80: stress.v1.DeleteCaseRequest
+	(*DeleteCaseResponse)(nil),                 // 81: stress.v1.DeleteCaseResponse
+	(*ValidateCaseRequest)(nil),                // 82: stress.v1.ValidateCaseRequest
+	(*CommitCaseRequest)(nil),                  // 83: stress.v1.CommitCaseRequest
+	(*CommitCaseResponse)(nil),                 // 84: stress.v1.CommitCaseResponse
+	(*ListCaseRevisionsRequest)(nil),           // 85: stress.v1.ListCaseRevisionsRequest
+	(*ListCaseRevisionsResponse)(nil),          // 86: stress.v1.ListCaseRevisionsResponse
+	(*DiffCaseRequest)(nil),                    // 87: stress.v1.DiffCaseRequest
+	(*DiffCaseResponse)(nil),                   // 88: stress.v1.DiffCaseResponse
+	(*RevertCaseRequest)(nil),                  // 89: stress.v1.RevertCaseRequest
+	(*RevertCaseResponse)(nil),                 // 90: stress.v1.RevertCaseResponse
+	(*PreviewCaseRequest)(nil),                 // 91: stress.v1.PreviewCaseRequest
+	(*BatchDeleteCasesRequest)(nil),            // 92: stress.v1.BatchDeleteCasesRequest
+	(*CaseBatchResult)(nil),                    // 93: stress.v1.CaseBatchResult
+	(*BatchMoveCasesRequest)(nil),              // 94: stress.v1.BatchMoveCasesRequest
+	(*CaseScenarioStep)(nil),                   // 95: stress.v1.CaseScenarioStep
+	(*ScenarioSaveRequest)(nil),                // 96: stress.v1.ScenarioSaveRequest
+	(*ScenarioSaveResponse)(nil),               // 97: stress.v1.ScenarioSaveResponse
+	(*CaseStepInput)(nil),                      // 98: stress.v1.CaseStepInput
+	(*AddCaseStepsRequest)(nil),                // 99: stress.v1.AddCaseStepsRequest
+	(*AddCaseStepsResponse)(nil),               // 100: stress.v1.AddCaseStepsResponse
+	(*CreateCaseFromDefsRequest)(nil),          // 101: stress.v1.CreateCaseFromDefsRequest
+	(*CreateCaseFromDefsResponse)(nil),         // 102: stress.v1.CreateCaseFromDefsResponse
+	(*FlowVariable)(nil),                       // 103: stress.v1.FlowVariable
+	(*FlowEdge)(nil),                           // 104: stress.v1.FlowEdge
+	(*FlowThinkTimeConfig)(nil),                // 105: stress.v1.FlowThinkTimeConfig
+	(*FlowDelayConfig)(nil),                    // 106: stress.v1.FlowDelayConfig
+	(*FlowVerifyConfig)(nil),                   // 107: stress.v1.FlowVerifyConfig
+	(*FlowTransformConfig)(nil),                // 108: stress.v1.FlowTransformConfig
+	(*FlowExtractorConfig)(nil),                // 109: stress.v1.FlowExtractorConfig
+	(*FlowProcessorConfig)(nil),                // 110: stress.v1.FlowProcessorConfig
+	(*FlowScriptConfig)(nil),                   // 111: stress.v1.FlowScriptConfig
+	(*FlowExecScriptConfig)(nil),               // 112: stress.v1.FlowExecScriptConfig
+	(*FlowHTTPConfig)(nil),                     // 113: stress.v1.FlowHTTPConfig
+	(*FlowTLSConfig)(nil),                      // 114: stress.v1.FlowTLSConfig
+	(*FlowGRPCStreamConfig)(nil),               // 115: stress.v1.FlowGRPCStreamConfig
+	(*FlowGRPCConfig)(nil),                     // 116: stress.v1.FlowGRPCConfig
+	(*FlowWebSocketConfig)(nil),                // 117: stress.v1.FlowWebSocketConfig
+	(*FlowChaosConfig)(nil),                    // 118: stress.v1.FlowChaosConfig
+	(*FlowStage)(nil),                          // 119: stress.v1.FlowStage
+	(*FlowAdvancedConfig)(nil),                 // 120: stress.v1.FlowAdvancedConfig
+	(*FlowCSVDataConfig)(nil),                  // 121: stress.v1.FlowCSVDataConfig
+	(*FlowEnvironmentConfig)(nil),              // 122: stress.v1.FlowEnvironmentConfig
+	(*FlowOutputConfig)(nil),                   // 123: stress.v1.FlowOutputConfig
+	(*FlowNotifyConfig)(nil),                   // 124: stress.v1.FlowNotifyConfig
+	(*FlowConnectionConfig)(nil),               // 125: stress.v1.FlowConnectionConfig
+	(*FlowTokenConfig)(nil),                    // 126: stress.v1.FlowTokenConfig
+	(*FlowRequestConfig)(nil),                  // 127: stress.v1.FlowRequestConfig
+	(*FlowAPIConfig)(nil),                      // 128: stress.v1.FlowAPIConfig
+	(*FlowHookConfig)(nil),                     // 129: stress.v1.FlowHookConfig
+	(*FlowSetupConfig)(nil),                    // 130: stress.v1.FlowSetupConfig
+	(*FlowSettings)(nil),                       // 131: stress.v1.FlowSettings
+	(*FlowNode)(nil),                           // 132: stress.v1.FlowNode
+	(*FlowGRPCRequestConfig)(nil),              // 133: stress.v1.FlowGRPCRequestConfig
+	(*FlowWSSessionConfig)(nil),                // 134: stress.v1.FlowWSSessionConfig
+	(*FlowAssertConfig)(nil),                   // 135: stress.v1.FlowAssertConfig
+	(*FlowSetVariableConfig)(nil),              // 136: stress.v1.FlowSetVariableConfig
+	(*FlowLoopConfig)(nil),                     // 137: stress.v1.FlowLoopConfig
+	(*FlowBranchConfig)(nil),                   // 138: stress.v1.FlowBranchConfig
+	(*FlowParallelConfig)(nil),                 // 139: stress.v1.FlowParallelConfig
+	(*FlowOnceConfig)(nil),                     // 140: stress.v1.FlowOnceConfig
+	(*FlowSubflowConfig)(nil),                  // 141: stress.v1.FlowSubflowConfig
+	(*Flow)(nil),                               // 142: stress.v1.Flow
+	(*FlowIssue)(nil),                          // 143: stress.v1.FlowIssue
+	(*FlowGetRequest)(nil),                     // 144: stress.v1.FlowGetRequest
+	(*FlowGetResponse)(nil),                    // 145: stress.v1.FlowGetResponse
+	(*FlowSaveRequest)(nil),                    // 146: stress.v1.FlowSaveRequest
+	(*FlowSaveResponse)(nil),                   // 147: stress.v1.FlowSaveResponse
+	(*FlowValidateRequest)(nil),                // 148: stress.v1.FlowValidateRequest
+	(*FlowValidateResponse)(nil),               // 149: stress.v1.FlowValidateResponse
+	(*FlowCompileRequest)(nil),                 // 150: stress.v1.FlowCompileRequest
+	(*FlowCompileResponse)(nil),                // 151: stress.v1.FlowCompileResponse
+	(*FlowDebugNodeRequest)(nil),               // 152: stress.v1.FlowDebugNodeRequest
+	(*FlowDebugNodeResponse)(nil),              // 153: stress.v1.FlowDebugNodeResponse
+	(*CaseImportSkip)(nil),                     // 154: stress.v1.CaseImportSkip
+	(*ImportCasesGitRequest)(nil),              // 155: stress.v1.ImportCasesGitRequest
+	(*ImportCasesResult)(nil),                  // 156: stress.v1.ImportCasesResult
+	(*CaseSnapshotFile)(nil),                   // 157: stress.v1.CaseSnapshotFile
+	(*CaseSnapshot)(nil),                       // 158: stress.v1.CaseSnapshot
+	(*ListCaseSnapshotsResponse)(nil),          // 159: stress.v1.ListCaseSnapshotsResponse
+	(*CaseSnapshotChange)(nil),                 // 160: stress.v1.CaseSnapshotChange
+	(*DiffCaseSnapshotRequest)(nil),            // 161: stress.v1.DiffCaseSnapshotRequest
+	(*DiffCaseSnapshotResponse)(nil),           // 162: stress.v1.DiffCaseSnapshotResponse
+	(*RestoreCaseSnapshotRequest)(nil),         // 163: stress.v1.RestoreCaseSnapshotRequest
+	(*RestoreCaseSnapshotResponse)(nil),        // 164: stress.v1.RestoreCaseSnapshotResponse
+	(*CaseRunSummary)(nil),                     // 165: stress.v1.CaseRunSummary
+	(*CaseRunRecord)(nil),                      // 166: stress.v1.CaseRunRecord
+	(*ListCaseRunsResponse)(nil),               // 167: stress.v1.ListCaseRunsResponse
+	(*CaseReference)(nil),                      // 168: stress.v1.CaseReference
+	(*ListCaseReferencesResponse)(nil),         // 169: stress.v1.ListCaseReferencesResponse
+	(*CreateCaseFromRunRequest)(nil),           // 170: stress.v1.CreateCaseFromRunRequest
+	(*CreateCaseFromRunResponse)(nil),          // 171: stress.v1.CreateCaseFromRunResponse
+	(*RunCaseRequest)(nil),                     // 172: stress.v1.RunCaseRequest
+	(*RunCaseResponse)(nil),                    // 173: stress.v1.RunCaseResponse
+	(*ImportCasesZipRequest)(nil),              // 174: stress.v1.ImportCasesZipRequest
+	(*ImportCasesSwaggerRequest)(nil),          // 175: stress.v1.ImportCasesSwaggerRequest
+	(*SwaggerSchedule)(nil),                    // 176: stress.v1.SwaggerSchedule
+	(*SwaggerImportResponse)(nil),              // 177: stress.v1.SwaggerImportResponse
+	(*ListSwaggerSchedulesRequest)(nil),        // 178: stress.v1.ListSwaggerSchedulesRequest
+	(*ListSwaggerSchedulesResponse)(nil),       // 179: stress.v1.ListSwaggerSchedulesResponse
+	(*CreateSwaggerScheduleRequest)(nil),       // 180: stress.v1.CreateSwaggerScheduleRequest
+	(*CreateSwaggerScheduleResponse)(nil),      // 181: stress.v1.CreateSwaggerScheduleResponse
+	(*DeleteSwaggerScheduleRequest)(nil),       // 182: stress.v1.DeleteSwaggerScheduleRequest
+	(*DeleteSwaggerScheduleResponse)(nil),      // 183: stress.v1.DeleteSwaggerScheduleResponse
+	(*SyncSwaggerScheduleRequest)(nil),         // 184: stress.v1.SyncSwaggerScheduleRequest
+	(*SyncSwaggerScheduleResponse)(nil),        // 185: stress.v1.SyncSwaggerScheduleResponse
+	(*PreviewCaseSyncRequest)(nil),             // 186: stress.v1.PreviewCaseSyncRequest
+	(*PreviewCaseSyncResponse)(nil),            // 187: stress.v1.PreviewCaseSyncResponse
+	(*SyncCaseAPIRequest)(nil),                 // 188: stress.v1.SyncCaseAPIRequest
+	(*SyncCaseAPIResponse)(nil),                // 189: stress.v1.SyncCaseAPIResponse
+	(*DebugCaseRequest)(nil),                   // 190: stress.v1.DebugCaseRequest
+	(*CaseDebugAssertion)(nil),                 // 191: stress.v1.CaseDebugAssertion
+	(*CaseDebugExtractor)(nil),                 // 192: stress.v1.CaseDebugExtractor
+	(*CaseDebugResult)(nil),                    // 193: stress.v1.CaseDebugResult
+	(*SaveCaseFromDebugRequest)(nil),           // 194: stress.v1.SaveCaseFromDebugRequest
+	(*SaveCaseFromDebugResponse)(nil),          // 195: stress.v1.SaveCaseFromDebugResponse
+	(*ApiDefKV)(nil),                           // 196: stress.v1.ApiDefKV
+	(*ApiDefAuth)(nil),                         // 197: stress.v1.ApiDefAuth
+	(*ApiDefVerify)(nil),                       // 198: stress.v1.ApiDefVerify
+	(*ApiDefTransform)(nil),                    // 199: stress.v1.ApiDefTransform
+	(*ApiDefExtractor)(nil),                    // 200: stress.v1.ApiDefExtractor
+	(*ApiDefinition)(nil),                      // 201: stress.v1.ApiDefinition
+	(*CreateApiDefRequest)(nil),                // 202: stress.v1.CreateApiDefRequest
+	(*CreateApiDefResponse)(nil),               // 203: stress.v1.CreateApiDefResponse
+	(*ListApiDefsRequest)(nil),                 // 204: stress.v1.ListApiDefsRequest
+	(*ListApiDefsResponse)(nil),                // 205: stress.v1.ListApiDefsResponse
+	(*GetApiDefRequest)(nil),                   // 206: stress.v1.GetApiDefRequest
+	(*GetApiDefResponse)(nil),                  // 207: stress.v1.GetApiDefResponse
+	(*UpdateApiDefRequest)(nil),                // 208: stress.v1.UpdateApiDefRequest
+	(*UpdateApiDefResponse)(nil),               // 209: stress.v1.UpdateApiDefResponse
+	(*DeleteApiDefRequest)(nil),                // 210: stress.v1.DeleteApiDefRequest
+	(*DeleteApiDefResponse)(nil),               // 211: stress.v1.DeleteApiDefResponse
+	(*ApiDefReference)(nil),                    // 212: stress.v1.ApiDefReference
+	(*ListApiDefReferencesRequest)(nil),        // 213: stress.v1.ListApiDefReferencesRequest
+	(*ListApiDefReferencesResponse)(nil),       // 214: stress.v1.ListApiDefReferencesResponse
+	(*CreateCaseFromApiDefRequest)(nil),        // 215: stress.v1.CreateCaseFromApiDefRequest
+	(*CreateCaseFromApiDefResponse)(nil),       // 216: stress.v1.CreateCaseFromApiDefResponse
+	(*PlanStage)(nil),                          // 217: stress.v1.PlanStage
+	(*PlanStageProgress)(nil),                  // 218: stress.v1.PlanStageProgress
+	(*PlanTrigger)(nil),                        // 219: stress.v1.PlanTrigger
+	(*PlanRetry)(nil),                          // 220: stress.v1.PlanRetry
+	(*PlanGoal)(nil),                           // 221: stress.v1.PlanGoal
+	(*Plan)(nil),                               // 222: stress.v1.Plan
+	(*PlanRunBrief)(nil),                       // 223: stress.v1.PlanRunBrief
+	(*ListPlansRequest)(nil),                   // 224: stress.v1.ListPlansRequest
+	(*ListPlansResponse)(nil),                  // 225: stress.v1.ListPlansResponse
+	(*CreatePlanRequest)(nil),                  // 226: stress.v1.CreatePlanRequest
+	(*CreatePlanResponse)(nil),                 // 227: stress.v1.CreatePlanResponse
+	(*GetPlanRequest)(nil),                     // 228: stress.v1.GetPlanRequest
+	(*GetPlanResponse)(nil),                    // 229: stress.v1.GetPlanResponse
+	(*UpdatePlanRequest)(nil),                  // 230: stress.v1.UpdatePlanRequest
+	(*UpdatePlanResponse)(nil),                 // 231: stress.v1.UpdatePlanResponse
+	(*DeletePlanRequest)(nil),                  // 232: stress.v1.DeletePlanRequest
+	(*DeletePlanResponse)(nil),                 // 233: stress.v1.DeletePlanResponse
+	(*RunPlanRequest)(nil),                     // 234: stress.v1.RunPlanRequest
+	(*RunPlanResponse)(nil),                    // 235: stress.v1.RunPlanResponse
+	(*StopPlanRequest)(nil),                    // 236: stress.v1.StopPlanRequest
+	(*StopPlanResponse)(nil),                   // 237: stress.v1.StopPlanResponse
+	(*DataSource)(nil),                         // 238: stress.v1.DataSource
+	(*ListDataSourcesRequest)(nil),             // 239: stress.v1.ListDataSourcesRequest
+	(*ListDataSourcesResponse)(nil),            // 240: stress.v1.ListDataSourcesResponse
+	(*GetDataSourceRequest)(nil),               // 241: stress.v1.GetDataSourceRequest
+	(*DeleteDataSourceRequest)(nil),            // 242: stress.v1.DeleteDataSourceRequest
+	(*DeleteDataSourceResponse)(nil),           // 243: stress.v1.DeleteDataSourceResponse
+	(*DataSourceTestResult)(nil),               // 244: stress.v1.DataSourceTestResult
+	(*SqlColumn)(nil),                          // 245: stress.v1.SqlColumn
+	(*SqlQueryRequest)(nil),                    // 246: stress.v1.SqlQueryRequest
+	(*SqlQueryResult)(nil),                     // 247: stress.v1.SqlQueryResult
+	(*SqlTable)(nil),                           // 248: stress.v1.SqlTable
+	(*SqlField)(nil),                           // 249: stress.v1.SqlField
+	(*SqlIndex)(nil),                           // 250: stress.v1.SqlIndex
+	(*SqlTableInfo)(nil),                       // 251: stress.v1.SqlTableInfo
+	(*SqlSchema)(nil),                          // 252: stress.v1.SqlSchema
+	(*SqlSchemaRequest)(nil),                   // 253: stress.v1.SqlSchemaRequest
+	(*SqlTableRequest)(nil),                    // 254: stress.v1.SqlTableRequest
+	(*SqlAssistRequest)(nil),                   // 255: stress.v1.SqlAssistRequest
+	(*SqlAssistResponse)(nil),                  // 256: stress.v1.SqlAssistResponse
+	(*SqlRowUpdateRequest)(nil),                // 257: stress.v1.SqlRowUpdateRequest
+	(*SqlRowsInsertRequest)(nil),               // 258: stress.v1.SqlRowsInsertRequest
+	(*SqlWriteResult)(nil),                     // 259: stress.v1.SqlWriteResult
+	(*RedisCommandRequest)(nil),                // 260: stress.v1.RedisCommandRequest
+	(*RedisResult)(nil),                        // 261: stress.v1.RedisResult
+	(*KafkaTopic)(nil),                         // 262: stress.v1.KafkaTopic
+	(*KafkaTopicsResponse)(nil),                // 263: stress.v1.KafkaTopicsResponse
+	(*KafkaMessagesRequest)(nil),               // 264: stress.v1.KafkaMessagesRequest
+	(*KafkaMessage)(nil),                       // 265: stress.v1.KafkaMessage
+	(*KafkaMessagesResponse)(nil),              // 266: stress.v1.KafkaMessagesResponse
+	(*ErColumn)(nil),                           // 267: stress.v1.ErColumn
+	(*ErTable)(nil),                            // 268: stress.v1.ErTable
+	(*ErRelation)(nil),                         // 269: stress.v1.ErRelation
+	(*ErDiagram)(nil),                          // 270: stress.v1.ErDiagram
+	(*SqlErRequest)(nil),                       // 271: stress.v1.SqlErRequest
+	(*FunctionDoc)(nil),                        // 272: stress.v1.FunctionDoc
+	(*GetFunctionCatalogRequest)(nil),          // 273: stress.v1.GetFunctionCatalogRequest
+	(*FunctionCatalogResponse)(nil),            // 274: stress.v1.FunctionCatalogResponse
+	(*HarStep)(nil),                            // 275: stress.v1.HarStep
+	(*HarOccurrence)(nil),                      // 276: stress.v1.HarOccurrence
+	(*HarVariableCandidate)(nil),               // 277: stress.v1.HarVariableCandidate
+	(*HarAnalyzeRequest)(nil),                  // 278: stress.v1.HarAnalyzeRequest
+	(*HarAnalyzeResponse)(nil),                 // 279: stress.v1.HarAnalyzeResponse
+	(*HarOccurrenceChoice)(nil),                // 280: stress.v1.HarOccurrenceChoice
+	(*HarVariableChoice)(nil),                  // 281: stress.v1.HarVariableChoice
+	(*HarBuildRequest)(nil),                    // 282: stress.v1.HarBuildRequest
+	(*HarBuildResponse)(nil),                   // 283: stress.v1.HarBuildResponse
+	(*JmeterImportRequest)(nil),                // 284: stress.v1.JmeterImportRequest
+	(*JmeterDrop)(nil),                         // 285: stress.v1.JmeterDrop
+	(*JmeterImportResponse)(nil),               // 286: stress.v1.JmeterImportResponse
+	(*GrpcProbeRequest)(nil),                   // 287: stress.v1.GrpcProbeRequest
+	(*GrpcMethodInfo)(nil),                     // 288: stress.v1.GrpcMethodInfo
+	(*GrpcServiceInfo)(nil),                    // 289: stress.v1.GrpcServiceInfo
+	(*GrpcProbeResponse)(nil),                  // 290: stress.v1.GrpcProbeResponse
+	(*SwaggerParamInfo)(nil),                   // 291: stress.v1.SwaggerParamInfo
+	(*SwaggerOperation)(nil),                   // 292: stress.v1.SwaggerOperation
+	(*SwaggerAnalyzeRequest)(nil),              // 293: stress.v1.SwaggerAnalyzeRequest
+	(*SwaggerAnalysis)(nil),                    // 294: stress.v1.SwaggerAnalysis
+	(*SwaggerBuildRequest)(nil),                // 295: stress.v1.SwaggerBuildRequest
+	(*SwaggerBuildResponse)(nil),               // 296: stress.v1.SwaggerBuildResponse
+	(*SwaggerImportWizardRequest)(nil),         // 297: stress.v1.SwaggerImportWizardRequest
+	(*AuthVerifyRequest)(nil),                  // 298: stress.v1.AuthVerifyRequest
+	(*AuthVerifyResponse)(nil),                 // 299: stress.v1.AuthVerifyResponse
+	(*AuthLoginRequest)(nil),                   // 300: stress.v1.AuthLoginRequest
+	(*AuthLoginResponse)(nil),                  // 301: stress.v1.AuthLoginResponse
+	(*AuthLogoutRequest)(nil),                  // 302: stress.v1.AuthLogoutRequest
+	(*AuthLogoutResponse)(nil),                 // 303: stress.v1.AuthLogoutResponse
+	(*ExportReportRequest)(nil),                // 304: stress.v1.ExportReportRequest
+	(*ReportRunRef)(nil),                       // 305: stress.v1.ReportRunRef
+	(*CompareReportsRequest)(nil),              // 306: stress.v1.CompareReportsRequest
+	(*ReportMetricSummary)(nil),                // 307: stress.v1.ReportMetricSummary
+	(*ReportMetricComparison)(nil),             // 308: stress.v1.ReportMetricComparison
+	(*ReportPairComparison)(nil),               // 309: stress.v1.ReportPairComparison
+	(*ReportComparison)(nil),                   // 310: stress.v1.ReportComparison
+	(*CompareReportsResponse)(nil),             // 311: stress.v1.CompareReportsResponse
+	(*RequirementDimension)(nil),               // 312: stress.v1.RequirementDimension
+	(*RequirementTestPoint)(nil),               // 313: stress.v1.RequirementTestPoint
+	(*RequirementDraftStep)(nil),               // 314: stress.v1.RequirementDraftStep
+	(*RequirementCaseDraft)(nil),               // 315: stress.v1.RequirementCaseDraft
+	(*RequirementReview)(nil),                  // 316: stress.v1.RequirementReview
+	(*ListRequirementsRequest)(nil),            // 317: stress.v1.ListRequirementsRequest
+	(*ListRequirementsResponse)(nil),           // 318: stress.v1.ListRequirementsResponse
+	(*CreateRequirementRequest)(nil),           // 319: stress.v1.CreateRequirementRequest
+	(*CreateRequirementResponse)(nil),          // 320: stress.v1.CreateRequirementResponse
+	(*GetRequirementRequest)(nil),              // 321: stress.v1.GetRequirementRequest
+	(*GetRequirementResponse)(nil),             // 322: stress.v1.GetRequirementResponse
+	(*DeleteRequirementRequest)(nil),           // 323: stress.v1.DeleteRequirementRequest
+	(*DeleteRequirementResponse)(nil),          // 324: stress.v1.DeleteRequirementResponse
+	(*ConvertRequirementRequest)(nil),          // 325: stress.v1.ConvertRequirementRequest
+	(*ConvertedRequirementCase)(nil),           // 326: stress.v1.ConvertedRequirementCase
+	(*ConvertRequirementResponse)(nil),         // 327: stress.v1.ConvertRequirementResponse
+	(*CaseAsset)(nil),                          // 328: stress.v1.CaseAsset
+	(*ListCaseAssetsRequest)(nil),              // 329: stress.v1.ListCaseAssetsRequest
+	(*ListCaseAssetsResponse)(nil),             // 330: stress.v1.ListCaseAssetsResponse
+	(*UpdateCaseAssetRequest)(nil),             // 331: stress.v1.UpdateCaseAssetRequest
+	(*UpdateCaseAssetResponse)(nil),            // 332: stress.v1.UpdateCaseAssetResponse
+	(*ExportCaseAssetsRequest)(nil),            // 333: stress.v1.ExportCaseAssetsRequest
+	(*ImportCaseAssetsRequest)(nil),            // 334: stress.v1.ImportCaseAssetsRequest
+	(*ImportCaseAssetsResponse)(nil),           // 335: stress.v1.ImportCaseAssetsResponse
+	(*PlanTrendPoint)(nil),                     // 336: stress.v1.PlanTrendPoint
+	(*PlanTrendSummary)(nil),                   // 337: stress.v1.PlanTrendSummary
+	(*GetPlanTrendRequest)(nil),                // 338: stress.v1.GetPlanTrendRequest
+	(*GetPlanTrendResponse)(nil),               // 339: stress.v1.GetPlanTrendResponse
+	(*RegressionSpec)(nil),                     // 340: stress.v1.RegressionSpec
+	(*RegressionReplayResult)(nil),             // 341: stress.v1.RegressionReplayResult
+	(*EvidenceLevels)(nil),                     // 342: stress.v1.EvidenceLevels
+	(*ListRegressionsRequest)(nil),             // 343: stress.v1.ListRegressionsRequest
+	(*ListRegressionsResponse)(nil),            // 344: stress.v1.ListRegressionsResponse
+	(*CreateRegressionsRequest)(nil),           // 345: stress.v1.CreateRegressionsRequest
+	(*CreateRegressionsResponse)(nil),          // 346: stress.v1.CreateRegressionsResponse
+	(*DeleteRegressionRequest)(nil),            // 347: stress.v1.DeleteRegressionRequest
+	(*DeleteRegressionResponse)(nil),           // 348: stress.v1.DeleteRegressionResponse
+	(*ReplayRegressionRequest)(nil),            // 349: stress.v1.ReplayRegressionRequest
+	(*ReplayRegressionResponse)(nil),           // 350: stress.v1.ReplayRegressionResponse
+	(*EgressSSHJump)(nil),                      // 351: stress.v1.EgressSSHJump
+	(*EgressConfig)(nil),                       // 352: stress.v1.EgressConfig
+	(*EgressReceipt)(nil),                      // 353: stress.v1.EgressReceipt
+	(*ListEgressReceiptsRequest)(nil),          // 354: stress.v1.ListEgressReceiptsRequest
+	(*ListEgressReceiptsResponse)(nil),         // 355: stress.v1.ListEgressReceiptsResponse
+	(*EgressValidationResponse)(nil),           // 356: stress.v1.EgressValidationResponse
+	(*TestEgressProxyRequest)(nil),             // 357: stress.v1.TestEgressProxyRequest
+	(*GraphNode)(nil),                          // 358: stress.v1.GraphNode
+	(*GraphEdge)(nil),                          // 359: stress.v1.GraphEdge
+	(*GraphSummary)(nil),                       // 360: stress.v1.GraphSummary
+	(*GetAssetGraphRequest)(nil),               // 361: stress.v1.GetAssetGraphRequest
+	(*AssetGraph)(nil),                         // 362: stress.v1.AssetGraph
+	(*ResiliencePolicy)(nil),                   // 363: stress.v1.ResiliencePolicy
+	(*ResilienceCheckpoint)(nil),               // 364: stress.v1.ResilienceCheckpoint
+	(*ListResilienceCheckpointsRequest)(nil),   // 365: stress.v1.ListResilienceCheckpointsRequest
+	(*ListResilienceCheckpointsResponse)(nil),  // 366: stress.v1.ListResilienceCheckpointsResponse
+	(*SaveResilienceCheckpointResponse)(nil),   // 367: stress.v1.SaveResilienceCheckpointResponse
+	(*DeleteResilienceCheckpointRequest)(nil),  // 368: stress.v1.DeleteResilienceCheckpointRequest
+	(*DeleteResilienceCheckpointResponse)(nil), // 369: stress.v1.DeleteResilienceCheckpointResponse
+	(*ResilienceValidationResponse)(nil),       // 370: stress.v1.ResilienceValidationResponse
+	(*DecideResilienceResumeRequest)(nil),      // 371: stress.v1.DecideResilienceResumeRequest
+	(*DecideResilienceResumeResponse)(nil),     // 372: stress.v1.DecideResilienceResumeResponse
+	(*UpdateAsset)(nil),                        // 373: stress.v1.UpdateAsset
+	(*UpdateRelease)(nil),                      // 374: stress.v1.UpdateRelease
+	(*UpdateCheckResult)(nil),                  // 375: stress.v1.UpdateCheckResult
+	(*CheckUpdateRequest)(nil),                 // 376: stress.v1.CheckUpdateRequest
+	(*UpdateRecord)(nil),                       // 377: stress.v1.UpdateRecord
+	(*ListUpdateRecordsRequest)(nil),           // 378: stress.v1.ListUpdateRecordsRequest
+	(*ListUpdateRecordsResponse)(nil),          // 379: stress.v1.ListUpdateRecordsResponse
+	(*ApplyUpdateRequest)(nil),                 // 380: stress.v1.ApplyUpdateRequest
+	(*ApplyUpdateResponse)(nil),                // 381: stress.v1.ApplyUpdateResponse
+	(*StartUpdateDownloadRequest)(nil),         // 382: stress.v1.StartUpdateDownloadRequest
+	(*GetUpdateDownloadRequest)(nil),           // 383: stress.v1.GetUpdateDownloadRequest
+	(*CancelUpdateDownloadRequest)(nil),        // 384: stress.v1.CancelUpdateDownloadRequest
+	(*UpdateDownloadStatus)(nil),               // 385: stress.v1.UpdateDownloadStatus
+	nil,                                        // 386: stress.v1.RecordEntry.RequestHeadersEntry
+	nil,                                        // 387: stress.v1.RecordEntry.ResponseHeadersEntry
+	nil,                                        // 388: stress.v1.CasePreviewAPI.HeadersEntry
+	nil,                                        // 389: stress.v1.CasePreview.ThresholdsEntry
+	nil,                                        // 390: stress.v1.CaseBatchResult.FailedEntry
+	nil,                                        // 391: stress.v1.FlowExecScriptConfig.EnvEntry
+	nil,                                        // 392: stress.v1.FlowGRPCConfig.MetadataEntry
+	nil,                                        // 393: stress.v1.FlowEnvironmentConfig.HeadersEntry
+	nil,                                        // 394: stress.v1.FlowEnvironmentConfig.VariablesEntry
+	nil,                                        // 395: stress.v1.FlowEnvironmentConfig.SecretsEntry
+	nil,                                        // 396: stress.v1.FlowRequestConfig.HeadersEntry
+	nil,                                        // 397: stress.v1.FlowSettings.HeadersEntry
+	nil,                                        // 398: stress.v1.FlowSettings.EnvironmentsEntry
+	nil,                                        // 399: stress.v1.FlowSettings.ThresholdsEntry
+	nil,                                        // 400: stress.v1.FlowSettings.ConnectionsEntry
+	nil,                                        // 401: stress.v1.FlowGRPCRequestConfig.MetadataEntry
+	nil,                                        // 402: stress.v1.FlowDebugNodeRequest.VariablesEntry
+	nil,                                        // 403: stress.v1.FlowDebugNodeResponse.VariablesEntry
+	nil,                                        // 404: stress.v1.DebugCaseRequest.HeadersEntry
+	nil,                                        // 405: stress.v1.CaseDebugResult.HeadersEntry
+	nil,                                        // 406: stress.v1.CaseDebugResult.RequestHeadersEntry
+	nil,                                        // 407: stress.v1.CaseDebugResult.VariablesEntry
+	nil,                                        // 408: stress.v1.SaveCaseFromDebugRequest.HeadersEntry
+	nil,                                        // 409: stress.v1.PlanGoal.CriteriaEntry
+	nil,                                        // 410: stress.v1.GrpcProbeRequest.MetadataEntry
+	nil,                                        // 411: stress.v1.RegressionSpec.HeadersEntry
+	nil,                                        // 412: stress.v1.GraphNode.MetaEntry
+	(*timestamppb.Timestamp)(nil),              // 413: google.protobuf.Timestamp
+	(*structpb.Value)(nil),                     // 414: google.protobuf.Value
+	(*durationpb.Duration)(nil),                // 415: google.protobuf.Duration
+	(apis.Protocol)(0),                         // 416: stress.v1.Protocol
+	(apis.TaskState)(0),                        // 417: stress.v1.TaskState
+	(*structpb.ListValue)(nil),                 // 418: google.protobuf.ListValue
+	(*structpb.Struct)(nil),                    // 419: google.protobuf.Struct
+	(*httpbody.HttpBody)(nil),                  // 420: google.api.HttpBody
 }
 var file_business_proto_depIdxs = []int32{
-	297, // 0: stress.v1.RecordEntryView.time:type_name -> google.protobuf.Timestamp
-	297, // 1: stress.v1.RecordEntry.time:type_name -> google.protobuf.Timestamp
-	273, // 2: stress.v1.RecordEntry.request_headers:type_name -> stress.v1.RecordEntry.RequestHeadersEntry
-	274, // 3: stress.v1.RecordEntry.response_headers:type_name -> stress.v1.RecordEntry.ResponseHeadersEntry
-	21,  // 4: stress.v1.RecordStatus.recent:type_name -> stress.v1.RecordEntryView
-	23,  // 5: stress.v1.RecordStatusResponse.status:type_name -> stress.v1.RecordStatus
-	23,  // 6: stress.v1.RecordStartResponse.status:type_name -> stress.v1.RecordStatus
-	23,  // 7: stress.v1.RecordStopResponse.status:type_name -> stress.v1.RecordStatus
-	23,  // 8: stress.v1.RecordClearResponse.status:type_name -> stress.v1.RecordStatus
-	22,  // 9: stress.v1.RecordEntryResponse.entry:type_name -> stress.v1.RecordEntry
-	23,  // 10: stress.v1.RecordEntryDeleteResponse.status:type_name -> stress.v1.RecordStatus
-	297, // 11: stress.v1.CaseItem.created_at:type_name -> google.protobuf.Timestamp
-	297, // 12: stress.v1.CaseItem.updated_at:type_name -> google.protobuf.Timestamp
-	297, // 13: stress.v1.CaseItem.last_run_at:type_name -> google.protobuf.Timestamp
-	297, // 14: stress.v1.CaseRevision.created_at:type_name -> google.protobuf.Timestamp
-	46,  // 15: stress.v1.CasePreviewProcessors.pre:type_name -> stress.v1.CasePreviewProcessor
-	46,  // 16: stress.v1.CasePreviewProcessors.post:type_name -> stress.v1.CasePreviewProcessor
-	275, // 17: stress.v1.CasePreviewAPI.headers:type_name -> stress.v1.CasePreviewAPI.HeadersEntry
-	44,  // 18: stress.v1.CasePreviewAPI.verify:type_name -> stress.v1.CasePreviewVerify
-	45,  // 19: stress.v1.CasePreviewAPI.extractors:type_name -> stress.v1.CasePreviewExtractor
-	47,  // 20: stress.v1.CasePreviewAPI.processors:type_name -> stress.v1.CasePreviewProcessors
-	41,  // 21: stress.v1.CasePreview.validation:type_name -> stress.v1.CaseValidation
-	48,  // 22: stress.v1.CasePreview.apis:type_name -> stress.v1.CasePreviewAPI
-	276, // 23: stress.v1.CasePreview.thresholds:type_name -> stress.v1.CasePreview.ThresholdsEntry
-	297, // 24: stress.v1.CasePreview.last_run_at:type_name -> google.protobuf.Timestamp
-	40,  // 25: stress.v1.ListCasesResponse.cases:type_name -> stress.v1.CaseItem
-	40,  // 26: stress.v1.CreateCaseResponse.case:type_name -> stress.v1.CaseItem
-	40,  // 27: stress.v1.GetCaseResponse.case:type_name -> stress.v1.CaseItem
-	40,  // 28: stress.v1.UpdateCaseResponse.case:type_name -> stress.v1.CaseItem
-	40,  // 29: stress.v1.CommitCaseResponse.case:type_name -> stress.v1.CaseItem
-	42,  // 30: stress.v1.CommitCaseResponse.revision:type_name -> stress.v1.CaseRevision
-	42,  // 31: stress.v1.ListCaseRevisionsResponse.revisions:type_name -> stress.v1.CaseRevision
-	40,  // 32: stress.v1.RevertCaseResponse.case:type_name -> stress.v1.CaseItem
-	42,  // 33: stress.v1.RevertCaseResponse.revision:type_name -> stress.v1.CaseRevision
-	277, // 34: stress.v1.CaseBatchResult.failed:type_name -> stress.v1.CaseBatchResult.FailedEntry
-	73,  // 35: stress.v1.ScenarioSaveRequest.steps:type_name -> stress.v1.CaseScenarioStep
-	40,  // 36: stress.v1.ScenarioSaveResponse.case:type_name -> stress.v1.CaseItem
-	42,  // 37: stress.v1.ScenarioSaveResponse.revision:type_name -> stress.v1.CaseRevision
-	76,  // 38: stress.v1.AddCaseStepsRequest.steps:type_name -> stress.v1.CaseStepInput
-	40,  // 39: stress.v1.AddCaseStepsResponse.case:type_name -> stress.v1.CaseItem
-	42,  // 40: stress.v1.AddCaseStepsResponse.revision:type_name -> stress.v1.CaseRevision
-	40,  // 41: stress.v1.CreateCaseFromDefsResponse.case:type_name -> stress.v1.CaseItem
-	298, // 42: stress.v1.FlowVariable.value:type_name -> google.protobuf.Value
-	299, // 43: stress.v1.FlowThinkTimeConfig.delay:type_name -> google.protobuf.Duration
-	299, // 44: stress.v1.FlowThinkTimeConfig.range:type_name -> google.protobuf.Duration
-	299, // 45: stress.v1.FlowThinkTimeConfig.deviation:type_name -> google.protobuf.Duration
-	299, // 46: stress.v1.FlowDelayConfig.duration:type_name -> google.protobuf.Duration
-	298, // 47: stress.v1.FlowVerifyConfig.expect:type_name -> google.protobuf.Value
-	298, // 48: stress.v1.FlowTransformConfig.args:type_name -> google.protobuf.Value
-	86,  // 49: stress.v1.FlowExtractorConfig.transforms:type_name -> stress.v1.FlowTransformConfig
-	299, // 50: stress.v1.FlowProcessorConfig.timeout:type_name -> google.protobuf.Duration
-	299, // 51: stress.v1.FlowScriptConfig.timeout:type_name -> google.protobuf.Duration
-	299, // 52: stress.v1.FlowScriptConfig.tick:type_name -> google.protobuf.Duration
-	90,  // 53: stress.v1.FlowScriptConfig.exec:type_name -> stress.v1.FlowExecScriptConfig
-	278, // 54: stress.v1.FlowExecScriptConfig.env:type_name -> stress.v1.FlowExecScriptConfig.EnvEntry
-	299, // 55: stress.v1.FlowHTTPConfig.idle_conn_timeout:type_name -> google.protobuf.Duration
-	299, // 56: stress.v1.FlowGRPCStreamConfig.interval:type_name -> google.protobuf.Duration
-	279, // 57: stress.v1.FlowGRPCConfig.metadata:type_name -> stress.v1.FlowGRPCConfig.MetadataEntry
-	92,  // 58: stress.v1.FlowGRPCConfig.tls:type_name -> stress.v1.FlowTLSConfig
-	93,  // 59: stress.v1.FlowGRPCConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
-	299, // 60: stress.v1.FlowWebSocketConfig.ping_interval:type_name -> google.protobuf.Duration
-	299, // 61: stress.v1.FlowWebSocketConfig.ping_timeout:type_name -> google.protobuf.Duration
-	299, // 62: stress.v1.FlowChaosConfig.latency:type_name -> google.protobuf.Duration
-	299, // 63: stress.v1.FlowChaosConfig.jitter:type_name -> google.protobuf.Duration
-	299, // 64: stress.v1.FlowStage.duration:type_name -> google.protobuf.Duration
-	299, // 65: stress.v1.FlowAdvancedConfig.reset_timeout:type_name -> google.protobuf.Duration
-	299, // 66: stress.v1.FlowAdvancedConfig.retry_interval:type_name -> google.protobuf.Duration
-	299, // 67: stress.v1.FlowAdvancedConfig.ramp_up:type_name -> google.protobuf.Duration
-	97,  // 68: stress.v1.FlowAdvancedConfig.stages:type_name -> stress.v1.FlowStage
-	280, // 69: stress.v1.FlowEnvironmentConfig.headers:type_name -> stress.v1.FlowEnvironmentConfig.HeadersEntry
-	281, // 70: stress.v1.FlowEnvironmentConfig.variables:type_name -> stress.v1.FlowEnvironmentConfig.VariablesEntry
-	282, // 71: stress.v1.FlowEnvironmentConfig.secrets:type_name -> stress.v1.FlowEnvironmentConfig.SecretsEntry
-	299, // 72: stress.v1.FlowNotifyConfig.timeout:type_name -> google.protobuf.Duration
-	299, // 73: stress.v1.FlowConnectionConfig.conn_max_lifetime:type_name -> google.protobuf.Duration
-	283, // 74: stress.v1.FlowRequestConfig.headers:type_name -> stress.v1.FlowRequestConfig.HeadersEntry
-	85,  // 75: stress.v1.FlowRequestConfig.verify:type_name -> stress.v1.FlowVerifyConfig
-	87,  // 76: stress.v1.FlowRequestConfig.extractors:type_name -> stress.v1.FlowExtractorConfig
-	88,  // 77: stress.v1.FlowRequestConfig.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	88,  // 78: stress.v1.FlowRequestConfig.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	89,  // 79: stress.v1.FlowRequestConfig.script:type_name -> stress.v1.FlowScriptConfig
-	105, // 80: stress.v1.FlowAPIConfig.request:type_name -> stress.v1.FlowRequestConfig
-	83,  // 81: stress.v1.FlowAPIConfig.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	299, // 82: stress.v1.FlowHookConfig.timeout:type_name -> google.protobuf.Duration
-	106, // 83: stress.v1.FlowHookConfig.apis:type_name -> stress.v1.FlowAPIConfig
-	299, // 84: stress.v1.FlowSetupConfig.timeout:type_name -> google.protobuf.Duration
-	106, // 85: stress.v1.FlowSetupConfig.apis:type_name -> stress.v1.FlowAPIConfig
-	299, // 86: stress.v1.FlowSettings.duration:type_name -> google.protobuf.Duration
-	299, // 87: stress.v1.FlowSettings.timeout:type_name -> google.protobuf.Duration
-	284, // 88: stress.v1.FlowSettings.headers:type_name -> stress.v1.FlowSettings.HeadersEntry
-	83,  // 89: stress.v1.FlowSettings.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	99,  // 90: stress.v1.FlowSettings.csv_data:type_name -> stress.v1.FlowCSVDataConfig
-	285, // 91: stress.v1.FlowSettings.environments:type_name -> stress.v1.FlowSettings.EnvironmentsEntry
-	91,  // 92: stress.v1.FlowSettings.http:type_name -> stress.v1.FlowHTTPConfig
-	94,  // 93: stress.v1.FlowSettings.grpc:type_name -> stress.v1.FlowGRPCConfig
-	95,  // 94: stress.v1.FlowSettings.websocket:type_name -> stress.v1.FlowWebSocketConfig
-	98,  // 95: stress.v1.FlowSettings.advanced:type_name -> stress.v1.FlowAdvancedConfig
-	96,  // 96: stress.v1.FlowSettings.chaos:type_name -> stress.v1.FlowChaosConfig
-	85,  // 97: stress.v1.FlowSettings.verify:type_name -> stress.v1.FlowVerifyConfig
-	286, // 98: stress.v1.FlowSettings.thresholds:type_name -> stress.v1.FlowSettings.ThresholdsEntry
-	101, // 99: stress.v1.FlowSettings.outputs:type_name -> stress.v1.FlowOutputConfig
-	102, // 100: stress.v1.FlowSettings.notify:type_name -> stress.v1.FlowNotifyConfig
-	287, // 101: stress.v1.FlowSettings.connections:type_name -> stress.v1.FlowSettings.ConnectionsEntry
-	88,  // 102: stress.v1.FlowSettings.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	88,  // 103: stress.v1.FlowSettings.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	89,  // 104: stress.v1.FlowSettings.script:type_name -> stress.v1.FlowScriptConfig
-	104, // 105: stress.v1.FlowSettings.token:type_name -> stress.v1.FlowTokenConfig
-	107, // 106: stress.v1.FlowSettings.hook:type_name -> stress.v1.FlowHookConfig
-	108, // 107: stress.v1.FlowSettings.setup:type_name -> stress.v1.FlowSetupConfig
+	413, // 0: stress.v1.RecordEntryView.time:type_name -> google.protobuf.Timestamp
+	413, // 1: stress.v1.RecordEntry.time:type_name -> google.protobuf.Timestamp
+	386, // 2: stress.v1.RecordEntry.request_headers:type_name -> stress.v1.RecordEntry.RequestHeadersEntry
+	387, // 3: stress.v1.RecordEntry.response_headers:type_name -> stress.v1.RecordEntry.ResponseHeadersEntry
+	43,  // 4: stress.v1.RecordStatus.recent:type_name -> stress.v1.RecordEntryView
+	45,  // 5: stress.v1.RecordStatusResponse.status:type_name -> stress.v1.RecordStatus
+	45,  // 6: stress.v1.RecordStartResponse.status:type_name -> stress.v1.RecordStatus
+	45,  // 7: stress.v1.RecordStopResponse.status:type_name -> stress.v1.RecordStatus
+	45,  // 8: stress.v1.RecordClearResponse.status:type_name -> stress.v1.RecordStatus
+	44,  // 9: stress.v1.RecordEntryResponse.entry:type_name -> stress.v1.RecordEntry
+	45,  // 10: stress.v1.RecordEntryDeleteResponse.status:type_name -> stress.v1.RecordStatus
+	413, // 11: stress.v1.CaseItem.created_at:type_name -> google.protobuf.Timestamp
+	413, // 12: stress.v1.CaseItem.updated_at:type_name -> google.protobuf.Timestamp
+	413, // 13: stress.v1.CaseItem.last_run_at:type_name -> google.protobuf.Timestamp
+	413, // 14: stress.v1.CaseRevision.created_at:type_name -> google.protobuf.Timestamp
+	68,  // 15: stress.v1.CasePreviewProcessors.pre:type_name -> stress.v1.CasePreviewProcessor
+	68,  // 16: stress.v1.CasePreviewProcessors.post:type_name -> stress.v1.CasePreviewProcessor
+	388, // 17: stress.v1.CasePreviewAPI.headers:type_name -> stress.v1.CasePreviewAPI.HeadersEntry
+	66,  // 18: stress.v1.CasePreviewAPI.verify:type_name -> stress.v1.CasePreviewVerify
+	67,  // 19: stress.v1.CasePreviewAPI.extractors:type_name -> stress.v1.CasePreviewExtractor
+	69,  // 20: stress.v1.CasePreviewAPI.processors:type_name -> stress.v1.CasePreviewProcessors
+	63,  // 21: stress.v1.CasePreview.validation:type_name -> stress.v1.CaseValidation
+	70,  // 22: stress.v1.CasePreview.apis:type_name -> stress.v1.CasePreviewAPI
+	389, // 23: stress.v1.CasePreview.thresholds:type_name -> stress.v1.CasePreview.ThresholdsEntry
+	413, // 24: stress.v1.CasePreview.last_run_at:type_name -> google.protobuf.Timestamp
+	62,  // 25: stress.v1.ListCasesResponse.cases:type_name -> stress.v1.CaseItem
+	62,  // 26: stress.v1.CreateCaseResponse.case:type_name -> stress.v1.CaseItem
+	62,  // 27: stress.v1.GetCaseResponse.case:type_name -> stress.v1.CaseItem
+	62,  // 28: stress.v1.UpdateCaseResponse.case:type_name -> stress.v1.CaseItem
+	62,  // 29: stress.v1.CommitCaseResponse.case:type_name -> stress.v1.CaseItem
+	64,  // 30: stress.v1.CommitCaseResponse.revision:type_name -> stress.v1.CaseRevision
+	64,  // 31: stress.v1.ListCaseRevisionsResponse.revisions:type_name -> stress.v1.CaseRevision
+	62,  // 32: stress.v1.RevertCaseResponse.case:type_name -> stress.v1.CaseItem
+	64,  // 33: stress.v1.RevertCaseResponse.revision:type_name -> stress.v1.CaseRevision
+	390, // 34: stress.v1.CaseBatchResult.failed:type_name -> stress.v1.CaseBatchResult.FailedEntry
+	95,  // 35: stress.v1.ScenarioSaveRequest.steps:type_name -> stress.v1.CaseScenarioStep
+	62,  // 36: stress.v1.ScenarioSaveResponse.case:type_name -> stress.v1.CaseItem
+	64,  // 37: stress.v1.ScenarioSaveResponse.revision:type_name -> stress.v1.CaseRevision
+	98,  // 38: stress.v1.AddCaseStepsRequest.steps:type_name -> stress.v1.CaseStepInput
+	62,  // 39: stress.v1.AddCaseStepsResponse.case:type_name -> stress.v1.CaseItem
+	64,  // 40: stress.v1.AddCaseStepsResponse.revision:type_name -> stress.v1.CaseRevision
+	62,  // 41: stress.v1.CreateCaseFromDefsResponse.case:type_name -> stress.v1.CaseItem
+	414, // 42: stress.v1.FlowVariable.value:type_name -> google.protobuf.Value
+	415, // 43: stress.v1.FlowThinkTimeConfig.delay:type_name -> google.protobuf.Duration
+	415, // 44: stress.v1.FlowThinkTimeConfig.range:type_name -> google.protobuf.Duration
+	415, // 45: stress.v1.FlowThinkTimeConfig.deviation:type_name -> google.protobuf.Duration
+	415, // 46: stress.v1.FlowDelayConfig.duration:type_name -> google.protobuf.Duration
+	414, // 47: stress.v1.FlowVerifyConfig.expect:type_name -> google.protobuf.Value
+	414, // 48: stress.v1.FlowTransformConfig.args:type_name -> google.protobuf.Value
+	108, // 49: stress.v1.FlowExtractorConfig.transforms:type_name -> stress.v1.FlowTransformConfig
+	415, // 50: stress.v1.FlowProcessorConfig.timeout:type_name -> google.protobuf.Duration
+	415, // 51: stress.v1.FlowScriptConfig.timeout:type_name -> google.protobuf.Duration
+	415, // 52: stress.v1.FlowScriptConfig.tick:type_name -> google.protobuf.Duration
+	112, // 53: stress.v1.FlowScriptConfig.exec:type_name -> stress.v1.FlowExecScriptConfig
+	391, // 54: stress.v1.FlowExecScriptConfig.env:type_name -> stress.v1.FlowExecScriptConfig.EnvEntry
+	415, // 55: stress.v1.FlowHTTPConfig.idle_conn_timeout:type_name -> google.protobuf.Duration
+	415, // 56: stress.v1.FlowGRPCStreamConfig.interval:type_name -> google.protobuf.Duration
+	392, // 57: stress.v1.FlowGRPCConfig.metadata:type_name -> stress.v1.FlowGRPCConfig.MetadataEntry
+	114, // 58: stress.v1.FlowGRPCConfig.tls:type_name -> stress.v1.FlowTLSConfig
+	115, // 59: stress.v1.FlowGRPCConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
+	415, // 60: stress.v1.FlowWebSocketConfig.ping_interval:type_name -> google.protobuf.Duration
+	415, // 61: stress.v1.FlowWebSocketConfig.ping_timeout:type_name -> google.protobuf.Duration
+	415, // 62: stress.v1.FlowChaosConfig.latency:type_name -> google.protobuf.Duration
+	415, // 63: stress.v1.FlowChaosConfig.jitter:type_name -> google.protobuf.Duration
+	415, // 64: stress.v1.FlowStage.duration:type_name -> google.protobuf.Duration
+	415, // 65: stress.v1.FlowAdvancedConfig.reset_timeout:type_name -> google.protobuf.Duration
+	415, // 66: stress.v1.FlowAdvancedConfig.retry_interval:type_name -> google.protobuf.Duration
+	415, // 67: stress.v1.FlowAdvancedConfig.ramp_up:type_name -> google.protobuf.Duration
+	119, // 68: stress.v1.FlowAdvancedConfig.stages:type_name -> stress.v1.FlowStage
+	393, // 69: stress.v1.FlowEnvironmentConfig.headers:type_name -> stress.v1.FlowEnvironmentConfig.HeadersEntry
+	394, // 70: stress.v1.FlowEnvironmentConfig.variables:type_name -> stress.v1.FlowEnvironmentConfig.VariablesEntry
+	395, // 71: stress.v1.FlowEnvironmentConfig.secrets:type_name -> stress.v1.FlowEnvironmentConfig.SecretsEntry
+	415, // 72: stress.v1.FlowNotifyConfig.timeout:type_name -> google.protobuf.Duration
+	415, // 73: stress.v1.FlowConnectionConfig.conn_max_lifetime:type_name -> google.protobuf.Duration
+	396, // 74: stress.v1.FlowRequestConfig.headers:type_name -> stress.v1.FlowRequestConfig.HeadersEntry
+	107, // 75: stress.v1.FlowRequestConfig.verify:type_name -> stress.v1.FlowVerifyConfig
+	109, // 76: stress.v1.FlowRequestConfig.extractors:type_name -> stress.v1.FlowExtractorConfig
+	110, // 77: stress.v1.FlowRequestConfig.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	110, // 78: stress.v1.FlowRequestConfig.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 79: stress.v1.FlowRequestConfig.script:type_name -> stress.v1.FlowScriptConfig
+	127, // 80: stress.v1.FlowAPIConfig.request:type_name -> stress.v1.FlowRequestConfig
+	105, // 81: stress.v1.FlowAPIConfig.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	415, // 82: stress.v1.FlowHookConfig.timeout:type_name -> google.protobuf.Duration
+	128, // 83: stress.v1.FlowHookConfig.apis:type_name -> stress.v1.FlowAPIConfig
+	415, // 84: stress.v1.FlowSetupConfig.timeout:type_name -> google.protobuf.Duration
+	128, // 85: stress.v1.FlowSetupConfig.apis:type_name -> stress.v1.FlowAPIConfig
+	415, // 86: stress.v1.FlowSettings.duration:type_name -> google.protobuf.Duration
+	415, // 87: stress.v1.FlowSettings.timeout:type_name -> google.protobuf.Duration
+	397, // 88: stress.v1.FlowSettings.headers:type_name -> stress.v1.FlowSettings.HeadersEntry
+	105, // 89: stress.v1.FlowSettings.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	121, // 90: stress.v1.FlowSettings.csv_data:type_name -> stress.v1.FlowCSVDataConfig
+	398, // 91: stress.v1.FlowSettings.environments:type_name -> stress.v1.FlowSettings.EnvironmentsEntry
+	113, // 92: stress.v1.FlowSettings.http:type_name -> stress.v1.FlowHTTPConfig
+	116, // 93: stress.v1.FlowSettings.grpc:type_name -> stress.v1.FlowGRPCConfig
+	117, // 94: stress.v1.FlowSettings.websocket:type_name -> stress.v1.FlowWebSocketConfig
+	120, // 95: stress.v1.FlowSettings.advanced:type_name -> stress.v1.FlowAdvancedConfig
+	118, // 96: stress.v1.FlowSettings.chaos:type_name -> stress.v1.FlowChaosConfig
+	107, // 97: stress.v1.FlowSettings.verify:type_name -> stress.v1.FlowVerifyConfig
+	399, // 98: stress.v1.FlowSettings.thresholds:type_name -> stress.v1.FlowSettings.ThresholdsEntry
+	123, // 99: stress.v1.FlowSettings.outputs:type_name -> stress.v1.FlowOutputConfig
+	124, // 100: stress.v1.FlowSettings.notify:type_name -> stress.v1.FlowNotifyConfig
+	400, // 101: stress.v1.FlowSettings.connections:type_name -> stress.v1.FlowSettings.ConnectionsEntry
+	110, // 102: stress.v1.FlowSettings.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	110, // 103: stress.v1.FlowSettings.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 104: stress.v1.FlowSettings.script:type_name -> stress.v1.FlowScriptConfig
+	126, // 105: stress.v1.FlowSettings.token:type_name -> stress.v1.FlowTokenConfig
+	129, // 106: stress.v1.FlowSettings.hook:type_name -> stress.v1.FlowHookConfig
+	130, // 107: stress.v1.FlowSettings.setup:type_name -> stress.v1.FlowSetupConfig
 	20,  // 108: stress.v1.FlowNode.type:type_name -> stress.v1.FlowNodeType
-	105, // 109: stress.v1.FlowNode.http:type_name -> stress.v1.FlowRequestConfig
-	111, // 110: stress.v1.FlowNode.grpc:type_name -> stress.v1.FlowGRPCRequestConfig
-	112, // 111: stress.v1.FlowNode.ws:type_name -> stress.v1.FlowWSSessionConfig
-	84,  // 112: stress.v1.FlowNode.wait:type_name -> stress.v1.FlowDelayConfig
-	89,  // 113: stress.v1.FlowNode.script:type_name -> stress.v1.FlowScriptConfig
-	87,  // 114: stress.v1.FlowNode.extract:type_name -> stress.v1.FlowExtractorConfig
-	113, // 115: stress.v1.FlowNode.assert:type_name -> stress.v1.FlowAssertConfig
-	114, // 116: stress.v1.FlowNode.set_variable:type_name -> stress.v1.FlowSetVariableConfig
-	115, // 117: stress.v1.FlowNode.loop:type_name -> stress.v1.FlowLoopConfig
-	116, // 118: stress.v1.FlowNode.branch:type_name -> stress.v1.FlowBranchConfig
-	117, // 119: stress.v1.FlowNode.parallel:type_name -> stress.v1.FlowParallelConfig
-	118, // 120: stress.v1.FlowNode.once:type_name -> stress.v1.FlowOnceConfig
-	119, // 121: stress.v1.FlowNode.subflow:type_name -> stress.v1.FlowSubflowConfig
-	96,  // 122: stress.v1.FlowNode.chaos:type_name -> stress.v1.FlowChaosConfig
-	299, // 123: stress.v1.FlowNode.timeout:type_name -> google.protobuf.Duration
-	83,  // 124: stress.v1.FlowNode.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	105, // 125: stress.v1.FlowGRPCRequestConfig.request:type_name -> stress.v1.FlowRequestConfig
-	288, // 126: stress.v1.FlowGRPCRequestConfig.metadata:type_name -> stress.v1.FlowGRPCRequestConfig.MetadataEntry
-	92,  // 127: stress.v1.FlowGRPCRequestConfig.tls:type_name -> stress.v1.FlowTLSConfig
-	93,  // 128: stress.v1.FlowGRPCRequestConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
-	105, // 129: stress.v1.FlowWSSessionConfig.request:type_name -> stress.v1.FlowRequestConfig
-	299, // 130: stress.v1.FlowWSSessionConfig.ping_interval:type_name -> google.protobuf.Duration
-	299, // 131: stress.v1.FlowWSSessionConfig.ping_timeout:type_name -> google.protobuf.Duration
-	85,  // 132: stress.v1.FlowAssertConfig.rules:type_name -> stress.v1.FlowVerifyConfig
-	81,  // 133: stress.v1.FlowSetVariableConfig.variables:type_name -> stress.v1.FlowVariable
-	120, // 134: stress.v1.FlowSubflowConfig.flow:type_name -> stress.v1.Flow
-	110, // 135: stress.v1.Flow.nodes:type_name -> stress.v1.FlowNode
-	82,  // 136: stress.v1.Flow.edges:type_name -> stress.v1.FlowEdge
-	81,  // 137: stress.v1.Flow.variables:type_name -> stress.v1.FlowVariable
-	109, // 138: stress.v1.Flow.settings:type_name -> stress.v1.FlowSettings
-	120, // 139: stress.v1.FlowGetResponse.flow:type_name -> stress.v1.Flow
-	120, // 140: stress.v1.FlowSaveRequest.flow:type_name -> stress.v1.Flow
-	40,  // 141: stress.v1.FlowSaveResponse.case:type_name -> stress.v1.CaseItem
-	42,  // 142: stress.v1.FlowSaveResponse.revision:type_name -> stress.v1.CaseRevision
-	120, // 143: stress.v1.FlowSaveResponse.flow:type_name -> stress.v1.Flow
-	120, // 144: stress.v1.FlowValidateRequest.flow:type_name -> stress.v1.Flow
-	121, // 145: stress.v1.FlowValidateResponse.issues:type_name -> stress.v1.FlowIssue
-	120, // 146: stress.v1.FlowCompileRequest.flow:type_name -> stress.v1.Flow
-	110, // 147: stress.v1.FlowDebugNodeRequest.node:type_name -> stress.v1.FlowNode
-	120, // 148: stress.v1.FlowDebugNodeRequest.flow:type_name -> stress.v1.Flow
-	289, // 149: stress.v1.FlowDebugNodeRequest.variables:type_name -> stress.v1.FlowDebugNodeRequest.VariablesEntry
-	171, // 150: stress.v1.FlowDebugNodeResponse.result:type_name -> stress.v1.CaseDebugResult
-	290, // 151: stress.v1.FlowDebugNodeResponse.variables:type_name -> stress.v1.FlowDebugNodeResponse.VariablesEntry
-	40,  // 152: stress.v1.ImportCasesResult.cases:type_name -> stress.v1.CaseItem
-	132, // 153: stress.v1.ImportCasesResult.skipped:type_name -> stress.v1.CaseImportSkip
-	297, // 154: stress.v1.CaseSnapshot.created_at:type_name -> google.protobuf.Timestamp
-	135, // 155: stress.v1.CaseSnapshot.files:type_name -> stress.v1.CaseSnapshotFile
-	136, // 156: stress.v1.ListCaseSnapshotsResponse.snapshots:type_name -> stress.v1.CaseSnapshot
-	138, // 157: stress.v1.DiffCaseSnapshotResponse.changes:type_name -> stress.v1.CaseSnapshotChange
-	297, // 158: stress.v1.CaseRunRecord.created_at:type_name -> google.protobuf.Timestamp
-	297, // 159: stress.v1.CaseRunRecord.started_at:type_name -> google.protobuf.Timestamp
-	297, // 160: stress.v1.CaseRunRecord.completed_at:type_name -> google.protobuf.Timestamp
-	143, // 161: stress.v1.CaseRunRecord.summary:type_name -> stress.v1.CaseRunSummary
-	144, // 162: stress.v1.ListCaseRunsResponse.runs:type_name -> stress.v1.CaseRunRecord
-	146, // 163: stress.v1.ListCaseReferencesResponse.references:type_name -> stress.v1.CaseReference
-	40,  // 164: stress.v1.CreateCaseFromRunResponse.case:type_name -> stress.v1.CaseItem
-	297, // 165: stress.v1.SwaggerSchedule.last_run_at:type_name -> google.protobuf.Timestamp
-	297, // 166: stress.v1.SwaggerSchedule.created_at:type_name -> google.protobuf.Timestamp
-	297, // 167: stress.v1.SwaggerSchedule.updated_at:type_name -> google.protobuf.Timestamp
-	40,  // 168: stress.v1.SwaggerImportResponse.case:type_name -> stress.v1.CaseItem
-	154, // 169: stress.v1.SwaggerImportResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	154, // 170: stress.v1.ListSwaggerSchedulesResponse.schedules:type_name -> stress.v1.SwaggerSchedule
-	154, // 171: stress.v1.CreateSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	154, // 172: stress.v1.SyncSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	40,  // 173: stress.v1.SyncCaseAPIResponse.case:type_name -> stress.v1.CaseItem
-	291, // 174: stress.v1.DebugCaseRequest.headers:type_name -> stress.v1.DebugCaseRequest.HeadersEntry
-	292, // 175: stress.v1.CaseDebugResult.headers:type_name -> stress.v1.CaseDebugResult.HeadersEntry
-	293, // 176: stress.v1.CaseDebugResult.request_headers:type_name -> stress.v1.CaseDebugResult.RequestHeadersEntry
-	169, // 177: stress.v1.CaseDebugResult.assertions:type_name -> stress.v1.CaseDebugAssertion
-	170, // 178: stress.v1.CaseDebugResult.extractors:type_name -> stress.v1.CaseDebugExtractor
-	294, // 179: stress.v1.CaseDebugResult.variables:type_name -> stress.v1.CaseDebugResult.VariablesEntry
-	295, // 180: stress.v1.SaveCaseFromDebugRequest.headers:type_name -> stress.v1.SaveCaseFromDebugRequest.HeadersEntry
-	40,  // 181: stress.v1.SaveCaseFromDebugResponse.case:type_name -> stress.v1.CaseItem
+	127, // 109: stress.v1.FlowNode.http:type_name -> stress.v1.FlowRequestConfig
+	133, // 110: stress.v1.FlowNode.grpc:type_name -> stress.v1.FlowGRPCRequestConfig
+	134, // 111: stress.v1.FlowNode.ws:type_name -> stress.v1.FlowWSSessionConfig
+	106, // 112: stress.v1.FlowNode.wait:type_name -> stress.v1.FlowDelayConfig
+	111, // 113: stress.v1.FlowNode.script:type_name -> stress.v1.FlowScriptConfig
+	109, // 114: stress.v1.FlowNode.extract:type_name -> stress.v1.FlowExtractorConfig
+	135, // 115: stress.v1.FlowNode.assert:type_name -> stress.v1.FlowAssertConfig
+	136, // 116: stress.v1.FlowNode.set_variable:type_name -> stress.v1.FlowSetVariableConfig
+	137, // 117: stress.v1.FlowNode.loop:type_name -> stress.v1.FlowLoopConfig
+	138, // 118: stress.v1.FlowNode.branch:type_name -> stress.v1.FlowBranchConfig
+	139, // 119: stress.v1.FlowNode.parallel:type_name -> stress.v1.FlowParallelConfig
+	140, // 120: stress.v1.FlowNode.once:type_name -> stress.v1.FlowOnceConfig
+	141, // 121: stress.v1.FlowNode.subflow:type_name -> stress.v1.FlowSubflowConfig
+	118, // 122: stress.v1.FlowNode.chaos:type_name -> stress.v1.FlowChaosConfig
+	415, // 123: stress.v1.FlowNode.timeout:type_name -> google.protobuf.Duration
+	105, // 124: stress.v1.FlowNode.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	127, // 125: stress.v1.FlowGRPCRequestConfig.request:type_name -> stress.v1.FlowRequestConfig
+	401, // 126: stress.v1.FlowGRPCRequestConfig.metadata:type_name -> stress.v1.FlowGRPCRequestConfig.MetadataEntry
+	114, // 127: stress.v1.FlowGRPCRequestConfig.tls:type_name -> stress.v1.FlowTLSConfig
+	115, // 128: stress.v1.FlowGRPCRequestConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
+	127, // 129: stress.v1.FlowWSSessionConfig.request:type_name -> stress.v1.FlowRequestConfig
+	415, // 130: stress.v1.FlowWSSessionConfig.ping_interval:type_name -> google.protobuf.Duration
+	415, // 131: stress.v1.FlowWSSessionConfig.ping_timeout:type_name -> google.protobuf.Duration
+	107, // 132: stress.v1.FlowAssertConfig.rules:type_name -> stress.v1.FlowVerifyConfig
+	103, // 133: stress.v1.FlowSetVariableConfig.variables:type_name -> stress.v1.FlowVariable
+	142, // 134: stress.v1.FlowSubflowConfig.flow:type_name -> stress.v1.Flow
+	132, // 135: stress.v1.Flow.nodes:type_name -> stress.v1.FlowNode
+	104, // 136: stress.v1.Flow.edges:type_name -> stress.v1.FlowEdge
+	103, // 137: stress.v1.Flow.variables:type_name -> stress.v1.FlowVariable
+	131, // 138: stress.v1.Flow.settings:type_name -> stress.v1.FlowSettings
+	142, // 139: stress.v1.FlowGetResponse.flow:type_name -> stress.v1.Flow
+	142, // 140: stress.v1.FlowSaveRequest.flow:type_name -> stress.v1.Flow
+	62,  // 141: stress.v1.FlowSaveResponse.case:type_name -> stress.v1.CaseItem
+	64,  // 142: stress.v1.FlowSaveResponse.revision:type_name -> stress.v1.CaseRevision
+	142, // 143: stress.v1.FlowSaveResponse.flow:type_name -> stress.v1.Flow
+	142, // 144: stress.v1.FlowValidateRequest.flow:type_name -> stress.v1.Flow
+	143, // 145: stress.v1.FlowValidateResponse.issues:type_name -> stress.v1.FlowIssue
+	142, // 146: stress.v1.FlowCompileRequest.flow:type_name -> stress.v1.Flow
+	132, // 147: stress.v1.FlowDebugNodeRequest.node:type_name -> stress.v1.FlowNode
+	142, // 148: stress.v1.FlowDebugNodeRequest.flow:type_name -> stress.v1.Flow
+	402, // 149: stress.v1.FlowDebugNodeRequest.variables:type_name -> stress.v1.FlowDebugNodeRequest.VariablesEntry
+	193, // 150: stress.v1.FlowDebugNodeResponse.result:type_name -> stress.v1.CaseDebugResult
+	403, // 151: stress.v1.FlowDebugNodeResponse.variables:type_name -> stress.v1.FlowDebugNodeResponse.VariablesEntry
+	62,  // 152: stress.v1.ImportCasesResult.cases:type_name -> stress.v1.CaseItem
+	154, // 153: stress.v1.ImportCasesResult.skipped:type_name -> stress.v1.CaseImportSkip
+	413, // 154: stress.v1.CaseSnapshot.created_at:type_name -> google.protobuf.Timestamp
+	157, // 155: stress.v1.CaseSnapshot.files:type_name -> stress.v1.CaseSnapshotFile
+	158, // 156: stress.v1.ListCaseSnapshotsResponse.snapshots:type_name -> stress.v1.CaseSnapshot
+	160, // 157: stress.v1.DiffCaseSnapshotResponse.changes:type_name -> stress.v1.CaseSnapshotChange
+	413, // 158: stress.v1.CaseRunRecord.created_at:type_name -> google.protobuf.Timestamp
+	413, // 159: stress.v1.CaseRunRecord.started_at:type_name -> google.protobuf.Timestamp
+	413, // 160: stress.v1.CaseRunRecord.completed_at:type_name -> google.protobuf.Timestamp
+	165, // 161: stress.v1.CaseRunRecord.summary:type_name -> stress.v1.CaseRunSummary
+	166, // 162: stress.v1.ListCaseRunsResponse.runs:type_name -> stress.v1.CaseRunRecord
+	168, // 163: stress.v1.ListCaseReferencesResponse.references:type_name -> stress.v1.CaseReference
+	62,  // 164: stress.v1.CreateCaseFromRunResponse.case:type_name -> stress.v1.CaseItem
+	413, // 165: stress.v1.SwaggerSchedule.last_run_at:type_name -> google.protobuf.Timestamp
+	413, // 166: stress.v1.SwaggerSchedule.created_at:type_name -> google.protobuf.Timestamp
+	413, // 167: stress.v1.SwaggerSchedule.updated_at:type_name -> google.protobuf.Timestamp
+	62,  // 168: stress.v1.SwaggerImportResponse.case:type_name -> stress.v1.CaseItem
+	176, // 169: stress.v1.SwaggerImportResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	176, // 170: stress.v1.ListSwaggerSchedulesResponse.schedules:type_name -> stress.v1.SwaggerSchedule
+	176, // 171: stress.v1.CreateSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	176, // 172: stress.v1.SyncSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	62,  // 173: stress.v1.SyncCaseAPIResponse.case:type_name -> stress.v1.CaseItem
+	404, // 174: stress.v1.DebugCaseRequest.headers:type_name -> stress.v1.DebugCaseRequest.HeadersEntry
+	405, // 175: stress.v1.CaseDebugResult.headers:type_name -> stress.v1.CaseDebugResult.HeadersEntry
+	406, // 176: stress.v1.CaseDebugResult.request_headers:type_name -> stress.v1.CaseDebugResult.RequestHeadersEntry
+	191, // 177: stress.v1.CaseDebugResult.assertions:type_name -> stress.v1.CaseDebugAssertion
+	192, // 178: stress.v1.CaseDebugResult.extractors:type_name -> stress.v1.CaseDebugExtractor
+	407, // 179: stress.v1.CaseDebugResult.variables:type_name -> stress.v1.CaseDebugResult.VariablesEntry
+	408, // 180: stress.v1.SaveCaseFromDebugRequest.headers:type_name -> stress.v1.SaveCaseFromDebugRequest.HeadersEntry
+	62,  // 181: stress.v1.SaveCaseFromDebugResponse.case:type_name -> stress.v1.CaseItem
 	3,   // 182: stress.v1.ApiDefVerify.type:type_name -> stress.v1.ApiDefVerifyType
-	298, // 183: stress.v1.ApiDefVerify.expect:type_name -> google.protobuf.Value
-	298, // 184: stress.v1.ApiDefTransform.args:type_name -> google.protobuf.Value
+	414, // 183: stress.v1.ApiDefVerify.expect:type_name -> google.protobuf.Value
+	414, // 184: stress.v1.ApiDefTransform.args:type_name -> google.protobuf.Value
 	4,   // 185: stress.v1.ApiDefExtractor.source:type_name -> stress.v1.ApiDefExtractorSource
 	5,   // 186: stress.v1.ApiDefExtractor.type:type_name -> stress.v1.ApiDefExtractorType
-	177, // 187: stress.v1.ApiDefExtractor.transforms:type_name -> stress.v1.ApiDefTransform
+	199, // 187: stress.v1.ApiDefExtractor.transforms:type_name -> stress.v1.ApiDefTransform
 	0,   // 188: stress.v1.ApiDefinition.status:type_name -> stress.v1.ApiDefStatus
-	300, // 189: stress.v1.ApiDefinition.protocol:type_name -> stress.v1.Protocol
-	174, // 190: stress.v1.ApiDefinition.headers:type_name -> stress.v1.ApiDefKV
-	174, // 191: stress.v1.ApiDefinition.query:type_name -> stress.v1.ApiDefKV
-	174, // 192: stress.v1.ApiDefinition.rest:type_name -> stress.v1.ApiDefKV
+	416, // 189: stress.v1.ApiDefinition.protocol:type_name -> stress.v1.Protocol
+	196, // 190: stress.v1.ApiDefinition.headers:type_name -> stress.v1.ApiDefKV
+	196, // 191: stress.v1.ApiDefinition.query:type_name -> stress.v1.ApiDefKV
+	196, // 192: stress.v1.ApiDefinition.rest:type_name -> stress.v1.ApiDefKV
 	1,   // 193: stress.v1.ApiDefinition.body_type:type_name -> stress.v1.ApiDefBodyType
 	2,   // 194: stress.v1.ApiDefinition.auth_type:type_name -> stress.v1.ApiDefAuthType
-	175, // 195: stress.v1.ApiDefinition.auth:type_name -> stress.v1.ApiDefAuth
-	176, // 196: stress.v1.ApiDefinition.verify:type_name -> stress.v1.ApiDefVerify
-	178, // 197: stress.v1.ApiDefinition.extractors:type_name -> stress.v1.ApiDefExtractor
-	297, // 198: stress.v1.ApiDefinition.created_at:type_name -> google.protobuf.Timestamp
-	297, // 199: stress.v1.ApiDefinition.updated_at:type_name -> google.protobuf.Timestamp
-	83,  // 200: stress.v1.ApiDefinition.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	88,  // 201: stress.v1.ApiDefinition.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	88,  // 202: stress.v1.ApiDefinition.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	89,  // 203: stress.v1.ApiDefinition.script:type_name -> stress.v1.FlowScriptConfig
+	197, // 195: stress.v1.ApiDefinition.auth:type_name -> stress.v1.ApiDefAuth
+	198, // 196: stress.v1.ApiDefinition.verify:type_name -> stress.v1.ApiDefVerify
+	200, // 197: stress.v1.ApiDefinition.extractors:type_name -> stress.v1.ApiDefExtractor
+	413, // 198: stress.v1.ApiDefinition.created_at:type_name -> google.protobuf.Timestamp
+	413, // 199: stress.v1.ApiDefinition.updated_at:type_name -> google.protobuf.Timestamp
+	105, // 200: stress.v1.ApiDefinition.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	110, // 201: stress.v1.ApiDefinition.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	110, // 202: stress.v1.ApiDefinition.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 203: stress.v1.ApiDefinition.script:type_name -> stress.v1.FlowScriptConfig
 	0,   // 204: stress.v1.CreateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
-	174, // 205: stress.v1.CreateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
-	174, // 206: stress.v1.CreateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
-	174, // 207: stress.v1.CreateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
+	196, // 205: stress.v1.CreateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
+	196, // 206: stress.v1.CreateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
+	196, // 207: stress.v1.CreateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
 	1,   // 208: stress.v1.CreateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
 	2,   // 209: stress.v1.CreateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
-	175, // 210: stress.v1.CreateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
-	176, // 211: stress.v1.CreateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
-	178, // 212: stress.v1.CreateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
-	83,  // 213: stress.v1.CreateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	88,  // 214: stress.v1.CreateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	88,  // 215: stress.v1.CreateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	89,  // 216: stress.v1.CreateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
-	179, // 217: stress.v1.CreateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
-	179, // 218: stress.v1.ListApiDefsResponse.definitions:type_name -> stress.v1.ApiDefinition
-	179, // 219: stress.v1.GetApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	197, // 210: stress.v1.CreateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
+	198, // 211: stress.v1.CreateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
+	200, // 212: stress.v1.CreateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
+	105, // 213: stress.v1.CreateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	110, // 214: stress.v1.CreateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	110, // 215: stress.v1.CreateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 216: stress.v1.CreateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
+	201, // 217: stress.v1.CreateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	201, // 218: stress.v1.ListApiDefsResponse.definitions:type_name -> stress.v1.ApiDefinition
+	201, // 219: stress.v1.GetApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
 	0,   // 220: stress.v1.UpdateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
-	174, // 221: stress.v1.UpdateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
-	174, // 222: stress.v1.UpdateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
-	174, // 223: stress.v1.UpdateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
+	196, // 221: stress.v1.UpdateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
+	196, // 222: stress.v1.UpdateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
+	196, // 223: stress.v1.UpdateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
 	1,   // 224: stress.v1.UpdateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
 	2,   // 225: stress.v1.UpdateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
-	175, // 226: stress.v1.UpdateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
-	176, // 227: stress.v1.UpdateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
-	178, // 228: stress.v1.UpdateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
-	83,  // 229: stress.v1.UpdateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	88,  // 230: stress.v1.UpdateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	88,  // 231: stress.v1.UpdateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	89,  // 232: stress.v1.UpdateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
-	179, // 233: stress.v1.UpdateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
-	190, // 234: stress.v1.ListApiDefReferencesResponse.references:type_name -> stress.v1.ApiDefReference
-	40,  // 235: stress.v1.CreateCaseFromApiDefResponse.case:type_name -> stress.v1.CaseItem
-	6,   // 236: stress.v1.PlanTrigger.mode:type_name -> stress.v1.PlanTriggerMode
-	195, // 237: stress.v1.Plan.stages:type_name -> stress.v1.PlanStage
-	196, // 238: stress.v1.Plan.trigger:type_name -> stress.v1.PlanTrigger
-	297, // 239: stress.v1.Plan.created_at:type_name -> google.protobuf.Timestamp
-	297, // 240: stress.v1.Plan.updated_at:type_name -> google.protobuf.Timestamp
-	297, // 241: stress.v1.Plan.last_run_at:type_name -> google.protobuf.Timestamp
-	297, // 242: stress.v1.Plan.next_run_at:type_name -> google.protobuf.Timestamp
-	301, // 243: stress.v1.PlanRunBrief.state:type_name -> stress.v1.TaskState
-	197, // 244: stress.v1.ListPlansResponse.plans:type_name -> stress.v1.Plan
-	195, // 245: stress.v1.CreatePlanRequest.stages:type_name -> stress.v1.PlanStage
-	196, // 246: stress.v1.CreatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
-	197, // 247: stress.v1.CreatePlanResponse.plan:type_name -> stress.v1.Plan
-	197, // 248: stress.v1.GetPlanResponse.plan:type_name -> stress.v1.Plan
-	198, // 249: stress.v1.GetPlanResponse.runs:type_name -> stress.v1.PlanRunBrief
-	195, // 250: stress.v1.UpdatePlanRequest.stages:type_name -> stress.v1.PlanStage
-	196, // 251: stress.v1.UpdatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
-	197, // 252: stress.v1.UpdatePlanResponse.plan:type_name -> stress.v1.Plan
-	7,   // 253: stress.v1.DataSource.type:type_name -> stress.v1.DataSourceType
-	8,   // 254: stress.v1.DataSource.driver:type_name -> stress.v1.SqlDriver
-	9,   // 255: stress.v1.DataSource.sasl_mechanism:type_name -> stress.v1.KafkaSaslMechanism
-	297, // 256: stress.v1.DataSource.updated_at:type_name -> google.protobuf.Timestamp
-	213, // 257: stress.v1.ListDataSourcesResponse.items:type_name -> stress.v1.DataSource
-	220, // 258: stress.v1.SqlQueryResult.columns:type_name -> stress.v1.SqlColumn
-	302, // 259: stress.v1.SqlQueryResult.rows:type_name -> google.protobuf.ListValue
-	10,  // 260: stress.v1.SqlQueryResult.statement:type_name -> stress.v1.SqlStatementKind
-	11,  // 261: stress.v1.SqlTable.kind:type_name -> stress.v1.SqlTableKind
-	12,  // 262: stress.v1.SqlField.key:type_name -> stress.v1.SqlFieldKey
-	8,   // 263: stress.v1.SqlTableInfo.driver:type_name -> stress.v1.SqlDriver
-	224, // 264: stress.v1.SqlTableInfo.columns:type_name -> stress.v1.SqlField
-	225, // 265: stress.v1.SqlTableInfo.indexes:type_name -> stress.v1.SqlIndex
-	8,   // 266: stress.v1.SqlSchema.driver:type_name -> stress.v1.SqlDriver
-	223, // 267: stress.v1.SqlSchema.tables:type_name -> stress.v1.SqlTable
-	224, // 268: stress.v1.SqlSchema.columns:type_name -> stress.v1.SqlField
-	13,  // 269: stress.v1.SqlAssistRequest.mode:type_name -> stress.v1.SqlAssistMode
-	13,  // 270: stress.v1.SqlAssistResponse.mode:type_name -> stress.v1.SqlAssistMode
-	303, // 271: stress.v1.SqlRowUpdateRequest.changes:type_name -> google.protobuf.Struct
-	302, // 272: stress.v1.SqlRowsInsertRequest.rows:type_name -> google.protobuf.ListValue
-	14,  // 273: stress.v1.RedisResult.type:type_name -> stress.v1.RedisValueType
-	298, // 274: stress.v1.RedisResult.value:type_name -> google.protobuf.Value
-	237, // 275: stress.v1.KafkaTopicsResponse.topics:type_name -> stress.v1.KafkaTopic
-	240, // 276: stress.v1.KafkaMessagesResponse.messages:type_name -> stress.v1.KafkaMessage
-	242, // 277: stress.v1.ErTable.columns:type_name -> stress.v1.ErColumn
-	8,   // 278: stress.v1.ErDiagram.driver:type_name -> stress.v1.SqlDriver
-	243, // 279: stress.v1.ErDiagram.tables:type_name -> stress.v1.ErTable
-	244, // 280: stress.v1.ErDiagram.relations:type_name -> stress.v1.ErRelation
-	15,  // 281: stress.v1.FunctionDoc.scope:type_name -> stress.v1.FunctionScope
-	247, // 282: stress.v1.FunctionCatalogResponse.functions:type_name -> stress.v1.FunctionDoc
-	17,  // 283: stress.v1.HarOccurrence.location:type_name -> stress.v1.HarLocation
-	16,  // 284: stress.v1.HarVariableCandidate.source:type_name -> stress.v1.HarValueSource
-	251, // 285: stress.v1.HarVariableCandidate.occurrences:type_name -> stress.v1.HarOccurrence
-	250, // 286: stress.v1.HarAnalyzeResponse.steps:type_name -> stress.v1.HarStep
-	252, // 287: stress.v1.HarAnalyzeResponse.variables:type_name -> stress.v1.HarVariableCandidate
-	17,  // 288: stress.v1.HarOccurrenceChoice.location:type_name -> stress.v1.HarLocation
-	16,  // 289: stress.v1.HarVariableChoice.source:type_name -> stress.v1.HarValueSource
-	255, // 290: stress.v1.HarVariableChoice.occurrences:type_name -> stress.v1.HarOccurrenceChoice
-	256, // 291: stress.v1.HarBuildRequest.variables:type_name -> stress.v1.HarVariableChoice
-	18,  // 292: stress.v1.JmeterDrop.severity:type_name -> stress.v1.JmxDropSeverity
-	260, // 293: stress.v1.JmeterImportResponse.drops:type_name -> stress.v1.JmeterDrop
-	296, // 294: stress.v1.GrpcProbeRequest.metadata:type_name -> stress.v1.GrpcProbeRequest.MetadataEntry
-	263, // 295: stress.v1.GrpcServiceInfo.methods:type_name -> stress.v1.GrpcMethodInfo
-	264, // 296: stress.v1.GrpcProbeResponse.services:type_name -> stress.v1.GrpcServiceInfo
-	19,  // 297: stress.v1.SwaggerParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
-	298, // 298: stress.v1.SwaggerParamInfo.example:type_name -> google.protobuf.Value
-	298, // 299: stress.v1.SwaggerParamInfo.default:type_name -> google.protobuf.Value
-	266, // 300: stress.v1.SwaggerOperation.parameters:type_name -> stress.v1.SwaggerParamInfo
-	267, // 301: stress.v1.SwaggerAnalysis.operations:type_name -> stress.v1.SwaggerOperation
-	303, // 302: stress.v1.SwaggerAnalysis.variables:type_name -> google.protobuf.Struct
-	303, // 303: stress.v1.SwaggerBuildRequest.variables:type_name -> google.protobuf.Struct
-	43,  // 304: stress.v1.CasePreview.ThresholdsEntry.value:type_name -> stress.v1.StringList
-	298, // 305: stress.v1.FlowEnvironmentConfig.VariablesEntry.value:type_name -> google.protobuf.Value
-	100, // 306: stress.v1.FlowSettings.EnvironmentsEntry.value:type_name -> stress.v1.FlowEnvironmentConfig
-	43,  // 307: stress.v1.FlowSettings.ThresholdsEntry.value:type_name -> stress.v1.StringList
-	103, // 308: stress.v1.FlowSettings.ConnectionsEntry.value:type_name -> stress.v1.FlowConnectionConfig
-	24,  // 309: stress.v1.RecordService.RecordStatus:input_type -> stress.v1.RecordStatusRequest
-	26,  // 310: stress.v1.RecordService.RecordStart:input_type -> stress.v1.RecordStartRequest
-	28,  // 311: stress.v1.RecordService.RecordStop:input_type -> stress.v1.RecordStopRequest
-	30,  // 312: stress.v1.RecordService.RecordClear:input_type -> stress.v1.RecordClearRequest
-	32,  // 313: stress.v1.RecordService.RecordEntry:input_type -> stress.v1.RecordEntryRequest
-	34,  // 314: stress.v1.RecordService.RecordEntryDelete:input_type -> stress.v1.RecordEntryDeleteRequest
-	36,  // 315: stress.v1.RecordService.RecordSnapshot:input_type -> stress.v1.RecordSnapshotRequest
-	38,  // 316: stress.v1.RecordService.RecordCA:input_type -> stress.v1.RecordCARequest
-	50,  // 317: stress.v1.CaseService.ListCases:input_type -> stress.v1.ListCasesRequest
-	52,  // 318: stress.v1.CaseService.CreateCase:input_type -> stress.v1.CreateCaseRequest
-	54,  // 319: stress.v1.CaseService.GetCase:input_type -> stress.v1.GetCaseRequest
-	56,  // 320: stress.v1.CaseService.UpdateCase:input_type -> stress.v1.UpdateCaseRequest
-	58,  // 321: stress.v1.CaseService.DeleteCase:input_type -> stress.v1.DeleteCaseRequest
-	60,  // 322: stress.v1.CaseService.ValidateCase:input_type -> stress.v1.ValidateCaseRequest
-	61,  // 323: stress.v1.CaseService.CommitCase:input_type -> stress.v1.CommitCaseRequest
-	63,  // 324: stress.v1.CaseService.ListCaseRevisions:input_type -> stress.v1.ListCaseRevisionsRequest
-	65,  // 325: stress.v1.CaseService.DiffCase:input_type -> stress.v1.DiffCaseRequest
-	67,  // 326: stress.v1.CaseService.RevertCase:input_type -> stress.v1.RevertCaseRequest
-	69,  // 327: stress.v1.CaseService.PreviewCase:input_type -> stress.v1.PreviewCaseRequest
-	70,  // 328: stress.v1.CaseService.BatchDeleteCases:input_type -> stress.v1.BatchDeleteCasesRequest
-	72,  // 329: stress.v1.CaseService.BatchMoveCases:input_type -> stress.v1.BatchMoveCasesRequest
-	74,  // 330: stress.v1.CaseService.SaveCaseScenario:input_type -> stress.v1.ScenarioSaveRequest
-	77,  // 331: stress.v1.CaseService.AddCaseSteps:input_type -> stress.v1.AddCaseStepsRequest
-	79,  // 332: stress.v1.CaseService.CreateCaseFromDefs:input_type -> stress.v1.CreateCaseFromDefsRequest
-	133, // 333: stress.v1.CaseService.ImportCasesGit:input_type -> stress.v1.ImportCasesGitRequest
-	50,  // 334: stress.v1.CaseService.ListCaseSnapshots:input_type -> stress.v1.ListCasesRequest
-	139, // 335: stress.v1.CaseService.DiffCaseSnapshot:input_type -> stress.v1.DiffCaseSnapshotRequest
-	141, // 336: stress.v1.CaseService.RestoreCaseSnapshot:input_type -> stress.v1.RestoreCaseSnapshotRequest
-	148, // 337: stress.v1.CaseService.CreateCaseFromRun:input_type -> stress.v1.CreateCaseFromRunRequest
-	54,  // 338: stress.v1.CaseService.ListCaseReferences:input_type -> stress.v1.GetCaseRequest
-	54,  // 339: stress.v1.CaseService.ListCaseRuns:input_type -> stress.v1.GetCaseRequest
-	150, // 340: stress.v1.CaseService.RunCase:input_type -> stress.v1.RunCaseRequest
-	152, // 341: stress.v1.CaseService.ImportCasesZip:input_type -> stress.v1.ImportCasesZipRequest
-	153, // 342: stress.v1.CaseService.ImportCasesSwagger:input_type -> stress.v1.ImportCasesSwaggerRequest
-	156, // 343: stress.v1.CaseService.ListSwaggerSchedules:input_type -> stress.v1.ListSwaggerSchedulesRequest
-	158, // 344: stress.v1.CaseService.CreateSwaggerSchedule:input_type -> stress.v1.CreateSwaggerScheduleRequest
-	160, // 345: stress.v1.CaseService.DeleteSwaggerSchedule:input_type -> stress.v1.DeleteSwaggerScheduleRequest
-	162, // 346: stress.v1.CaseService.SyncSwaggerSchedule:input_type -> stress.v1.SyncSwaggerScheduleRequest
-	164, // 347: stress.v1.CaseService.PreviewCaseSync:input_type -> stress.v1.PreviewCaseSyncRequest
-	166, // 348: stress.v1.CaseService.SyncCaseAPI:input_type -> stress.v1.SyncCaseAPIRequest
-	168, // 349: stress.v1.CaseService.DebugCase:input_type -> stress.v1.DebugCaseRequest
-	172, // 350: stress.v1.CaseService.SaveCaseFromDebug:input_type -> stress.v1.SaveCaseFromDebugRequest
-	182, // 351: stress.v1.ApiDefService.ListApiDefs:input_type -> stress.v1.ListApiDefsRequest
-	180, // 352: stress.v1.ApiDefService.CreateApiDef:input_type -> stress.v1.CreateApiDefRequest
-	184, // 353: stress.v1.ApiDefService.GetApiDef:input_type -> stress.v1.GetApiDefRequest
-	186, // 354: stress.v1.ApiDefService.UpdateApiDef:input_type -> stress.v1.UpdateApiDefRequest
-	188, // 355: stress.v1.ApiDefService.DeleteApiDef:input_type -> stress.v1.DeleteApiDefRequest
-	191, // 356: stress.v1.ApiDefService.ListApiDefReferences:input_type -> stress.v1.ListApiDefReferencesRequest
-	193, // 357: stress.v1.ApiDefService.CreateCaseFromApiDef:input_type -> stress.v1.CreateCaseFromApiDefRequest
-	199, // 358: stress.v1.PlanService.ListPlans:input_type -> stress.v1.ListPlansRequest
-	201, // 359: stress.v1.PlanService.CreatePlan:input_type -> stress.v1.CreatePlanRequest
-	203, // 360: stress.v1.PlanService.GetPlan:input_type -> stress.v1.GetPlanRequest
-	205, // 361: stress.v1.PlanService.UpdatePlan:input_type -> stress.v1.UpdatePlanRequest
-	207, // 362: stress.v1.PlanService.DeletePlan:input_type -> stress.v1.DeletePlanRequest
-	209, // 363: stress.v1.PlanService.RunPlan:input_type -> stress.v1.RunPlanRequest
-	211, // 364: stress.v1.PlanService.StopPlan:input_type -> stress.v1.StopPlanRequest
-	214, // 365: stress.v1.DataSourceService.ListDataSources:input_type -> stress.v1.ListDataSourcesRequest
-	213, // 366: stress.v1.DataSourceService.UpsertDataSource:input_type -> stress.v1.DataSource
-	213, // 367: stress.v1.DataSourceService.TestDataSource:input_type -> stress.v1.DataSource
-	216, // 368: stress.v1.DataSourceService.GetDataSource:input_type -> stress.v1.GetDataSourceRequest
-	217, // 369: stress.v1.DataSourceService.DeleteDataSource:input_type -> stress.v1.DeleteDataSourceRequest
-	221, // 370: stress.v1.DataSourceService.SqlQuery:input_type -> stress.v1.SqlQueryRequest
-	228, // 371: stress.v1.DataSourceService.GetSqlSchema:input_type -> stress.v1.SqlSchemaRequest
-	230, // 372: stress.v1.DataSourceService.SqlAssist:input_type -> stress.v1.SqlAssistRequest
-	229, // 373: stress.v1.DataSourceService.GetSqlTable:input_type -> stress.v1.SqlTableRequest
-	246, // 374: stress.v1.DataSourceService.SqlEr:input_type -> stress.v1.SqlErRequest
-	232, // 375: stress.v1.DataSourceService.SqlRowUpdate:input_type -> stress.v1.SqlRowUpdateRequest
-	233, // 376: stress.v1.DataSourceService.SqlRowsInsert:input_type -> stress.v1.SqlRowsInsertRequest
-	235, // 377: stress.v1.DataSourceService.RedisCommand:input_type -> stress.v1.RedisCommandRequest
-	216, // 378: stress.v1.DataSourceService.KafkaTopics:input_type -> stress.v1.GetDataSourceRequest
-	239, // 379: stress.v1.DataSourceService.KafkaMessages:input_type -> stress.v1.KafkaMessagesRequest
-	248, // 380: stress.v1.ImportService.GetFunctionCatalog:input_type -> stress.v1.GetFunctionCatalogRequest
-	253, // 381: stress.v1.ImportService.HarAnalyze:input_type -> stress.v1.HarAnalyzeRequest
-	257, // 382: stress.v1.ImportService.HarBuild:input_type -> stress.v1.HarBuildRequest
-	259, // 383: stress.v1.ImportService.JmeterImport:input_type -> stress.v1.JmeterImportRequest
-	262, // 384: stress.v1.ImportService.GrpcProbe:input_type -> stress.v1.GrpcProbeRequest
-	268, // 385: stress.v1.ImportService.SwaggerAnalyze:input_type -> stress.v1.SwaggerAnalyzeRequest
-	270, // 386: stress.v1.ImportService.SwaggerBuild:input_type -> stress.v1.SwaggerBuildRequest
-	272, // 387: stress.v1.ImportService.SwaggerImport:input_type -> stress.v1.SwaggerImportWizardRequest
-	122, // 388: stress.v1.FlowService.FlowGet:input_type -> stress.v1.FlowGetRequest
-	124, // 389: stress.v1.FlowService.FlowSave:input_type -> stress.v1.FlowSaveRequest
-	126, // 390: stress.v1.FlowService.FlowValidate:input_type -> stress.v1.FlowValidateRequest
-	130, // 391: stress.v1.FlowService.FlowDebugNode:input_type -> stress.v1.FlowDebugNodeRequest
-	128, // 392: stress.v1.FlowService.FlowCompile:input_type -> stress.v1.FlowCompileRequest
-	25,  // 393: stress.v1.RecordService.RecordStatus:output_type -> stress.v1.RecordStatusResponse
-	27,  // 394: stress.v1.RecordService.RecordStart:output_type -> stress.v1.RecordStartResponse
-	29,  // 395: stress.v1.RecordService.RecordStop:output_type -> stress.v1.RecordStopResponse
-	31,  // 396: stress.v1.RecordService.RecordClear:output_type -> stress.v1.RecordClearResponse
-	33,  // 397: stress.v1.RecordService.RecordEntry:output_type -> stress.v1.RecordEntryResponse
-	35,  // 398: stress.v1.RecordService.RecordEntryDelete:output_type -> stress.v1.RecordEntryDeleteResponse
-	37,  // 399: stress.v1.RecordService.RecordSnapshot:output_type -> stress.v1.RecordSnapshotResponse
-	39,  // 400: stress.v1.RecordService.RecordCA:output_type -> stress.v1.RecordCAResponse
-	51,  // 401: stress.v1.CaseService.ListCases:output_type -> stress.v1.ListCasesResponse
-	53,  // 402: stress.v1.CaseService.CreateCase:output_type -> stress.v1.CreateCaseResponse
-	55,  // 403: stress.v1.CaseService.GetCase:output_type -> stress.v1.GetCaseResponse
-	57,  // 404: stress.v1.CaseService.UpdateCase:output_type -> stress.v1.UpdateCaseResponse
-	59,  // 405: stress.v1.CaseService.DeleteCase:output_type -> stress.v1.DeleteCaseResponse
-	41,  // 406: stress.v1.CaseService.ValidateCase:output_type -> stress.v1.CaseValidation
-	62,  // 407: stress.v1.CaseService.CommitCase:output_type -> stress.v1.CommitCaseResponse
-	64,  // 408: stress.v1.CaseService.ListCaseRevisions:output_type -> stress.v1.ListCaseRevisionsResponse
-	66,  // 409: stress.v1.CaseService.DiffCase:output_type -> stress.v1.DiffCaseResponse
-	68,  // 410: stress.v1.CaseService.RevertCase:output_type -> stress.v1.RevertCaseResponse
-	49,  // 411: stress.v1.CaseService.PreviewCase:output_type -> stress.v1.CasePreview
-	71,  // 412: stress.v1.CaseService.BatchDeleteCases:output_type -> stress.v1.CaseBatchResult
-	71,  // 413: stress.v1.CaseService.BatchMoveCases:output_type -> stress.v1.CaseBatchResult
-	75,  // 414: stress.v1.CaseService.SaveCaseScenario:output_type -> stress.v1.ScenarioSaveResponse
-	78,  // 415: stress.v1.CaseService.AddCaseSteps:output_type -> stress.v1.AddCaseStepsResponse
-	80,  // 416: stress.v1.CaseService.CreateCaseFromDefs:output_type -> stress.v1.CreateCaseFromDefsResponse
-	134, // 417: stress.v1.CaseService.ImportCasesGit:output_type -> stress.v1.ImportCasesResult
-	137, // 418: stress.v1.CaseService.ListCaseSnapshots:output_type -> stress.v1.ListCaseSnapshotsResponse
-	140, // 419: stress.v1.CaseService.DiffCaseSnapshot:output_type -> stress.v1.DiffCaseSnapshotResponse
-	142, // 420: stress.v1.CaseService.RestoreCaseSnapshot:output_type -> stress.v1.RestoreCaseSnapshotResponse
-	149, // 421: stress.v1.CaseService.CreateCaseFromRun:output_type -> stress.v1.CreateCaseFromRunResponse
-	147, // 422: stress.v1.CaseService.ListCaseReferences:output_type -> stress.v1.ListCaseReferencesResponse
-	145, // 423: stress.v1.CaseService.ListCaseRuns:output_type -> stress.v1.ListCaseRunsResponse
-	151, // 424: stress.v1.CaseService.RunCase:output_type -> stress.v1.RunCaseResponse
-	134, // 425: stress.v1.CaseService.ImportCasesZip:output_type -> stress.v1.ImportCasesResult
-	155, // 426: stress.v1.CaseService.ImportCasesSwagger:output_type -> stress.v1.SwaggerImportResponse
-	157, // 427: stress.v1.CaseService.ListSwaggerSchedules:output_type -> stress.v1.ListSwaggerSchedulesResponse
-	159, // 428: stress.v1.CaseService.CreateSwaggerSchedule:output_type -> stress.v1.CreateSwaggerScheduleResponse
-	161, // 429: stress.v1.CaseService.DeleteSwaggerSchedule:output_type -> stress.v1.DeleteSwaggerScheduleResponse
-	163, // 430: stress.v1.CaseService.SyncSwaggerSchedule:output_type -> stress.v1.SyncSwaggerScheduleResponse
-	165, // 431: stress.v1.CaseService.PreviewCaseSync:output_type -> stress.v1.PreviewCaseSyncResponse
-	167, // 432: stress.v1.CaseService.SyncCaseAPI:output_type -> stress.v1.SyncCaseAPIResponse
-	171, // 433: stress.v1.CaseService.DebugCase:output_type -> stress.v1.CaseDebugResult
-	173, // 434: stress.v1.CaseService.SaveCaseFromDebug:output_type -> stress.v1.SaveCaseFromDebugResponse
-	183, // 435: stress.v1.ApiDefService.ListApiDefs:output_type -> stress.v1.ListApiDefsResponse
-	181, // 436: stress.v1.ApiDefService.CreateApiDef:output_type -> stress.v1.CreateApiDefResponse
-	185, // 437: stress.v1.ApiDefService.GetApiDef:output_type -> stress.v1.GetApiDefResponse
-	187, // 438: stress.v1.ApiDefService.UpdateApiDef:output_type -> stress.v1.UpdateApiDefResponse
-	189, // 439: stress.v1.ApiDefService.DeleteApiDef:output_type -> stress.v1.DeleteApiDefResponse
-	192, // 440: stress.v1.ApiDefService.ListApiDefReferences:output_type -> stress.v1.ListApiDefReferencesResponse
-	194, // 441: stress.v1.ApiDefService.CreateCaseFromApiDef:output_type -> stress.v1.CreateCaseFromApiDefResponse
-	200, // 442: stress.v1.PlanService.ListPlans:output_type -> stress.v1.ListPlansResponse
-	202, // 443: stress.v1.PlanService.CreatePlan:output_type -> stress.v1.CreatePlanResponse
-	204, // 444: stress.v1.PlanService.GetPlan:output_type -> stress.v1.GetPlanResponse
-	206, // 445: stress.v1.PlanService.UpdatePlan:output_type -> stress.v1.UpdatePlanResponse
-	208, // 446: stress.v1.PlanService.DeletePlan:output_type -> stress.v1.DeletePlanResponse
-	210, // 447: stress.v1.PlanService.RunPlan:output_type -> stress.v1.RunPlanResponse
-	212, // 448: stress.v1.PlanService.StopPlan:output_type -> stress.v1.StopPlanResponse
-	215, // 449: stress.v1.DataSourceService.ListDataSources:output_type -> stress.v1.ListDataSourcesResponse
-	213, // 450: stress.v1.DataSourceService.UpsertDataSource:output_type -> stress.v1.DataSource
-	219, // 451: stress.v1.DataSourceService.TestDataSource:output_type -> stress.v1.DataSourceTestResult
-	213, // 452: stress.v1.DataSourceService.GetDataSource:output_type -> stress.v1.DataSource
-	218, // 453: stress.v1.DataSourceService.DeleteDataSource:output_type -> stress.v1.DeleteDataSourceResponse
-	222, // 454: stress.v1.DataSourceService.SqlQuery:output_type -> stress.v1.SqlQueryResult
-	227, // 455: stress.v1.DataSourceService.GetSqlSchema:output_type -> stress.v1.SqlSchema
-	231, // 456: stress.v1.DataSourceService.SqlAssist:output_type -> stress.v1.SqlAssistResponse
-	226, // 457: stress.v1.DataSourceService.GetSqlTable:output_type -> stress.v1.SqlTableInfo
-	245, // 458: stress.v1.DataSourceService.SqlEr:output_type -> stress.v1.ErDiagram
-	234, // 459: stress.v1.DataSourceService.SqlRowUpdate:output_type -> stress.v1.SqlWriteResult
-	234, // 460: stress.v1.DataSourceService.SqlRowsInsert:output_type -> stress.v1.SqlWriteResult
-	236, // 461: stress.v1.DataSourceService.RedisCommand:output_type -> stress.v1.RedisResult
-	238, // 462: stress.v1.DataSourceService.KafkaTopics:output_type -> stress.v1.KafkaTopicsResponse
-	241, // 463: stress.v1.DataSourceService.KafkaMessages:output_type -> stress.v1.KafkaMessagesResponse
-	249, // 464: stress.v1.ImportService.GetFunctionCatalog:output_type -> stress.v1.FunctionCatalogResponse
-	254, // 465: stress.v1.ImportService.HarAnalyze:output_type -> stress.v1.HarAnalyzeResponse
-	258, // 466: stress.v1.ImportService.HarBuild:output_type -> stress.v1.HarBuildResponse
-	261, // 467: stress.v1.ImportService.JmeterImport:output_type -> stress.v1.JmeterImportResponse
-	265, // 468: stress.v1.ImportService.GrpcProbe:output_type -> stress.v1.GrpcProbeResponse
-	269, // 469: stress.v1.ImportService.SwaggerAnalyze:output_type -> stress.v1.SwaggerAnalysis
-	271, // 470: stress.v1.ImportService.SwaggerBuild:output_type -> stress.v1.SwaggerBuildResponse
-	271, // 471: stress.v1.ImportService.SwaggerImport:output_type -> stress.v1.SwaggerBuildResponse
-	123, // 472: stress.v1.FlowService.FlowGet:output_type -> stress.v1.FlowGetResponse
-	125, // 473: stress.v1.FlowService.FlowSave:output_type -> stress.v1.FlowSaveResponse
-	127, // 474: stress.v1.FlowService.FlowValidate:output_type -> stress.v1.FlowValidateResponse
-	131, // 475: stress.v1.FlowService.FlowDebugNode:output_type -> stress.v1.FlowDebugNodeResponse
-	129, // 476: stress.v1.FlowService.FlowCompile:output_type -> stress.v1.FlowCompileResponse
-	393, // [393:477] is the sub-list for method output_type
-	309, // [309:393] is the sub-list for method input_type
-	309, // [309:309] is the sub-list for extension type_name
-	309, // [309:309] is the sub-list for extension extendee
-	0,   // [0:309] is the sub-list for field type_name
+	197, // 226: stress.v1.UpdateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
+	198, // 227: stress.v1.UpdateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
+	200, // 228: stress.v1.UpdateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
+	105, // 229: stress.v1.UpdateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	110, // 230: stress.v1.UpdateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	110, // 231: stress.v1.UpdateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 232: stress.v1.UpdateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
+	201, // 233: stress.v1.UpdateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	212, // 234: stress.v1.ListApiDefReferencesResponse.references:type_name -> stress.v1.ApiDefReference
+	62,  // 235: stress.v1.CreateCaseFromApiDefResponse.case:type_name -> stress.v1.CaseItem
+	42,  // 236: stress.v1.PlanStageProgress.state:type_name -> stress.v1.PlanStageState
+	413, // 237: stress.v1.PlanStageProgress.started_at:type_name -> google.protobuf.Timestamp
+	413, // 238: stress.v1.PlanStageProgress.finished_at:type_name -> google.protobuf.Timestamp
+	6,   // 239: stress.v1.PlanTrigger.mode:type_name -> stress.v1.PlanTriggerMode
+	413, // 240: stress.v1.PlanTrigger.run_at:type_name -> google.protobuf.Timestamp
+	220, // 241: stress.v1.PlanTrigger.retry:type_name -> stress.v1.PlanRetry
+	409, // 242: stress.v1.PlanGoal.criteria:type_name -> stress.v1.PlanGoal.CriteriaEntry
+	413, // 243: stress.v1.PlanGoal.evaluated_at:type_name -> google.protobuf.Timestamp
+	217, // 244: stress.v1.Plan.stages:type_name -> stress.v1.PlanStage
+	219, // 245: stress.v1.Plan.trigger:type_name -> stress.v1.PlanTrigger
+	413, // 246: stress.v1.Plan.created_at:type_name -> google.protobuf.Timestamp
+	413, // 247: stress.v1.Plan.updated_at:type_name -> google.protobuf.Timestamp
+	413, // 248: stress.v1.Plan.last_run_at:type_name -> google.protobuf.Timestamp
+	413, // 249: stress.v1.Plan.next_run_at:type_name -> google.protobuf.Timestamp
+	221, // 250: stress.v1.Plan.goal:type_name -> stress.v1.PlanGoal
+	218, // 251: stress.v1.Plan.stage_progress:type_name -> stress.v1.PlanStageProgress
+	417, // 252: stress.v1.PlanRunBrief.state:type_name -> stress.v1.TaskState
+	222, // 253: stress.v1.ListPlansResponse.plans:type_name -> stress.v1.Plan
+	217, // 254: stress.v1.CreatePlanRequest.stages:type_name -> stress.v1.PlanStage
+	219, // 255: stress.v1.CreatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
+	221, // 256: stress.v1.CreatePlanRequest.goal:type_name -> stress.v1.PlanGoal
+	222, // 257: stress.v1.CreatePlanResponse.plan:type_name -> stress.v1.Plan
+	222, // 258: stress.v1.GetPlanResponse.plan:type_name -> stress.v1.Plan
+	223, // 259: stress.v1.GetPlanResponse.runs:type_name -> stress.v1.PlanRunBrief
+	217, // 260: stress.v1.UpdatePlanRequest.stages:type_name -> stress.v1.PlanStage
+	219, // 261: stress.v1.UpdatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
+	221, // 262: stress.v1.UpdatePlanRequest.goal:type_name -> stress.v1.PlanGoal
+	222, // 263: stress.v1.UpdatePlanResponse.plan:type_name -> stress.v1.Plan
+	7,   // 264: stress.v1.DataSource.type:type_name -> stress.v1.DataSourceType
+	8,   // 265: stress.v1.DataSource.driver:type_name -> stress.v1.SqlDriver
+	9,   // 266: stress.v1.DataSource.sasl_mechanism:type_name -> stress.v1.KafkaSaslMechanism
+	413, // 267: stress.v1.DataSource.updated_at:type_name -> google.protobuf.Timestamp
+	238, // 268: stress.v1.ListDataSourcesResponse.items:type_name -> stress.v1.DataSource
+	245, // 269: stress.v1.SqlQueryResult.columns:type_name -> stress.v1.SqlColumn
+	418, // 270: stress.v1.SqlQueryResult.rows:type_name -> google.protobuf.ListValue
+	10,  // 271: stress.v1.SqlQueryResult.statement:type_name -> stress.v1.SqlStatementKind
+	11,  // 272: stress.v1.SqlTable.kind:type_name -> stress.v1.SqlTableKind
+	12,  // 273: stress.v1.SqlField.key:type_name -> stress.v1.SqlFieldKey
+	8,   // 274: stress.v1.SqlTableInfo.driver:type_name -> stress.v1.SqlDriver
+	249, // 275: stress.v1.SqlTableInfo.columns:type_name -> stress.v1.SqlField
+	250, // 276: stress.v1.SqlTableInfo.indexes:type_name -> stress.v1.SqlIndex
+	8,   // 277: stress.v1.SqlSchema.driver:type_name -> stress.v1.SqlDriver
+	248, // 278: stress.v1.SqlSchema.tables:type_name -> stress.v1.SqlTable
+	249, // 279: stress.v1.SqlSchema.columns:type_name -> stress.v1.SqlField
+	13,  // 280: stress.v1.SqlAssistRequest.mode:type_name -> stress.v1.SqlAssistMode
+	13,  // 281: stress.v1.SqlAssistResponse.mode:type_name -> stress.v1.SqlAssistMode
+	419, // 282: stress.v1.SqlRowUpdateRequest.changes:type_name -> google.protobuf.Struct
+	418, // 283: stress.v1.SqlRowsInsertRequest.rows:type_name -> google.protobuf.ListValue
+	14,  // 284: stress.v1.RedisResult.type:type_name -> stress.v1.RedisValueType
+	414, // 285: stress.v1.RedisResult.value:type_name -> google.protobuf.Value
+	262, // 286: stress.v1.KafkaTopicsResponse.topics:type_name -> stress.v1.KafkaTopic
+	265, // 287: stress.v1.KafkaMessagesResponse.messages:type_name -> stress.v1.KafkaMessage
+	267, // 288: stress.v1.ErTable.columns:type_name -> stress.v1.ErColumn
+	8,   // 289: stress.v1.ErDiagram.driver:type_name -> stress.v1.SqlDriver
+	268, // 290: stress.v1.ErDiagram.tables:type_name -> stress.v1.ErTable
+	269, // 291: stress.v1.ErDiagram.relations:type_name -> stress.v1.ErRelation
+	15,  // 292: stress.v1.FunctionDoc.scope:type_name -> stress.v1.FunctionScope
+	272, // 293: stress.v1.FunctionCatalogResponse.functions:type_name -> stress.v1.FunctionDoc
+	17,  // 294: stress.v1.HarOccurrence.location:type_name -> stress.v1.HarLocation
+	16,  // 295: stress.v1.HarVariableCandidate.source:type_name -> stress.v1.HarValueSource
+	276, // 296: stress.v1.HarVariableCandidate.occurrences:type_name -> stress.v1.HarOccurrence
+	275, // 297: stress.v1.HarAnalyzeResponse.steps:type_name -> stress.v1.HarStep
+	277, // 298: stress.v1.HarAnalyzeResponse.variables:type_name -> stress.v1.HarVariableCandidate
+	17,  // 299: stress.v1.HarOccurrenceChoice.location:type_name -> stress.v1.HarLocation
+	16,  // 300: stress.v1.HarVariableChoice.source:type_name -> stress.v1.HarValueSource
+	280, // 301: stress.v1.HarVariableChoice.occurrences:type_name -> stress.v1.HarOccurrenceChoice
+	281, // 302: stress.v1.HarBuildRequest.variables:type_name -> stress.v1.HarVariableChoice
+	18,  // 303: stress.v1.JmeterDrop.severity:type_name -> stress.v1.JmxDropSeverity
+	285, // 304: stress.v1.JmeterImportResponse.drops:type_name -> stress.v1.JmeterDrop
+	410, // 305: stress.v1.GrpcProbeRequest.metadata:type_name -> stress.v1.GrpcProbeRequest.MetadataEntry
+	288, // 306: stress.v1.GrpcServiceInfo.methods:type_name -> stress.v1.GrpcMethodInfo
+	289, // 307: stress.v1.GrpcProbeResponse.services:type_name -> stress.v1.GrpcServiceInfo
+	19,  // 308: stress.v1.SwaggerParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
+	414, // 309: stress.v1.SwaggerParamInfo.example:type_name -> google.protobuf.Value
+	414, // 310: stress.v1.SwaggerParamInfo.default:type_name -> google.protobuf.Value
+	291, // 311: stress.v1.SwaggerOperation.parameters:type_name -> stress.v1.SwaggerParamInfo
+	292, // 312: stress.v1.SwaggerAnalysis.operations:type_name -> stress.v1.SwaggerOperation
+	419, // 313: stress.v1.SwaggerAnalysis.variables:type_name -> google.protobuf.Struct
+	419, // 314: stress.v1.SwaggerBuildRequest.variables:type_name -> google.protobuf.Struct
+	36,  // 315: stress.v1.ExportReportRequest.format:type_name -> stress.v1.ReportExportFormat
+	37,  // 316: stress.v1.ExportReportRequest.lang:type_name -> stress.v1.ReportLanguage
+	305, // 317: stress.v1.CompareReportsRequest.runs:type_name -> stress.v1.ReportRunRef
+	38,  // 318: stress.v1.ReportMetricComparison.direction:type_name -> stress.v1.CompareDirection
+	308, // 319: stress.v1.ReportPairComparison.metrics:type_name -> stress.v1.ReportMetricComparison
+	307, // 320: stress.v1.ReportComparison.runs:type_name -> stress.v1.ReportMetricSummary
+	309, // 321: stress.v1.ReportComparison.pairs:type_name -> stress.v1.ReportPairComparison
+	39,  // 322: stress.v1.ReportComparison.trend:type_name -> stress.v1.CompareTrend
+	310, // 323: stress.v1.CompareReportsResponse.comparison:type_name -> stress.v1.ReportComparison
+	24,  // 324: stress.v1.RequirementDimension.key:type_name -> stress.v1.RequirementDimensionKey
+	25,  // 325: stress.v1.RequirementTestPoint.type:type_name -> stress.v1.RequirementTestPointType
+	22,  // 326: stress.v1.RequirementTestPoint.priority:type_name -> stress.v1.PriorityLevel
+	21,  // 327: stress.v1.RequirementCaseDraft.test_type:type_name -> stress.v1.CaseTestType
+	22,  // 328: stress.v1.RequirementCaseDraft.priority:type_name -> stress.v1.PriorityLevel
+	23,  // 329: stress.v1.RequirementCaseDraft.review_status:type_name -> stress.v1.ReviewStatus
+	314, // 330: stress.v1.RequirementCaseDraft.steps:type_name -> stress.v1.RequirementDraftStep
+	312, // 331: stress.v1.RequirementReview.dimensions:type_name -> stress.v1.RequirementDimension
+	26,  // 332: stress.v1.RequirementReview.grade:type_name -> stress.v1.RequirementGrade
+	313, // 333: stress.v1.RequirementReview.test_points:type_name -> stress.v1.RequirementTestPoint
+	315, // 334: stress.v1.RequirementReview.drafts:type_name -> stress.v1.RequirementCaseDraft
+	27,  // 335: stress.v1.RequirementReview.status:type_name -> stress.v1.RequirementStatus
+	413, // 336: stress.v1.RequirementReview.created_at:type_name -> google.protobuf.Timestamp
+	413, // 337: stress.v1.RequirementReview.updated_at:type_name -> google.protobuf.Timestamp
+	316, // 338: stress.v1.ListRequirementsResponse.reviews:type_name -> stress.v1.RequirementReview
+	316, // 339: stress.v1.CreateRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	316, // 340: stress.v1.GetRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	22,  // 341: stress.v1.ConvertedRequirementCase.priority:type_name -> stress.v1.PriorityLevel
+	326, // 342: stress.v1.ConvertRequirementResponse.created:type_name -> stress.v1.ConvertedRequirementCase
+	316, // 343: stress.v1.ConvertRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	21,  // 344: stress.v1.CaseAsset.test_type:type_name -> stress.v1.CaseTestType
+	22,  // 345: stress.v1.CaseAsset.priority:type_name -> stress.v1.PriorityLevel
+	23,  // 346: stress.v1.CaseAsset.review_status:type_name -> stress.v1.ReviewStatus
+	413, // 347: stress.v1.CaseAsset.updated_at:type_name -> google.protobuf.Timestamp
+	22,  // 348: stress.v1.ListCaseAssetsRequest.priority:type_name -> stress.v1.PriorityLevel
+	21,  // 349: stress.v1.ListCaseAssetsRequest.test_type:type_name -> stress.v1.CaseTestType
+	328, // 350: stress.v1.ListCaseAssetsResponse.cases:type_name -> stress.v1.CaseAsset
+	21,  // 351: stress.v1.UpdateCaseAssetRequest.test_type:type_name -> stress.v1.CaseTestType
+	22,  // 352: stress.v1.UpdateCaseAssetRequest.priority:type_name -> stress.v1.PriorityLevel
+	23,  // 353: stress.v1.UpdateCaseAssetRequest.review_status:type_name -> stress.v1.ReviewStatus
+	328, // 354: stress.v1.UpdateCaseAssetResponse.case:type_name -> stress.v1.CaseAsset
+	35,  // 355: stress.v1.PlanTrendPoint.state:type_name -> stress.v1.PlanTrendPointState
+	413, // 356: stress.v1.PlanTrendPoint.at:type_name -> google.protobuf.Timestamp
+	34,  // 357: stress.v1.PlanTrendPoint.goal_status:type_name -> stress.v1.GoalStatus
+	413, // 358: stress.v1.GetPlanTrendResponse.next_run_at:type_name -> google.protobuf.Timestamp
+	413, // 359: stress.v1.GetPlanTrendResponse.last_run_at:type_name -> google.protobuf.Timestamp
+	336, // 360: stress.v1.GetPlanTrendResponse.points:type_name -> stress.v1.PlanTrendPoint
+	337, // 361: stress.v1.GetPlanTrendResponse.summary:type_name -> stress.v1.PlanTrendSummary
+	28,  // 362: stress.v1.RegressionSpec.evidence_level:type_name -> stress.v1.EvidenceLevel
+	411, // 363: stress.v1.RegressionSpec.headers:type_name -> stress.v1.RegressionSpec.HeadersEntry
+	413, // 364: stress.v1.RegressionSpec.created_at:type_name -> google.protobuf.Timestamp
+	340, // 365: stress.v1.ListRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
+	340, // 366: stress.v1.CreateRegressionsRequest.spec:type_name -> stress.v1.RegressionSpec
+	340, // 367: stress.v1.CreateRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
+	342, // 368: stress.v1.CreateRegressionsResponse.levels:type_name -> stress.v1.EvidenceLevels
+	341, // 369: stress.v1.ReplayRegressionResponse.result:type_name -> stress.v1.RegressionReplayResult
+	31,  // 370: stress.v1.EgressConfig.mode:type_name -> stress.v1.EgressMode
+	32,  // 371: stress.v1.EgressConfig.strategy:type_name -> stress.v1.EgressStrategy
+	351, // 372: stress.v1.EgressConfig.ssh_jump:type_name -> stress.v1.EgressSSHJump
+	31,  // 373: stress.v1.EgressReceipt.mode:type_name -> stress.v1.EgressMode
+	413, // 374: stress.v1.EgressReceipt.at:type_name -> google.protobuf.Timestamp
+	353, // 375: stress.v1.ListEgressReceiptsResponse.receipts:type_name -> stress.v1.EgressReceipt
+	29,  // 376: stress.v1.GraphNode.kind:type_name -> stress.v1.GraphNodeKind
+	412, // 377: stress.v1.GraphNode.meta:type_name -> stress.v1.GraphNode.MetaEntry
+	30,  // 378: stress.v1.GraphEdge.kind:type_name -> stress.v1.GraphEdgeKind
+	358, // 379: stress.v1.AssetGraph.nodes:type_name -> stress.v1.GraphNode
+	359, // 380: stress.v1.AssetGraph.edges:type_name -> stress.v1.GraphEdge
+	360, // 381: stress.v1.AssetGraph.summary:type_name -> stress.v1.GraphSummary
+	33,  // 382: stress.v1.ResilienceCheckpoint.phase:type_name -> stress.v1.ResiliencePhase
+	413, // 383: stress.v1.ResilienceCheckpoint.started_at:type_name -> google.protobuf.Timestamp
+	413, // 384: stress.v1.ResilienceCheckpoint.updated_at:type_name -> google.protobuf.Timestamp
+	364, // 385: stress.v1.ListResilienceCheckpointsResponse.checkpoints:type_name -> stress.v1.ResilienceCheckpoint
+	364, // 386: stress.v1.SaveResilienceCheckpointResponse.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
+	363, // 387: stress.v1.DecideResilienceResumeRequest.policy:type_name -> stress.v1.ResiliencePolicy
+	364, // 388: stress.v1.DecideResilienceResumeRequest.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
+	373, // 389: stress.v1.UpdateRelease.assets:type_name -> stress.v1.UpdateAsset
+	374, // 390: stress.v1.UpdateCheckResult.release:type_name -> stress.v1.UpdateRelease
+	373, // 391: stress.v1.UpdateCheckResult.platform_asset:type_name -> stress.v1.UpdateAsset
+	40,  // 392: stress.v1.UpdateRecord.status:type_name -> stress.v1.UpdateStatus
+	413, // 393: stress.v1.UpdateRecord.at:type_name -> google.protobuf.Timestamp
+	377, // 394: stress.v1.ListUpdateRecordsResponse.records:type_name -> stress.v1.UpdateRecord
+	41,  // 395: stress.v1.UpdateDownloadStatus.phase:type_name -> stress.v1.UpdateDownloadPhase
+	413, // 396: stress.v1.UpdateDownloadStatus.started_at:type_name -> google.protobuf.Timestamp
+	413, // 397: stress.v1.UpdateDownloadStatus.finished_at:type_name -> google.protobuf.Timestamp
+	65,  // 398: stress.v1.CasePreview.ThresholdsEntry.value:type_name -> stress.v1.StringList
+	414, // 399: stress.v1.FlowEnvironmentConfig.VariablesEntry.value:type_name -> google.protobuf.Value
+	122, // 400: stress.v1.FlowSettings.EnvironmentsEntry.value:type_name -> stress.v1.FlowEnvironmentConfig
+	65,  // 401: stress.v1.FlowSettings.ThresholdsEntry.value:type_name -> stress.v1.StringList
+	125, // 402: stress.v1.FlowSettings.ConnectionsEntry.value:type_name -> stress.v1.FlowConnectionConfig
+	65,  // 403: stress.v1.PlanGoal.CriteriaEntry.value:type_name -> stress.v1.StringList
+	46,  // 404: stress.v1.RecordService.RecordStatus:input_type -> stress.v1.RecordStatusRequest
+	48,  // 405: stress.v1.RecordService.RecordStart:input_type -> stress.v1.RecordStartRequest
+	50,  // 406: stress.v1.RecordService.RecordStop:input_type -> stress.v1.RecordStopRequest
+	52,  // 407: stress.v1.RecordService.RecordClear:input_type -> stress.v1.RecordClearRequest
+	54,  // 408: stress.v1.RecordService.RecordEntry:input_type -> stress.v1.RecordEntryRequest
+	56,  // 409: stress.v1.RecordService.RecordEntryDelete:input_type -> stress.v1.RecordEntryDeleteRequest
+	58,  // 410: stress.v1.RecordService.RecordSnapshot:input_type -> stress.v1.RecordSnapshotRequest
+	60,  // 411: stress.v1.RecordService.RecordCA:input_type -> stress.v1.RecordCARequest
+	72,  // 412: stress.v1.CaseService.ListCases:input_type -> stress.v1.ListCasesRequest
+	74,  // 413: stress.v1.CaseService.CreateCase:input_type -> stress.v1.CreateCaseRequest
+	76,  // 414: stress.v1.CaseService.GetCase:input_type -> stress.v1.GetCaseRequest
+	78,  // 415: stress.v1.CaseService.UpdateCase:input_type -> stress.v1.UpdateCaseRequest
+	80,  // 416: stress.v1.CaseService.DeleteCase:input_type -> stress.v1.DeleteCaseRequest
+	82,  // 417: stress.v1.CaseService.ValidateCase:input_type -> stress.v1.ValidateCaseRequest
+	83,  // 418: stress.v1.CaseService.CommitCase:input_type -> stress.v1.CommitCaseRequest
+	85,  // 419: stress.v1.CaseService.ListCaseRevisions:input_type -> stress.v1.ListCaseRevisionsRequest
+	87,  // 420: stress.v1.CaseService.DiffCase:input_type -> stress.v1.DiffCaseRequest
+	89,  // 421: stress.v1.CaseService.RevertCase:input_type -> stress.v1.RevertCaseRequest
+	91,  // 422: stress.v1.CaseService.PreviewCase:input_type -> stress.v1.PreviewCaseRequest
+	92,  // 423: stress.v1.CaseService.BatchDeleteCases:input_type -> stress.v1.BatchDeleteCasesRequest
+	94,  // 424: stress.v1.CaseService.BatchMoveCases:input_type -> stress.v1.BatchMoveCasesRequest
+	96,  // 425: stress.v1.CaseService.SaveCaseScenario:input_type -> stress.v1.ScenarioSaveRequest
+	99,  // 426: stress.v1.CaseService.AddCaseSteps:input_type -> stress.v1.AddCaseStepsRequest
+	101, // 427: stress.v1.CaseService.CreateCaseFromDefs:input_type -> stress.v1.CreateCaseFromDefsRequest
+	155, // 428: stress.v1.CaseService.ImportCasesGit:input_type -> stress.v1.ImportCasesGitRequest
+	72,  // 429: stress.v1.CaseService.ListCaseSnapshots:input_type -> stress.v1.ListCasesRequest
+	161, // 430: stress.v1.CaseService.DiffCaseSnapshot:input_type -> stress.v1.DiffCaseSnapshotRequest
+	163, // 431: stress.v1.CaseService.RestoreCaseSnapshot:input_type -> stress.v1.RestoreCaseSnapshotRequest
+	170, // 432: stress.v1.CaseService.CreateCaseFromRun:input_type -> stress.v1.CreateCaseFromRunRequest
+	76,  // 433: stress.v1.CaseService.ListCaseReferences:input_type -> stress.v1.GetCaseRequest
+	76,  // 434: stress.v1.CaseService.ListCaseRuns:input_type -> stress.v1.GetCaseRequest
+	172, // 435: stress.v1.CaseService.RunCase:input_type -> stress.v1.RunCaseRequest
+	174, // 436: stress.v1.CaseService.ImportCasesZip:input_type -> stress.v1.ImportCasesZipRequest
+	175, // 437: stress.v1.CaseService.ImportCasesSwagger:input_type -> stress.v1.ImportCasesSwaggerRequest
+	178, // 438: stress.v1.CaseService.ListSwaggerSchedules:input_type -> stress.v1.ListSwaggerSchedulesRequest
+	180, // 439: stress.v1.CaseService.CreateSwaggerSchedule:input_type -> stress.v1.CreateSwaggerScheduleRequest
+	182, // 440: stress.v1.CaseService.DeleteSwaggerSchedule:input_type -> stress.v1.DeleteSwaggerScheduleRequest
+	184, // 441: stress.v1.CaseService.SyncSwaggerSchedule:input_type -> stress.v1.SyncSwaggerScheduleRequest
+	186, // 442: stress.v1.CaseService.PreviewCaseSync:input_type -> stress.v1.PreviewCaseSyncRequest
+	188, // 443: stress.v1.CaseService.SyncCaseAPI:input_type -> stress.v1.SyncCaseAPIRequest
+	190, // 444: stress.v1.CaseService.DebugCase:input_type -> stress.v1.DebugCaseRequest
+	194, // 445: stress.v1.CaseService.SaveCaseFromDebug:input_type -> stress.v1.SaveCaseFromDebugRequest
+	329, // 446: stress.v1.CaseService.ListCaseAssets:input_type -> stress.v1.ListCaseAssetsRequest
+	331, // 447: stress.v1.CaseService.UpdateCaseAsset:input_type -> stress.v1.UpdateCaseAssetRequest
+	333, // 448: stress.v1.CaseService.ExportCaseAssets:input_type -> stress.v1.ExportCaseAssetsRequest
+	334, // 449: stress.v1.CaseService.ImportCaseAssets:input_type -> stress.v1.ImportCaseAssetsRequest
+	204, // 450: stress.v1.ApiDefService.ListApiDefs:input_type -> stress.v1.ListApiDefsRequest
+	202, // 451: stress.v1.ApiDefService.CreateApiDef:input_type -> stress.v1.CreateApiDefRequest
+	206, // 452: stress.v1.ApiDefService.GetApiDef:input_type -> stress.v1.GetApiDefRequest
+	208, // 453: stress.v1.ApiDefService.UpdateApiDef:input_type -> stress.v1.UpdateApiDefRequest
+	210, // 454: stress.v1.ApiDefService.DeleteApiDef:input_type -> stress.v1.DeleteApiDefRequest
+	213, // 455: stress.v1.ApiDefService.ListApiDefReferences:input_type -> stress.v1.ListApiDefReferencesRequest
+	215, // 456: stress.v1.ApiDefService.CreateCaseFromApiDef:input_type -> stress.v1.CreateCaseFromApiDefRequest
+	224, // 457: stress.v1.PlanService.ListPlans:input_type -> stress.v1.ListPlansRequest
+	226, // 458: stress.v1.PlanService.CreatePlan:input_type -> stress.v1.CreatePlanRequest
+	228, // 459: stress.v1.PlanService.GetPlan:input_type -> stress.v1.GetPlanRequest
+	230, // 460: stress.v1.PlanService.UpdatePlan:input_type -> stress.v1.UpdatePlanRequest
+	232, // 461: stress.v1.PlanService.DeletePlan:input_type -> stress.v1.DeletePlanRequest
+	234, // 462: stress.v1.PlanService.RunPlan:input_type -> stress.v1.RunPlanRequest
+	236, // 463: stress.v1.PlanService.StopPlan:input_type -> stress.v1.StopPlanRequest
+	338, // 464: stress.v1.PlanService.GetPlanTrend:input_type -> stress.v1.GetPlanTrendRequest
+	239, // 465: stress.v1.DataSourceService.ListDataSources:input_type -> stress.v1.ListDataSourcesRequest
+	238, // 466: stress.v1.DataSourceService.UpsertDataSource:input_type -> stress.v1.DataSource
+	238, // 467: stress.v1.DataSourceService.TestDataSource:input_type -> stress.v1.DataSource
+	241, // 468: stress.v1.DataSourceService.GetDataSource:input_type -> stress.v1.GetDataSourceRequest
+	242, // 469: stress.v1.DataSourceService.DeleteDataSource:input_type -> stress.v1.DeleteDataSourceRequest
+	246, // 470: stress.v1.DataSourceService.SqlQuery:input_type -> stress.v1.SqlQueryRequest
+	253, // 471: stress.v1.DataSourceService.GetSqlSchema:input_type -> stress.v1.SqlSchemaRequest
+	255, // 472: stress.v1.DataSourceService.SqlAssist:input_type -> stress.v1.SqlAssistRequest
+	254, // 473: stress.v1.DataSourceService.GetSqlTable:input_type -> stress.v1.SqlTableRequest
+	271, // 474: stress.v1.DataSourceService.SqlEr:input_type -> stress.v1.SqlErRequest
+	257, // 475: stress.v1.DataSourceService.SqlRowUpdate:input_type -> stress.v1.SqlRowUpdateRequest
+	258, // 476: stress.v1.DataSourceService.SqlRowsInsert:input_type -> stress.v1.SqlRowsInsertRequest
+	260, // 477: stress.v1.DataSourceService.RedisCommand:input_type -> stress.v1.RedisCommandRequest
+	241, // 478: stress.v1.DataSourceService.KafkaTopics:input_type -> stress.v1.GetDataSourceRequest
+	264, // 479: stress.v1.DataSourceService.KafkaMessages:input_type -> stress.v1.KafkaMessagesRequest
+	273, // 480: stress.v1.ImportService.GetFunctionCatalog:input_type -> stress.v1.GetFunctionCatalogRequest
+	278, // 481: stress.v1.ImportService.HarAnalyze:input_type -> stress.v1.HarAnalyzeRequest
+	282, // 482: stress.v1.ImportService.HarBuild:input_type -> stress.v1.HarBuildRequest
+	284, // 483: stress.v1.ImportService.JmeterImport:input_type -> stress.v1.JmeterImportRequest
+	287, // 484: stress.v1.ImportService.GrpcProbe:input_type -> stress.v1.GrpcProbeRequest
+	293, // 485: stress.v1.ImportService.SwaggerAnalyze:input_type -> stress.v1.SwaggerAnalyzeRequest
+	295, // 486: stress.v1.ImportService.SwaggerBuild:input_type -> stress.v1.SwaggerBuildRequest
+	297, // 487: stress.v1.ImportService.SwaggerImport:input_type -> stress.v1.SwaggerImportWizardRequest
+	144, // 488: stress.v1.FlowService.FlowGet:input_type -> stress.v1.FlowGetRequest
+	146, // 489: stress.v1.FlowService.FlowSave:input_type -> stress.v1.FlowSaveRequest
+	148, // 490: stress.v1.FlowService.FlowValidate:input_type -> stress.v1.FlowValidateRequest
+	152, // 491: stress.v1.FlowService.FlowDebugNode:input_type -> stress.v1.FlowDebugNodeRequest
+	150, // 492: stress.v1.FlowService.FlowCompile:input_type -> stress.v1.FlowCompileRequest
+	298, // 493: stress.v1.AuthService.AuthVerify:input_type -> stress.v1.AuthVerifyRequest
+	300, // 494: stress.v1.AuthService.AuthLogin:input_type -> stress.v1.AuthLoginRequest
+	302, // 495: stress.v1.AuthService.AuthLogout:input_type -> stress.v1.AuthLogoutRequest
+	304, // 496: stress.v1.ReportService.ExportReport:input_type -> stress.v1.ExportReportRequest
+	306, // 497: stress.v1.ReportService.CompareReports:input_type -> stress.v1.CompareReportsRequest
+	317, // 498: stress.v1.RequirementService.ListRequirements:input_type -> stress.v1.ListRequirementsRequest
+	319, // 499: stress.v1.RequirementService.CreateRequirement:input_type -> stress.v1.CreateRequirementRequest
+	321, // 500: stress.v1.RequirementService.GetRequirement:input_type -> stress.v1.GetRequirementRequest
+	323, // 501: stress.v1.RequirementService.DeleteRequirement:input_type -> stress.v1.DeleteRequirementRequest
+	325, // 502: stress.v1.RequirementService.ConvertRequirement:input_type -> stress.v1.ConvertRequirementRequest
+	343, // 503: stress.v1.RegressionService.ListRegressions:input_type -> stress.v1.ListRegressionsRequest
+	345, // 504: stress.v1.RegressionService.CreateRegressions:input_type -> stress.v1.CreateRegressionsRequest
+	347, // 505: stress.v1.RegressionService.DeleteRegression:input_type -> stress.v1.DeleteRegressionRequest
+	349, // 506: stress.v1.RegressionService.ReplayRegression:input_type -> stress.v1.ReplayRegressionRequest
+	354, // 507: stress.v1.EgressService.ListEgressReceipts:input_type -> stress.v1.ListEgressReceiptsRequest
+	352, // 508: stress.v1.EgressService.ValidateEgressPolicy:input_type -> stress.v1.EgressConfig
+	357, // 509: stress.v1.EgressService.TestEgressProxy:input_type -> stress.v1.TestEgressProxyRequest
+	361, // 510: stress.v1.GraphService.GetAssetGraph:input_type -> stress.v1.GetAssetGraphRequest
+	365, // 511: stress.v1.ResilienceService.ListResilienceCheckpoints:input_type -> stress.v1.ListResilienceCheckpointsRequest
+	364, // 512: stress.v1.ResilienceService.SaveResilienceCheckpoint:input_type -> stress.v1.ResilienceCheckpoint
+	368, // 513: stress.v1.ResilienceService.DeleteResilienceCheckpoint:input_type -> stress.v1.DeleteResilienceCheckpointRequest
+	363, // 514: stress.v1.ResilienceService.ValidateResiliencePolicy:input_type -> stress.v1.ResiliencePolicy
+	371, // 515: stress.v1.ResilienceService.DecideResilienceResume:input_type -> stress.v1.DecideResilienceResumeRequest
+	376, // 516: stress.v1.UpdateService.CheckUpdate:input_type -> stress.v1.CheckUpdateRequest
+	378, // 517: stress.v1.UpdateService.ListUpdateRecords:input_type -> stress.v1.ListUpdateRecordsRequest
+	380, // 518: stress.v1.UpdateService.ApplyUpdate:input_type -> stress.v1.ApplyUpdateRequest
+	382, // 519: stress.v1.UpdateService.StartUpdateDownload:input_type -> stress.v1.StartUpdateDownloadRequest
+	383, // 520: stress.v1.UpdateService.GetUpdateDownload:input_type -> stress.v1.GetUpdateDownloadRequest
+	384, // 521: stress.v1.UpdateService.CancelUpdateDownload:input_type -> stress.v1.CancelUpdateDownloadRequest
+	47,  // 522: stress.v1.RecordService.RecordStatus:output_type -> stress.v1.RecordStatusResponse
+	49,  // 523: stress.v1.RecordService.RecordStart:output_type -> stress.v1.RecordStartResponse
+	51,  // 524: stress.v1.RecordService.RecordStop:output_type -> stress.v1.RecordStopResponse
+	53,  // 525: stress.v1.RecordService.RecordClear:output_type -> stress.v1.RecordClearResponse
+	55,  // 526: stress.v1.RecordService.RecordEntry:output_type -> stress.v1.RecordEntryResponse
+	57,  // 527: stress.v1.RecordService.RecordEntryDelete:output_type -> stress.v1.RecordEntryDeleteResponse
+	59,  // 528: stress.v1.RecordService.RecordSnapshot:output_type -> stress.v1.RecordSnapshotResponse
+	61,  // 529: stress.v1.RecordService.RecordCA:output_type -> stress.v1.RecordCAResponse
+	73,  // 530: stress.v1.CaseService.ListCases:output_type -> stress.v1.ListCasesResponse
+	75,  // 531: stress.v1.CaseService.CreateCase:output_type -> stress.v1.CreateCaseResponse
+	77,  // 532: stress.v1.CaseService.GetCase:output_type -> stress.v1.GetCaseResponse
+	79,  // 533: stress.v1.CaseService.UpdateCase:output_type -> stress.v1.UpdateCaseResponse
+	81,  // 534: stress.v1.CaseService.DeleteCase:output_type -> stress.v1.DeleteCaseResponse
+	63,  // 535: stress.v1.CaseService.ValidateCase:output_type -> stress.v1.CaseValidation
+	84,  // 536: stress.v1.CaseService.CommitCase:output_type -> stress.v1.CommitCaseResponse
+	86,  // 537: stress.v1.CaseService.ListCaseRevisions:output_type -> stress.v1.ListCaseRevisionsResponse
+	88,  // 538: stress.v1.CaseService.DiffCase:output_type -> stress.v1.DiffCaseResponse
+	90,  // 539: stress.v1.CaseService.RevertCase:output_type -> stress.v1.RevertCaseResponse
+	71,  // 540: stress.v1.CaseService.PreviewCase:output_type -> stress.v1.CasePreview
+	93,  // 541: stress.v1.CaseService.BatchDeleteCases:output_type -> stress.v1.CaseBatchResult
+	93,  // 542: stress.v1.CaseService.BatchMoveCases:output_type -> stress.v1.CaseBatchResult
+	97,  // 543: stress.v1.CaseService.SaveCaseScenario:output_type -> stress.v1.ScenarioSaveResponse
+	100, // 544: stress.v1.CaseService.AddCaseSteps:output_type -> stress.v1.AddCaseStepsResponse
+	102, // 545: stress.v1.CaseService.CreateCaseFromDefs:output_type -> stress.v1.CreateCaseFromDefsResponse
+	156, // 546: stress.v1.CaseService.ImportCasesGit:output_type -> stress.v1.ImportCasesResult
+	159, // 547: stress.v1.CaseService.ListCaseSnapshots:output_type -> stress.v1.ListCaseSnapshotsResponse
+	162, // 548: stress.v1.CaseService.DiffCaseSnapshot:output_type -> stress.v1.DiffCaseSnapshotResponse
+	164, // 549: stress.v1.CaseService.RestoreCaseSnapshot:output_type -> stress.v1.RestoreCaseSnapshotResponse
+	171, // 550: stress.v1.CaseService.CreateCaseFromRun:output_type -> stress.v1.CreateCaseFromRunResponse
+	169, // 551: stress.v1.CaseService.ListCaseReferences:output_type -> stress.v1.ListCaseReferencesResponse
+	167, // 552: stress.v1.CaseService.ListCaseRuns:output_type -> stress.v1.ListCaseRunsResponse
+	173, // 553: stress.v1.CaseService.RunCase:output_type -> stress.v1.RunCaseResponse
+	156, // 554: stress.v1.CaseService.ImportCasesZip:output_type -> stress.v1.ImportCasesResult
+	177, // 555: stress.v1.CaseService.ImportCasesSwagger:output_type -> stress.v1.SwaggerImportResponse
+	179, // 556: stress.v1.CaseService.ListSwaggerSchedules:output_type -> stress.v1.ListSwaggerSchedulesResponse
+	181, // 557: stress.v1.CaseService.CreateSwaggerSchedule:output_type -> stress.v1.CreateSwaggerScheduleResponse
+	183, // 558: stress.v1.CaseService.DeleteSwaggerSchedule:output_type -> stress.v1.DeleteSwaggerScheduleResponse
+	185, // 559: stress.v1.CaseService.SyncSwaggerSchedule:output_type -> stress.v1.SyncSwaggerScheduleResponse
+	187, // 560: stress.v1.CaseService.PreviewCaseSync:output_type -> stress.v1.PreviewCaseSyncResponse
+	189, // 561: stress.v1.CaseService.SyncCaseAPI:output_type -> stress.v1.SyncCaseAPIResponse
+	193, // 562: stress.v1.CaseService.DebugCase:output_type -> stress.v1.CaseDebugResult
+	195, // 563: stress.v1.CaseService.SaveCaseFromDebug:output_type -> stress.v1.SaveCaseFromDebugResponse
+	330, // 564: stress.v1.CaseService.ListCaseAssets:output_type -> stress.v1.ListCaseAssetsResponse
+	332, // 565: stress.v1.CaseService.UpdateCaseAsset:output_type -> stress.v1.UpdateCaseAssetResponse
+	420, // 566: stress.v1.CaseService.ExportCaseAssets:output_type -> google.api.HttpBody
+	335, // 567: stress.v1.CaseService.ImportCaseAssets:output_type -> stress.v1.ImportCaseAssetsResponse
+	205, // 568: stress.v1.ApiDefService.ListApiDefs:output_type -> stress.v1.ListApiDefsResponse
+	203, // 569: stress.v1.ApiDefService.CreateApiDef:output_type -> stress.v1.CreateApiDefResponse
+	207, // 570: stress.v1.ApiDefService.GetApiDef:output_type -> stress.v1.GetApiDefResponse
+	209, // 571: stress.v1.ApiDefService.UpdateApiDef:output_type -> stress.v1.UpdateApiDefResponse
+	211, // 572: stress.v1.ApiDefService.DeleteApiDef:output_type -> stress.v1.DeleteApiDefResponse
+	214, // 573: stress.v1.ApiDefService.ListApiDefReferences:output_type -> stress.v1.ListApiDefReferencesResponse
+	216, // 574: stress.v1.ApiDefService.CreateCaseFromApiDef:output_type -> stress.v1.CreateCaseFromApiDefResponse
+	225, // 575: stress.v1.PlanService.ListPlans:output_type -> stress.v1.ListPlansResponse
+	227, // 576: stress.v1.PlanService.CreatePlan:output_type -> stress.v1.CreatePlanResponse
+	229, // 577: stress.v1.PlanService.GetPlan:output_type -> stress.v1.GetPlanResponse
+	231, // 578: stress.v1.PlanService.UpdatePlan:output_type -> stress.v1.UpdatePlanResponse
+	233, // 579: stress.v1.PlanService.DeletePlan:output_type -> stress.v1.DeletePlanResponse
+	235, // 580: stress.v1.PlanService.RunPlan:output_type -> stress.v1.RunPlanResponse
+	237, // 581: stress.v1.PlanService.StopPlan:output_type -> stress.v1.StopPlanResponse
+	339, // 582: stress.v1.PlanService.GetPlanTrend:output_type -> stress.v1.GetPlanTrendResponse
+	240, // 583: stress.v1.DataSourceService.ListDataSources:output_type -> stress.v1.ListDataSourcesResponse
+	238, // 584: stress.v1.DataSourceService.UpsertDataSource:output_type -> stress.v1.DataSource
+	244, // 585: stress.v1.DataSourceService.TestDataSource:output_type -> stress.v1.DataSourceTestResult
+	238, // 586: stress.v1.DataSourceService.GetDataSource:output_type -> stress.v1.DataSource
+	243, // 587: stress.v1.DataSourceService.DeleteDataSource:output_type -> stress.v1.DeleteDataSourceResponse
+	247, // 588: stress.v1.DataSourceService.SqlQuery:output_type -> stress.v1.SqlQueryResult
+	252, // 589: stress.v1.DataSourceService.GetSqlSchema:output_type -> stress.v1.SqlSchema
+	256, // 590: stress.v1.DataSourceService.SqlAssist:output_type -> stress.v1.SqlAssistResponse
+	251, // 591: stress.v1.DataSourceService.GetSqlTable:output_type -> stress.v1.SqlTableInfo
+	270, // 592: stress.v1.DataSourceService.SqlEr:output_type -> stress.v1.ErDiagram
+	259, // 593: stress.v1.DataSourceService.SqlRowUpdate:output_type -> stress.v1.SqlWriteResult
+	259, // 594: stress.v1.DataSourceService.SqlRowsInsert:output_type -> stress.v1.SqlWriteResult
+	261, // 595: stress.v1.DataSourceService.RedisCommand:output_type -> stress.v1.RedisResult
+	263, // 596: stress.v1.DataSourceService.KafkaTopics:output_type -> stress.v1.KafkaTopicsResponse
+	266, // 597: stress.v1.DataSourceService.KafkaMessages:output_type -> stress.v1.KafkaMessagesResponse
+	274, // 598: stress.v1.ImportService.GetFunctionCatalog:output_type -> stress.v1.FunctionCatalogResponse
+	279, // 599: stress.v1.ImportService.HarAnalyze:output_type -> stress.v1.HarAnalyzeResponse
+	283, // 600: stress.v1.ImportService.HarBuild:output_type -> stress.v1.HarBuildResponse
+	286, // 601: stress.v1.ImportService.JmeterImport:output_type -> stress.v1.JmeterImportResponse
+	290, // 602: stress.v1.ImportService.GrpcProbe:output_type -> stress.v1.GrpcProbeResponse
+	294, // 603: stress.v1.ImportService.SwaggerAnalyze:output_type -> stress.v1.SwaggerAnalysis
+	296, // 604: stress.v1.ImportService.SwaggerBuild:output_type -> stress.v1.SwaggerBuildResponse
+	296, // 605: stress.v1.ImportService.SwaggerImport:output_type -> stress.v1.SwaggerBuildResponse
+	145, // 606: stress.v1.FlowService.FlowGet:output_type -> stress.v1.FlowGetResponse
+	147, // 607: stress.v1.FlowService.FlowSave:output_type -> stress.v1.FlowSaveResponse
+	149, // 608: stress.v1.FlowService.FlowValidate:output_type -> stress.v1.FlowValidateResponse
+	153, // 609: stress.v1.FlowService.FlowDebugNode:output_type -> stress.v1.FlowDebugNodeResponse
+	151, // 610: stress.v1.FlowService.FlowCompile:output_type -> stress.v1.FlowCompileResponse
+	299, // 611: stress.v1.AuthService.AuthVerify:output_type -> stress.v1.AuthVerifyResponse
+	301, // 612: stress.v1.AuthService.AuthLogin:output_type -> stress.v1.AuthLoginResponse
+	303, // 613: stress.v1.AuthService.AuthLogout:output_type -> stress.v1.AuthLogoutResponse
+	420, // 614: stress.v1.ReportService.ExportReport:output_type -> google.api.HttpBody
+	311, // 615: stress.v1.ReportService.CompareReports:output_type -> stress.v1.CompareReportsResponse
+	318, // 616: stress.v1.RequirementService.ListRequirements:output_type -> stress.v1.ListRequirementsResponse
+	320, // 617: stress.v1.RequirementService.CreateRequirement:output_type -> stress.v1.CreateRequirementResponse
+	322, // 618: stress.v1.RequirementService.GetRequirement:output_type -> stress.v1.GetRequirementResponse
+	324, // 619: stress.v1.RequirementService.DeleteRequirement:output_type -> stress.v1.DeleteRequirementResponse
+	327, // 620: stress.v1.RequirementService.ConvertRequirement:output_type -> stress.v1.ConvertRequirementResponse
+	344, // 621: stress.v1.RegressionService.ListRegressions:output_type -> stress.v1.ListRegressionsResponse
+	346, // 622: stress.v1.RegressionService.CreateRegressions:output_type -> stress.v1.CreateRegressionsResponse
+	348, // 623: stress.v1.RegressionService.DeleteRegression:output_type -> stress.v1.DeleteRegressionResponse
+	350, // 624: stress.v1.RegressionService.ReplayRegression:output_type -> stress.v1.ReplayRegressionResponse
+	355, // 625: stress.v1.EgressService.ListEgressReceipts:output_type -> stress.v1.ListEgressReceiptsResponse
+	356, // 626: stress.v1.EgressService.ValidateEgressPolicy:output_type -> stress.v1.EgressValidationResponse
+	356, // 627: stress.v1.EgressService.TestEgressProxy:output_type -> stress.v1.EgressValidationResponse
+	362, // 628: stress.v1.GraphService.GetAssetGraph:output_type -> stress.v1.AssetGraph
+	366, // 629: stress.v1.ResilienceService.ListResilienceCheckpoints:output_type -> stress.v1.ListResilienceCheckpointsResponse
+	367, // 630: stress.v1.ResilienceService.SaveResilienceCheckpoint:output_type -> stress.v1.SaveResilienceCheckpointResponse
+	369, // 631: stress.v1.ResilienceService.DeleteResilienceCheckpoint:output_type -> stress.v1.DeleteResilienceCheckpointResponse
+	370, // 632: stress.v1.ResilienceService.ValidateResiliencePolicy:output_type -> stress.v1.ResilienceValidationResponse
+	372, // 633: stress.v1.ResilienceService.DecideResilienceResume:output_type -> stress.v1.DecideResilienceResumeResponse
+	375, // 634: stress.v1.UpdateService.CheckUpdate:output_type -> stress.v1.UpdateCheckResult
+	379, // 635: stress.v1.UpdateService.ListUpdateRecords:output_type -> stress.v1.ListUpdateRecordsResponse
+	381, // 636: stress.v1.UpdateService.ApplyUpdate:output_type -> stress.v1.ApplyUpdateResponse
+	385, // 637: stress.v1.UpdateService.StartUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	385, // 638: stress.v1.UpdateService.GetUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	385, // 639: stress.v1.UpdateService.CancelUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	522, // [522:640] is the sub-list for method output_type
+	404, // [404:522] is the sub-list for method input_type
+	404, // [404:404] is the sub-list for extension type_name
+	404, // [404:404] is the sub-list for extension extendee
+	0,   // [0:404] is the sub-list for field type_name
 }
 
 func init() { file_business_proto_init() }
@@ -23282,15 +31739,16 @@ func file_business_proto_init() {
 	}
 	file_business_proto_msgTypes[109].OneofWrappers = []any{}
 	file_business_proto_msgTypes[147].OneofWrappers = []any{}
+	file_business_proto_msgTypes[302].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_business_proto_rawDesc), len(file_business_proto_rawDesc)),
-			NumEnums:      21,
-			NumMessages:   276,
+			NumEnums:      43,
+			NumMessages:   370,
 			NumExtensions: 0,
-			NumServices:   7,
+			NumServices:   15,
 		},
 		GoTypes:           file_business_proto_goTypes,
 		DependencyIndexes: file_business_proto_depIdxs,

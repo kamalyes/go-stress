@@ -109,6 +109,10 @@ type Report struct {
 	// Thresholds 达标线评估结果，未配置 thresholds 时为空
 	Thresholds []ThresholdResult `json:"thresholds,omitempty"`
 
+	// Goal 目标闸门判定结果：由 thresholds 收敛为 met / unmet / skipped
+	// | [EN] Goal gate result derived from thresholds
+	Goal *GoalResult `json:"goal,omitempty"`
+
 	// RunID 本轮压测 ID，启用结果投递时用于把报告与 Kafka 明细关联起来
 	RunID string `json:"run_id,omitempty"`
 

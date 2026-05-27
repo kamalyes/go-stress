@@ -209,3 +209,100 @@ export const WIRE_NOTIFY_EVENT = makeWireEnum('NOTIFY_EVENT', [
   ['TASK_STOPPED', 'task_stopped'],
   ['TEST', 'test'],
 ])
+
+export const WIRE_CASE_TEST_TYPE = makeWireEnum('CASE_TEST_TYPE', [
+  ['API', 'api'],
+  ['FUNCTIONAL', 'functional'],
+  ['PERFORMANCE', 'performance'],
+  ['INTEGRATION', 'integration'],
+])
+
+export const WIRE_PRIORITY_LEVEL = makeWireEnum('PRIORITY_LEVEL', [
+  ['P0', 'P0'],
+  ['P1', 'P1'],
+  ['P2', 'P2'],
+  ['P3', 'P3'],
+])
+
+export const WIRE_REVIEW_STATUS = makeWireEnum('REVIEW_STATUS', [
+  ['DRAFT', 'draft'],
+  ['PENDING', 'pending'],
+  ['APPROVED', 'approved'],
+  ['REJECTED', 'rejected'],
+])
+
+export const WIRE_REQUIREMENT_DIMENSION_KEY = makeWireEnum('REQUIREMENT_DIMENSION_KEY', [
+  ['CLARITY', 'clarity'],
+  ['TESTABILITY', 'testability'],
+  ['BOUNDARY', 'boundary'],
+  ['DEPENDENCY', 'dependency'],
+  ['PERFORMANCE', 'performance'],
+  ['SECURITY', 'security'],
+])
+
+export const WIRE_REQUIREMENT_TEST_POINT_TYPE = makeWireEnum('REQUIREMENT_TEST_POINT_TYPE', [
+  ['POSITIVE', 'positive'],
+  ['NEGATIVE', 'negative'],
+  ['BOUNDARY', 'boundary'],
+  ['PERFORMANCE', 'performance'],
+  ['SECURITY', 'security'],
+])
+
+export const WIRE_REQUIREMENT_GRADE = makeWireEnum('REQUIREMENT_GRADE', [
+  ['A', 'A'],
+  ['B', 'B'],
+  ['C', 'C'],
+  ['D', 'D'],
+])
+
+export const WIRE_REQUIREMENT_STATUS = makeWireEnum('REQUIREMENT_STATUS', [
+  ['REVIEWED', 'reviewed'],
+  ['CONVERTED', 'converted'],
+])
+
+export const WIRE_EVIDENCE_LEVEL = makeWireEnum('EVIDENCE_LEVEL', [
+  ['L1', 'L1'],
+  ['L2', 'L2'],
+  ['L3', 'L3'],
+  ['L4', 'L4'],
+])
+
+export const WIRE_GRAPH_NODE_KIND = makeWireEnum('GRAPH_NODE_KIND', [
+  ['API', 'api'],
+  ['CASE', 'case'],
+  ['PLAN', 'plan'],
+])
+
+export const WIRE_GRAPH_EDGE_KIND = makeWireEnum('GRAPH_EDGE_KIND', [
+  ['REFERENCES', 'references'],
+  ['DEPENDS_ON', 'depends_on'],
+  ['CONTAINS', 'contains'],
+])
+
+export const WIRE_EGRESS_MODE = makeWireEnum('EGRESS_MODE', [
+  ['DIRECT', 'direct'],
+  ['PROXY', 'proxy'],
+])
+
+export const WIRE_EGRESS_STRATEGY = makeWireEnum('EGRESS_STRATEGY', [
+  ['ROUND_ROBIN', 'round_robin'],
+  ['RANDOM', 'random'],
+])
+
+export const WIRE_RESILIENCE_PHASE = makeWireEnum('RESILIENCE_PHASE', [
+  ['RUNNING', 'running'],
+  ['PAUSED', 'paused'],
+  ['DONE', 'done'],
+])
+
+export const WIRE_GOAL_STATUS = makeWireEnum('GOAL_STATUS', [
+  ['MET', 'met'],
+  ['UNMET', 'unmet'],
+  ['SKIPPED', 'skipped'],
+])
+
+export const WIRE_UPDATE_STATUS = makeWireEnum('UPDATE_STATUS', [
+  ['APPLIED', 'applied'],
+  ['FAILED', 'failed'],
+  ['ROLLED_BACK', 'rolled_back'],
+])

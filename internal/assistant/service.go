@@ -28,11 +28,16 @@ import (
 	llmx "github.com/kamalyes/go-llmx"
 	"github.com/kamalyes/go-logger"
 	"github.com/kamalyes/go-stress/internal/assistant/agent"
+	"github.com/kamalyes/go-stress/internal/assistant/knowledge"
 	"github.com/kamalyes/go-stress/internal/assistant/llm"
 	"github.com/kamalyes/go-stress/internal/assistant/memory"
+	"github.com/kamalyes/go-stress/internal/assistant/resource"
 	"github.com/kamalyes/go-stress/internal/assistant/session"
 	"github.com/kamalyes/go-stress/internal/assistant/skill"
+	"github.com/kamalyes/go-stress/internal/infra/metrics"
 	"github.com/kamalyes/go-stress/internal/mcp"
+	"github.com/kamalyes/go-stress/internal/model"
+	"github.com/kamalyes/go-stress/internal/repository"
 )
 
 const (
@@ -56,6 +61,9 @@ const (
 	maxSessionDuration = 15 * time.Minute
 	// heartbeatInterval SSE 心跳间隔，避免压测期间连接被中间层掐断
 	heartbeatInterval = 15 * time.Second
+	// toolSubsetLimit 单次注入模型的工具上限：超过后按意图与权重裁剪，控制 token 开销
+	// | [EN] max tools injected per model call; larger sets are pruned by intent and weights
+	toolSubsetLimit = 18
 )
 
 // Settings LLM 配置
@@ -84,6 +92,21 @@ type Settings struct {
 	DirectSummary bool
 	// Tips 底部推荐词：服务端配置，前端只负责轮播
 	Tips []string
+	// Channels 多模型通道：为空时退回 BaseURL/APIKey/Model 的单通道模式
+	// | [EN] multi-channel config; empty falls back to the single BaseURL/APIKey/Model mode
+	Channels []llm.Channel
+	// DailyTokenLimit 每日 token 上限：0 表示不限制
+	// | [EN] daily token budget, 0 means unlimited
+	DailyTokenLimit int
+	// MonthlyTokenLimit 每月 token 上限：0 表示不限制
+	// | [EN] monthly token budget, 0 means unlimited
+	MonthlyTokenLimit int
+	// SessionTokenLimit 单轮会话 token 上限：0 表示不限制
+	// | [EN] per-turn session token budget, 0 means unlimited
+	SessionTokenLimit int
+	// Language 助手回复语言：zh-CN / zh-TW / en
+	// | [EN] assistant reply language: zh-CN / zh-TW / en
+	Language string
 }
 
 // SettingsFromEnv 从环境变量读取配置
@@ -105,6 +128,7 @@ func SettingsFromEnv() Settings {
 		DirectRoute:   os.Getenv("GO_STRESS_LLM_DIRECT") != "0",
 		DirectSummary: os.Getenv("GO_STRESS_LLM_DIRECT_SUMMARY") != "0",
 		Tips:          normalizeTips(nil),
+		Language:      normalizeLanguage(os.Getenv("GO_STRESS_ASSISTANT_LANGUAGE")),
 	}
 	if settings.Model == "" {
 		settings.Model = "deepseek-v4.1-flash"
@@ -126,7 +150,10 @@ func SettingsFromEnv() Settings {
 type Service struct {
 	mu       sync.RWMutex
 	settings Settings
-	model    *llm.Client
+	model    llm.ChatModel
+	// router 多通道运行时；单通道模式下为 nil
+	// | [EN] multi-channel runtime; nil in single-channel mode
+	router *llm.Router
 	// source 当前配置来源：file（Web 保存）/ env / none
 	source string
 	tools  *mcp.Server
@@ -141,10 +168,20 @@ type Service struct {
 	// memory 长期记忆与向量化客户端；GO_STRESS_MEMORY=false 时两者均为 nil
 	memory   *memory.Store
 	embedder *memory.Embedder
+	// knowledge 文档级知识库：团队文档与压测规范，与长期记忆分离
+	// | [EN] document knowledge base separated from session memory
+	knowledge *knowledge.Store
+	// resources 结构化压测资源库：内置模板、样例、指引与排查清单，按自然语言检索引用
+	// | [EN] structured stress resource library with natural-language retrieval
+	resources *resource.Store
+	// toolRouter 工具路由：统计调用成功率与耗时，按意图裁剪注入模型的工具子集
+	// | [EN] tool router: records call stats and selects tool subsets by intent
+	toolRouter *ToolRouter
 	// memStats 记忆侧指标：向量化失败与自动提炼产出，召回降级时靠它定位
 	memStats memoryCounters
-	// agents 子 agent 角色注册表与执行器（task 工具）
-	agents *agent.Registry
+	// agents 子 agent 角色存储与执行器（task 工具）；支持自定义角色落盘热生效
+	// | [EN] role store and runner for sub-agents; custom roles persist and hot-reload
+	agents *agent.RoleStore
 	runner *agent.Runner
 
 	// approvals 挂起的授权请求（id → 等待裁决的通道），见 approval.go
@@ -152,6 +189,15 @@ type Service struct {
 	approvalMu sync.Mutex
 	// approvalSeq 授权 ID 自增序号
 	approvalSeq atomic.Int64
+	// policies 规则化审批策略存储：先按策略裁决，未命中再按审批模式兜底
+	// | [EN] rule-based approval policies evaluated before falling back to the approval mode
+	policies *policyStore
+	// approvalAudit 审批审计钩子：装配层接到统一审计日志
+	// | [EN] approval audit hook wired by the assembly layer
+	approvalAudit func(model.AuditEntry)
+	// heals 试跑失败自愈记录：用户确认后应用补丁并复跑，原配置快照保留可回滚
+	// | [EN] pending self-healing fixes with original config snapshots for rollback
+	heals map[string]*healState
 
 	// toolCancels 正在执行的工具调用（id → cancel），供控制台停止单条命令
 	toolCancelMu sync.Mutex
@@ -202,9 +248,35 @@ func New(settings Settings, tools *mcp.Server, log logger.ILogger) *Service {
 		sessions:    session.NewStore(""),
 		skills:      skill.NewRegistry(""),
 		toolCancels: make(map[string]context.CancelFunc),
-		agents:      agent.NewRegistry(),
 		runner:      agent.NewRunner(0),
 	}
+	routerPath := ""
+	if settings.ConfigPath != "" {
+		routerPath = repository.DefaultToolRouterPath()
+	}
+	service.toolRouter = NewToolRouter(routerPath)
+	// 角色配置目录：单测（未配置落盘路径）时只驻留内存，不碰用户主目录
+	rolePath := ""
+	if settings.ConfigPath != "" {
+		rolePath = agent.DefaultRolesPath()
+	}
+	service.agents = agent.NewRoleStore(rolePath)
+	// 资源库初始化：首次启动把内置模板/样例/排查清单落到用户目录，后续直接读落盘目录
+	if settings.ConfigPath != "" {
+		dir := resource.DefaultDir()
+		if err := resource.Seed(dir); err != nil {
+			log.WarnKV("初始化压测资源库失败", "error", err)
+		}
+		service.resources = resource.NewStore(dir)
+	} else {
+		service.resources = resource.NewStore("")
+	}
+	// 未配置落盘路径（单测场景）时策略仍可用，只是不读写文件
+	policyPath := ""
+	if settings.ConfigPath != "" {
+		policyPath = defaultPolicyPath()
+	}
+	service.policies = newPolicyStore(policyPath)
 	if settings.ConfigPath != "" {
 		stored, found, err := loadStored(settings.ConfigPath)
 		switch {
@@ -215,6 +287,12 @@ func New(settings Settings, tools *mcp.Server, log logger.ILogger) *Service {
 			service.source = "file"
 		}
 	}
+	// 知识库目录：单测（未配置落盘路径）时只驻留内存，不碰用户主目录
+	knowledgeDir := ""
+	if settings.ConfigPath != "" {
+		knowledgeDir = defaultKnowledgeDir()
+	}
+	service.knowledge = knowledge.NewStore(knowledgeDir)
 	if memoryEnabled() {
 		service.memory = memory.NewStore("")
 		// embedding 端点/密钥可独立配置：不少中转站对话与 embedding 分开计费
@@ -239,19 +317,41 @@ func (s *Service) Configured() bool {
 }
 
 // snapshot 取一次一致的配置与模型（热更新期间不会读到半套）
-func (s *Service) snapshot() (Settings, *llm.Client) {
+func (s *Service) snapshot() (Settings, llm.ChatModel) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.settings, s.model
 }
 
 // applyModel 按当前配置构造模型客户端（调用方需持有写锁）
+//
+// 配置了多通道时优先使用路由器；通道全部不可用时退回单通道，
+// 保证升级过程中「只填了 base_url/model」的老配置仍然可用
+//
+// [EN] Builds the model client. Configured channels take precedence; unusable channels
+// [EN] fall back to the single-channel settings so legacy configs keep working.
 func (s *Service) applyModel() {
-	if strings.TrimSpace(s.settings.BaseURL) == "" || strings.TrimSpace(s.settings.Model) == "" {
-		s.model = nil
+	if len(s.settings.Channels) > 0 {
+		if router := llm.NewRouter(s.settings.Channels); router != nil {
+			s.router = router
+			s.model = router
+			return
+		}
+	}
+	s.router = nil
+	if strings.TrimSpace(s.settings.BaseURL) != "" && strings.TrimSpace(s.settings.Model) != "" {
+		s.model = llm.New(s.settings.BaseURL, s.settings.APIKey, s.settings.Model)
 		return
 	}
-	s.model = llm.New(s.settings.BaseURL, s.settings.APIKey, s.settings.Model)
+	// 未显式配置端点时按模型目录解析：显式模型/别名优先，否则按 GO_STRESS_LLM_ROLE 角色回退链建通道
+	if channels := catalogChannels(s.settings); len(channels) > 0 {
+		if router := llm.NewRouter(channels); router != nil {
+			s.router = router
+			s.model = router
+			return
+		}
+	}
+	s.model = nil
 }
 
 // Status 返回配置状态与工具清单（前端据此提示怎么开启）
@@ -286,6 +386,11 @@ func (s *Service) Status() map[string]any {
 		"pet_clock": PetClockFromEnv(),
 		// 用户随口记的提醒：到点由小宠物带特效弹出
 		"pet_reminders": loadPetReminders(),
+		// 多通道运行状态与 token 预算：设置页与用量面板展示
+		"channels":            s.channelStats(),
+		"daily_token_limit":   settings.DailyTokenLimit,
+		"monthly_token_limit": settings.MonthlyTokenLimit,
+		"session_token_limit": settings.SessionTokenLimit,
 	}
 	if model == nil {
 		status["hint"] = "点右上角「模型设置」填端点与密钥，或设置 GO_STRESS_LLM_BASE_URL、" +
@@ -422,6 +527,30 @@ type Event struct {
 	Running *bool `json:"running,omitempty"`
 	// Pet 宠物情绪指令（type=pet）：服务端按任务进度算好表情与台词，前端只负责演出
 	Pet *PetCue `json:"pet,omitempty"`
+	// Goal 目标闸门状态（type=goal）：压测工具返回后下发，前端展示达成情况
+	// | [EN] goal gate verdict pushed after stress tools return
+	Goal *session.Goal `json:"goal,omitempty"`
+	// Context 上下文分层信息（type=context）：历史被压缩时下发，前端展示压缩状态
+	// | [EN] context layering info pushed when older turns are compacted
+	Context *ContextInfo `json:"context,omitempty"`
+	// Heal 试跑失败自愈诊断与补丁（type=heal）：前端展示 diff 并等待用户确认
+	// | [EN] self-healing diagnosis and patch pushed after a failed dry run
+	Heal *HealView `json:"heal,omitempty"`
+	// Sandbox 技能沙箱状态与越界提示（type=sandbox）：前端展示当前沙箱限制
+	// | [EN] active skill sandbox status or violation pushed to the console
+	Sandbox *skill.Sandbox `json:"sandbox,omitempty"`
+}
+
+// ContextInfo 上下文分层状态：索引、摘要与原文的划分
+//
+// [EN] Context layering state: index, summary and raw turns.
+type ContextInfo struct {
+	TotalTurns     int      `json:"total_turns"`
+	RawTurns       int      `json:"raw_turns"`
+	CompactedTurns int      `json:"compacted_turns"`
+	Summarized     bool     `json:"summarized"`
+	Index          []string `json:"index,omitempty"`
+	Summary        string   `json:"summary,omitempty"`
 }
 
 // Usage token 用量
@@ -443,6 +572,11 @@ func (s *Service) HandleChat(w http.ResponseWriter, r *http.Request) {
 			"error": "AI 助手未配置模型",
 			"hint":  s.Status()["hint"],
 		})
+		return
+	}
+	// token 预算闸门：超限直接拒绝，避免长会话把额度打穿
+	if err := s.checkBudget(); err != nil {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -527,7 +661,7 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 	// 工具执行时可能需要人工授权，把本轮 emit 带进 context
 	ctx = withEmit(ctx, emit)
 
-	prompt := buildSystemPrompt(s.toolNames(), s.tools.RunsDir(), s.now(), s.clusterContext(ctx))
+	prompt := buildSystemPromptForLanguage(s.toolNames(), s.tools.RunsDir(), s.now(), s.clusterContext(ctx), settings.Language)
 	// 用户没指定技能时按提问自动选一个：省掉「先 /技能 再提问」这一步
 	if strings.TrimSpace(skillName) == "" {
 		if matched, ok := s.skills.Match(lastUserInput(turns)); ok {
@@ -535,14 +669,26 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 			emit(Event{Type: "meta", Skill: matched.Name, SkillAuto: true})
 		}
 	}
-	// 技能规则按需注入：只有选中时才占 token
+	// 技能规则按需注入：只有选中时才占 token；声明了沙箱的技能同时进入沙箱上下文
 	if sk, ok := s.skills.Find(skillName); ok {
+		ctx = skill.WithActive(ctx, sk)
 		if block := sk.PromptBlock(); block != "" {
 			prompt += "\n\n" + block + "\n"
+		}
+		if sk.Sandbox != nil {
+			emit(Event{Type: "sandbox", Skill: sk.Name, Sandbox: sk.Sandbox})
 		}
 	}
 	// 长期记忆按相关性召回；检索失败就当作没有记忆，不阻塞对话
 	if block := s.recallBlock(ctx, recallQuery(turns)); block != "" {
+		prompt += "\n\n" + block + "\n"
+	}
+	// 知识库按相关性召回：团队文档优先于模型臆测，回答里要求标注来源
+	if block := s.knowledgeBlock(ctx, recallQuery(turns)); block != "" {
+		prompt += "\n\n" + block + "\n"
+	}
+	// 资源库按相关性召回：模板、样例与排查清单直接可用，引用时标注 [资源:路径]
+	if block := s.resourceBlock(recallQuery(turns)); block != "" {
 		prompt += "\n\n" + block + "\n"
 	}
 
@@ -558,9 +704,31 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 	if err != nil {
 		return err
 	}
+	// 历史被压缩时下发分层状态：前端据此展示「摘要 + 原文」的上下文占用
+	if info := s.contextInfo(ctx, turns); info.CompactedTurns > 0 {
+		emit(Event{Type: "context", Context: &info})
+	}
 
 	defs := make([]llmx.ToolDef, 0, 24)
-	for _, spec := range s.tools.Specs() {
+	// 工具路由裁剪：按当前意图与技能选择子集，工具不多时保持全量
+	specs := s.tools.Specs()
+	allNames := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		allNames = append(allNames, spec.Name)
+	}
+	var skillTools []string
+	if active, ok := skill.ActiveFromContext(ctx); ok {
+		skillTools = active.Tools
+	}
+	selected := s.toolRouter.Select(allNames, lastUserInput(turns), skillTools, toolSubsetLimit)
+	selectedSet := make(map[string]bool, len(selected))
+	for _, name := range selected {
+		selectedSet[name] = true
+	}
+	for _, spec := range specs {
+		if !selectedSet[spec.Name] {
+			continue
+		}
 		defs = append(defs, llmx.ToolDef{
 			Name:        spec.Name,
 			Description: spec.Description,
@@ -596,6 +764,7 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 			emit(Event{Type: "steer", Message: text})
 		}
 
+		modelStarted := time.Now()
 		resp, err := model.StreamGenerateContent(ctx, messages, func(chunk *llmx.Chunk) error {
 			if chunk.Content != "" {
 				emit(Event{Type: "text", Delta: chunk.Content})
@@ -605,6 +774,7 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 			}
 			return nil
 		}, llmx.WithTools(defs...), llmx.WithTemperature(0.3), llmx.WithTimeout(settings.Timeout))
+		observeModelCall(settings, modelStarted, resp, err)
 		if err != nil {
 			return err
 		}
@@ -612,11 +782,18 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 			return fmt.Errorf("模型没有返回内容")
 		}
 
+		choice := resp.Choices[0]
 		totalUsage.PromptTokens += resp.Usage.PromptTokens
 		totalUsage.CompletionTokens += resp.Usage.CompletionTokens
 		totalUsage.TotalTokens += resp.Usage.TotalTokens
-
-		choice := resp.Choices[0]
+		// 单轮预算：超过上限立刻收口，不再继续下一轮工具调用
+		if settings.SessionTokenLimit > 0 && totalUsage.TotalTokens > settings.SessionTokenLimit {
+			emit(Event{Type: "error", Message: fmt.Sprintf(
+				"本轮 token 用量超过上限（%d/%d），已停止", totalUsage.TotalTokens, settings.SessionTokenLimit)})
+			emit(Event{Type: "done", Answer: choice.Text(), Model: settings.Model,
+				Steps: step + 1, ToolCalls: totalCalls, Usage: &totalUsage})
+			return nil
+		}
 		messages = append(messages, llmx.Message{Role: llmx.RoleAssistant, Content: choice.Content})
 
 		calls := choice.ToolCalls()
@@ -625,6 +802,7 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 			emit(Event{
 				Type:      "done",
 				Answer:    choice.Text(),
+				Model:     settings.Model,
 				Steps:     step + 1,
 				ToolCalls: totalCalls,
 				Usage:     &usage,
@@ -738,6 +916,15 @@ func (s *Service) collectToolResult(
 		content = "（无输出）"
 	}
 
+	// 记录工具调用结果，供路由权重与工具裁剪使用
+	s.toolRouter.Record(name, ok, elapsed)
+	var metricErr error
+	if callErr != nil {
+		metricErr = callErr
+	} else if isErr {
+		metricErr = fmt.Errorf("工具返回错误")
+	}
+	metrics.DefaultRegistry().RecordToolCall(name, time.Duration(elapsed)*time.Millisecond, metricErr)
 	forClient, clientTruncated := truncateRunes(content, maxToolOutputForClient)
 	forModel, modelTruncated := truncateRunes(content, maxToolOutputForModel)
 	if modelTruncated {
@@ -759,19 +946,28 @@ func (s *Service) collectToolResult(
 
 // buildMessages 组装发给模型的消息：历史过长时把更早的轮次压成摘要
 //
+// 上下文按三层装配：Index（索引）→ Summary（摘要）→ Raw（最近原文）；
 // 只保留最近 keepRecentTurns 条原文，其余交给 summarize；
 // 摘要失败就退化成一句「已省略」，而不是让整个会话失败
-func (s *Service) buildMessages(ctx context.Context, settings Settings, model *llm.Client, prompt string, turns []Turn) ([]llmx.Message, error) {
-	messages := make([]llmx.Message, 0, len(turns)+2)
+func (s *Service) buildMessages(ctx context.Context, settings Settings, model llm.ChatModel, prompt string, turns []Turn) ([]llmx.Message, error) {
+	messages := make([]llmx.Message, 0, len(turns)+3)
 	messages = append(messages, llmx.System(prompt))
 	if referenced := s.referencedSessionBlock(turns); referenced != "" {
 		messages = append(messages, llmx.System(referenced))
+	}
+	// 索引层：把用户意图压成短列表，压缩后仍能看清「这轮对话在做什么」
+	if index := buildContextIndex(turns); len(index) > 0 {
+		messages = append(messages, llmx.System("【会话索引】\n- "+strings.Join(index, "\n- ")))
 	}
 
 	start := 0
 	if len(turns) > keepRecentTurns {
 		start = len(turns) - keepRecentTurns
-		if summary := s.summarize(ctx, settings, model, turns[:start]); summary != "" {
+		summary := s.summarize(ctx, settings, model, turns[:start])
+		if summary == "" {
+			summary = s.persistedSummary(ctx, turns[:start])
+		}
+		if summary != "" {
 			messages = append(messages, llmx.System("【更早的对话摘要】\n"+summary))
 		} else {
 			messages = append(messages, llmx.System(fmt.Sprintf("【更早的 %d 条对话因篇幅已省略】", start)))
@@ -786,6 +982,73 @@ func (s *Service) buildMessages(ctx context.Context, settings Settings, model *l
 		messages = append(messages, buildUserMessage(turn.Content, turn.Images))
 	}
 	return messages, nil
+}
+
+// buildContextIndex 从历史里抽取用户意图索引（最多 8 条、每条 60 字）
+//
+// 索引只描述「问过什么」，不复述答案：它用于压缩后快速定位上下文，
+// 细节仍然由摘要与原文承担
+//
+// [EN] Extracts a short user-intent index (max 8 lines) used after compaction.
+func buildContextIndex(turns []Turn) []string {
+	const maxLines = 8
+	const maxRunes = 60
+	index := make([]string, 0, maxLines)
+	for _, turn := range turns {
+		if turn.Role == string(llmx.RoleAssistant) {
+			continue
+		}
+		text := strings.TrimSpace(strings.ReplaceAll(turn.Content, "\n", " "))
+		if text == "" {
+			continue
+		}
+		text, _ = truncateRunes(text, maxRunes)
+		index = append(index, text)
+		if len(index) >= maxLines {
+			break
+		}
+	}
+	return index
+}
+
+// contextInfo 汇总当前上下文分层状态，供 SSE 下发
+//
+// [EN] Summarizes the current context layering for SSE events.
+func (s *Service) contextInfo(ctx context.Context, turns []Turn) ContextInfo {
+	info := ContextInfo{TotalTurns: len(turns), RawTurns: len(turns)}
+	info.Index = buildContextIndex(turns)
+	if len(turns) > keepRecentTurns {
+		info.CompactedTurns = len(turns) - keepRecentTurns
+		info.RawTurns = keepRecentTurns
+		if id := sessionIDFromContext(ctx); id != "" {
+			if summary := s.sessions.GetSummary(id); summary != nil && summary.Text != "" {
+				info.Summarized = true
+				info.Summary = summary.Text
+				if len(summary.Index) > 0 {
+					info.Index = summary.Index
+				}
+			}
+		}
+	}
+	return info
+}
+
+// persistedSummary 读取落盘摘要：模型临时不可用时仍能续接上下文
+//
+// [EN] Falls back to the persisted summary when the model cannot summarize right now.
+func (s *Service) persistedSummary(ctx context.Context, older []Turn) string {
+	id := sessionIDFromContext(ctx)
+	if id == "" {
+		return ""
+	}
+	summary := s.sessions.GetSummary(id)
+	if summary == nil || summary.Text == "" {
+		return ""
+	}
+	if summary.Key != "" && summary.Key != summaryKey(older) {
+		return ""
+	}
+	return summary.Text
 }
 
 // sessionRefPattern 输入中的会话引用：@session:<会话 ID>
@@ -836,7 +1099,7 @@ func (s *Service) referencedSessionBlock(turns []Turn) string {
 
 // 缓存很关键：长会话里每一轮都会带上同一段历史，不缓存就变成
 // 每轮额外一次模型调用，延迟和成本都翻倍
-func (s *Service) summarize(ctx context.Context, settings Settings, model *llm.Client, turns []Turn) string {
+func (s *Service) summarize(ctx context.Context, settings Settings, model llm.ChatModel, turns []Turn) string {
 	if len(turns) == 0 {
 		return ""
 	}
@@ -849,6 +1112,15 @@ func (s *Service) summarize(ctx context.Context, settings Settings, model *llm.C
 		return cached
 	}
 	s.summaryMu.Unlock()
+	// 落盘摘要指纹一致时直接复用：重启后不必重新调模型压缩同一段历史
+	if id := sessionIDFromContext(ctx); id != "" {
+		if persisted := s.sessions.GetSummary(id); persisted != nil && persisted.Key == key && persisted.Text != "" {
+			s.summaryMu.Lock()
+			s.summaryKey, s.summaryText = key, persisted.Text
+			s.summaryMu.Unlock()
+			return persisted.Text
+		}
+	}
 
 	var transcript strings.Builder
 	for _, turn := range turns {
@@ -864,6 +1136,7 @@ func (s *Service) summarize(ctx context.Context, settings Settings, model *llm.C
 	if timeout <= 0 || timeout > 30*time.Second {
 		timeout = 30 * time.Second
 	}
+	modelStarted := time.Now()
 	resp, err := model.StreamGenerateContent(ctx,
 		[]llmx.Message{
 			llmx.System("把下面的对话压缩成不超过 200 字的中文摘要，保留目标、约束、已确认的结论和未完成事项只输出摘要正文，不要客套话"),
@@ -873,6 +1146,7 @@ func (s *Service) summarize(ctx context.Context, settings Settings, model *llm.C
 		llmx.WithTemperature(0),
 		llmx.WithTimeout(timeout),
 	)
+	observeModelCall(settings, modelStarted, resp, err)
 	if err != nil || resp == nil || len(resp.Choices) == 0 {
 		return ""
 	}
@@ -884,6 +1158,18 @@ func (s *Service) summarize(ctx context.Context, settings Settings, model *llm.C
 	s.summaryMu.Lock()
 	s.summaryKey, s.summaryText = key, summary
 	s.summaryMu.Unlock()
+	// 摘要层落盘：刷新或重启后仍能按同一指纹复用
+	if id := sessionIDFromContext(ctx); id != "" {
+		if err := s.sessions.SetSummary(id, &session.ContextSummary{
+			Key:          key,
+			Text:         summary,
+			Index:        buildContextIndex(turns),
+			CoveredTurns: len(turns),
+			UpdatedAt:    s.now(),
+		}); err != nil {
+			s.log.WarnKV("写入上下文摘要失败", "session_id", id, "error", err)
+		}
+	}
 	return summary
 }
 
@@ -910,7 +1196,7 @@ func lastUserInput(turns []Turn) string {
 }
 
 // runDirect 直出路径：执行工具 → 原样展示结果 → 可选让模型补结论
-func (s *Service) runDirect(ctx context.Context, settings Settings, model *llm.Client, prompt string, turns []Turn, route Route, emit func(Event)) error {
+func (s *Service) runDirect(ctx context.Context, settings Settings, model llm.ChatModel, prompt string, turns []Turn, route Route, emit func(Event)) error {
 	arguments := route.Arguments
 	if strings.TrimSpace(arguments) == "" {
 		arguments = "{}"
@@ -955,7 +1241,7 @@ func (s *Service) runDirect(ctx context.Context, settings Settings, model *llm.C
 	messages, err := s.buildMessages(ctx, settings, model, prompt, turns)
 	if err != nil {
 		emit(Event{Type: "error", Message: "补充结论失败：" + err.Error()})
-		emit(Event{Type: "done", Answer: content, Steps: 1, ToolCalls: 1})
+		emit(Event{Type: "done", Answer: content, Model: settings.Model, Steps: 1, ToolCalls: 1})
 		return nil
 	}
 	// 结果放进用户消息，并明确禁止再调工具：这一轮只是让模型「读结果说话」
@@ -964,15 +1250,17 @@ func (s *Service) runDirect(ctx context.Context, settings Settings, model *llm.C
 			"不要重复原始数据，不要再调用工具", route.Tool, truncateRunesText(content, maxToolOutputForModel))))
 
 	var usage Usage
+	modelStarted := time.Now()
 	resp, err := model.StreamGenerateContent(ctx, messages, func(chunk *llmx.Chunk) error {
 		if chunk.Content != "" {
 			emit(Event{Type: "text", Delta: chunk.Content})
 		}
 		return nil
 	}, llmx.WithTemperature(0.3), llmx.WithTimeout(settings.Timeout))
+	observeModelCall(settings, modelStarted, resp, err)
 	if err != nil {
 		emit(Event{Type: "error", Message: "补充结论失败：" + err.Error()})
-		emit(Event{Type: "done", Answer: content, Steps: 1, ToolCalls: 1})
+		emit(Event{Type: "done", Answer: content, Model: settings.Model, Steps: 1, ToolCalls: 1})
 		return nil
 	}
 	usage.PromptTokens = resp.Usage.PromptTokens
@@ -985,7 +1273,7 @@ func (s *Service) runDirect(ctx context.Context, settings Settings, model *llm.C
 			answer = text
 		}
 	}
-	emit(Event{Type: "done", Answer: answer, Steps: 1, ToolCalls: 1, Usage: &usage})
+	emit(Event{Type: "done", Answer: answer, Model: settings.Model, Steps: 1, ToolCalls: 1, Usage: &usage})
 	return nil
 }
 

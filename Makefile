@@ -66,3 +66,53 @@ swagger-export:
 	find docs/swagger \( -name '*.swagger.yaml' -o -name '*.openapi.yaml' \) -delete
 	@find pb -name '*.swagger.yaml' | while read -r f; do if grep -q '^  /' "$$f"; then cp "$$f" docs/swagger/; fi; done
 	@echo "✅ 已导出 $$(ls docs/swagger/*.swagger.yaml 2>/dev/null | wc -l | tr -d ' ') 份到 docs/swagger | exported"
+
+# ---------------------------------------------------------------------------
+# 构建：Web 与终端分离
+# ---------------------------------------------------------------------------
+
+.PHONY: build-web build-tui build-slim install
+
+# macOS 上 Go 链接器只给 a.out 标识的 adhoc 签名，Finder 打开或带 quarantine 时
+# 会被 Gatekeeper 拦截；对齐 ransom-guard：显式 adhoc 签名并绑定稳定 Identifier
+# [EN] Go's linker only emits an a.out adhoc signature; re-sign explicitly with a stable
+# [EN] identifier like ransom-guard does so local builds have a proper code identity.
+CODESIGN ?= codesign
+INSTALL_DIR ?= $(HOME)/go/bin
+
+## build-web: 全量二进制（内嵌 web/dist 与 resources） | full binary with embedded web console
+build-web:
+	mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/go-stress ./cmd/go-stress
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		$(CODESIGN) --force --sign - --identifier com.kamalyes.go-stress bin/go-stress; \
+		$(CODESIGN) --verify --strict bin/go-stress; \
+	fi
+
+## build-tui: 终端精简二进制（-tags slim 不内嵌 web/dist） | terminal-only slim binary without embedded web assets
+build-tui:
+	mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/go-stress-tui ./cmd/go-stress-tui
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		$(CODESIGN) --force --sign - --identifier com.kamalyes.go-stress-tui bin/go-stress-tui; \
+		$(CODESIGN) --verify --strict bin/go-stress-tui; \
+	fi
+
+## build-slim: 不内嵌 web/dist 的完整二进制（终端部署 / 磁盘自带前端产物） | slim full binary without embedded web assets
+build-slim:
+	mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -tags slim -o bin/go-stress-slim ./cmd/go-stress
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		$(CODESIGN) --force --sign - --identifier com.kamalyes.go-stress bin/go-stress-slim; \
+		$(CODESIGN) --verify --strict bin/go-stress-slim; \
+	fi
+
+## install: 本地安装签名后的二进制，并清除 macOS quarantine 隔离标记 | install locally and clear quarantine
+install: build-web build-tui
+	mkdir -p "$(INSTALL_DIR)"
+	cp bin/go-stress bin/go-stress-tui "$(INSTALL_DIR)/"
+	chmod +x "$(INSTALL_DIR)/go-stress" "$(INSTALL_DIR)/go-stress-tui"
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		xattr -d com.apple.quarantine "$(INSTALL_DIR)/go-stress" 2>/dev/null || true; \
+		xattr -d com.apple.quarantine "$(INSTALL_DIR)/go-stress-tui" 2>/dev/null || true; \
+	fi

@@ -2,6 +2,8 @@ export { ApiError, errorText } from './transport'
 
 export * from './assistant'
 export { assistantApi, streamAssistant, resumeAssistantStream } from './assistant'
+export * from './extensions'
+export { extensionsApi } from './extensions'
 
 export * from './system'
 export { folderApi } from './folders'
@@ -120,6 +122,7 @@ export type {
 } from './types'
 
 import { assistantApi } from './assistant'
+import { extensionsApi } from './extensions'
 import { systemApi } from './system'
 import { folderApi } from './folders'
 import { secretApi } from './secrets'
@@ -147,4 +150,5 @@ export const api = {
   ...importApi,
   ...recordApi,
   ...assistantApi,
+  ...extensionsApi,
 }

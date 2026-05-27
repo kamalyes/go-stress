@@ -7,7 +7,7 @@ import { slaveStateLabel, slaveStateTone, taskStateLabel, taskStateTone } from '
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
 import { TrendChart } from '@/components/trend-chart'
-import { EmptyState, Kpi, Panel, PanelHead, StatusBadge } from '@/components/ui'
+import { EmptyState, Kpi, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 
 /** 把数字缓动到目标值：2 秒一次的采样看起来像仪表盘在“跑”，而不是一跳一跳 */
 function useAnimatedNumber(target: number, duration = 700): number {
@@ -133,6 +133,38 @@ export function DashboardPage() {
     queryFn: api.listTasks,
     refetchInterval: enabled && !pushLive ? interval : false,
   })
+  const plansQuery = useQuery({ queryKey: ['plans-overview'], queryFn: api.listPlans, refetchInterval: 15000 })
+  const graphQuery = useQuery({ queryKey: ['asset-graph'], queryFn: api.assetGraph, refetchInterval: 30000 })
+  const regressionsQuery = useQuery({ queryKey: ['regressions'], queryFn: api.listRegressions, refetchInterval: 30000 })
+  const checkpointsQuery = useQuery({ queryKey: ['checkpoints'], queryFn: api.listCheckpoints, refetchInterval: 30000 })
+
+  const planRows = useMemo(() => {
+    type OverviewPlan = {
+      id?: string
+      name?: string
+      goal?: { status?: string; summary?: string } | null
+      next_run_at?: string
+      consecutive_failures?: number
+      paused_reason?: string
+      enabled?: boolean
+    }
+    const raw = (plansQuery.data?.plans ?? []) as unknown as OverviewPlan[]
+    return raw.map(plan => {
+      const goalStatus = plan.goal?.status || ''
+      const alerts: string[] = []
+      if (plan.paused_reason) alerts.push(plan.paused_reason)
+      if ((plan.consecutive_failures ?? 0) > 0) alerts.push(`连续失败 ${plan.consecutive_failures} 次`)
+      if (goalStatus === 'unmet') alerts.push('最近一次目标未达标')
+      return {
+        id: plan.id ?? '',
+        name: plan.name || plan.id || '未命名计划',
+        goalStatus,
+        nextRunAt: plan.next_run_at || '',
+        alerts,
+      }
+    })
+  }, [plansQuery.data])
+  const planAlerts = planRows.filter(item => item.alerts.length > 0)
 
   const live = frame?.realtime ?? liveQuery.data
   const qps = useAnimatedNumber(live?.qps ?? 0)
@@ -196,6 +228,82 @@ export function DashboardPage() {
           tone={online > 0 ? 'good' : 'bad'}
           foot={`运行任务 ${running}`}
         />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel>
+          <PanelHead
+            title="目标进度与告警"
+            subtitle={`${planRows.length} 个计划 · ${planAlerts.length} 条告警 · 目标未达标或自动暂停会在这里提示`}
+            actions={
+              <Link to="/plans" className="text-xs text-primary hover:underline">
+                查看计划
+              </Link>
+            }
+          />
+          <div className="flex max-h-[260px] flex-col gap-2 overflow-auto p-4">
+            {plansQuery.isLoading ? (
+              <TableSkeleton rows={3} />
+            ) : planRows.length === 0 ? (
+              <EmptyState icon="◇" title="暂无压测计划" hint="创建计划并设置目标闸门后，这里展示目标进度与异常" />
+            ) : (
+              planRows.slice(0, 8).map(plan => (
+                <div key={plan.id} className="rounded-lg border border-border px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <Link to={`/plans/${plan.id}`} className="min-w-0 flex-1 truncate text-xs text-foreground hover:underline">
+                      {plan.name}
+                    </Link>
+                    <StatusBadge
+                      tone={
+                        plan.goalStatus === 'met'
+                          ? 'good'
+                          : plan.goalStatus === 'unmet'
+                            ? 'bad'
+                            : plan.alerts.length > 0
+                              ? 'warn'
+                              : 'info'
+                      }
+                    >
+                      {plan.goalStatus === 'met'
+                        ? '目标达标'
+                        : plan.goalStatus === 'unmet'
+                          ? '目标未达标'
+                          : plan.alerts.length > 0
+                            ? '有告警'
+                            : '未设置目标'}
+                    </StatusBadge>
+                  </div>
+                  {plan.alerts.length > 0 && (
+                    <div className="mt-1 text-xs text-danger">{plan.alerts.join(' · ')}</div>
+                  )}
+                  {plan.nextRunAt && (
+                    <div className="mt-1 text-[11px] text-muted-fg">下次运行：{plan.nextRunAt}</div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHead
+            title="资产与回归"
+            subtitle="接口资产图、证据回归库与长稳断点一屏汇总"
+            actions={
+              <Link to="/operations" className="text-xs text-primary hover:underline">
+                进入资产与治理
+              </Link>
+            }
+          />
+          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
+            <Kpi label="接口节点" value={String(graphQuery.data?.summary.apis ?? 0)} />
+            <Kpi label="用例节点" value={String(graphQuery.data?.summary.cases ?? 0)} />
+            <Kpi label="计划节点" value={String(graphQuery.data?.summary.plans ?? 0)} />
+            <Kpi label="回归规格" value={String(regressionsQuery.data?.specs.length ?? 0)} />
+            <Kpi label="长稳断点" value={String(checkpointsQuery.data?.checkpoints.length ?? 0)} />
+            <Kpi label="孤立节点" value={String(graphQuery.data?.summary.orphans ?? 0)} />
+          </div>
+        </Panel>
       </div>
 
       <Panel>

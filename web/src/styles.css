@@ -1,4 +1,8 @@
-@import 'tailwindcss';
+/* 显式声明扫描范围：避免 Tailwind 自动探测受工作目录与软链接影响，导致产物 CSS 与 hash 漂移 */
+@import 'tailwindcss' source(none);
+@source '../index.html';
+@source './**/*.ts';
+@source './**/*.tsx';
 
 /* ============ 设计令牌（浅色） ============ */
 :root {
@@ -14470,5 +14474,138 @@ body.is-resizing-col {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+/* ============ 助手：统一阶段状态条与自愈卡片 ============ */
+
+/* 思考 / 工具 / 子 Agent / 压缩 / 自愈统一成一条状态带：
+   运行中顶部流光，当前阶段高亮，结束后保留完成摘要 */
+.phase-bar {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    padding: 6px 8px;
+}
+
+.phase-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.phase-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    background: var(--muted);
+    transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.phase-chip.is-active {
+    border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+    background: var(--primary-soft);
+    color: var(--foreground);
+    animation: phase-chip-pulse 1.6s ease-in-out infinite;
+}
+
+.phase-chip.is-done {
+    color: var(--success);
+    background: var(--success-soft);
+    border-color: color-mix(in oklab, var(--success) 25%, var(--border));
+}
+
+.phase-chip.is-error {
+    color: var(--danger);
+    background: var(--danger-soft);
+    border-color: color-mix(in oklab, var(--danger) 30%, var(--border));
+}
+
+.phase-chip.is-waiting {
+    color: var(--subtle-foreground);
+    border-style: dashed;
+}
+
+.phase-label {
+    font-weight: 500;
+}
+
+.phase-detail {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.72;
+}
+
+.phase-current {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--subtle-foreground);
+}
+
+.phase-spin {
+    animation: phase-spin 1s linear infinite;
+}
+
+.phase-shimmer {
+    position: absolute;
+    inset: 0 auto auto 0;
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--primary) 60%, transparent),
+        transparent
+    );
+    animation: phase-shimmer 1.4s linear infinite;
+}
+
+@keyframes phase-shimmer {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes phase-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes phase-chip-pulse {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 18%, transparent);
+    }
+    50% {
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 10%, transparent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .phase-shimmer,
+    .phase-spin,
+    .phase-chip.is-active {
+        animation: none;
     }
 }

@@ -223,9 +223,10 @@ var (
 //===========================  控制台业务 | console  ==========================//
 
 var (
-	ConsoleArgument = Define("error.console_argument", codes.InvalidArgument, "{{message}}", "message")
-	ConsoleNotFound = Define("error.console_not_found", codes.NotFound, "{{message}}", "message")
-	ConsoleInternal = Define("error.console_internal", codes.Internal, "{{message}}", "message")
+	ConsoleArgument     = Define("error.console_argument", codes.InvalidArgument, "{{message}}", "message")
+	ConsoleNotFound     = Define("error.console_not_found", codes.NotFound, "{{message}}", "message")
+	ConsoleInternal     = Define("error.console_internal", codes.Internal, "{{message}}", "message")
+	ConsoleUnauthorized = Define("error.console_unauthorized", codes.Unauthenticated, "{{message}}", "message")
 )
 
 //===========================  控制面 | control  ==========================//

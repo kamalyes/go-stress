@@ -78,11 +78,20 @@ func (s *Service) HandleSession(w http.ResponseWriter, r *http.Request) {
 	case "stream":
 		s.handleSessionStream(w, r, id)
 		return
+	case "fork":
+		s.handleSessionFork(w, r, id)
+		return
 	case "stop":
 		s.handleSessionStop(w, r, id)
 		return
 	case "steer":
 		s.handleSessionSteer(w, r, id)
+		return
+	case "replay":
+		s.handleSessionReplay(w, r, id)
+		return
+	case "export":
+		s.handleSessionExport(w, r, id)
 		return
 	case "sql-memory":
 		// 一键清除 SQL 工作台写进这个会话的记忆
@@ -254,6 +263,7 @@ func (s *Service) HandleSkills(w http.ResponseWriter, r *http.Request) {
 				"kind":        item.Kind,
 				"mode":        item.Mode,
 				"source":      source,
+				"sandbox":     item.Sandbox,
 			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -319,6 +329,35 @@ func writeSessionError(w http.ResponseWriter, err error) bool {
 	}
 	writeJSON(w, status, map[string]any{"error": err.Error()})
 	return false
+}
+
+// handleSessionFork 从已有会话复制分支，用于改写历史或并行探索
+//
+// 请求体 keep 省略或为负数时完整克隆；title 省略时自动追加「分支」后缀
+//
+// [EN] Forks a session; omitted/negative keep clones everything and omitted title gets a suffix.
+func (s *Service) handleSessionFork(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST"})
+		return
+	}
+	var input struct {
+		Keep  *int   `json:"keep"`
+		Title string `json:"title"`
+	}
+	if !decodeSessionBody(w, r, &input) {
+		return
+	}
+	keep := -1
+	if input.Keep != nil {
+		keep = *input.Keep
+	}
+	forked, err := s.sessions.Fork(id, keep, input.Title)
+	if !writeSessionError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, forked)
 }
 
 // prepareSession 取或新建会话，并把服务端历史并入本轮上下文

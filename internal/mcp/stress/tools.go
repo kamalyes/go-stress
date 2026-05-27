@@ -478,7 +478,11 @@ func runTool(s *core.Registry, _ context.Context, args json.RawMessage) (any, er
 	}
 	cfg, err := loadConfigText(text, in.Format)
 	if err != nil {
-		return nil, err
+		return map[string]any{
+			"ok":        false,
+			"error":     err.Error(),
+			"diagnosis": DiagnoseRunFailure(text, in.Format, err, nil),
+		}, nil
 	}
 	if cfg.Advanced == nil {
 		cfg.Advanced = &config.AdvancedConfig{}
@@ -504,16 +508,28 @@ func runTool(s *core.Registry, _ context.Context, args json.RawMessage) (any, er
 		Duration:    duration,
 	})
 	if result.Error != nil {
-		return nil, fmt.Errorf("压测执行失败: %w", result.Error)
+		return map[string]any{
+			"ok":        false,
+			"error":     "压测执行失败: " + result.Error.Error(),
+			"diagnosis": DiagnoseRunFailure(text, in.Format, result.Error, nil),
+		}, nil
 	}
 	if result.Report == nil {
-		return nil, fmt.Errorf("压测结束但没有生成报告")
+		return map[string]any{
+			"ok":        false,
+			"error":     "压测结束但没有生成报告",
+			"diagnosis": DiagnoseRunFailure(text, in.Format, fmt.Errorf("压测结束但没有生成报告"), nil),
+		}, nil
 	}
 
 	summary := summarizeReport(result.Report)
 	summary["threshold_failed"] = result.ThresholdFailed
 	if stripped {
 		summary["note"] = "试跑已忽略 notify 与 outputs，避免产生外部副作用"
+	}
+	// 试跑跑完但有失败请求：附上诊断，供助手直接给出修复建议或补丁
+	if failed, ok := summary["failed_requests"].(uint64); ok && failed > 0 {
+		summary["diagnosis"] = DiagnoseRunFailure(text, in.Format, nil, summary)
 	}
 	return summary, nil
 }
@@ -620,6 +636,10 @@ func summarizeReport(report *statistics.Report) map[string]any {
 		})
 	}
 
+	goal := report.Goal
+	if goal == nil {
+		goal = statistics.BuildGoalResult(report.Thresholds)
+	}
 	return map[string]any{
 		"total_requests":   report.TotalRequests,
 		"success_requests": report.SuccessRequests,
@@ -635,7 +655,36 @@ func summarizeReport(report *statistics.Report) map[string]any {
 		"p95_ms":           millis(report.P95Latency),
 		"p99_ms":           millis(report.P99Latency),
 		"thresholds":       thresholds,
+		"goal":             goalView(goal),
+		"goal_met":         goal.Passed(),
 		"status_codes":     report.StatusCodes,
 		"errors":           topErrors(report.Errors, 10),
 	}
+}
+
+// goalView 目标闸门的模型可读视图
+//
+// [EN] Model-friendly view of the goal gate.
+func goalView(goal *statistics.GoalResult) map[string]any {
+	if goal == nil {
+		return map[string]any{"status": string(statistics.GoalStatusSkipped), "summary": "未配置目标标准"}
+	}
+	view := map[string]any{
+		"status":  string(goal.Status),
+		"summary": goal.Summary,
+		"met":     goal.Passed(),
+	}
+	criteria := make([]map[string]any, 0, len(goal.Criteria))
+	for _, item := range goal.Criteria {
+		criteria = append(criteria, map[string]any{
+			"metric":    item.Metric,
+			"condition": item.Condition,
+			"actual":    item.Actual,
+			"passed":    item.Passed,
+		})
+	}
+	if len(criteria) > 0 {
+		view["criteria"] = criteria
+	}
+	return view
 }

@@ -28,6 +28,9 @@ type Skill struct {
 	Kind string `json:"kind,omitempty"`
 	// Mode SQL 技能默认模式：generate / explain / optimize
 	Mode string `json:"mode,omitempty"`
+	// Sandbox 技能三层沙箱：路径/命令/网络与输出限制；为空表示不额外限制（内置技能）
+	// | [EN] optional three-layer sandbox; nil means unrestricted (built-in skills)
+	Sandbox *Sandbox `json:"sandbox,omitempty"`
 
 	instructions string
 }

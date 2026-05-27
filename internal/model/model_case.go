@@ -41,6 +41,12 @@ type Case struct {
 	Prerequisite      string `json:"prerequisite,omitempty"`
 	EditType          string `json:"edit_type,omitempty"`
 	Owner             string `json:"owner,omitempty"`
+	// TestType 测试类型：api / functional / performance / integration
+	TestType string `json:"test_type,omitempty"`
+	// Priority 优先级：P0-P3
+	Priority string `json:"priority,omitempty"`
+	// Suite 所属套件：按业务域或测试类型归类
+	Suite string `json:"suite,omitempty"`
 
 	Content string `json:"-"`
 }
@@ -243,7 +249,11 @@ type CaseModel struct {
 	Prerequisite      string `gorm:"column:prerequisite;type:text;comment:前置操作" json:"prerequisite"`
 	EditType          string `gorm:"column:edit_type;type:text;comment:编辑模式" json:"edit_type"`
 	Owner             string `gorm:"column:owner;type:text;comment:维护人" json:"owner"`
-	AuditFields       `gorm:"embedded"`
+	// 用例资产属性：测试类型、优先级与所属套件
+	TestType    string `gorm:"column:test_type;type:text;comment:测试类型（api/functional/performance/integration）" json:"test_type"`
+	Priority    string `gorm:"column:priority;type:text;comment:优先级（P0-P3）" json:"priority"`
+	Suite       string `gorm:"column:suite;type:text;comment:所属套件" json:"suite"`
+	AuditFields `gorm:"embedded"`
 }
 
 // TableName 指定表名 | [EN] Table name
@@ -277,6 +287,9 @@ func (c *Case) ToModel() *CaseModel {
 		Prerequisite:      c.Prerequisite,
 		EditType:          c.EditType,
 		Owner:             c.Owner,
+		TestType:          c.TestType,
+		Priority:          c.Priority,
+		Suite:             c.Suite,
 		AuditFields:       AuditFields{CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt},
 	}
 	if !c.LastRunAt.IsZero() {
@@ -311,6 +324,9 @@ func (m *CaseModel) ToCase() *Case {
 		Prerequisite:      m.Prerequisite,
 		EditType:          m.EditType,
 		Owner:             m.Owner,
+		TestType:          m.TestType,
+		Priority:          m.Priority,
+		Suite:             m.Suite,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         m.UpdatedAt,
 	}

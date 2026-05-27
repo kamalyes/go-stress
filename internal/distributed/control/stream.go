@@ -15,8 +15,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	controlpb "github.com/kamalyes/go-stress/apis/control"
+	"github.com/kamalyes/go-stress/internal/infra/eventlog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -57,19 +60,29 @@ func StreamHandler(svc controlpb.ControlServiceServer) http.HandlerFunc {
 
 		query := r.URL.Query()
 		scope := query.Get("scope")
+		slaveID := query.Get("slave_id")
+		taskID := query.Get("task_id")
+		streamKey := streamKeyOf(scope, slaveID, taskID)
+		cursor := parseResumeCursor(r)
+		// 断线重连：先按 Last-Event-ID / since 补发缓冲帧，再接入实时流
+		if err := writeReplayFrames(w, flusher, eventlog.Default(), streamKey, cursor); err != nil {
+			return
+		}
 
 		stream := &sseStream{
-			ctx:      r.Context(),
-			writer:   w,
-			flusher:  flusher,
-			marshal:  marshaler,
-			report:   scope == "report",
-			clientOK: true,
+			ctx:       r.Context(),
+			writer:    w,
+			flusher:   flusher,
+			marshal:   marshaler,
+			report:    scope == "report",
+			clientOK:  true,
+			hub:       eventlog.Default(),
+			streamKey: streamKey,
 		}
 		// 客户端断开与内部错误都只结束这条流：响应头已经发出，无法再改状态码
 		_ = svc.WatchConsole(&controlpb.WatchConsoleRequest{
-			SlaveId: query.Get("slave_id"),
-			TaskId:  query.Get("task_id"),
+			SlaveId: slaveID,
+			TaskId:  taskID,
 			Scope:   scope,
 		}, stream)
 	}
@@ -132,12 +145,51 @@ func writeRPCError(w http.ResponseWriter, err error) {
 // [EN] Writes WatchConsole frames as SSE. The server-stream interface is implemented by the HTTP
 // [EN] connection here, so the built-in console reaches the same in-process call without a gRPC loopback.
 type sseStream struct {
-	ctx      context.Context
-	writer   http.ResponseWriter
-	flusher  http.Flusher
-	marshal  protojson.MarshalOptions
-	report   bool
-	clientOK bool
+	ctx       context.Context
+	writer    http.ResponseWriter
+	flusher   http.Flusher
+	marshal   protojson.MarshalOptions
+	report    bool
+	clientOK  bool
+	hub       *eventlog.Hub
+	streamKey string
+}
+
+// streamKeyOf 订阅键：scope + slave + task 相同才允许续传同一路事件
+func streamKeyOf(scope, slaveID, taskID string) string {
+	return scope + "|" + slaveID + "|" + taskID
+}
+
+// parseResumeCursor 读取续传游标：优先 Last-Event-ID，其次 query 的 last_event_id / since
+func parseResumeCursor(r *http.Request) uint64 {
+	raw := strings.TrimSpace(r.Header.Get("Last-Event-ID"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("last_event_id"))
+	}
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("since"))
+	}
+	if raw == "" {
+		return 0
+	}
+	cursor, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return cursor
+}
+
+// writeReplayFrames 补发游标之后的历史帧：帧格式与实时帧一致，都带 id
+func writeReplayFrames(w http.ResponseWriter, flusher http.Flusher, hub *eventlog.Hub, key string, afterSeq uint64) error {
+	for _, frame := range hub.Replay(key, afterSeq) {
+		if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", frame.Seq, frame.Data); err != nil {
+			return err
+		}
+	}
+	if afterSeq > 0 {
+		flusher.Flush()
+	}
+	return nil
 }
 
 // Send 序列化一帧并写出；写失败后记为客户端已断开
@@ -157,9 +209,19 @@ func (s *sseStream) Send(frame *controlpb.WatchConsoleResponse) error {
 		return err
 	}
 
-	if _, err := fmt.Fprintf(s.writer, "data: %s\n\n", payload); err != nil {
+	frameSeq := uint64(0)
+	if s.hub != nil {
+		frameSeq = s.hub.Append(s.streamKey, payload).Seq
+	}
+	var writeErr error
+	if frameSeq > 0 {
+		_, writeErr = fmt.Fprintf(s.writer, "id: %d\ndata: %s\n\n", frameSeq, payload)
+	} else {
+		_, writeErr = fmt.Fprintf(s.writer, "data: %s\n\n", payload)
+	}
+	if writeErr != nil {
 		s.clientOK = false
-		return err
+		return writeErr
 	}
 	s.flusher.Flush()
 	return nil

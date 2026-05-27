@@ -16,10 +16,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/kamalyes/go-stress/internal/config"
+	coreegress "github.com/kamalyes/go-stress/internal/core/egress"
+	"github.com/kamalyes/go-stress/internal/model"
 	"github.com/kamalyes/go-stress/pkg/types"
 )
 
@@ -44,9 +47,28 @@ func NewHTTPClient(cfg *config.Config) (*HTTPClient, error) {
 		}
 	}
 
+	client := buildHTTPClient(cfg.HTTP)
+	// 出口治理：配置了出口策略时接管 Transport 的代理选择并记录出口回执
+	//
+	// [EN] Egress policy takes over proxy selection and records receipts.
+	if cfg.Egress != nil {
+		if err := coreegress.ValidateConfig(cfg.Egress); err != nil {
+			return nil, err
+		}
+		if transport, ok := client.Transport.(*http.Transport); ok {
+			if proxyFn := coreegress.ProxyFunc(cfg.Egress, ""); proxyFn != nil {
+				transport.Proxy = proxyFn
+			} else {
+				transport.Proxy = func(req *http.Request) (*url.URL, error) {
+					coreegress.Record(model.EgressReceipt{Target: req.URL.String(), Mode: coreegress.ModeDirect, At: time.Now(), Success: true})
+					return nil, nil
+				}
+			}
+		}
+	}
 	return &HTTPClient{
 		config: cfg,
-		client: buildHTTPClient(cfg.HTTP),
+		client: client,
 	}, nil
 }
 

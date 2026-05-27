@@ -30,6 +30,8 @@ const (
 	compressTimeout = 30 * time.Second
 	// defaultTimeout 单次子任务超时
 	defaultTimeout = 3 * time.Minute
+	// maxTimeout 单次子任务超时硬上限，角色配置不能突破
+	maxTimeout = 10 * time.Minute
 	// maxToolOutput 回传给子 agent 模型的工具结果上限
 	maxToolOutput = 8000
 	// taskToolName 子 agent 不能再派生，避免无限递归
@@ -101,6 +103,7 @@ type Result struct {
 	Steps     int    `json:"steps"`
 	ToolCalls int    `json:"tool_calls"`
 	ElapsedMS int64  `json:"elapsed_ms"`
+	Tokens    int    `json:"tokens,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
@@ -173,8 +176,14 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 		maxSteps = defaultMaxSteps
 	}
 	timeout := req.Timeout
-	if timeout <= 0 || timeout > defaultTimeout {
+	if timeout <= 0 && req.Role.TimeoutSeconds > 0 {
+		timeout = time.Duration(req.Role.TimeoutSeconds) * time.Second
+	}
+	if timeout <= 0 {
 		timeout = defaultTimeout
+	}
+	if timeout > maxTimeout {
+		timeout = maxTimeout
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -203,6 +212,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 	step := 0
 	budget := maxSteps
 	extensions := 0
+	tokens := 0
 	for {
 		for step < budget {
 			step++
@@ -211,14 +221,24 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 				llmx.WithTools(defs...), llmx.WithTemperature(0.2), llmx.WithTimeout(timeout))
 			if err != nil {
 				result.Steps = step - 1
+				result.Tokens = tokens
 				result.ElapsedMS = time.Since(started).Milliseconds()
 				result.Error = "子 agent 调用模型失败: " + err.Error()
 				return result
 			}
 			if len(resp.Choices) == 0 {
 				result.Steps = step
+				result.Tokens = tokens
 				result.ElapsedMS = time.Since(started).Milliseconds()
 				result.Error = "子 agent 模型没有返回内容"
+				return result
+			}
+			tokens += resp.Usage.TotalTokens
+			if req.Role.TokenBudget > 0 && tokens > req.Role.TokenBudget {
+				result.Steps = step
+				result.Tokens = tokens
+				result.ElapsedMS = time.Since(started).Milliseconds()
+				result.Error = fmt.Sprintf("子 agent token 预算超限（%d/%d）", tokens, req.Role.TokenBudget)
 				return result
 			}
 
@@ -228,6 +248,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 			if len(calls) == 0 {
 				result.Answer = choice.Text()
 				result.Steps = step
+				result.Tokens = tokens
 				result.ElapsedMS = time.Since(started).Milliseconds()
 				return result
 			}
@@ -298,6 +319,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 	}
 
 	result.Steps = step
+	result.Tokens = tokens
 	result.ElapsedMS = time.Since(started).Milliseconds()
 	result.Answer = choiceText(messages)
 
@@ -312,6 +334,7 @@ func (r *Runner) Run(ctx context.Context, req Request) (result Result) {
 	summary, summaryErr := req.Model.GenerateContent(summaryCtx, messages,
 		llmx.WithTemperature(0.2), llmx.WithTimeout(summaryTimeout))
 	if summaryErr == nil && len(summary.Choices) > 0 {
+		result.Tokens = tokens + summary.Usage.TotalTokens
 		if text := strings.TrimSpace(summary.Choices[0].Text()); text != "" {
 			result.Answer = text
 			return result

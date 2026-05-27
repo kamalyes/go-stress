@@ -22,11 +22,13 @@ import (
 	"time"
 
 	"github.com/kamalyes/go-logger"
+	"github.com/kamalyes/go-stress/internal/infra/metrics"
 	"github.com/kamalyes/go-stress/internal/mcp/browser"
 	"github.com/kamalyes/go-stress/internal/mcp/core"
 	"github.com/kamalyes/go-stress/internal/mcp/discovery"
 	"github.com/kamalyes/go-stress/internal/mcp/fsx"
 	"github.com/kamalyes/go-stress/internal/mcp/ops"
+	"github.com/kamalyes/go-stress/internal/mcp/remote"
 	"github.com/kamalyes/go-stress/internal/mcp/stress"
 )
 
@@ -84,6 +86,8 @@ type Server struct {
 	toolApprover   Approver
 	// toolGrants 本进程内已放行的高风险工具；允许一次后同类操作不再反复弹卡
 	toolGrants map[string]bool
+	// remoteStore 远程 MCP 服务配置与工具发现状态（按需惰性初始化）
+	remoteStore *remote.Store
 }
 
 // NewServer 创建 MCP 服务
@@ -101,6 +105,7 @@ func NewServer(log logger.ILogger, version string) *Server {
 	}
 	s.registerAll()
 	s.enableBrowser()
+	metrics.DefaultRegistry().SetMCPHealth(true, true, s.reg.Count(), "")
 	return s
 }
 
@@ -157,7 +162,17 @@ func (s *Server) Specs() []ToolSpec {
 // CallTool 以文本形式执行工具，供 Web 助手复用 MCP 能力
 //
 // 第二个返回值表示工具自身报错（模型可据此调整），第三个返回值是调用层错误（工具不存在等）
-func (s *Server) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
+func (s *Server) CallTool(ctx context.Context, name string, args json.RawMessage) (out string, isErr bool, err error) {
+	started := time.Now()
+	defer func() {
+		var metricErr error
+		if err != nil {
+			metricErr = err
+		} else if isErr {
+			metricErr = fmt.Errorf("工具执行返回错误")
+		}
+		metrics.DefaultRegistry().RecordMCPCall(name, time.Since(started), metricErr)
+	}()
 	tool, ok := s.reg.Get(name)
 	if !ok {
 		return "", false, fmt.Errorf("未知工具: %s", name)
@@ -165,11 +180,11 @@ func (s *Server) CallTool(ctx context.Context, name string, args json.RawMessage
 	if err := s.ensureToolAllowed(ctx, name, args); err != nil {
 		return err.Error(), true, nil
 	}
-	out, err := tool.Call(ctx, args)
-	if err != nil {
-		return err.Error(), true, nil
+	callOut, callErr := tool.Call(ctx, args)
+	if callErr != nil {
+		return callErr.Error(), true, nil
 	}
-	text, err := renderResult(out)
+	text, err := renderResult(callOut)
 	if err != nil {
 		return "结果序列化失败: " + err.Error(), true, nil
 	}
@@ -341,8 +356,12 @@ func commandPrefix(command string) string {
 	return head
 }
 
-// sensitiveTool 有副作用的工具：写文件、执行命令、启动压测、任意 JS
+// sensitiveTool 有副作用的工具：写文件、执行命令、启动压测、任意 JS 与远程工具
 func sensitiveTool(name string) bool {
+	// 远程 MCP 工具行为不可预知，一律走人工审批（审批策略可显式放行）
+	if strings.HasPrefix(name, remoteToolPrefix) {
+		return true
+	}
 	switch name {
 	case "shell_run", "workspace_write", "workspace_edit",
 		"stress_run", "stress_import_run", "stress_record", "browser_eval":
@@ -464,6 +483,21 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcErrorB
 	case "tools/call":
 		return s.callTool(ctx, req.Params)
 
+	case "resources/list":
+		return s.listResources(), nil
+
+	case "resources/templates/list":
+		return map[string]any{"resourceTemplates": []any{}}, nil
+
+	case "resources/read":
+		return s.readResource(req.Params)
+
+	case "prompts/list":
+		return s.listPrompts(), nil
+
+	case "prompts/get":
+		return s.getPrompt(req.Params)
+
 	default:
 		return nil, &rpcErrorBody{Code: codeMethodNotFound, Message: "不支持的方法: " + req.Method}
 	}
@@ -485,7 +519,9 @@ func (s *Server) initialize(params json.RawMessage) map[string]any {
 	return map[string]any{
 		"protocolVersion": version,
 		"capabilities": map[string]any{
-			"tools": map[string]any{"listChanged": false},
+			"tools":     map[string]any{"listChanged": false},
+			"resources": map[string]any{"subscribe": false, "listChanged": false},
+			"prompts":   map[string]any{"listChanged": false},
 		},
 		"serverInfo": map[string]any{
 			"name":    "go-stress",

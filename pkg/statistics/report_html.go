@@ -205,6 +205,8 @@ const reportHTML = `<!DOCTYPE html>
 
         <!-- 指标区：首屏给四个关键指标，其余放次要网格 -->
         <div class="metrics-shell" id="metricsGrid" {{if not .IsRealtime}}style="display: none;"{{end}}>
+            <!-- 目标闸门：由 report.json 的 goal 字段驱动，未配置目标时隐藏 -->
+            <div id="goal-banner" class="goal-banner" style="display: none;"></div>
             <div class="hero">
                 <div class="hero-cell">
                     <span class="hero-label">QPS</span>
@@ -296,6 +298,19 @@ const reportHTML = `<!DOCTYPE html>
                         <div id="errorChart" class="chart"></div>
                     </div>
                 </div>
+            </section>
+
+            <!-- 失败证据链：请求/响应报文、断言详情与可复现命令 -->
+            <section class="section" id="evidenceSection" style="display: none;">
+                <div class="section-title">
+                    <span>失败证据链</span>
+                    <span class="section-hint">请求/响应报文、断言详情与复现命令</span>
+                </div>
+                <div class="api-toolbar">
+                    <input type="text" id="evidenceFilter" class="input api-filter" placeholder="在证据正文中检索（URL、错误、报文）">
+                    <span id="evidenceCount" class="section-hint"></span>
+                </div>
+                <div id="evidence-list" class="api-list"></div>
             </section>
 
             <section class="section" id="apiSection" style="display: none;">

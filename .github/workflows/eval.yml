@@ -1,0 +1,66 @@
+name: Assistant Eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "基线评测 ID（latest 或留空）"
+        required: false
+        default: "latest"
+  pull_request:
+    branches: [ master, develop ]
+    paths:
+      - "internal/assistant/**"
+      - "internal/mcp/stress/**"
+      - "cmd/go-stress/eval.go"
+
+jobs:
+  # 助手评测集：模型、提示词或工具变更前后跑分并输出 A/B 对比报告
+  # 未配置 GO_STRESS_LLM_* 密钥时跳过，避免 fork PR 因缺少 secret 直接失败
+  Eval:
+    name: 🧪 Assistant Eval
+    runs-on: ubuntu-latest
+    env:
+      GO_STRESS_LLM_BASE_URL: ${{ secrets.GO_STRESS_LLM_BASE_URL }}
+      GO_STRESS_LLM_API_KEY: ${{ secrets.GO_STRESS_LLM_API_KEY }}
+      GO_STRESS_LLM_MODEL: ${{ secrets.GO_STRESS_LLM_MODEL }}
+    steps:
+      - name: Check secrets
+        id: guard
+        run: |
+          if [ -z "$GO_STRESS_LLM_BASE_URL" ] || [ -z "$GO_STRESS_LLM_API_KEY" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::未配置模型密钥，跳过助手评测"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch Repository
+        if: steps.guard.outputs.enabled == 'true'
+        uses: actions/checkout@v5
+
+      - name: Install Go
+        if: steps.guard.outputs.enabled == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache: true
+
+      - name: Run eval
+        if: steps.guard.outputs.enabled == 'true'
+        env:
+          BASELINE: ${{ github.event.inputs.baseline }}
+        run: |
+          args=""
+          if [ -n "$BASELINE" ] && [ "$BASELINE" != "latest" ]; then
+            args="-baseline $BASELINE"
+          fi
+          go run ./cmd/go-stress eval run -out eval-report.md $args
+
+      - name: Upload report
+        if: always() && steps.guard.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: assistant-eval-report
+          path: eval-report.md
+          if-no-files-found: ignore

@@ -102,7 +102,7 @@ func TestPlanStoreValidate(t *testing.T) {
 		{"没有阶段", &Plan{Name: "空计划"}},
 		{"阶段没有用例", &Plan{Name: "空阶段", Stages: []PlanStage{{Name: "s"}}}},
 		{"用例不存在", &Plan{Name: "坏引用", Stages: []PlanStage{{Cases: []string{"case_missing"}}}}},
-		{"触发方式非法", &Plan{Name: "坏触发", Stages: []PlanStage{{Cases: ids[:1]}}, Trigger: PlanTrigger{Mode: "hourly"}}},
+		{"触发方式非法", &Plan{Name: "坏触发", Stages: []PlanStage{{Cases: ids[:1]}}, Trigger: PlanTrigger{Mode: "yearly"}}},
 		{"间隔过小", &Plan{Name: "太频繁", Stages: []PlanStage{{Cases: ids[:1]}}, Trigger: PlanTrigger{Mode: planTriggerInterval, IntervalSeconds: 1}}},
 	}
 	for _, tc := range cases {
@@ -354,5 +354,51 @@ func TestPlanRunnerCancel(t *testing.T) {
 	got, _ := store.Get(p.ID)
 	if got.Running {
 		t.Fatal("取消后仍标记为运行中")
+	}
+}
+
+// TestPlanRunnerStageProgress 阶段进度与失败原因：完成/失败用例数、任务 ID 与后续阶段保持等待
+func TestPlanRunnerStageProgress(t *testing.T) {
+	store, ids := newPlanTestStore(t, t.TempDir())
+	p, err := store.Create(&Plan{
+		Name: "阶段进度",
+		Stages: []PlanStage{
+			{Name: "S1", Cases: ids[:2]},
+			{Name: "S2", Cases: ids[2:]},
+		},
+	})
+	if err != nil {
+		t.Fatalf("新建计划失败: %v", err)
+	}
+	runner := NewPlanRunner(nil, store, logger.NewEmptyLogger())
+	runner.runCase = func(_ context.Context, _ *Plan, _ PlanStage, caseID string) (string, error) {
+		if caseID == ids[1] {
+			return "task-failed", fmt.Errorf("模拟失败")
+		}
+		return "task-" + caseID, nil
+	}
+	if err := runner.Execute(context.Background(), p.ID); err != nil {
+		t.Fatalf("执行计划失败: %v", err)
+	}
+	got, _ := store.Get(p.ID)
+	if len(got.StageProgress) != 2 {
+		t.Fatalf("阶段进度数量不符: %+v", got.StageProgress)
+	}
+	first := got.StageProgress[0]
+	if first.State != StageStateFailed || first.CaseTotal != 2 || first.CaseDone != 1 || first.CaseFailed != 1 {
+		t.Fatalf("失败阶段进度不符: %+v", first)
+	}
+	if first.Error != "模拟失败" || first.CurrentCase != "" {
+		t.Fatalf("失败原因或当前用例不符: %+v", first)
+	}
+	if len(first.TaskIDs) != 2 || first.TaskIDs[1] != "task-failed" {
+		t.Fatalf("阶段任务记录不符: %+v", first.TaskIDs)
+	}
+	if first.StartedAt == nil || first.FinishedAt == nil {
+		t.Fatalf("阶段起止时间未记录: %+v", first)
+	}
+	second := got.StageProgress[1]
+	if second.State != StageStatePending || second.CaseTotal != 1 || second.CaseDone != 0 {
+		t.Fatalf("后续阶段应保持等待: %+v", second)
 	}
 }

@@ -45,14 +45,26 @@ export function errorMessage(data: unknown, status: number): string {
   return `HTTP ${status}`
 }
 
+/** 可选令牌头：Cookie 已覆盖浏览器场景，这里兼容脚本写入 localStorage 的方式 */
+export function authHeaders(): Record<string, string> {
+  try {
+    const token = localStorage.getItem('go-stress-token')
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  } catch {
+    return {}
+  }
+}
+
 /** 未迁移到生成客户端的边缘接口（如助手流式接口）仍走这里 */
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
+      credentials: 'same-origin',
       ...init,
       headers: {
         'Content-Type': 'application/json',
+        ...authHeaders(),
         ...(init.headers || {}),
       },
     })
@@ -125,8 +137,10 @@ export const httpInstance = {
     try {
       res = await fetch(appendQuery(config.url ?? '', config.params), {
         method: config.method,
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          ...authHeaders(),
           ...(config.headers as Record<string, string> | undefined),
         },
         body: serializeBody(config.data),

@@ -90,6 +90,21 @@ func (r *Registry) Add(tool *Tool) {
 	r.tools[tool.Name] = tool
 }
 
+// Remove 移除一个工具；不存在时静默忽略
+func (r *Registry) Remove(name string) {
+	if _, exists := r.tools[name]; !exists {
+		return
+	}
+	delete(r.tools, name)
+	kept := make([]string, 0, len(r.order))
+	for _, item := range r.order {
+		if item != name {
+			kept = append(kept, item)
+		}
+	}
+	r.order = kept
+}
+
 // Get 按名字取工具
 func (r *Registry) Get(name string) (*Tool, bool) {
 	tool, ok := r.tools[name]

@@ -30,6 +30,7 @@ type PlanModel struct {
 	CurrentCase            string     `gorm:"column:current_case;type:text;comment:当前用例ID" json:"current_case"`
 	LastError              string     `gorm:"column:last_error;type:text;comment:最近一次错误" json:"last_error"`
 	LastRunAt              *time.Time `gorm:"column:last_run_at;comment:最近运行时间" json:"last_run_at"`
+	GoalText               string     `gorm:"column:goal;type:text;comment:计划目标（JSON：描述、标准与最近判定）" json:"goal"`
 	AuditFields            `gorm:"embedded"`
 }
 

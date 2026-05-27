@@ -65,9 +65,11 @@ type Gateway struct {
 // [EN] zero values and empty lists for built-in console routes that keep the previous JSON shape.
 func NewMux(emitUnpopulated bool, opts ...runtime.ServeMuxOption) *runtime.ServeMux {
 	muxOpts := []runtime.ServeMuxOption{
-		runtime.WithMarshalerOption(runtime.MIMEWildcard, &runtime.JSONPb{
-			MarshalOptions:   protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: emitUnpopulated},
-			UnmarshalOptions: protojson.UnmarshalOptions{DiscardUnknown: true},
+		runtime.WithMarshalerOption(runtime.MIMEWildcard, &runtime.HTTPBodyMarshaler{
+			Marshaler: &runtime.JSONPb{
+				MarshalOptions:   protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: emitUnpopulated},
+				UnmarshalOptions: protojson.UnmarshalOptions{DiscardUnknown: true},
+			},
 		}),
 	}
 	return runtime.NewServeMux(append(muxOpts, opts...)...)

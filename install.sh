@@ -145,6 +145,11 @@ chmod +x "$TMP_BIN"
 $SUDO mv -f "$TMP_BIN" "$BIN"
 $SUDO chmod +x "$BIN"
 
+# macOS：移除下载带来的 quarantine 隔离标记，否则首次启动会弹 Gatekeeper「无法验证」
+if [ "$OS" = "darwin" ]; then
+  $SUDO xattr -d com.apple.quarantine "$BIN" 2>/dev/null || true
+fi
+
 # ---------- 验证 ----------
 # 只取第一行：version 子命令会打印多行，整段插进来会把这条消息撑散
 VERSION_LINE="$("$BIN" version 2>/dev/null | head -1 || true)"

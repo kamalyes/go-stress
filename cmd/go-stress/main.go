@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
@@ -31,6 +32,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/assistant"
 	"github.com/kamalyes/go-stress/internal/chat"
 	"github.com/kamalyes/go-stress/internal/config"
+	"github.com/kamalyes/go-stress/internal/infra/notify"
 	"github.com/kamalyes/go-stress/internal/mcp"
 	"github.com/kamalyes/go-stress/pkg/logger"
 	"github.com/kamalyes/go-stress/pkg/statistics"
@@ -340,7 +342,7 @@ func main() {
 	// 第一个非 flag 参数就会停下；先把子命令从参数列表里摘出去再解析
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "plan", "capacity", "chat", "ai", "snapshot":
+		case "plan", "capacity", "chat", "ai", "snapshot", "eval", "tui", "watch", "models", "notify":
 			subcommand = os.Args[1]
 			os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
 		}
@@ -350,6 +352,8 @@ func main() {
 	// 重建 FlagSet 后重新注册本项目参数，-h 里就只剩真正可用的那些
 	flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
 	registerFlags()
+	registerTuiFlags()
+	registerRemoteFlags()
 
 	flag.Parse()
 
@@ -396,8 +400,24 @@ func run() {
 		// 配置快照：批量改配置前留底，改坏了可 diff / restore
 		runSnapshot()
 		return
+	case "eval":
+		// 助手评测集：跑分、落盘与模型/提示词/工具变更前后的 A/B 对比
+		runEval()
+		return
 	case "chat", "ai":
 		runChatMode()
+		return
+	case "tui":
+		runTUI()
+		return
+	case "watch":
+		runWatch()
+		return
+	case "models":
+		runModelsCLI()
+		return
+	case "notify":
+		runNotifyCLI()
 		return
 	}
 
@@ -940,6 +960,10 @@ func printSimpleUsage() {
 	fmt.Println("  go-stress capacity      - 容量自测：测出本机单进程吞吐")
 	fmt.Println("  go-stress chat          - 交互式 AI 会话：写用例、试跑、分析报告")
 	fmt.Println("  go-stress chat -fake    - 用假模型跑一遍会话（无需 API Key，看终端效果）")
+	fmt.Println("  go-stress tui           - 终端仪表盘：任务 / 计划 / 节点 / 通知 / 模型")
+	fmt.Println("  go-stress watch         - 终端流式订阅 SSE，断线按 Last-Event-ID 续传")
+	fmt.Println("  go-stress models        - 查看模型目录、Provider 与角色回退链")
+	fmt.Println("  go-stress notify        - 查看通知中心（-notify-read-all 先全部标记已读）")
 	fmt.Println("  go-stress variables     - 显示所有可用变量函数")
 	fmt.Println("  go-stress examples      - 显示详细使用示例")
 	fmt.Println("  go-stress version       - 显示版本信息")
@@ -1288,6 +1312,18 @@ func runChatMode() {
 
 // runMasterMode 运行 Master 模式
 func runMasterMode() {
+	// 通知中心默认落盘到 ~/.go-stress/notifications.json，可用 GO_STRESS_NOTIFY_FILE 覆盖
+	notifyPath := os.Getenv("GO_STRESS_NOTIFY_FILE")
+	if notifyPath == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			notifyPath = filepath.Join(home, ".go-stress", "notifications.json")
+		}
+	}
+	if notifyPath != "" {
+		if err := notify.EnablePersistence(notifyPath); err != nil {
+			logger.Default.Errorf("❌ 启用通知持久化失败: %v", err)
+		}
+	}
 	// 判断是否有任务配置
 	opts := appserver.MasterOptions{
 		GRPCPort:          grpcPort,

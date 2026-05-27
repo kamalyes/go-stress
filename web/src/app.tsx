@@ -5,6 +5,7 @@ import { Toaster } from 'sonner'
 import { AppShell } from '@/components/app-shell'
 import { ConfirmProvider } from '@/components/confirm'
 import { loadFunctionCatalog } from '@/lib/template-functions'
+import { I18nProvider } from '@/lib/i18n'
 import { RefreshProvider } from '@/lib/refresh'
 import { ThemeProvider } from '@/lib/theme-provider'
 import { NotFoundPage } from '@/pages/not-found'
@@ -13,6 +14,10 @@ import { NotFoundPage } from '@/pages/not-found'
 const AssistantPage = lazy(() => import('@/pages/assistant').then(m => ({ default: m.AssistantPage })))
 const HubPage = lazy(() => import('@/pages/hub').then(m => ({ default: m.HubPage })))
 const ToolsPage = lazy(() => import('@/pages/tools').then(m => ({ default: m.ToolsPage })))
+const KnowledgePage = lazy(() => import('@/pages/knowledge').then(m => ({ default: m.KnowledgePage })))
+const PoliciesPage = lazy(() => import('@/pages/policies').then(m => ({ default: m.PoliciesPage })))
+const AgentsPage = lazy(() => import('@/pages/agents').then(m => ({ default: m.AgentsPage })))
+const OperationsPage = lazy(() => import('@/pages/operations').then(m => ({ default: m.OperationsPage })))
 const DashboardPage = lazy(() => import('@/pages/dashboard').then(m => ({ default: m.DashboardPage })))
 const CreateTaskPage = lazy(() => import('@/pages/task/create').then(m => ({ default: m.CreateTaskPage })))
 const CaseLibraryPage = lazy(() => import('@/pages/cases').then(m => ({ default: m.CaseLibraryPage })))
@@ -72,6 +77,7 @@ export default function App() {
 
   return (
     <ThemeProvider>
+      <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <RefreshProvider>
           <ConfirmProvider>
@@ -84,6 +90,10 @@ export default function App() {
                   <Route path="/assistant" element={<AssistantPage />} />
                   <Route path="/hub" element={<HubPage />} />
                   <Route path="/tools" element={<ToolsPage />} />
+                  <Route path="/knowledge" element={<KnowledgePage />} />
+                  <Route path="/policies" element={<PoliciesPage />} />
+                  <Route path="/agents" element={<AgentsPage />} />
+                  <Route path="/operations" element={<OperationsPage />} />
                   <Route path="/nodes" element={<NodeListPage />} />
                   <Route path="/create" element={<LegacyCreateRedirect />} />
                   <Route path="/definitions" element={<DefinitionsPage />} />
@@ -112,6 +122,7 @@ export default function App() {
           </ConfirmProvider>
         </RefreshProvider>
       </QueryClientProvider>
+      </I18nProvider>
     </ThemeProvider>
   )
 }

@@ -22,6 +22,7 @@ import { api, errorText, flowApi, type Plan, type PlanStage } from '@/lib/api'
 import { formatDateTime, formatTimeAgo, truncate } from '@/lib/format'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { PlanDialog } from './plan-dialog'
+import { StageProgress } from './stage-progress'
 import { triggerLabel } from './plan-shared'
 
 type Tab = 'overview' | 'runs' | 'config'
@@ -64,6 +65,12 @@ export function PlanDetailPage() {
     refetchInterval: query => (query.state.data?.plan.running ? 2000 : false),
   })
   const casesQuery = useQuery({ queryKey: ['cases'], queryFn: api.listCases })
+  const trendQuery = useQuery({
+    queryKey: ['plan-trend', planId],
+    queryFn: () => api.planTrend(planId, 20),
+    enabled: Boolean(planId) && tab === 'runs',
+    refetchInterval: 15000,
+  })
   // 编辑抽屉里要选目录：这里顺手取一次，目录量很小
   const foldersQuery = useQuery({ queryKey: ['folders'], queryFn: api.listFolders })
   const folders = foldersQuery.data?.folders ?? []
@@ -302,6 +309,59 @@ export function PlanDetailPage() {
       </Panel>
 
       {tab === 'overview' ? (
+        <>
+        <StageProgress plan={plan} caseName={caseName} onRetry={() => run.mutate()} busy={busy} />
+        {plan.goal ? (
+          <Panel>
+            <PanelHead
+              title="目标闸门"
+              subtitle={plan.goal.description || '本次计划的可验收标准'}
+              actions={
+                plan.goal.status ? (
+                  <StatusBadge
+                    tone={
+                      plan.goal.status === 'met'
+                        ? 'good'
+                        : plan.goal.status === 'unmet'
+                          ? 'bad'
+                          : 'muted'
+                    }
+                  >
+                    {plan.goal.status === 'met'
+                      ? '目标达成'
+                      : plan.goal.status === 'unmet'
+                        ? '目标未达成'
+                        : '未判定'}
+                  </StatusBadge>
+                ) : null
+              }
+            />
+            <div className="flex flex-col gap-2 p-4">
+              {plan.goal.summary ? (
+                <p className="text-xs text-muted-fg">{plan.goal.summary}</p>
+              ) : null}
+              {plan.goal.criteria && Object.keys(plan.goal.criteria).length > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  {Object.entries(plan.goal.criteria).map(([metric, list]) => (
+                    <div key={metric} className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="mono font-medium">{metric}</span>
+                      {(list.values ?? []).map(value => (
+                        <span key={value} className="badge badge-muted mono">
+                          {value}
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {plan.goal.evaluated_at ? (
+                <span className="text-[11px] text-subtle">
+                  最近判定：{formatDateTime(plan.goal.evaluated_at)}
+                </span>
+              ) : null}
+            </div>
+          </Panel>
+        ) : null}
         <Panel>
           <PanelHead
             title="阶段与用例"
@@ -383,7 +443,72 @@ export function PlanDetailPage() {
             )}
           </div>
         </Panel>
+        </>
       ) : tab === 'runs' ? (
+        <>
+        <Panel>
+          <PanelHead
+            title="运行趋势"
+            subtitle={`${trendQuery.data?.summary.runs ?? 0} 次运行 · 平均成功率 ${
+              trendQuery.data?.summary.avg_success_rate !== undefined
+                ? `${trendQuery.data.summary.avg_success_rate.toFixed(1)}%`
+                : '—'
+            } · 平均 QPS ${trendQuery.data?.summary.avg_qps?.toFixed(1) ?? '—'} · 平均 P95 ${
+              trendQuery.data?.summary.avg_p95_ms?.toFixed(0) ?? '—'
+            } ms`}
+          />
+          <div className="overflow-x-auto p-4">
+            {(trendQuery.data?.points ?? []).length === 0 ? (
+              <EmptyState icon="◇" title="暂无趋势数据" hint="计划运行完成后会按轮次聚合成功率、QPS 与 P95" />
+            ) : (
+              <table className="gs-table">
+                <thead>
+                  <tr>
+                    <th>运行</th>
+                    <th>成功率</th>
+                    <th>QPS</th>
+                    <th>P95</th>
+                    <th>失败请求</th>
+                    <th>目标</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(trendQuery.data?.points ?? []).map(point => (
+                    <tr key={point.run_id} className="is-clickable" onClick={() => navigate(`/tasks/${point.run_id}`)}>
+                      <td className="font-mono text-xs">{truncate(point.run_id, 22)}</td>
+                      <td className="tabular-nums">
+                        {point.success_rate !== undefined ? `${point.success_rate.toFixed(1)}%` : '—'}
+                      </td>
+                      <td className="tabular-nums">{point.qps !== undefined ? point.qps.toFixed(1) : '—'}</td>
+                      <td className="tabular-nums">
+                        {point.p95_ms !== undefined ? `${point.p95_ms.toFixed(0)} ms` : '—'}
+                      </td>
+                      <td className="tabular-nums">{point.failed_requests ?? 0}</td>
+                      <td>
+                        {point.goal_status ? (
+                          <StatusBadge tone={point.goal_status === 'met' ? 'good' : point.goal_status === 'unmet' ? 'bad' : 'info'}>
+                            {point.goal_status === 'met' ? '达标' : point.goal_status === 'unmet' ? '未达标' : '未设置'}
+                          </StatusBadge>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {(trendQuery.data?.summary.top_errors ?? []).length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(trendQuery.data?.summary.top_errors ?? []).map(item => (
+                  <StatusBadge key={item} tone="warn">
+                    {truncate(item, 32)}
+                  </StatusBadge>
+                ))}
+              </div>
+            )}
+          </div>
+        </Panel>
         <Panel>
           <PanelHead title="压测记录" subtitle="只保留计划最近若干次运行的任务摘要" />
           {runs.length === 0 ? (
@@ -438,6 +563,7 @@ export function PlanDetailPage() {
             </div>
           )}
         </Panel>
+        </>
       ) : (
         <Panel>
           <PanelHead title="配置原文" subtitle="计划定义原样展示，便于对照排查" />

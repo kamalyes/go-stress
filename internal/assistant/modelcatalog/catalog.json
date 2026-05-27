@@ -1,0 +1,150 @@
+{
+  "version": "1.0.0",
+  "providers": [
+    {
+      "id": "openai-compatible",
+      "name": "OpenAI 兼容",
+      "base_url": "https://api.openai.com/v1",
+      "protocol": "openai",
+      "env_keys": ["OPENAI_API_KEY", "OPENAI_BASE_URL"]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "base_url": "https://api.anthropic.com",
+      "protocol": "anthropic",
+      "env_keys": ["ANTHROPIC_API_KEY"]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "base_url": "https://api.deepseek.com/v1",
+      "protocol": "openai",
+      "env_keys": ["DEEPSEEK_API_KEY"]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama 本地",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "protocol": "openai",
+      "env_keys": ["OLLAMA_BASE_URL"]
+    }
+  ],
+  "models": [
+    {
+      "id": "gpt-4.1",
+      "provider": "openai-compatible",
+      "display_name": "GPT-4.1",
+      "context_window": 1047576,
+      "max_output": 32768,
+      "input_price_per_m": 2.0,
+      "output_price_per_m": 8.0,
+      "capabilities": ["chat", "tools", "vision"],
+      "tags": ["general", "flagship"]
+    },
+    {
+      "id": "gpt-4.1-mini",
+      "provider": "openai-compatible",
+      "display_name": "GPT-4.1 Mini",
+      "context_window": 1047576,
+      "max_output": 32768,
+      "input_price_per_m": 0.4,
+      "output_price_per_m": 1.6,
+      "capabilities": ["chat", "tools", "vision"],
+      "tags": ["general", "fast"]
+    },
+    {
+      "id": "claude-sonnet-4-5",
+      "provider": "anthropic",
+      "display_name": "Claude Sonnet 4.5",
+      "context_window": 200000,
+      "max_output": 64000,
+      "input_price_per_m": 3.0,
+      "output_price_per_m": 15.0,
+      "capabilities": ["chat", "tools", "vision"],
+      "tags": ["general", "flagship"]
+    },
+    {
+      "id": "claude-haiku-4-5",
+      "provider": "anthropic",
+      "display_name": "Claude Haiku 4.5",
+      "context_window": 200000,
+      "max_output": 32000,
+      "input_price_per_m": 1.0,
+      "output_price_per_m": 5.0,
+      "capabilities": ["chat", "tools"],
+      "tags": ["general", "fast"]
+    },
+    {
+      "id": "deepseek-chat",
+      "provider": "deepseek",
+      "display_name": "DeepSeek Chat",
+      "context_window": 128000,
+      "max_output": 8192,
+      "input_price_per_m": 0.27,
+      "output_price_per_m": 1.1,
+      "capabilities": ["chat", "tools"],
+      "tags": ["general", "cost-effective"]
+    },
+    {
+      "id": "deepseek-reasoner",
+      "provider": "deepseek",
+      "display_name": "DeepSeek Reasoner",
+      "context_window": 128000,
+      "max_output": 64000,
+      "input_price_per_m": 0.55,
+      "output_price_per_m": 2.19,
+      "capabilities": ["chat", "reasoning"],
+      "tags": ["reasoning", "cost-effective"]
+    },
+    {
+      "id": "qwen2.5:7b",
+      "provider": "ollama",
+      "display_name": "Qwen2.5 7B",
+      "context_window": 32768,
+      "max_output": 8192,
+      "input_price_per_m": 0,
+      "output_price_per_m": 0,
+      "capabilities": ["chat"],
+      "tags": ["local", "offline"]
+    }
+  ],
+  "aliases": {
+    "default": "gpt-4.1",
+    "smart": "default",
+    "fast": "gpt-4.1-mini",
+    "claude": "claude-sonnet-4-5",
+    "deepseek": "deepseek-chat",
+    "local": "qwen2.5:7b"
+  },
+  "roles": {
+    "main": {
+      "name": "主对话",
+      "model": "default",
+      "fallbacks": ["claude", "deepseek"],
+      "temperature": 0.7,
+      "description": "日常对话、工具调用与代码问答的默认模型"
+    },
+    "summarize": {
+      "name": "会话摘要",
+      "model": "fast",
+      "fallbacks": ["local"],
+      "temperature": 0.3,
+      "description": "压缩历史上下文、生成会话标题与摘要"
+    },
+    "plan": {
+      "name": "任务规划",
+      "model": "smart",
+      "fallbacks": ["claude", "deepseek"],
+      "temperature": 0.5,
+      "description": "拆解复杂任务、制定执行步骤"
+    },
+    "eval": {
+      "name": "结果评估",
+      "model": "deepseek",
+      "fallbacks": ["fast"],
+      "temperature": 0.2,
+      "description": "评估压测结果与回答质量"
+    }
+  }
+}

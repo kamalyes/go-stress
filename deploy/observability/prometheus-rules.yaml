@@ -56,3 +56,101 @@ groups:
         annotations:
           summary: "达标线未通过（{{ $labels.metric }} {{ $labels.condition }}）"
           description: "本轮压测不满足 SLO 门禁，CI 会以退出码 99 失败"
+
+  - name: go-stress-observability
+    rules:
+      - alert: GoStressMCPDown
+        # MCP 服务健康度归零：助手与工具调用都会失败
+        expr: go_stress_mcp_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MCP 服务不可用"
+          description: "go_stress_mcp_up 为 0，检查 MCP 服务启动日志与最近一次工具错误"
+
+      - alert: GoStressMCPToolLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, tool) (rate(go_stress_mcp_tool_call_duration_seconds_bucket[5m]))) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCP 工具 P95 延迟超过 5s（{{ $labels.tool }}）"
+          description: "工具执行明显变慢，检查外部依赖、浏览器运行时或节点资源"
+
+      - alert: GoStressMCPToolErrorsHigh
+        expr: |
+          sum by (tool) (rate(go_stress_mcp_tool_calls_total{status="error"}[5m]))
+          / clamp_min(sum by (tool) (rate(go_stress_mcp_tool_calls_total[5m])), 1e-9) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCP 工具错误率超过 20%（{{ $labels.tool }}）"
+          description: "查看助手工具卡片与审计记录定位失败原因"
+
+      - alert: GoStressLLMErrorRateHigh
+        expr: |
+          sum(rate(go_stress_llm_calls_total{status="error"}[5m]))
+          / clamp_min(sum(rate(go_stress_llm_calls_total[5m])), 1e-9) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "模型调用错误率超过 10%"
+          description: "检查模型网关配额、密钥与网络连通性"
+
+      - alert: GoStressLLMLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(go_stress_llm_call_duration_seconds_bucket[5m]))) > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "模型调用 P95 延迟超过 30s"
+          description: "模型响应过慢会拖长助手轮次，检查通道负载与超时配置"
+
+      - alert: GoStressApprovalTimeout
+        expr: increase(go_stress_assistant_approvals_total{decision="timeout"}[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "存在等待审批超时的操作"
+          description: "审批卡片 120s 内无人处理被按拒绝处理，检查审批策略或人工响应时效"
+
+      - alert: GoStressKnowledgeRetrievalFailing
+        expr: |
+          sum(rate(go_stress_knowledge_retrieval_total{status="error"}[5m]))
+          / clamp_min(sum(rate(go_stress_knowledge_retrieval_total[5m])), 1e-9) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "知识检索错误率超过 10%"
+          description: "检查知识库向量化服务与存储可用性"
+
+      - alert: GoStressControlPlane5xxHigh
+        expr: |
+          sum(rate(go_stress_control_http_requests_total{status=~"5.."}[5m]))
+          / clamp_min(sum(rate(go_stress_control_http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "控制面 5xx 比例超过 5%"
+          description: "管理面接口大量失败，检查 Master 日志与依赖组件"
+
+      - alert: GoStressControlPlaneLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, route) (rate(go_stress_control_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "控制面接口 P95 延迟超过 2s（{{ $labels.route }}）"
+          description: "管理面请求变慢，检查磁盘、数据库或上游依赖"

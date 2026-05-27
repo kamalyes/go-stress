@@ -23,6 +23,7 @@ package consolepb
 
 import (
 	context "context"
+	httpbody "google.golang.org/genproto/googleapis/api/httpbody"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
@@ -484,6 +485,10 @@ const (
 	CaseService_SyncCaseAPI_FullMethodName           = "/stress.v1.CaseService/SyncCaseAPI"
 	CaseService_DebugCase_FullMethodName             = "/stress.v1.CaseService/DebugCase"
 	CaseService_SaveCaseFromDebug_FullMethodName     = "/stress.v1.CaseService/SaveCaseFromDebug"
+	CaseService_ListCaseAssets_FullMethodName        = "/stress.v1.CaseService/ListCaseAssets"
+	CaseService_UpdateCaseAsset_FullMethodName       = "/stress.v1.CaseService/UpdateCaseAsset"
+	CaseService_ExportCaseAssets_FullMethodName      = "/stress.v1.CaseService/ExportCaseAssets"
+	CaseService_ImportCaseAssets_FullMethodName      = "/stress.v1.CaseService/ImportCaseAssets"
 )
 
 // CaseServiceClient is the client API for CaseService service.
@@ -600,6 +605,18 @@ type CaseServiceClient interface {
 	// 把调试请求保存为新用例
 	// [EN] Saves a debugged request as a new case
 	SaveCaseFromDebug(ctx context.Context, in *SaveCaseFromDebugRequest, opts ...grpc.CallOption) (*SaveCaseFromDebugResponse, error)
+	// 用例资产台账列表
+	// [EN] Lists case assets with optional filters
+	ListCaseAssets(ctx context.Context, in *ListCaseAssetsRequest, opts ...grpc.CallOption) (*ListCaseAssetsResponse, error)
+	// 更新用例资产属性
+	// [EN] Updates case asset attributes
+	UpdateCaseAsset(ctx context.Context, in *UpdateCaseAssetRequest, opts ...grpc.CallOption) (*UpdateCaseAssetResponse, error)
+	// 导出用例资产 CSV（Excel 兼容，带 BOM）
+	// [EN] Exports case assets as Excel-compatible CSV
+	ExportCaseAssets(ctx context.Context, in *ExportCaseAssetsRequest, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
+	// 导入用例资产 CSV 新建用例
+	// [EN] Imports case assets from CSV and creates cases
+	ImportCaseAssets(ctx context.Context, in *ImportCaseAssetsRequest, opts ...grpc.CallOption) (*ImportCaseAssetsResponse, error)
 }
 
 type caseServiceClient struct {
@@ -950,6 +967,46 @@ func (c *caseServiceClient) SaveCaseFromDebug(ctx context.Context, in *SaveCaseF
 	return out, nil
 }
 
+func (c *caseServiceClient) ListCaseAssets(ctx context.Context, in *ListCaseAssetsRequest, opts ...grpc.CallOption) (*ListCaseAssetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCaseAssetsResponse)
+	err := c.cc.Invoke(ctx, CaseService_ListCaseAssets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *caseServiceClient) UpdateCaseAsset(ctx context.Context, in *UpdateCaseAssetRequest, opts ...grpc.CallOption) (*UpdateCaseAssetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateCaseAssetResponse)
+	err := c.cc.Invoke(ctx, CaseService_UpdateCaseAsset_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *caseServiceClient) ExportCaseAssets(ctx context.Context, in *ExportCaseAssetsRequest, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(httpbody.HttpBody)
+	err := c.cc.Invoke(ctx, CaseService_ExportCaseAssets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *caseServiceClient) ImportCaseAssets(ctx context.Context, in *ImportCaseAssetsRequest, opts ...grpc.CallOption) (*ImportCaseAssetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ImportCaseAssetsResponse)
+	err := c.cc.Invoke(ctx, CaseService_ImportCaseAssets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CaseServiceServer is the server API for CaseService service.
 // All implementations must embed UnimplementedCaseServiceServer
 // for forward compatibility.
@@ -1064,6 +1121,18 @@ type CaseServiceServer interface {
 	// 把调试请求保存为新用例
 	// [EN] Saves a debugged request as a new case
 	SaveCaseFromDebug(context.Context, *SaveCaseFromDebugRequest) (*SaveCaseFromDebugResponse, error)
+	// 用例资产台账列表
+	// [EN] Lists case assets with optional filters
+	ListCaseAssets(context.Context, *ListCaseAssetsRequest) (*ListCaseAssetsResponse, error)
+	// 更新用例资产属性
+	// [EN] Updates case asset attributes
+	UpdateCaseAsset(context.Context, *UpdateCaseAssetRequest) (*UpdateCaseAssetResponse, error)
+	// 导出用例资产 CSV（Excel 兼容，带 BOM）
+	// [EN] Exports case assets as Excel-compatible CSV
+	ExportCaseAssets(context.Context, *ExportCaseAssetsRequest) (*httpbody.HttpBody, error)
+	// 导入用例资产 CSV 新建用例
+	// [EN] Imports case assets from CSV and creates cases
+	ImportCaseAssets(context.Context, *ImportCaseAssetsRequest) (*ImportCaseAssetsResponse, error)
 	mustEmbedUnimplementedCaseServiceServer()
 }
 
@@ -1175,6 +1244,18 @@ func (UnimplementedCaseServiceServer) DebugCase(context.Context, *DebugCaseReque
 }
 func (UnimplementedCaseServiceServer) SaveCaseFromDebug(context.Context, *SaveCaseFromDebugRequest) (*SaveCaseFromDebugResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveCaseFromDebug not implemented")
+}
+func (UnimplementedCaseServiceServer) ListCaseAssets(context.Context, *ListCaseAssetsRequest) (*ListCaseAssetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCaseAssets not implemented")
+}
+func (UnimplementedCaseServiceServer) UpdateCaseAsset(context.Context, *UpdateCaseAssetRequest) (*UpdateCaseAssetResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCaseAsset not implemented")
+}
+func (UnimplementedCaseServiceServer) ExportCaseAssets(context.Context, *ExportCaseAssetsRequest) (*httpbody.HttpBody, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportCaseAssets not implemented")
+}
+func (UnimplementedCaseServiceServer) ImportCaseAssets(context.Context, *ImportCaseAssetsRequest) (*ImportCaseAssetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportCaseAssets not implemented")
 }
 func (UnimplementedCaseServiceServer) mustEmbedUnimplementedCaseServiceServer() {}
 func (UnimplementedCaseServiceServer) testEmbeddedByValue()                     {}
@@ -1809,6 +1890,78 @@ func _CaseService_SaveCaseFromDebug_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CaseService_ListCaseAssets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCaseAssetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseServiceServer).ListCaseAssets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseService_ListCaseAssets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseServiceServer).ListCaseAssets(ctx, req.(*ListCaseAssetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CaseService_UpdateCaseAsset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCaseAssetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseServiceServer).UpdateCaseAsset(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseService_UpdateCaseAsset_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseServiceServer).UpdateCaseAsset(ctx, req.(*UpdateCaseAssetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CaseService_ExportCaseAssets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportCaseAssetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseServiceServer).ExportCaseAssets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseService_ExportCaseAssets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseServiceServer).ExportCaseAssets(ctx, req.(*ExportCaseAssetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CaseService_ImportCaseAssets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ImportCaseAssetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseServiceServer).ImportCaseAssets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseService_ImportCaseAssets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseServiceServer).ImportCaseAssets(ctx, req.(*ImportCaseAssetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CaseService_ServiceDesc is the grpc.ServiceDesc for CaseService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1951,6 +2104,22 @@ var CaseService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SaveCaseFromDebug",
 			Handler:    _CaseService_SaveCaseFromDebug_Handler,
+		},
+		{
+			MethodName: "ListCaseAssets",
+			Handler:    _CaseService_ListCaseAssets_Handler,
+		},
+		{
+			MethodName: "UpdateCaseAsset",
+			Handler:    _CaseService_UpdateCaseAsset_Handler,
+		},
+		{
+			MethodName: "ExportCaseAssets",
+			Handler:    _CaseService_ExportCaseAssets_Handler,
+		},
+		{
+			MethodName: "ImportCaseAssets",
+			Handler:    _CaseService_ImportCaseAssets_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -2324,13 +2493,14 @@ var ApiDefService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	PlanService_ListPlans_FullMethodName  = "/stress.v1.PlanService/ListPlans"
-	PlanService_CreatePlan_FullMethodName = "/stress.v1.PlanService/CreatePlan"
-	PlanService_GetPlan_FullMethodName    = "/stress.v1.PlanService/GetPlan"
-	PlanService_UpdatePlan_FullMethodName = "/stress.v1.PlanService/UpdatePlan"
-	PlanService_DeletePlan_FullMethodName = "/stress.v1.PlanService/DeletePlan"
-	PlanService_RunPlan_FullMethodName    = "/stress.v1.PlanService/RunPlan"
-	PlanService_StopPlan_FullMethodName   = "/stress.v1.PlanService/StopPlan"
+	PlanService_ListPlans_FullMethodName    = "/stress.v1.PlanService/ListPlans"
+	PlanService_CreatePlan_FullMethodName   = "/stress.v1.PlanService/CreatePlan"
+	PlanService_GetPlan_FullMethodName      = "/stress.v1.PlanService/GetPlan"
+	PlanService_UpdatePlan_FullMethodName   = "/stress.v1.PlanService/UpdatePlan"
+	PlanService_DeletePlan_FullMethodName   = "/stress.v1.PlanService/DeletePlan"
+	PlanService_RunPlan_FullMethodName      = "/stress.v1.PlanService/RunPlan"
+	PlanService_StopPlan_FullMethodName     = "/stress.v1.PlanService/StopPlan"
+	PlanService_GetPlanTrend_FullMethodName = "/stress.v1.PlanService/GetPlanTrend"
 )
 
 // PlanServiceClient is the client API for PlanService service.
@@ -2362,6 +2532,9 @@ type PlanServiceClient interface {
 	// 停止正在运行的实例
 	// [EN] Stops a running plan
 	StopPlan(ctx context.Context, in *StopPlanRequest, opts ...grpc.CallOption) (*StopPlanResponse, error)
+	// 计划运行趋势：最近任务的成功率、QPS、p95 与失败原因
+	// [EN] Recent run trend of a plan: success rate, QPS, p95 and top errors
+	GetPlanTrend(ctx context.Context, in *GetPlanTrendRequest, opts ...grpc.CallOption) (*GetPlanTrendResponse, error)
 }
 
 type planServiceClient struct {
@@ -2442,6 +2615,16 @@ func (c *planServiceClient) StopPlan(ctx context.Context, in *StopPlanRequest, o
 	return out, nil
 }
 
+func (c *planServiceClient) GetPlanTrend(ctx context.Context, in *GetPlanTrendRequest, opts ...grpc.CallOption) (*GetPlanTrendResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPlanTrendResponse)
+	err := c.cc.Invoke(ctx, PlanService_GetPlanTrend_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PlanServiceServer is the server API for PlanService service.
 // All implementations must embed UnimplementedPlanServiceServer
 // for forward compatibility.
@@ -2471,6 +2654,9 @@ type PlanServiceServer interface {
 	// 停止正在运行的实例
 	// [EN] Stops a running plan
 	StopPlan(context.Context, *StopPlanRequest) (*StopPlanResponse, error)
+	// 计划运行趋势：最近任务的成功率、QPS、p95 与失败原因
+	// [EN] Recent run trend of a plan: success rate, QPS, p95 and top errors
+	GetPlanTrend(context.Context, *GetPlanTrendRequest) (*GetPlanTrendResponse, error)
 	mustEmbedUnimplementedPlanServiceServer()
 }
 
@@ -2501,6 +2687,9 @@ func (UnimplementedPlanServiceServer) RunPlan(context.Context, *RunPlanRequest) 
 }
 func (UnimplementedPlanServiceServer) StopPlan(context.Context, *StopPlanRequest) (*StopPlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StopPlan not implemented")
+}
+func (UnimplementedPlanServiceServer) GetPlanTrend(context.Context, *GetPlanTrendRequest) (*GetPlanTrendResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPlanTrend not implemented")
 }
 func (UnimplementedPlanServiceServer) mustEmbedUnimplementedPlanServiceServer() {}
 func (UnimplementedPlanServiceServer) testEmbeddedByValue()                     {}
@@ -2649,6 +2838,24 @@ func _PlanService_StopPlan_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PlanService_GetPlanTrend_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPlanTrendRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlanServiceServer).GetPlanTrend(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PlanService_GetPlanTrend_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlanServiceServer).GetPlanTrend(ctx, req.(*GetPlanTrendRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PlanService_ServiceDesc is the grpc.ServiceDesc for PlanService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2683,6 +2890,10 @@ var PlanService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StopPlan",
 			Handler:    _PlanService_StopPlan_Handler,
+		},
+		{
+			MethodName: "GetPlanTrend",
+			Handler:    _PlanService_GetPlanTrend_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -4075,6 +4286,1800 @@ var FlowService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "FlowCompile",
 			Handler:    _FlowService_FlowCompile_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	AuthService_AuthVerify_FullMethodName = "/stress.v1.AuthService/AuthVerify"
+	AuthService_AuthLogin_FullMethodName  = "/stress.v1.AuthService/AuthLogin"
+	AuthService_AuthLogout_FullMethodName = "/stress.v1.AuthService/AuthLogout"
+)
+
+// AuthServiceClient is the client API for AuthService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # AuthService 单令牌鉴权：校验当前请求、登录换取 Cookie 与退出
+//
+// [EN] Single-token auth: verify the current request, exchange a token for a cookie and log out.
+type AuthServiceClient interface {
+	// 校验当前请求是否已通过鉴权
+	// [EN] Verifies whether the current request is authenticated
+	AuthVerify(ctx context.Context, in *AuthVerifyRequest, opts ...grpc.CallOption) (*AuthVerifyResponse, error)
+	// 用访问令牌换取 HttpOnly Cookie
+	// [EN] Exchanges an access token for an HttpOnly session cookie
+	AuthLogin(ctx context.Context, in *AuthLoginRequest, opts ...grpc.CallOption) (*AuthLoginResponse, error)
+	// 清除登录 Cookie
+	// [EN] Clears the login cookie
+	AuthLogout(ctx context.Context, in *AuthLogoutRequest, opts ...grpc.CallOption) (*AuthLogoutResponse, error)
+}
+
+type authServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewAuthServiceClient(cc grpc.ClientConnInterface) AuthServiceClient {
+	return &authServiceClient{cc}
+}
+
+func (c *authServiceClient) AuthVerify(ctx context.Context, in *AuthVerifyRequest, opts ...grpc.CallOption) (*AuthVerifyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuthVerifyResponse)
+	err := c.cc.Invoke(ctx, AuthService_AuthVerify_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) AuthLogin(ctx context.Context, in *AuthLoginRequest, opts ...grpc.CallOption) (*AuthLoginResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuthLoginResponse)
+	err := c.cc.Invoke(ctx, AuthService_AuthLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) AuthLogout(ctx context.Context, in *AuthLogoutRequest, opts ...grpc.CallOption) (*AuthLogoutResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuthLogoutResponse)
+	err := c.cc.Invoke(ctx, AuthService_AuthLogout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AuthServiceServer is the server API for AuthService service.
+// All implementations must embed UnimplementedAuthServiceServer
+// for forward compatibility.
+//
+// # AuthService 单令牌鉴权：校验当前请求、登录换取 Cookie 与退出
+//
+// [EN] Single-token auth: verify the current request, exchange a token for a cookie and log out.
+type AuthServiceServer interface {
+	// 校验当前请求是否已通过鉴权
+	// [EN] Verifies whether the current request is authenticated
+	AuthVerify(context.Context, *AuthVerifyRequest) (*AuthVerifyResponse, error)
+	// 用访问令牌换取 HttpOnly Cookie
+	// [EN] Exchanges an access token for an HttpOnly session cookie
+	AuthLogin(context.Context, *AuthLoginRequest) (*AuthLoginResponse, error)
+	// 清除登录 Cookie
+	// [EN] Clears the login cookie
+	AuthLogout(context.Context, *AuthLogoutRequest) (*AuthLogoutResponse, error)
+	mustEmbedUnimplementedAuthServiceServer()
+}
+
+// UnimplementedAuthServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedAuthServiceServer struct{}
+
+func (UnimplementedAuthServiceServer) AuthVerify(context.Context, *AuthVerifyRequest) (*AuthVerifyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AuthVerify not implemented")
+}
+func (UnimplementedAuthServiceServer) AuthLogin(context.Context, *AuthLoginRequest) (*AuthLoginResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AuthLogin not implemented")
+}
+func (UnimplementedAuthServiceServer) AuthLogout(context.Context, *AuthLogoutRequest) (*AuthLogoutResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AuthLogout not implemented")
+}
+func (UnimplementedAuthServiceServer) mustEmbedUnimplementedAuthServiceServer() {}
+func (UnimplementedAuthServiceServer) testEmbeddedByValue()                     {}
+
+// UnsafeAuthServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to AuthServiceServer will
+// result in compilation errors.
+type UnsafeAuthServiceServer interface {
+	mustEmbedUnimplementedAuthServiceServer()
+}
+
+func RegisterAuthServiceServer(s grpc.ServiceRegistrar, srv AuthServiceServer) {
+	// If the following call panics, it indicates UnimplementedAuthServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&AuthService_ServiceDesc, srv)
+}
+
+func _AuthService_AuthVerify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AuthVerifyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).AuthVerify(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_AuthVerify_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).AuthVerify(ctx, req.(*AuthVerifyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_AuthLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AuthLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).AuthLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_AuthLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).AuthLogin(ctx, req.(*AuthLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_AuthLogout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AuthLogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).AuthLogout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_AuthLogout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).AuthLogout(ctx, req.(*AuthLogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// AuthService_ServiceDesc is the grpc.ServiceDesc for AuthService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var AuthService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.AuthService",
+	HandlerType: (*AuthServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "AuthVerify",
+			Handler:    _AuthService_AuthVerify_Handler,
+		},
+		{
+			MethodName: "AuthLogin",
+			Handler:    _AuthService_AuthLogin_Handler,
+		},
+		{
+			MethodName: "AuthLogout",
+			Handler:    _AuthService_AuthLogout_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	ReportService_ExportReport_FullMethodName   = "/stress.v1.ReportService/ExportReport"
+	ReportService_CompareReports_FullMethodName = "/stress.v1.ReportService/CompareReports"
+)
+
+// ReportServiceClient is the client API for ReportService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ReportService 报告交付：导出 Markdown / docx 与多轮对比
+//
+// [EN] Report delivery: Markdown/docx export and multi-run comparison.
+type ReportServiceClient interface {
+	// 导出交付级报告：md / docx 直接返回文件内容，both 返回下载地址
+	// [EN] Exports a deliverable report: md/docx return file bytes, both returns download URLs
+	ExportReport(ctx context.Context, in *ExportReportRequest, opts ...grpc.CallOption) (*httpbody.HttpBody, error)
+	// 多轮报告对比：指标差异、置信区间与趋势
+	// [EN] Compares multiple runs: metric diffs, confidence intervals and trend
+	CompareReports(ctx context.Context, in *CompareReportsRequest, opts ...grpc.CallOption) (*CompareReportsResponse, error)
+}
+
+type reportServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewReportServiceClient(cc grpc.ClientConnInterface) ReportServiceClient {
+	return &reportServiceClient{cc}
+}
+
+func (c *reportServiceClient) ExportReport(ctx context.Context, in *ExportReportRequest, opts ...grpc.CallOption) (*httpbody.HttpBody, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(httpbody.HttpBody)
+	err := c.cc.Invoke(ctx, ReportService_ExportReport_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *reportServiceClient) CompareReports(ctx context.Context, in *CompareReportsRequest, opts ...grpc.CallOption) (*CompareReportsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CompareReportsResponse)
+	err := c.cc.Invoke(ctx, ReportService_CompareReports_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReportServiceServer is the server API for ReportService service.
+// All implementations must embed UnimplementedReportServiceServer
+// for forward compatibility.
+//
+// ReportService 报告交付：导出 Markdown / docx 与多轮对比
+//
+// [EN] Report delivery: Markdown/docx export and multi-run comparison.
+type ReportServiceServer interface {
+	// 导出交付级报告：md / docx 直接返回文件内容，both 返回下载地址
+	// [EN] Exports a deliverable report: md/docx return file bytes, both returns download URLs
+	ExportReport(context.Context, *ExportReportRequest) (*httpbody.HttpBody, error)
+	// 多轮报告对比：指标差异、置信区间与趋势
+	// [EN] Compares multiple runs: metric diffs, confidence intervals and trend
+	CompareReports(context.Context, *CompareReportsRequest) (*CompareReportsResponse, error)
+	mustEmbedUnimplementedReportServiceServer()
+}
+
+// UnimplementedReportServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedReportServiceServer struct{}
+
+func (UnimplementedReportServiceServer) ExportReport(context.Context, *ExportReportRequest) (*httpbody.HttpBody, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportReport not implemented")
+}
+func (UnimplementedReportServiceServer) CompareReports(context.Context, *CompareReportsRequest) (*CompareReportsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CompareReports not implemented")
+}
+func (UnimplementedReportServiceServer) mustEmbedUnimplementedReportServiceServer() {}
+func (UnimplementedReportServiceServer) testEmbeddedByValue()                       {}
+
+// UnsafeReportServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ReportServiceServer will
+// result in compilation errors.
+type UnsafeReportServiceServer interface {
+	mustEmbedUnimplementedReportServiceServer()
+}
+
+func RegisterReportServiceServer(s grpc.ServiceRegistrar, srv ReportServiceServer) {
+	// If the following call panics, it indicates UnimplementedReportServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ReportService_ServiceDesc, srv)
+}
+
+func _ReportService_ExportReport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportReportRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReportServiceServer).ExportReport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReportService_ExportReport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReportServiceServer).ExportReport(ctx, req.(*ExportReportRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ReportService_CompareReports_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CompareReportsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ReportServiceServer).CompareReports(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ReportService_CompareReports_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ReportServiceServer).CompareReports(ctx, req.(*CompareReportsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ReportService_ServiceDesc is the grpc.ServiceDesc for ReportService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ReportService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.ReportService",
+	HandlerType: (*ReportServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ExportReport",
+			Handler:    _ReportService_ExportReport_Handler,
+		},
+		{
+			MethodName: "CompareReports",
+			Handler:    _ReportService_CompareReports_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	RequirementService_ListRequirements_FullMethodName   = "/stress.v1.RequirementService/ListRequirements"
+	RequirementService_CreateRequirement_FullMethodName  = "/stress.v1.RequirementService/CreateRequirement"
+	RequirementService_GetRequirement_FullMethodName     = "/stress.v1.RequirementService/GetRequirement"
+	RequirementService_DeleteRequirement_FullMethodName  = "/stress.v1.RequirementService/DeleteRequirement"
+	RequirementService_ConvertRequirement_FullMethodName = "/stress.v1.RequirementService/ConvertRequirement"
+)
+
+// RequirementServiceClient is the client API for RequirementService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # RequirementService 需求评审：六维评分、测试点、用例草稿与转正式用例
+//
+// [EN] Requirement review: six-dimension scoring, test points, drafts and case conversion.
+type RequirementServiceClient interface {
+	// 评审记录列表
+	// [EN] Lists requirement reviews
+	ListRequirements(ctx context.Context, in *ListRequirementsRequest, opts ...grpc.CallOption) (*ListRequirementsResponse, error)
+	// 提交需求并评审
+	// [EN] Reviews a requirement and stores the result
+	CreateRequirement(ctx context.Context, in *CreateRequirementRequest, opts ...grpc.CallOption) (*CreateRequirementResponse, error)
+	// 评审详情
+	// [EN] Gets one requirement review
+	GetRequirement(ctx context.Context, in *GetRequirementRequest, opts ...grpc.CallOption) (*GetRequirementResponse, error)
+	// 删除评审记录
+	// [EN] Deletes a requirement review
+	DeleteRequirement(ctx context.Context, in *DeleteRequirementRequest, opts ...grpc.CallOption) (*DeleteRequirementResponse, error)
+	// 草稿转为正式用例
+	// [EN] Converts drafts into formal cases
+	ConvertRequirement(ctx context.Context, in *ConvertRequirementRequest, opts ...grpc.CallOption) (*ConvertRequirementResponse, error)
+}
+
+type requirementServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewRequirementServiceClient(cc grpc.ClientConnInterface) RequirementServiceClient {
+	return &requirementServiceClient{cc}
+}
+
+func (c *requirementServiceClient) ListRequirements(ctx context.Context, in *ListRequirementsRequest, opts ...grpc.CallOption) (*ListRequirementsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRequirementsResponse)
+	err := c.cc.Invoke(ctx, RequirementService_ListRequirements_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *requirementServiceClient) CreateRequirement(ctx context.Context, in *CreateRequirementRequest, opts ...grpc.CallOption) (*CreateRequirementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateRequirementResponse)
+	err := c.cc.Invoke(ctx, RequirementService_CreateRequirement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *requirementServiceClient) GetRequirement(ctx context.Context, in *GetRequirementRequest, opts ...grpc.CallOption) (*GetRequirementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRequirementResponse)
+	err := c.cc.Invoke(ctx, RequirementService_GetRequirement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *requirementServiceClient) DeleteRequirement(ctx context.Context, in *DeleteRequirementRequest, opts ...grpc.CallOption) (*DeleteRequirementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteRequirementResponse)
+	err := c.cc.Invoke(ctx, RequirementService_DeleteRequirement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *requirementServiceClient) ConvertRequirement(ctx context.Context, in *ConvertRequirementRequest, opts ...grpc.CallOption) (*ConvertRequirementResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConvertRequirementResponse)
+	err := c.cc.Invoke(ctx, RequirementService_ConvertRequirement_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RequirementServiceServer is the server API for RequirementService service.
+// All implementations must embed UnimplementedRequirementServiceServer
+// for forward compatibility.
+//
+// # RequirementService 需求评审：六维评分、测试点、用例草稿与转正式用例
+//
+// [EN] Requirement review: six-dimension scoring, test points, drafts and case conversion.
+type RequirementServiceServer interface {
+	// 评审记录列表
+	// [EN] Lists requirement reviews
+	ListRequirements(context.Context, *ListRequirementsRequest) (*ListRequirementsResponse, error)
+	// 提交需求并评审
+	// [EN] Reviews a requirement and stores the result
+	CreateRequirement(context.Context, *CreateRequirementRequest) (*CreateRequirementResponse, error)
+	// 评审详情
+	// [EN] Gets one requirement review
+	GetRequirement(context.Context, *GetRequirementRequest) (*GetRequirementResponse, error)
+	// 删除评审记录
+	// [EN] Deletes a requirement review
+	DeleteRequirement(context.Context, *DeleteRequirementRequest) (*DeleteRequirementResponse, error)
+	// 草稿转为正式用例
+	// [EN] Converts drafts into formal cases
+	ConvertRequirement(context.Context, *ConvertRequirementRequest) (*ConvertRequirementResponse, error)
+	mustEmbedUnimplementedRequirementServiceServer()
+}
+
+// UnimplementedRequirementServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedRequirementServiceServer struct{}
+
+func (UnimplementedRequirementServiceServer) ListRequirements(context.Context, *ListRequirementsRequest) (*ListRequirementsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRequirements not implemented")
+}
+func (UnimplementedRequirementServiceServer) CreateRequirement(context.Context, *CreateRequirementRequest) (*CreateRequirementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateRequirement not implemented")
+}
+func (UnimplementedRequirementServiceServer) GetRequirement(context.Context, *GetRequirementRequest) (*GetRequirementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetRequirement not implemented")
+}
+func (UnimplementedRequirementServiceServer) DeleteRequirement(context.Context, *DeleteRequirementRequest) (*DeleteRequirementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteRequirement not implemented")
+}
+func (UnimplementedRequirementServiceServer) ConvertRequirement(context.Context, *ConvertRequirementRequest) (*ConvertRequirementResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConvertRequirement not implemented")
+}
+func (UnimplementedRequirementServiceServer) mustEmbedUnimplementedRequirementServiceServer() {}
+func (UnimplementedRequirementServiceServer) testEmbeddedByValue()                            {}
+
+// UnsafeRequirementServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to RequirementServiceServer will
+// result in compilation errors.
+type UnsafeRequirementServiceServer interface {
+	mustEmbedUnimplementedRequirementServiceServer()
+}
+
+func RegisterRequirementServiceServer(s grpc.ServiceRegistrar, srv RequirementServiceServer) {
+	// If the following call panics, it indicates UnimplementedRequirementServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&RequirementService_ServiceDesc, srv)
+}
+
+func _RequirementService_ListRequirements_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRequirementsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RequirementServiceServer).ListRequirements(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RequirementService_ListRequirements_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RequirementServiceServer).ListRequirements(ctx, req.(*ListRequirementsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RequirementService_CreateRequirement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateRequirementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RequirementServiceServer).CreateRequirement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RequirementService_CreateRequirement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RequirementServiceServer).CreateRequirement(ctx, req.(*CreateRequirementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RequirementService_GetRequirement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRequirementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RequirementServiceServer).GetRequirement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RequirementService_GetRequirement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RequirementServiceServer).GetRequirement(ctx, req.(*GetRequirementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RequirementService_DeleteRequirement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteRequirementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RequirementServiceServer).DeleteRequirement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RequirementService_DeleteRequirement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RequirementServiceServer).DeleteRequirement(ctx, req.(*DeleteRequirementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RequirementService_ConvertRequirement_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConvertRequirementRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RequirementServiceServer).ConvertRequirement(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RequirementService_ConvertRequirement_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RequirementServiceServer).ConvertRequirement(ctx, req.(*ConvertRequirementRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// RequirementService_ServiceDesc is the grpc.ServiceDesc for RequirementService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var RequirementService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.RequirementService",
+	HandlerType: (*RequirementServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListRequirements",
+			Handler:    _RequirementService_ListRequirements_Handler,
+		},
+		{
+			MethodName: "CreateRequirement",
+			Handler:    _RequirementService_CreateRequirement_Handler,
+		},
+		{
+			MethodName: "GetRequirement",
+			Handler:    _RequirementService_GetRequirement_Handler,
+		},
+		{
+			MethodName: "DeleteRequirement",
+			Handler:    _RequirementService_DeleteRequirement_Handler,
+		},
+		{
+			MethodName: "ConvertRequirement",
+			Handler:    _RequirementService_ConvertRequirement_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	RegressionService_ListRegressions_FullMethodName   = "/stress.v1.RegressionService/ListRegressions"
+	RegressionService_CreateRegressions_FullMethodName = "/stress.v1.RegressionService/CreateRegressions"
+	RegressionService_DeleteRegression_FullMethodName  = "/stress.v1.RegressionService/DeleteRegression"
+	RegressionService_ReplayRegression_FullMethodName  = "/stress.v1.RegressionService/ReplayRegression"
+)
+
+// RegressionServiceClient is the client API for RegressionService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # RegressionService 证据回归库：从报告生成回归规格、列表、删除与单条重放
+//
+// [EN] Evidence regression library: build specs from reports, list, delete and replay.
+type RegressionServiceClient interface {
+	// 回归规格列表
+	// [EN] Lists regression specs
+	ListRegressions(ctx context.Context, in *ListRegressionsRequest, opts ...grpc.CallOption) (*ListRegressionsResponse, error)
+	// 从运行报告生成回归规格或直接保存单条规格
+	// [EN] Builds specs from a run report or saves one spec directly
+	CreateRegressions(ctx context.Context, in *CreateRegressionsRequest, opts ...grpc.CallOption) (*CreateRegressionsResponse, error)
+	// 删除回归规格
+	// [EN] Deletes a regression spec
+	DeleteRegression(ctx context.Context, in *DeleteRegressionRequest, opts ...grpc.CallOption) (*DeleteRegressionResponse, error)
+	// 重放单条回归规格
+	// [EN] Replays one regression spec
+	ReplayRegression(ctx context.Context, in *ReplayRegressionRequest, opts ...grpc.CallOption) (*ReplayRegressionResponse, error)
+}
+
+type regressionServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewRegressionServiceClient(cc grpc.ClientConnInterface) RegressionServiceClient {
+	return &regressionServiceClient{cc}
+}
+
+func (c *regressionServiceClient) ListRegressions(ctx context.Context, in *ListRegressionsRequest, opts ...grpc.CallOption) (*ListRegressionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRegressionsResponse)
+	err := c.cc.Invoke(ctx, RegressionService_ListRegressions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *regressionServiceClient) CreateRegressions(ctx context.Context, in *CreateRegressionsRequest, opts ...grpc.CallOption) (*CreateRegressionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateRegressionsResponse)
+	err := c.cc.Invoke(ctx, RegressionService_CreateRegressions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *regressionServiceClient) DeleteRegression(ctx context.Context, in *DeleteRegressionRequest, opts ...grpc.CallOption) (*DeleteRegressionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteRegressionResponse)
+	err := c.cc.Invoke(ctx, RegressionService_DeleteRegression_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *regressionServiceClient) ReplayRegression(ctx context.Context, in *ReplayRegressionRequest, opts ...grpc.CallOption) (*ReplayRegressionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReplayRegressionResponse)
+	err := c.cc.Invoke(ctx, RegressionService_ReplayRegression_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RegressionServiceServer is the server API for RegressionService service.
+// All implementations must embed UnimplementedRegressionServiceServer
+// for forward compatibility.
+//
+// # RegressionService 证据回归库：从报告生成回归规格、列表、删除与单条重放
+//
+// [EN] Evidence regression library: build specs from reports, list, delete and replay.
+type RegressionServiceServer interface {
+	// 回归规格列表
+	// [EN] Lists regression specs
+	ListRegressions(context.Context, *ListRegressionsRequest) (*ListRegressionsResponse, error)
+	// 从运行报告生成回归规格或直接保存单条规格
+	// [EN] Builds specs from a run report or saves one spec directly
+	CreateRegressions(context.Context, *CreateRegressionsRequest) (*CreateRegressionsResponse, error)
+	// 删除回归规格
+	// [EN] Deletes a regression spec
+	DeleteRegression(context.Context, *DeleteRegressionRequest) (*DeleteRegressionResponse, error)
+	// 重放单条回归规格
+	// [EN] Replays one regression spec
+	ReplayRegression(context.Context, *ReplayRegressionRequest) (*ReplayRegressionResponse, error)
+	mustEmbedUnimplementedRegressionServiceServer()
+}
+
+// UnimplementedRegressionServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedRegressionServiceServer struct{}
+
+func (UnimplementedRegressionServiceServer) ListRegressions(context.Context, *ListRegressionsRequest) (*ListRegressionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRegressions not implemented")
+}
+func (UnimplementedRegressionServiceServer) CreateRegressions(context.Context, *CreateRegressionsRequest) (*CreateRegressionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateRegressions not implemented")
+}
+func (UnimplementedRegressionServiceServer) DeleteRegression(context.Context, *DeleteRegressionRequest) (*DeleteRegressionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteRegression not implemented")
+}
+func (UnimplementedRegressionServiceServer) ReplayRegression(context.Context, *ReplayRegressionRequest) (*ReplayRegressionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReplayRegression not implemented")
+}
+func (UnimplementedRegressionServiceServer) mustEmbedUnimplementedRegressionServiceServer() {}
+func (UnimplementedRegressionServiceServer) testEmbeddedByValue()                           {}
+
+// UnsafeRegressionServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to RegressionServiceServer will
+// result in compilation errors.
+type UnsafeRegressionServiceServer interface {
+	mustEmbedUnimplementedRegressionServiceServer()
+}
+
+func RegisterRegressionServiceServer(s grpc.ServiceRegistrar, srv RegressionServiceServer) {
+	// If the following call panics, it indicates UnimplementedRegressionServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&RegressionService_ServiceDesc, srv)
+}
+
+func _RegressionService_ListRegressions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRegressionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RegressionServiceServer).ListRegressions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RegressionService_ListRegressions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RegressionServiceServer).ListRegressions(ctx, req.(*ListRegressionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RegressionService_CreateRegressions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateRegressionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RegressionServiceServer).CreateRegressions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RegressionService_CreateRegressions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RegressionServiceServer).CreateRegressions(ctx, req.(*CreateRegressionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RegressionService_DeleteRegression_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteRegressionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RegressionServiceServer).DeleteRegression(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RegressionService_DeleteRegression_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RegressionServiceServer).DeleteRegression(ctx, req.(*DeleteRegressionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RegressionService_ReplayRegression_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplayRegressionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RegressionServiceServer).ReplayRegression(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RegressionService_ReplayRegression_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RegressionServiceServer).ReplayRegression(ctx, req.(*ReplayRegressionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// RegressionService_ServiceDesc is the grpc.ServiceDesc for RegressionService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var RegressionService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.RegressionService",
+	HandlerType: (*RegressionServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListRegressions",
+			Handler:    _RegressionService_ListRegressions_Handler,
+		},
+		{
+			MethodName: "CreateRegressions",
+			Handler:    _RegressionService_CreateRegressions_Handler,
+		},
+		{
+			MethodName: "DeleteRegression",
+			Handler:    _RegressionService_DeleteRegression_Handler,
+		},
+		{
+			MethodName: "ReplayRegression",
+			Handler:    _RegressionService_ReplayRegression_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	EgressService_ListEgressReceipts_FullMethodName   = "/stress.v1.EgressService/ListEgressReceipts"
+	EgressService_ValidateEgressPolicy_FullMethodName = "/stress.v1.EgressService/ValidateEgressPolicy"
+	EgressService_TestEgressProxy_FullMethodName      = "/stress.v1.EgressService/TestEgressProxy"
+)
+
+// EgressServiceClient is the client API for EgressService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # EgressService 出口治理：回执查询、策略校验与代理探测
+//
+// [EN] Egress governance: receipts, policy validation and proxy probing.
+type EgressServiceClient interface {
+	// 最近出口回执
+	// [EN] Lists recent egress receipts
+	ListEgressReceipts(ctx context.Context, in *ListEgressReceiptsRequest, opts ...grpc.CallOption) (*ListEgressReceiptsResponse, error)
+	// 校验出口策略
+	// [EN] Validates an egress policy
+	ValidateEgressPolicy(ctx context.Context, in *EgressConfig, opts ...grpc.CallOption) (*EgressValidationResponse, error)
+	// 探测代理连通性
+	// [EN] Probes proxy connectivity
+	TestEgressProxy(ctx context.Context, in *TestEgressProxyRequest, opts ...grpc.CallOption) (*EgressValidationResponse, error)
+}
+
+type egressServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewEgressServiceClient(cc grpc.ClientConnInterface) EgressServiceClient {
+	return &egressServiceClient{cc}
+}
+
+func (c *egressServiceClient) ListEgressReceipts(ctx context.Context, in *ListEgressReceiptsRequest, opts ...grpc.CallOption) (*ListEgressReceiptsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEgressReceiptsResponse)
+	err := c.cc.Invoke(ctx, EgressService_ListEgressReceipts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *egressServiceClient) ValidateEgressPolicy(ctx context.Context, in *EgressConfig, opts ...grpc.CallOption) (*EgressValidationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EgressValidationResponse)
+	err := c.cc.Invoke(ctx, EgressService_ValidateEgressPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *egressServiceClient) TestEgressProxy(ctx context.Context, in *TestEgressProxyRequest, opts ...grpc.CallOption) (*EgressValidationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EgressValidationResponse)
+	err := c.cc.Invoke(ctx, EgressService_TestEgressProxy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EgressServiceServer is the server API for EgressService service.
+// All implementations must embed UnimplementedEgressServiceServer
+// for forward compatibility.
+//
+// # EgressService 出口治理：回执查询、策略校验与代理探测
+//
+// [EN] Egress governance: receipts, policy validation and proxy probing.
+type EgressServiceServer interface {
+	// 最近出口回执
+	// [EN] Lists recent egress receipts
+	ListEgressReceipts(context.Context, *ListEgressReceiptsRequest) (*ListEgressReceiptsResponse, error)
+	// 校验出口策略
+	// [EN] Validates an egress policy
+	ValidateEgressPolicy(context.Context, *EgressConfig) (*EgressValidationResponse, error)
+	// 探测代理连通性
+	// [EN] Probes proxy connectivity
+	TestEgressProxy(context.Context, *TestEgressProxyRequest) (*EgressValidationResponse, error)
+	mustEmbedUnimplementedEgressServiceServer()
+}
+
+// UnimplementedEgressServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedEgressServiceServer struct{}
+
+func (UnimplementedEgressServiceServer) ListEgressReceipts(context.Context, *ListEgressReceiptsRequest) (*ListEgressReceiptsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListEgressReceipts not implemented")
+}
+func (UnimplementedEgressServiceServer) ValidateEgressPolicy(context.Context, *EgressConfig) (*EgressValidationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ValidateEgressPolicy not implemented")
+}
+func (UnimplementedEgressServiceServer) TestEgressProxy(context.Context, *TestEgressProxyRequest) (*EgressValidationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TestEgressProxy not implemented")
+}
+func (UnimplementedEgressServiceServer) mustEmbedUnimplementedEgressServiceServer() {}
+func (UnimplementedEgressServiceServer) testEmbeddedByValue()                       {}
+
+// UnsafeEgressServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to EgressServiceServer will
+// result in compilation errors.
+type UnsafeEgressServiceServer interface {
+	mustEmbedUnimplementedEgressServiceServer()
+}
+
+func RegisterEgressServiceServer(s grpc.ServiceRegistrar, srv EgressServiceServer) {
+	// If the following call panics, it indicates UnimplementedEgressServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&EgressService_ServiceDesc, srv)
+}
+
+func _EgressService_ListEgressReceipts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEgressReceiptsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EgressServiceServer).ListEgressReceipts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EgressService_ListEgressReceipts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EgressServiceServer).ListEgressReceipts(ctx, req.(*ListEgressReceiptsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EgressService_ValidateEgressPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EgressConfig)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EgressServiceServer).ValidateEgressPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EgressService_ValidateEgressPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EgressServiceServer).ValidateEgressPolicy(ctx, req.(*EgressConfig))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _EgressService_TestEgressProxy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TestEgressProxyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EgressServiceServer).TestEgressProxy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EgressService_TestEgressProxy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EgressServiceServer).TestEgressProxy(ctx, req.(*TestEgressProxyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// EgressService_ServiceDesc is the grpc.ServiceDesc for EgressService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var EgressService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.EgressService",
+	HandlerType: (*EgressServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListEgressReceipts",
+			Handler:    _EgressService_ListEgressReceipts_Handler,
+		},
+		{
+			MethodName: "ValidateEgressPolicy",
+			Handler:    _EgressService_ValidateEgressPolicy_Handler,
+		},
+		{
+			MethodName: "TestEgressProxy",
+			Handler:    _EgressService_TestEgressProxy_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	GraphService_GetAssetGraph_FullMethodName = "/stress.v1.GraphService/GetAssetGraph"
+)
+
+// GraphServiceClient is the client API for GraphService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # GraphService 接口资产图与执行链路图
+//
+// [EN] Asset graph and execution-chain graph.
+type GraphServiceClient interface {
+	// 读取接口资产图
+	// [EN] Returns the asset and execution-chain graph
+	GetAssetGraph(ctx context.Context, in *GetAssetGraphRequest, opts ...grpc.CallOption) (*AssetGraph, error)
+}
+
+type graphServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewGraphServiceClient(cc grpc.ClientConnInterface) GraphServiceClient {
+	return &graphServiceClient{cc}
+}
+
+func (c *graphServiceClient) GetAssetGraph(ctx context.Context, in *GetAssetGraphRequest, opts ...grpc.CallOption) (*AssetGraph, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AssetGraph)
+	err := c.cc.Invoke(ctx, GraphService_GetAssetGraph_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GraphServiceServer is the server API for GraphService service.
+// All implementations must embed UnimplementedGraphServiceServer
+// for forward compatibility.
+//
+// # GraphService 接口资产图与执行链路图
+//
+// [EN] Asset graph and execution-chain graph.
+type GraphServiceServer interface {
+	// 读取接口资产图
+	// [EN] Returns the asset and execution-chain graph
+	GetAssetGraph(context.Context, *GetAssetGraphRequest) (*AssetGraph, error)
+	mustEmbedUnimplementedGraphServiceServer()
+}
+
+// UnimplementedGraphServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedGraphServiceServer struct{}
+
+func (UnimplementedGraphServiceServer) GetAssetGraph(context.Context, *GetAssetGraphRequest) (*AssetGraph, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAssetGraph not implemented")
+}
+func (UnimplementedGraphServiceServer) mustEmbedUnimplementedGraphServiceServer() {}
+func (UnimplementedGraphServiceServer) testEmbeddedByValue()                      {}
+
+// UnsafeGraphServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to GraphServiceServer will
+// result in compilation errors.
+type UnsafeGraphServiceServer interface {
+	mustEmbedUnimplementedGraphServiceServer()
+}
+
+func RegisterGraphServiceServer(s grpc.ServiceRegistrar, srv GraphServiceServer) {
+	// If the following call panics, it indicates UnimplementedGraphServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&GraphService_ServiceDesc, srv)
+}
+
+func _GraphService_GetAssetGraph_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAssetGraphRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GraphServiceServer).GetAssetGraph(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GraphService_GetAssetGraph_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GraphServiceServer).GetAssetGraph(ctx, req.(*GetAssetGraphRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// GraphService_ServiceDesc is the grpc.ServiceDesc for GraphService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var GraphService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.GraphService",
+	HandlerType: (*GraphServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetAssetGraph",
+			Handler:    _GraphService_GetAssetGraph_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	ResilienceService_ListResilienceCheckpoints_FullMethodName  = "/stress.v1.ResilienceService/ListResilienceCheckpoints"
+	ResilienceService_SaveResilienceCheckpoint_FullMethodName   = "/stress.v1.ResilienceService/SaveResilienceCheckpoint"
+	ResilienceService_DeleteResilienceCheckpoint_FullMethodName = "/stress.v1.ResilienceService/DeleteResilienceCheckpoint"
+	ResilienceService_ValidateResiliencePolicy_FullMethodName   = "/stress.v1.ResilienceService/ValidateResiliencePolicy"
+	ResilienceService_DecideResilienceResume_FullMethodName     = "/stress.v1.ResilienceService/DecideResilienceResume"
+)
+
+// ResilienceServiceClient is the client API for ResilienceService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # ResilienceService 长稳韧性：断点管理、策略校验与续压决策
+//
+// [EN] Long-running resilience: checkpoints, policy validation and resume decision.
+type ResilienceServiceClient interface {
+	// 断点列表
+	// [EN] Lists checkpoints
+	ListResilienceCheckpoints(ctx context.Context, in *ListResilienceCheckpointsRequest, opts ...grpc.CallOption) (*ListResilienceCheckpointsResponse, error)
+	// 保存断点快照
+	// [EN] Saves a checkpoint snapshot
+	SaveResilienceCheckpoint(ctx context.Context, in *ResilienceCheckpoint, opts ...grpc.CallOption) (*SaveResilienceCheckpointResponse, error)
+	// 删除断点
+	// [EN] Deletes a checkpoint
+	DeleteResilienceCheckpoint(ctx context.Context, in *DeleteResilienceCheckpointRequest, opts ...grpc.CallOption) (*DeleteResilienceCheckpointResponse, error)
+	// 校验长稳策略
+	// [EN] Validates a resilience policy
+	ValidateResiliencePolicy(ctx context.Context, in *ResiliencePolicy, opts ...grpc.CallOption) (*ResilienceValidationResponse, error)
+	// 续压决策
+	// [EN] Decides whether a checkpoint should resume
+	DecideResilienceResume(ctx context.Context, in *DecideResilienceResumeRequest, opts ...grpc.CallOption) (*DecideResilienceResumeResponse, error)
+}
+
+type resilienceServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewResilienceServiceClient(cc grpc.ClientConnInterface) ResilienceServiceClient {
+	return &resilienceServiceClient{cc}
+}
+
+func (c *resilienceServiceClient) ListResilienceCheckpoints(ctx context.Context, in *ListResilienceCheckpointsRequest, opts ...grpc.CallOption) (*ListResilienceCheckpointsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListResilienceCheckpointsResponse)
+	err := c.cc.Invoke(ctx, ResilienceService_ListResilienceCheckpoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *resilienceServiceClient) SaveResilienceCheckpoint(ctx context.Context, in *ResilienceCheckpoint, opts ...grpc.CallOption) (*SaveResilienceCheckpointResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SaveResilienceCheckpointResponse)
+	err := c.cc.Invoke(ctx, ResilienceService_SaveResilienceCheckpoint_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *resilienceServiceClient) DeleteResilienceCheckpoint(ctx context.Context, in *DeleteResilienceCheckpointRequest, opts ...grpc.CallOption) (*DeleteResilienceCheckpointResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteResilienceCheckpointResponse)
+	err := c.cc.Invoke(ctx, ResilienceService_DeleteResilienceCheckpoint_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *resilienceServiceClient) ValidateResiliencePolicy(ctx context.Context, in *ResiliencePolicy, opts ...grpc.CallOption) (*ResilienceValidationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResilienceValidationResponse)
+	err := c.cc.Invoke(ctx, ResilienceService_ValidateResiliencePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *resilienceServiceClient) DecideResilienceResume(ctx context.Context, in *DecideResilienceResumeRequest, opts ...grpc.CallOption) (*DecideResilienceResumeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DecideResilienceResumeResponse)
+	err := c.cc.Invoke(ctx, ResilienceService_DecideResilienceResume_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ResilienceServiceServer is the server API for ResilienceService service.
+// All implementations must embed UnimplementedResilienceServiceServer
+// for forward compatibility.
+//
+// # ResilienceService 长稳韧性：断点管理、策略校验与续压决策
+//
+// [EN] Long-running resilience: checkpoints, policy validation and resume decision.
+type ResilienceServiceServer interface {
+	// 断点列表
+	// [EN] Lists checkpoints
+	ListResilienceCheckpoints(context.Context, *ListResilienceCheckpointsRequest) (*ListResilienceCheckpointsResponse, error)
+	// 保存断点快照
+	// [EN] Saves a checkpoint snapshot
+	SaveResilienceCheckpoint(context.Context, *ResilienceCheckpoint) (*SaveResilienceCheckpointResponse, error)
+	// 删除断点
+	// [EN] Deletes a checkpoint
+	DeleteResilienceCheckpoint(context.Context, *DeleteResilienceCheckpointRequest) (*DeleteResilienceCheckpointResponse, error)
+	// 校验长稳策略
+	// [EN] Validates a resilience policy
+	ValidateResiliencePolicy(context.Context, *ResiliencePolicy) (*ResilienceValidationResponse, error)
+	// 续压决策
+	// [EN] Decides whether a checkpoint should resume
+	DecideResilienceResume(context.Context, *DecideResilienceResumeRequest) (*DecideResilienceResumeResponse, error)
+	mustEmbedUnimplementedResilienceServiceServer()
+}
+
+// UnimplementedResilienceServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedResilienceServiceServer struct{}
+
+func (UnimplementedResilienceServiceServer) ListResilienceCheckpoints(context.Context, *ListResilienceCheckpointsRequest) (*ListResilienceCheckpointsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListResilienceCheckpoints not implemented")
+}
+func (UnimplementedResilienceServiceServer) SaveResilienceCheckpoint(context.Context, *ResilienceCheckpoint) (*SaveResilienceCheckpointResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveResilienceCheckpoint not implemented")
+}
+func (UnimplementedResilienceServiceServer) DeleteResilienceCheckpoint(context.Context, *DeleteResilienceCheckpointRequest) (*DeleteResilienceCheckpointResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteResilienceCheckpoint not implemented")
+}
+func (UnimplementedResilienceServiceServer) ValidateResiliencePolicy(context.Context, *ResiliencePolicy) (*ResilienceValidationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ValidateResiliencePolicy not implemented")
+}
+func (UnimplementedResilienceServiceServer) DecideResilienceResume(context.Context, *DecideResilienceResumeRequest) (*DecideResilienceResumeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DecideResilienceResume not implemented")
+}
+func (UnimplementedResilienceServiceServer) mustEmbedUnimplementedResilienceServiceServer() {}
+func (UnimplementedResilienceServiceServer) testEmbeddedByValue()                           {}
+
+// UnsafeResilienceServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ResilienceServiceServer will
+// result in compilation errors.
+type UnsafeResilienceServiceServer interface {
+	mustEmbedUnimplementedResilienceServiceServer()
+}
+
+func RegisterResilienceServiceServer(s grpc.ServiceRegistrar, srv ResilienceServiceServer) {
+	// If the following call panics, it indicates UnimplementedResilienceServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ResilienceService_ServiceDesc, srv)
+}
+
+func _ResilienceService_ListResilienceCheckpoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListResilienceCheckpointsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ResilienceServiceServer).ListResilienceCheckpoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ResilienceService_ListResilienceCheckpoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ResilienceServiceServer).ListResilienceCheckpoints(ctx, req.(*ListResilienceCheckpointsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ResilienceService_SaveResilienceCheckpoint_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResilienceCheckpoint)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ResilienceServiceServer).SaveResilienceCheckpoint(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ResilienceService_SaveResilienceCheckpoint_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ResilienceServiceServer).SaveResilienceCheckpoint(ctx, req.(*ResilienceCheckpoint))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ResilienceService_DeleteResilienceCheckpoint_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteResilienceCheckpointRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ResilienceServiceServer).DeleteResilienceCheckpoint(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ResilienceService_DeleteResilienceCheckpoint_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ResilienceServiceServer).DeleteResilienceCheckpoint(ctx, req.(*DeleteResilienceCheckpointRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ResilienceService_ValidateResiliencePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResiliencePolicy)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ResilienceServiceServer).ValidateResiliencePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ResilienceService_ValidateResiliencePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ResilienceServiceServer).ValidateResiliencePolicy(ctx, req.(*ResiliencePolicy))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ResilienceService_DecideResilienceResume_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DecideResilienceResumeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ResilienceServiceServer).DecideResilienceResume(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ResilienceService_DecideResilienceResume_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ResilienceServiceServer).DecideResilienceResume(ctx, req.(*DecideResilienceResumeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ResilienceService_ServiceDesc is the grpc.ServiceDesc for ResilienceService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ResilienceService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.ResilienceService",
+	HandlerType: (*ResilienceServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListResilienceCheckpoints",
+			Handler:    _ResilienceService_ListResilienceCheckpoints_Handler,
+		},
+		{
+			MethodName: "SaveResilienceCheckpoint",
+			Handler:    _ResilienceService_SaveResilienceCheckpoint_Handler,
+		},
+		{
+			MethodName: "DeleteResilienceCheckpoint",
+			Handler:    _ResilienceService_DeleteResilienceCheckpoint_Handler,
+		},
+		{
+			MethodName: "ValidateResiliencePolicy",
+			Handler:    _ResilienceService_ValidateResiliencePolicy_Handler,
+		},
+		{
+			MethodName: "DecideResilienceResume",
+			Handler:    _ResilienceService_DecideResilienceResume_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "business.proto",
+}
+
+const (
+	UpdateService_CheckUpdate_FullMethodName          = "/stress.v1.UpdateService/CheckUpdate"
+	UpdateService_ListUpdateRecords_FullMethodName    = "/stress.v1.UpdateService/ListUpdateRecords"
+	UpdateService_ApplyUpdate_FullMethodName          = "/stress.v1.UpdateService/ApplyUpdate"
+	UpdateService_StartUpdateDownload_FullMethodName  = "/stress.v1.UpdateService/StartUpdateDownload"
+	UpdateService_GetUpdateDownload_FullMethodName    = "/stress.v1.UpdateService/GetUpdateDownload"
+	UpdateService_CancelUpdateDownload_FullMethodName = "/stress.v1.UpdateService/CancelUpdateDownload"
+)
+
+// UpdateServiceClient is the client API for UpdateService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// # UpdateService 控制台一键更新：Release 检查、更新记录与校验换装
+//
+// [EN] Console one-click update: release check, update records and verified apply.
+type UpdateServiceClient interface {
+	// 检查更新
+	// [EN] Checks for a newer release
+	CheckUpdate(ctx context.Context, in *CheckUpdateRequest, opts ...grpc.CallOption) (*UpdateCheckResult, error)
+	// 更新记录
+	// [EN] Lists update records
+	ListUpdateRecords(ctx context.Context, in *ListUpdateRecordsRequest, opts ...grpc.CallOption) (*ListUpdateRecordsResponse, error)
+	// 下载校验并原子换装
+	// [EN] Downloads, verifies and applies an update
+	ApplyUpdate(ctx context.Context, in *ApplyUpdateRequest, opts ...grpc.CallOption) (*ApplyUpdateResponse, error)
+	// 非阻塞启动后台下载更新包
+	// [EN] Starts a background update download without blocking the request
+	StartUpdateDownload(ctx context.Context, in *StartUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error)
+	// 查询后台下载状态：页面轮询进度
+	// [EN] Polls the background download status
+	GetUpdateDownload(ctx context.Context, in *GetUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error)
+	// 取消后台下载
+	// [EN] Cancels the background download
+	CancelUpdateDownload(ctx context.Context, in *CancelUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error)
+}
+
+type updateServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewUpdateServiceClient(cc grpc.ClientConnInterface) UpdateServiceClient {
+	return &updateServiceClient{cc}
+}
+
+func (c *updateServiceClient) CheckUpdate(ctx context.Context, in *CheckUpdateRequest, opts ...grpc.CallOption) (*UpdateCheckResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateCheckResult)
+	err := c.cc.Invoke(ctx, UpdateService_CheckUpdate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *updateServiceClient) ListUpdateRecords(ctx context.Context, in *ListUpdateRecordsRequest, opts ...grpc.CallOption) (*ListUpdateRecordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUpdateRecordsResponse)
+	err := c.cc.Invoke(ctx, UpdateService_ListUpdateRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *updateServiceClient) ApplyUpdate(ctx context.Context, in *ApplyUpdateRequest, opts ...grpc.CallOption) (*ApplyUpdateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ApplyUpdateResponse)
+	err := c.cc.Invoke(ctx, UpdateService_ApplyUpdate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *updateServiceClient) StartUpdateDownload(ctx context.Context, in *StartUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateDownloadStatus)
+	err := c.cc.Invoke(ctx, UpdateService_StartUpdateDownload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *updateServiceClient) GetUpdateDownload(ctx context.Context, in *GetUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateDownloadStatus)
+	err := c.cc.Invoke(ctx, UpdateService_GetUpdateDownload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *updateServiceClient) CancelUpdateDownload(ctx context.Context, in *CancelUpdateDownloadRequest, opts ...grpc.CallOption) (*UpdateDownloadStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateDownloadStatus)
+	err := c.cc.Invoke(ctx, UpdateService_CancelUpdateDownload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// UpdateServiceServer is the server API for UpdateService service.
+// All implementations must embed UnimplementedUpdateServiceServer
+// for forward compatibility.
+//
+// # UpdateService 控制台一键更新：Release 检查、更新记录与校验换装
+//
+// [EN] Console one-click update: release check, update records and verified apply.
+type UpdateServiceServer interface {
+	// 检查更新
+	// [EN] Checks for a newer release
+	CheckUpdate(context.Context, *CheckUpdateRequest) (*UpdateCheckResult, error)
+	// 更新记录
+	// [EN] Lists update records
+	ListUpdateRecords(context.Context, *ListUpdateRecordsRequest) (*ListUpdateRecordsResponse, error)
+	// 下载校验并原子换装
+	// [EN] Downloads, verifies and applies an update
+	ApplyUpdate(context.Context, *ApplyUpdateRequest) (*ApplyUpdateResponse, error)
+	// 非阻塞启动后台下载更新包
+	// [EN] Starts a background update download without blocking the request
+	StartUpdateDownload(context.Context, *StartUpdateDownloadRequest) (*UpdateDownloadStatus, error)
+	// 查询后台下载状态：页面轮询进度
+	// [EN] Polls the background download status
+	GetUpdateDownload(context.Context, *GetUpdateDownloadRequest) (*UpdateDownloadStatus, error)
+	// 取消后台下载
+	// [EN] Cancels the background download
+	CancelUpdateDownload(context.Context, *CancelUpdateDownloadRequest) (*UpdateDownloadStatus, error)
+	mustEmbedUnimplementedUpdateServiceServer()
+}
+
+// UnimplementedUpdateServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedUpdateServiceServer struct{}
+
+func (UnimplementedUpdateServiceServer) CheckUpdate(context.Context, *CheckUpdateRequest) (*UpdateCheckResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckUpdate not implemented")
+}
+func (UnimplementedUpdateServiceServer) ListUpdateRecords(context.Context, *ListUpdateRecordsRequest) (*ListUpdateRecordsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListUpdateRecords not implemented")
+}
+func (UnimplementedUpdateServiceServer) ApplyUpdate(context.Context, *ApplyUpdateRequest) (*ApplyUpdateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApplyUpdate not implemented")
+}
+func (UnimplementedUpdateServiceServer) StartUpdateDownload(context.Context, *StartUpdateDownloadRequest) (*UpdateDownloadStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartUpdateDownload not implemented")
+}
+func (UnimplementedUpdateServiceServer) GetUpdateDownload(context.Context, *GetUpdateDownloadRequest) (*UpdateDownloadStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUpdateDownload not implemented")
+}
+func (UnimplementedUpdateServiceServer) CancelUpdateDownload(context.Context, *CancelUpdateDownloadRequest) (*UpdateDownloadStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method CancelUpdateDownload not implemented")
+}
+func (UnimplementedUpdateServiceServer) mustEmbedUnimplementedUpdateServiceServer() {}
+func (UnimplementedUpdateServiceServer) testEmbeddedByValue()                       {}
+
+// UnsafeUpdateServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to UpdateServiceServer will
+// result in compilation errors.
+type UnsafeUpdateServiceServer interface {
+	mustEmbedUnimplementedUpdateServiceServer()
+}
+
+func RegisterUpdateServiceServer(s grpc.ServiceRegistrar, srv UpdateServiceServer) {
+	// If the following call panics, it indicates UnimplementedUpdateServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&UpdateService_ServiceDesc, srv)
+}
+
+func _UpdateService_CheckUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckUpdateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).CheckUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_CheckUpdate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).CheckUpdate(ctx, req.(*CheckUpdateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UpdateService_ListUpdateRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListUpdateRecordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).ListUpdateRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_ListUpdateRecords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).ListUpdateRecords(ctx, req.(*ListUpdateRecordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UpdateService_ApplyUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApplyUpdateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).ApplyUpdate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_ApplyUpdate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).ApplyUpdate(ctx, req.(*ApplyUpdateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UpdateService_StartUpdateDownload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartUpdateDownloadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).StartUpdateDownload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_StartUpdateDownload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).StartUpdateDownload(ctx, req.(*StartUpdateDownloadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UpdateService_GetUpdateDownload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUpdateDownloadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).GetUpdateDownload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_GetUpdateDownload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).GetUpdateDownload(ctx, req.(*GetUpdateDownloadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UpdateService_CancelUpdateDownload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CancelUpdateDownloadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UpdateServiceServer).CancelUpdateDownload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UpdateService_CancelUpdateDownload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UpdateServiceServer).CancelUpdateDownload(ctx, req.(*CancelUpdateDownloadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// UpdateService_ServiceDesc is the grpc.ServiceDesc for UpdateService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var UpdateService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "stress.v1.UpdateService",
+	HandlerType: (*UpdateServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CheckUpdate",
+			Handler:    _UpdateService_CheckUpdate_Handler,
+		},
+		{
+			MethodName: "ListUpdateRecords",
+			Handler:    _UpdateService_ListUpdateRecords_Handler,
+		},
+		{
+			MethodName: "ApplyUpdate",
+			Handler:    _UpdateService_ApplyUpdate_Handler,
+		},
+		{
+			MethodName: "StartUpdateDownload",
+			Handler:    _UpdateService_StartUpdateDownload_Handler,
+		},
+		{
+			MethodName: "GetUpdateDownload",
+			Handler:    _UpdateService_GetUpdateDownload_Handler,
+		},
+		{
+			MethodName: "CancelUpdateDownload",
+			Handler:    _UpdateService_CancelUpdateDownload_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

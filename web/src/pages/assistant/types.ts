@@ -1,4 +1,4 @@
-import type { AssistantUsage } from '@/lib/api'
+import type { AssistantContextInfo, AssistantGoal, AssistantHeal, AssistantUsage } from '@/lib/api'
 
 /** 工具调用状态：运行中 / 成功 / 工具自身报错 */
 export type ToolStatus = 'running' | 'ok' | 'error'
@@ -78,4 +78,10 @@ export interface ChatMessage {
   direct?: boolean
   /** 中途插话：本轮跑到一半补的要求，标记出来便于回看 */
   steering?: boolean
+  /** 目标闸门判定：本轮压测是否达成验收标准 */
+  goal?: AssistantGoal
+  /** 上下文分层状态：历史被压缩时的索引与摘要 */
+  context?: AssistantContextInfo
+  /** 试跑失败自愈：诊断、补丁与确认状态 */
+  heal?: AssistantHeal
 }

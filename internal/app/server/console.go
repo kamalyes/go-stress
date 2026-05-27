@@ -20,6 +20,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/assistant"
 	coreaudit "github.com/kamalyes/go-stress/internal/core/audit"
 	"github.com/kamalyes/go-stress/internal/distributed/master"
+	"github.com/kamalyes/go-stress/internal/infra/observability"
 	"github.com/kamalyes/go-stress/internal/mcp"
 	"github.com/kamalyes/go-stress/internal/server/service"
 )
@@ -63,13 +64,22 @@ func newConsole(m *master.Master, port int, log logger.ILogger, svc *service.Ser
 		hs.assistant.EnableApprovals()
 	}
 
+	// 远程 MCP 工具发现：异步执行，单个服务不可用不影响控制台启动
+	if hs.toolbox != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			hs.toolbox.ReloadRemoteTools(ctx)
+		}()
+	}
+
 	handler, err := hs.buildHandler()
 	if err != nil {
 		return nil, err
 	}
 	hs.server = &http.Server{
 		Addr:    fmt.Sprintf(":%d", port),
-		Handler: hs.corsMiddleware(hs.authMiddleware(hs.logMiddleware(hs.bodyLimitMiddleware(handler)))),
+		Handler: hs.corsMiddleware(observability.HTTPMiddleware(hs.authMiddleware(hs.logMiddleware(hs.bodyLimitMiddleware(handler))))),
 	}
 	return hs, nil
 }

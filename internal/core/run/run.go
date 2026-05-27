@@ -35,17 +35,18 @@ import (
 // 报告要能回答「这是哪份配置、哪个版本、在哪几台机器上跑出来的」，
 // 否则两次结果对不上时只能靠猜
 type RunManifest struct {
-	RunID         string          `json:"run_id"`
-	SpecHash      string          `json:"spec_hash"`
-	BinaryVersion string          `json:"binary_version"`
-	Protocol      string          `json:"protocol"`
-	Target        string          `json:"target"`
-	Concurrency   int             `json:"concurrency"`
-	Slaves        []string        `json:"slaves"`
-	State         proto.TaskState `json:"state"`
-	StartedAt     time.Time       `json:"started_at"`
-	CompletedAt   time.Time       `json:"completed_at"`
-	GeneratedAt   time.Time       `json:"generated_at"`
+	RunID         string                 `json:"run_id"`
+	SpecHash      string                 `json:"spec_hash"`
+	BinaryVersion string                 `json:"binary_version"`
+	Protocol      string                 `json:"protocol"`
+	Target        string                 `json:"target"`
+	Concurrency   int                    `json:"concurrency"`
+	Slaves        []string               `json:"slaves"`
+	State         proto.TaskState        `json:"state"`
+	StartedAt     time.Time              `json:"started_at"`
+	CompletedAt   time.Time              `json:"completed_at"`
+	GeneratedAt   time.Time              `json:"generated_at"`
+	Goal          *statistics.GoalResult `json:"goal,omitempty"`
 }
 
 // runRepository 运行记录的持久化出口
@@ -264,11 +265,16 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 
 	report := buildReportFromStats(stats, task)
 	report.Thresholds = evaluateTaskThresholds(task, report)
+	report.Goal = statistics.BuildGoalResult(report.Thresholds)
 
 	// 产物目录按 taskID 划分：同一个 run 的所有文件都在一处，便于整体打包/清理
 	dir := s.Dir(task.Id)
 	if err := statistics.ExportStaticReport(report, dir); err != nil {
 		return rec, err
+	}
+	// 交付级报告（Markdown + docx）随产物一起落盘：运行详情页可直接下载
+	if _, _, err := statistics.ExportDeliverable(report, dir, statistics.DeliverableOptions{}); err != nil {
+		s.logger.WarnKV("生成交付级报告失败", "task_id", task.Id, "error", err)
 	}
 
 	if len(report.Thresholds) > 0 {
@@ -290,6 +296,7 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 		StartedAt:     firstNonZero(TimeOf(task.StartedAt), TimeOf(stats.TimeRange.GetStart())),
 		CompletedAt:   firstNonZero(TimeOf(task.CompletedAt), TimeOf(stats.TimeRange.GetEnd())),
 		GeneratedAt:   now,
+		Goal:          report.Goal,
 	}
 	if data, err := json.MarshalIndent(manifest, "", "  "); err == nil {
 		if err := os.WriteFile(filepath.Join(dir, statistics.ArtifactManif), data, 0o644); err != nil {

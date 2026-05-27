@@ -14,11 +14,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
 	llmx "github.com/kamalyes/go-llmx"
 	"github.com/kamalyes/go-stress/internal/assistant/agent"
+	"github.com/kamalyes/go-stress/internal/assistant/llm"
 )
 
 // taskToolName 主会话里派生子 agent 的虚拟工具名
@@ -83,13 +85,17 @@ func (s *Service) runSubAgent(ctx context.Context, id, arguments string) (string
 	}
 
 	emit, _ := emitFromContext(ctx)
+	role = s.effectiveRole(role)
+	if role.Model != "" {
+		ctx = llm.WithRole(ctx, role.Model)
+	}
 	result := s.runner.Run(ctx, agent.Request{
 		AgentID: id,
 		Role:    role,
 		Task:    in.Task,
 		Context: in.Context,
 		Model:   model,
-		Tools:   s.tools,
+		Tools:   s.toolsForContext(ctx),
 		Trace:   agentTracer(emit, id, role.Name),
 	})
 	data, err := json.Marshal(result)
@@ -125,12 +131,16 @@ func (s *Service) runExplicitAgent(ctx context.Context, roleName string, turns [
 	}
 
 	id := fmt.Sprintf("agent_%d", s.toolSeq.Add(1))
+	role = s.effectiveRole(role)
+	if role.Model != "" {
+		ctx = llm.WithRole(ctx, role.Model)
+	}
 	result := s.runner.Run(ctx, agent.Request{
 		AgentID: id,
 		Role:    role,
 		Task:    task,
 		Model:   model,
-		Tools:   s.tools,
+		Tools:   s.toolsForContext(ctx),
 		Trace:   agentTracer(emit, id, role.Name),
 	})
 	if strings.TrimSpace(result.Answer) == "" {
@@ -141,6 +151,9 @@ func (s *Service) runExplicitAgent(ctx context.Context, roleName string, turns [
 		emit(Event{Type: "error", Message: message})
 		return nil
 	}
+	// 子 agent 是一次性给出结论，不流式输出；补一条 text 事件让终端与 Web 都能渲染正文
+	// [EN] Sub-agents return a final answer without streaming; emit a text event so both CLI and Web render it.
+	emit(Event{Type: "text", Delta: result.Answer})
 	emit(Event{Type: "done", Answer: result.Answer, Steps: result.Steps, ToolCalls: result.ToolCalls})
 	return nil
 }
@@ -192,23 +205,107 @@ func agentTracer(emit func(Event), agentID, role string) func(agent.TraceEvent) 
 	}
 }
 
-// HandleAgents GET /api/v1/assistant/agents：可用子 agent 角色（输入框角色选择器用）
+// effectiveRole 把角色绑定的技能规则追加进系统提示词：只在角色执行时占用 token
+func (s *Service) effectiveRole(role agent.Role) agent.Role {
+	if len(role.Skills) == 0 || s.skills == nil {
+		return role
+	}
+	var blocks []string
+	for _, name := range role.Skills {
+		if sk, ok := s.skills.Find(name); ok {
+			if block := sk.PromptBlock(); block != "" {
+				blocks = append(blocks, block)
+			}
+		}
+	}
+	if len(blocks) > 0 {
+		role.SystemPrompt += "\n\n" + strings.Join(blocks, "\n\n")
+	}
+	return role
+}
+
+// roleView 角色对外视图：内置标记与新增配置项一并下发
+func roleView(role agent.Role) map[string]any {
+	return map[string]any{
+		"name":            role.Name,
+		"title":           role.Title,
+		"description":     role.Description,
+		"system_prompt":   role.SystemPrompt,
+		"tools":           role.Tools,
+		"model":           role.Model,
+		"skills":          role.Skills,
+		"max_steps":       role.MaxSteps,
+		"timeout_seconds": role.TimeoutSeconds,
+		"token_budget":    role.TokenBudget,
+		"builtin":         role.Builtin,
+	}
+}
+
+// HandleAgents GET 列表 / POST 新增或更新 / DELETE 删除；POST 带 copy_from 时按复制处理
+//
+// 内置角色可修改、可复制但不可删除；未知高风险动作仍然走审批策略兜底
+//
+// [EN] Lists, upserts or deletes sub-agent roles; POST with copy_from clones a role.
 func (s *Service) HandleAgents(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET"})
-		return
+	switch r.Method {
+	case http.MethodGet:
+		list := s.agents.List()
+		out := make([]map[string]any, 0, len(list))
+		for _, role := range list {
+			out = append(out, roleView(role))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"agents": out})
+	case http.MethodPost:
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "读取请求体失败: " + err.Error()})
+			return
+		}
+		var input struct {
+			agent.Role
+			CopyFrom string `json:"copy_from"`
+		}
+		if err := json.Unmarshal(body, &input); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体解析失败: " + err.Error()})
+			return
+		}
+		if strings.TrimSpace(input.CopyFrom) != "" {
+			role, err := s.agents.Copy(input.CopyFrom, input.Name)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"agent": roleView(role)})
+			return
+		}
+		role, err := s.agents.Upsert(input.Role)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		s.log.InfoKV("子 agent 角色已保存", "name", role.Name, "builtin", role.Builtin)
+		writeJSON(w, http.StatusOK, map[string]any{"agent": roleView(role)})
+	case http.MethodDelete:
+		name := strings.TrimSpace(r.URL.Query().Get("name"))
+		if name == "" {
+			body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody))
+			if err == nil && len(body) > 0 {
+				var input struct {
+					Name string `json:"name"`
+				}
+				if json.Unmarshal(body, &input) == nil {
+					name = strings.TrimSpace(input.Name)
+				}
+			}
+		}
+		if err := s.agents.Delete(name); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		s.log.InfoKV("子 agent 角色已删除", "name", name)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	default:
+		w.Header().Set("Allow", "GET, POST, DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET / POST / DELETE"})
 	}
-	list := s.agents.List()
-	out := make([]map[string]any, 0, len(list))
-	for _, role := range list {
-		out = append(out, map[string]any{
-			"name":        role.Name,
-			"title":       role.Title,
-			"description": role.Description,
-			"tools":       role.Tools,
-			"max_steps":   role.MaxSteps,
-		})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"agents": out})
 }

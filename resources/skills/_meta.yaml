@@ -1,0 +1,11 @@
+category: skills
+description: 压测场景化操作指引：把常见接口形态与压测目标固化成可复用步骤
+tags:
+  - skill
+  - guide
+files:
+  - name: api-smoke-skill.md
+    description: 单接口冒烟压测步骤：校验 → 试跑 → 放大 → 达标线
+  - name: login-chain-skill.md
+    description: 登录依赖链压测步骤：提取 token、参数化多租户、防串号
+usage: 先按场景关键词检索，读取文件后按步骤调用 stress_validate_config 与 stress_run 执行

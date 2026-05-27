@@ -14,6 +14,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,6 +129,11 @@ func (hs *consoleServer) authMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// 登录与校验接口本身不要求令牌：否则前端无法把令牌换成会话 Cookie
+		if path == "/api/v1/auth/login" || path == "/api/v1/auth/verify" || path == "/api/v1/auth/logout" {
+			next.ServeHTTP(w, r)
+			return
+		}
 
 		provided := extractToken(r)
 		valid := subtle.ConstantTimeCompare([]byte(provided), []byte(token)) == 1
@@ -160,9 +166,17 @@ func (hs *consoleServer) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// extractToken 从请求头取令牌
+// tokenCookieName 登录后写入的会话 Cookie 名
 //
-// [EN] Extracts the API token from request headers.
+// [EN] Name of the session cookie written after login.
+const tokenCookieName = "gs_token"
+
+// extractToken 从请求头或 Cookie 取令牌
+//
+// 支持三种方式：Authorization: Bearer、X-API-Token 与登录后写入的 Cookie；
+// Cookie 让浏览器静态页面与流式请求无需手动带请求头
+//
+// [EN] Extracts the token from Authorization, X-API-Token or the login cookie.
 func extractToken(r *http.Request) string {
 	if v := r.Header.Get("Authorization"); v != "" {
 		if strings.HasPrefix(strings.ToLower(v), "bearer ") {
@@ -170,7 +184,13 @@ func extractToken(r *http.Request) string {
 		}
 		return strings.TrimSpace(v)
 	}
-	return strings.TrimSpace(r.Header.Get("X-API-Token"))
+	if v := strings.TrimSpace(r.Header.Get("X-API-Token")); v != "" {
+		return v
+	}
+	if cookie, err := r.Cookie(tokenCookieName); err == nil {
+		return strings.TrimSpace(cookie.Value)
+	}
+	return ""
 }
 
 // isSameOrigin 浏览器同源请求判定
@@ -194,12 +214,91 @@ func (hs *consoleServer) recordAudit(r *http.Request, allowed bool, reason, acto
 	hs.audit.Add(model.AuditEntry{
 		Time:    time.Now(),
 		Actor:   actor,
-		Action:  r.Method + " " + r.URL.Path,
+		Action:  auditAction(r.Method, r.URL.Path),
 		Target:  strings.TrimPrefix(r.URL.Path, "/api/v1/"),
 		Remote:  r.RemoteAddr,
 		Allowed: allowed,
 		Reason:  reason,
 	})
+}
+
+// auditAction 把请求归类成稳定的审计动作：登录、配置、用例、计划、密钥、审批与更新
+//
+// 归类后的动作不随接口路径调整而漂移，审计检索与展示都按它聚合
+//
+// [EN] Classifies a request into a stable audit action: auth, config, case, plan, secret,
+// [EN] approval or update; unknown paths keep method + path so nothing is lost.
+func auditAction(method, path string) string {
+	path = strings.TrimPrefix(path, "/api/v1")
+	switch {
+	case path == "/auth/login":
+		return "auth.login"
+	case path == "/auth/logout":
+		return "auth.logout"
+	case path == "/auth/verify":
+		return "auth.verify"
+	case strings.HasPrefix(path, "/assistant/approvals"):
+		return "approval.verdict"
+	case strings.HasPrefix(path, "/assistant/settings"),
+		strings.HasPrefix(path, "/assistant/channels"),
+		strings.HasPrefix(path, "/assistant/model"),
+		strings.HasPrefix(path, "/assistant/approval-mode"),
+		strings.HasPrefix(path, "/assistant/approval-policies"),
+		strings.HasPrefix(path, "/assistant/agents"),
+		strings.HasPrefix(path, "/assistant/skills"),
+		strings.HasPrefix(path, "/assistant/knowledge"):
+		return "config.change"
+	case strings.HasPrefix(path, "/cases"), strings.HasPrefix(path, "/assistant/sessions"),
+		strings.HasPrefix(path, "/requirements"), strings.HasPrefix(path, "/regressions"):
+		return "case.change"
+	case strings.HasPrefix(path, "/plans"):
+		return "plan.change"
+	case strings.HasPrefix(path, "/secrets"):
+		return "secret.operation"
+	case strings.HasPrefix(path, "/update"), strings.HasPrefix(path, "/system/update"):
+		return "update.operation"
+	}
+	return method + " " + path
+}
+
+// handleAudit GET /api/v1/audit：查看最近的操作审计，支持按动作前缀与是否放行过滤
+//
+// [EN] Lists recent audit entries with optional action prefix and allowed filters.
+func (hs *consoleServer) handleAudit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		hs.writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET"})
+		return
+	}
+	limit := 100
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if value, err := strconv.Atoi(raw); err == nil && value > 0 {
+			limit = value
+		}
+	}
+	action := strings.TrimSpace(r.URL.Query().Get("action"))
+	allowedFilter := strings.TrimSpace(r.URL.Query().Get("allowed"))
+	entries := hs.audit.List(limit * 4)
+	if entries == nil {
+		entries = []model.AuditEntry{}
+	}
+	filtered := make([]model.AuditEntry, 0, len(entries))
+	for _, entry := range entries {
+		if action != "" && !strings.HasPrefix(entry.Action, action) {
+			continue
+		}
+		if allowedFilter == "true" && !entry.Allowed {
+			continue
+		}
+		if allowedFilter == "false" && entry.Allowed {
+			continue
+		}
+		filtered = append(filtered, entry)
+		if len(filtered) >= limit {
+			break
+		}
+	}
+	hs.writeJSON(w, http.StatusOK, map[string]any{"entries": filtered})
 }
 
 // writeJSON 输出 JSON 响应
