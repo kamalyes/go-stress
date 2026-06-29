@@ -1,0 +1,37 @@
+# 代码生成：pb/ 放源文件，apis/ 放产物
+# go_package 写成 <模块路径>/apis/<域>;<包名>，module= 把模块前缀剥掉，产物才落在 apis/
+# [EN] pb/ holds the sources, apis/ the output. go_package is <module>/apis/<domain>;<pkg>, and
+# [EN] module= strips the module prefix so the output lands in apis/
+version: v2
+
+plugins:
+  - local: protoc-gen-go
+    out: .
+    opt:
+      - module=github.com/kamalyes/go-stress
+  - local: protoc-gen-go-grpc
+    out: .
+    opt:
+      - module=github.com/kamalyes/go-stress
+  # 只给带 google.api.http 的方法生成路由：MasterService / SlaveService 这类东西向接口没有注解，
+  # 不能因为 generate_unbound_methods 被挂到 HTTP 上
+  # [EN] Routes only for methods carrying google.api.http: east-west services such as MasterService and
+  # [EN] SlaveService carry none and must not reach HTTP through generate_unbound_methods
+  - local: protoc-gen-grpc-gateway
+    out: .
+    opt:
+      - module=github.com/kamalyes/go-stress
+  # 产出 pb/<文件>.swagger.yaml，紧挨着它的 proto；只有消息、没有 HTTP 路由的文档会在 make proto 里删掉
+  # json_names_for_fields=false：文档里的字段名与线上 JSON 一致（snake_case），不再是 lowerCamelCase
+  # OpenAPI 3 由 web 的 generate:api 转换（swagger2openapi），前端类型仍然只有这一个来源
+  # [EN] Emits pb/<file>.swagger.yaml next to its proto; documents without HTTP routes are removed by make proto
+  # [EN] json_names_for_fields=false keeps documented field names identical to the wire JSON (snake_case);
+  # [EN] web's generate:api upgrades it to OpenAPI 3, keeping a single type source for the frontend
+  - local: protoc-gen-openapiv2
+    # 产物落在对应的 proto 旁边：模块根是 pb/，所以 out 也指到 pb
+    # [EN] Output sits next to its proto: the module root is pb/, so out points there too
+    out: pb
+    opt:
+      - logtostderr=true
+      - json_names_for_fields=false
+      - output_format=yaml

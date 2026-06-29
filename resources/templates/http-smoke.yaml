@@ -1,0 +1,16 @@
+host: https://api.example.com
+concurrency: 2
+requests: 5
+timeout: 5s
+thresholds:
+  http_req_duration:
+    - p(95)<300
+  http_req_failed:
+    - rate<0.001
+apis:
+  - name: health
+    method: GET
+    path: /api/health
+    verify:
+      - type: STATUS_CODE
+        expect: 200

@@ -1,5 +1,22 @@
 {
     "cSpell.words": [
         "oliveagle"
-    ]
+    ],
+    "// 说明": "Helm 的 templates/*.yaml 是 Go 模板而不是 YAML，交给 YAML 语言服务会报 Block collections 之类的误报；关联到 helm 语言（未装 Helm 插件时按纯文本处理）",
+    "files.associations": {
+        "**/deploy/helm/templates/*.yaml": "helm",
+        "**/deploy/helm/templates/*.tpl": "helm",
+        "**/deploy/helm/templates/NOTES.txt": "helm"
+    },
+    "yaml.validate": true,
+    "// node_modules 说明": "依赖目录 206MB / 1.2 万个 svg，git 已忽略但编辑器仍会索引它；files.exclude 彻底不显示，watcher 与搜索也一并排除",
+    "files.exclude": {
+        "**/node_modules": true
+    },
+    "files.watcherExclude": {
+        "**/node_modules/**": true
+    },
+    "search.exclude": {
+        "**/node_modules": true
+    }
 }

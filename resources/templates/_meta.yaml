@@ -1,0 +1,11 @@
+category: templates
+description: 可直接改 host 与 path 的压测配置模板
+tags:
+  - template
+  - yaml
+files:
+  - name: http-smoke.yaml
+    description: 单接口冒烟模板：并发 2、每并发 5 次、状态码断言与 p95 达标线
+  - name: login-chain.yaml
+    description: 登录 → 取 token → 查询订单 依赖链模板
+usage: 用 stress_read_config 读取模板，替换 host 与 path 后交给 stress_validate_config 校验

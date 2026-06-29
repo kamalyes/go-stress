@@ -1,0 +1,38 @@
+# go-stress 本地压测脚本：JS 动态签名
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+# 逻辑与 lua-sign.yaml 完全一致，只把 engine 换成 js
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 10
+requests: 100
+timeout: 5s
+
+variables:
+  app_secret: "demo-secret"
+
+script:
+  engine: js
+  timeout: 50ms
+  request: |
+    const ts = String(timestamp());
+    const nonce = uuid();
+    req.headers["X-Timestamp"] = ts;
+    req.headers["X-Nonce"] = nonce;
+    // 签名覆盖方法、路径、最终请求体与时间戳：内容一变签名就变
+    const payload = req.method + "\n" + req.url + "\n" + req.body + "\n" + ts;
+    req.headers["X-Sign"] = hmacSHA256(vars.app_secret, payload);
+    vars.last_ts = ts;
+  response: |
+    vars.last_status = String(resp.status);
+    vars.last_cost_ms = resp.duration_ms.toFixed(2);
+    if (resp.status !== 200) {
+      log("非 200 响应: " + resp.status);
+    }
+
+apis:
+  - name: health
+    path: /api/health
+    method: GET
+    verify:
+      - type: STATUS_CODE
+        expect: "200"

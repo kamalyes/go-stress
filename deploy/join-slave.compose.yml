@@ -1,0 +1,29 @@
+# 接入方机器作为 Slave 加入 Master（docker compose 方式）
+#
+#   MASTER_ADDR=192.168.1.10:9090 \
+#   SLAVE_IP=192.168.1.20 \
+#   docker compose -f join-slave.compose.yml up -d
+#
+# 也可以复制 join-slave.env.example 为 join-slave.env，改好后：
+#   docker compose --env-file join-slave.env -f join-slave.compose.yml up -d
+#
+# 关键点：Master 会反向拨号 Slave 的 (SLAVE_IP, SLAVE_PORT)，
+# 所以宿主机端口必须映射，并通过 GO_STRESS_SLAVE_ADVERTISE_PORT 注册出去
+name: go-stress-slave
+
+services:
+  slave:
+    image: ${GO_STRESS_IMAGE:-ghcr.io/kamalyes/go-stress:latest}
+    environment:
+      GO_STRESS_MODE: slave
+      GO_STRESS_MASTER_ADDR: "${MASTER_ADDR:?请设置 MASTER_ADDR=<Master IP>:9090}"
+      GO_STRESS_GRPC_PORT: "9090"
+      GO_STRESS_SLAVE_IP: "${SLAVE_IP:?请设置 SLAVE_IP=<本机内网 IP>}"
+      GO_STRESS_SLAVE_ADVERTISE_PORT: "${SLAVE_PORT:-19090}"
+      GO_STRESS_REGION: "${REGION:-default}"
+      GO_STRESS_MAX_CONCURRENCY: "${MAX_CONCURRENCY:-5}"
+      GO_STRESS_CONN_KEY: "${GO_STRESS_CONN_KEY:-}"
+      GO_STRESS_ABORT_ON_MASTER_LOST: "true"
+    ports:
+      - "${SLAVE_PORT:-19090}:9090"
+    restart: unless-stopped

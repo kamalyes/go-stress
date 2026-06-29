@@ -1,0 +1,783 @@
+﻿syntax = "proto3";  // 指定使用 proto3 语法 | EN Specify to use proto3 syntax
+
+package stress.v1;  // 定义包名，用于区分不同的 proto 文件 | EN Define package name to distinguish different proto files
+
+// 指定生成 Go 代码的包路径和包名
+// 生成的代码会放在仓库根目录的 apis/ 下，包名为 proto
+// | EN Specify the package path and name for generated Go code
+// | EN The generated code is placed in the repository-level apis/ directory with package name "proto"
+option go_package = "github.com/kamalyes/go-stress/apis;proto";
+
+import "google/protobuf/timestamp.proto";
+
+// Agent 状态枚举 | EN Agent state enumeration
+// 定义压测代理（Slave）的运行状态 | EN Define the running state of stress test agent (Slave)
+enum AgentState {
+  AGENT_STATE_UNSPECIFIED = 0;  // 未指定状态（proto3 要求第一个值为 0） | EN Unspecified state (proto3 requires the first value to be 0)
+  AGENT_STATE_IDLE = 1;         // 空闲状态：代理已就绪，等待接收任务 | EN Idle state: Agent is ready and waiting to receive tasks
+  AGENT_STATE_RUNNING = 2;      // 运行中：代理正在执行压测任务 | EN Running: Agent is executing stress test tasks
+  AGENT_STATE_STOPPING = 3;     // 停止中：代理正在停止当前任务 | EN Stopping: Agent is stopping the current task
+  AGENT_STATE_ERROR = 4;        // 错误状态：代理运行出错，无法正常工作 | EN Error: Agent encountered an error and cannot work normally
+  AGENT_STATE_OFFLINE = 5;      // 离线状态：代理与主节点失联 | EN Offline: Agent lost connection with master node
+  AGENT_STATE_BUSY = 6;         // 繁忙：负载高但仍可复用 | EN Busy: high load but still reusable
+  AGENT_STATE_OVERLOADED = 7;   // 过载：不再分配新任务 | EN Overloaded: no new tasks are assigned
+  AGENT_STATE_UNREACHABLE = 8;  // 不可达：健康检查连续失败 | EN Unreachable: health checks keep failing
+}
+
+// 节点角色枚举 | EN Node role enumeration
+// Master 与 Slave 共用一个角色定义，节点可以同时承担两种角色 | EN One role definition shared by master and
+// slave, since a node may take both roles
+enum NodeRole {
+  NODE_ROLE_UNSPECIFIED = 0;  // 未指定 | EN unspecified
+  NODE_ROLE_MASTER = 1;       // Master | EN master
+  NODE_ROLE_SLAVE = 2;        // Slave | EN slave
+  NODE_ROLE_BOTH = 3;         // 双角色 | EN both roles
+}
+
+// 任务状态枚举 | EN Task state enumeration
+// 定义压测任务的生命周期状态 | EN Define the lifecycle state of stress test tasks
+enum TaskState {
+  TASK_STATE_UNSPECIFIED = 0;  // 未指定状态 | EN Unspecified state
+  TASK_STATE_PENDING = 1;      // 待执行：任务已下发，等待代理开始执行 | EN Pending: Task has been issued, waiting for agent to start execution
+  TASK_STATE_RUNNING = 2;      // 运行中：任务正在执行 | EN Running: Task is being executed
+  TASK_STATE_COMPLETED = 3;    // 已完成：任务正常执行完毕 | EN Completed: Task finished execution normally
+  TASK_STATE_FAILED = 4;       // 执行失败：任务执行过程中出错 | EN Failed: Task encountered an error during execution
+  TASK_STATE_STOPPED = 5;      // 已停止：任务被手动停止 | EN Stopped: Task was manually stopped
+}
+
+// 协议类型枚举 | EN Protocol type enumeration
+// 定义压测支持的协议类型 | EN Define the protocol types supported by stress testing
+enum Protocol {
+  PROTOCOL_UNSPECIFIED = 0;  // 未指定协议 | EN Unspecified protocol
+  PROTOCOL_HTTP = 1;         // HTTP/HTTPS 协议 | EN HTTP/HTTPS protocol
+  PROTOCOL_GRPC = 2;         // gRPC 协议 | EN gRPC protocol
+  PROTOCOL_WEBSOCKET = 3;    // WebSocket 协议 | EN WebSocket protocol
+}
+
+// Master 服务接口 | EN Master Service Interface
+// 主节点（Master）对外提供的 gRPC 服务，供从节点（Slave）调用 | EN gRPC service provided by master node for slave nodes to call
+service MasterService {
+  // Slave 注册 | EN Slave Registration
+  // 从节点启动后向主节点注册自身信息，完成接入流程 | EN After startup, slave node registers its information with master node to complete access process
+  rpc RegisterSlave(RegisterSlaveRequest) returns (RegisterSlaveResponse);
+
+  // Slave 心跳 | EN Slave Heartbeat
+  // 从节点定期向主节点发送心跳，汇报自身状态，保持连接 | EN Slave node sends heartbeat to master node periodically to report status and maintain connection
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+
+  // 上报统计数据（流式） | EN Report Statistics (Stream)
+  // 从节点以流式方式向主节点上报压测统计数据（支持批量/实时上报） | EN Slave node reports stress test statistics to master node in streaming mode (supports batch/realtime reporting)
+  rpc ReportStats(stream ReportStatsRequest) returns (ReportStatsResponse);
+
+  // 任务完成通知 | EN Task Completion Notification
+  // 从节点在任务执行完成后通知主节点更新任务状态 | EN Slave node notifies master node to update task status after task execution completes
+  rpc ReportTaskCompletion(ReportTaskCompletionRequest) returns (ReportTaskCompletionResponse);
+
+  // Slave 下线 | EN Slave Unregistration
+  // 从节点主动向主节点发起下线请求，注销自身信息 | EN Slave node actively initiates unregistration request to master node to cancel its information
+  rpc UnregisterSlave(UnregisterSlaveRequest) returns (UnregisterSlaveResponse);
+}
+
+// Slave 服务接口 | EN Slave Service Interface
+// 从节点（Slave）对外提供的 gRPC 服务，供主节点调用 | EN gRPC service provided by slave node for master node to call
+service SlaveService {
+  // 接收任务 | EN Receive Task
+  // 主节点向从节点下发压测任务配置，触发任务执行 | EN Master node sends stress test task configuration to slave node to trigger task execution
+  rpc ExecuteTask(ExecuteTaskRequest) returns (ExecuteTaskResponse);
+
+  // 停止任务 | EN Stop Task
+  // 主节点指令从节点停止指定的压测任务 | EN Master node instructs slave node to stop the specified stress test task
+  rpc StopTask(SlaveServiceStopTaskRequest) returns (SlaveServiceStopTaskResponse);
+
+  // 查询状态 | EN Query Status
+  // 主节点查询从节点的当前运行状态 | EN Master node queries the current running status of slave node
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // 更新配置 | EN Update Configuration
+  // 主节点向从节点下发配置更新指令（如修改系统参数） | EN Master node sends configuration update instructions to slave node (e.g., modify system parameters)
+  rpc UpdateConfig(UpdateConfigRequest) returns (UpdateConfigResponse);
+
+  // 查询请求详情 | EN Query Request Details
+  // 主节点查询从节点的请求详情数据（支持分页和状态过滤） | EN Master node queries request details from slave node (supports pagination and status filtering)
+  rpc GetRequestDetails(GetRequestDetailsRequest) returns (GetRequestDetailsResponse);
+}
+
+// Slave 信息 | EN Slave Information
+// 从节点注册时上报的自身基础信息 | EN Basic information reported by slave node during registration
+message RegisterSlaveRequest {
+  string slave_id = 1;             // 从节点唯一标识（可由主节点分配或自身生成） | EN Unique identifier of slave node (can be assigned by master or generated by itself)
+  string hostname = 2;             // 从节点主机名 | EN Hostname of slave node
+  string ip = 3;                   // 从节点 IP 地址 | EN IP address of slave node
+  int32 cpu_cores = 4;             // CPU 核心数（用于主节点调度任务） | EN Number of CPU cores (used by master node for task scheduling)
+  int64 memory = 5;                // 内存大小（字节） | EN Memory size (bytes)
+  string version = 6;              // 从节点程序版本号 | EN Version number of slave node program
+  string region = 7;               // 节点所在区域（如机房/地域，用于分组调度） | EN Node region (e.g., computer room/region, used for group scheduling)
+  map<string, string> labels = 8;  // 自定义标签（用于筛选/分组） | EN Custom labels (used for filtering/grouping)
+  int32 grpc_port = 9;             // gRPC 服务端口（主节点调用从节点的端口） | EN gRPC service port (port for master node to call slave node)
+}
+
+// 注册响应 | EN Registration Response
+// 主节点对从节点注册请求的响应 | EN Master node's response to slave node registration request
+message RegisterSlaveResponse {
+  bool success = 1;              // 注册是否成功 | EN Whether registration is successful
+  string message = 2;            // 注册结果描述（失败时返回原因） | EN Description of registration result (returns reason if failed)
+  string token = 3;              // 身份令牌（后续心跳/上报需携带，用于鉴权） | EN Identity token (required for subsequent heartbeat/reporting for authentication)
+  int64 heartbeat_interval = 4;  // 心跳间隔（秒）：主节点指定从节点的心跳发送频率 | EN Heartbeat interval (seconds): Master node specifies the heartbeat sending frequency of slave node
+}
+
+// 心跳请求 | EN Heartbeat Request
+// 从节点向主节点发送心跳的请求参数 | EN Request parameters for slave node to send heartbeat to master node
+message HeartbeatRequest {
+  string slave_id = 1;           // 从节点 ID | EN Slave node ID
+  int64 timestamp = 2;           // 心跳发送时间戳（毫秒） | EN Heartbeat sending timestamp (milliseconds)
+  GetStatusResponse status = 3;  // 从节点当前状态详情 | EN Detailed current status of slave node
+}
+
+// 心跳响应 | EN Heartbeat Response
+// 主节点对心跳请求的响应 | EN Master node's response to heartbeat request
+message HeartbeatResponse {
+  bool ok = 1;                   // 心跳是否被正常接收 | EN Whether heartbeat is received normally
+  string message = 2;            // 响应描述信息 | EN Response description information
+  repeated string commands = 3;  // 主节点下发的指令列表（如"重启"、"更新配置"等） | EN List of commands issued by master node (e.g., "restart", "update config", etc.)
+}
+
+// 任务配置 | EN Task Configuration
+// 主节点下发给从节点的压测任务详细配置 | EN Detailed configuration of stress test task sent by master node to slave node
+message ExecuteTaskRequest {
+  string task_id = 1;         // 任务唯一标识 | EN Unique task identifier
+  Protocol protocol = 2;      // 压测协议类型（http/grpc/websocket） | EN Stress test protocol type (http/grpc/websocket)
+  string target = 3;          // 压测目标地址（如 http://127.0.0.1:8080/api） | EN Stress test target address (e.g., http://127.0.0.1:8080/api)
+  int32 worker_count = 4;     // 并发工作协程数（压测并发数） | EN Number of concurrent worker goroutines (stress test concurrency)
+  int32 duration = 5;         // 压测持续时间（秒） | EN Stress test duration (seconds)
+  int32 ramp_up = 6;          // 预热时间（秒）：逐步提升并发数的时间 | EN Ramp-up time (seconds): Time to gradually increase concurrency
+  bytes config_data = 7;      // 详细配置数据（JSON 序列化后的字节数据，如请求头、请求体等） | EN Detailed configuration data (JSON serialized bytes, e.g., request headers, request body, etc.)
+  int32 report_interval = 8;  // 统计数据上报间隔（秒） | EN Statistics reporting interval (seconds)
+  TaskState state = 9;        // 任务初始状态 | EN Initial task state
+}
+
+// 任务响应 | EN Task Response
+// 从节点对执行任务请求的响应 | EN Slave node's response to task execution request
+message ExecuteTaskResponse {
+  bool accepted = 1;   // 是否接受任务（如资源不足时可拒绝） | EN Whether to accept the task (can be rejected if resources are insufficient)
+  string message = 2;  // 响应描述（拒绝时说明原因） | EN Response description (explain reason if rejected)
+  string task_id = 3;  // 任务 ID（确认接收的任务标识） | EN Task ID (identifier of confirmed received task)
+}
+
+// 停止请求 | EN Stop Request
+// 主节点向从节点发送的停止任务请求 | EN Stop task request sent by master node to slave node
+message SlaveServiceStopTaskRequest {
+  string slave_id = 1;  // 从节点 ID | EN Slave node ID
+  string task_id = 2;   // 要停止的任务 ID | EN ID of the task to stop
+  bool force = 3;       // 是否强制停止（忽略任务状态，直接终止） | EN Whether to force stop (ignore task state and terminate directly)
+}
+
+// 停止响应 | EN Stop Response
+// 从节点对停止任务请求的响应 | EN Slave node's response to stop task request
+message SlaveServiceStopTaskResponse {
+  bool stopped = 1;    // 任务是否已停止 | EN Whether the task has been stopped
+  string message = 2;  // 停止结果描述（失败时说明原因） | EN Description of stop result (explain reason if failed)
+}
+
+// 状态请求 | EN Status Request
+// 主节点查询从节点状态的请求参数 | EN Request parameters for master node to query slave node status
+message GetStatusRequest {
+  string slave_id = 1;  // 要查询的从节点 ID | EN ID of the slave node to query
+}
+
+// Slave 状态 | EN Slave Status
+// 从节点的实时运行状态信息 | EN Real-time running status information of slave node
+message GetStatusResponse {
+  string slave_id = 1;         // 从节点 ID | EN Slave node ID
+  AgentState state = 2;        // 从节点当前状态（枚举值） | EN Current state of slave node (enumeration value)
+  string current_task_id = 3;  // 当前正在执行的任务 ID（无则为空） | EN ID of the currently executing task (empty if none)
+  double cpu_usage = 4;        // CPU 使用率（0-100） | EN CPU usage rate (0-100)
+  double memory_usage = 5;     // 内存使用率（0-100） | EN Memory usage rate (0-100)
+  int64 running_workers = 6;   // 当前运行的工作协程数 | EN Number of currently running worker goroutines
+  int64 total_requests = 7;    // 已发送的总请求数 | EN Total number of requests sent
+  int64 timestamp = 8;         // 状态采集时间戳（毫秒） | EN Status collection timestamp (milliseconds)
+}
+
+// 统计数据 | EN Statistics Data
+// 从节点上报的压测任务实时统计数据 | EN Real-time statistics data of stress test task reported by slave node
+// 单个 API 的聚合统计 | EN Per-API aggregated statistics
+// 多接口压测时，Master 只拿到全局计数是看不出「哪个接口在报错」的，
+// 必须按 API 名把这一层带过来 | EN Without this, the master only sees global
+// counters and cannot tell which API is failing
+message APIStatsData {
+  string name = 1;                       // API 名称 | EN API name
+  string method = 2;                     // 请求方法（取首次请求的取值） | EN HTTP method (from first request)
+  string url = 3;                        // 请求地址（取首次请求的取值） | EN Request URL (from first request)
+  int64 requests = 4;                    // 该 API 的请求总数 | EN Total requests for this API
+  int64 success = 5;                     // 成功数 | EN Success count
+  int64 failed = 6;                      // 失败数 | EN Failure count
+  int64 skipped = 7;                     // 跳过数（因依赖失败） | EN Skipped count (dependency failed)
+  double avg_ms = 8;                     // 平均耗时（毫秒） | EN Average latency (milliseconds)
+  double min_ms = 9;                     // 最小耗时（毫秒） | EN Minimum latency (milliseconds)
+  double max_ms = 10;                    // 最大耗时（毫秒） | EN Maximum latency (milliseconds)
+  double p50_ms = 11;                    // P50（毫秒） | EN P50 latency (milliseconds)
+  double p90_ms = 19;                    // P90（毫秒） | EN P90 latency (milliseconds)
+  double p95_ms = 12;                    // P95（毫秒） | EN P95 latency (milliseconds)
+  double p99_ms = 13;                    // P99（毫秒） | EN P99 latency (milliseconds)
+  double qps = 14;                       // 该 API 的 QPS | EN QPS for this API
+  map<string, int64> status_codes = 15;  // 该 API 的状态码分布 | EN Status code distribution for this API
+  map<string, int64> errors = 16;        // 该 API 的错误归类 | EN Error classification for this API
+  double success_rate = 17;              // 成功率（分母不含跳过） | EN Success rate excluding skips
+  SparseLatencyHistogram latency_histogram = 18; // 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty buckets only)
+  repeated CheckStatData checks = 20;    // 逐条断言的通过/失败次数 | EN Per-assertion pass/fail counts
+}
+
+// CheckStatData 单条断言的通过/失败次数 | EN Pass/fail counts of one assertion
+message CheckStatData {
+  string type = 1;         // 断言类型 | EN Assertion type
+  string field = 2;        // 字段（JSONPath、Header 名等） | EN Field (JSONPath, header name, etc.)
+  string operator = 3;     // 操作符 | EN Operator
+  string description = 4;  // 描述 | EN Description
+  int64 pass = 5;          // 通过次数 | EN Pass count
+  int64 fail = 6;          // 失败次数 | EN Fail count
+  double pass_rate = 7;    // 通过率（百分比） | EN Pass rate (percent)
+}
+
+// SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
+// [EN] Sparse latency histogram carrying only non-empty buckets; layout matches pkg/statistics.LatencyHistogram
+message SparseLatencyHistogram {
+  repeated uint32 indices = 1; // 桶下标 | EN Bucket indices
+  repeated uint64 counts = 2;  // 对应桶计数 | EN Bucket counts
+}
+
+message ReportStatsRequest {
+  string slave_id = 1;                   // 从节点 ID | EN Slave node ID
+  string task_id = 2;                    // 任务 ID | EN Task ID
+  int64 timestamp = 3;                   // 统计数据采集时间戳(毫秒) | EN Statistics collection timestamp (milliseconds)
+  int64 total_requests = 4;              // 累计请求总数 | EN Total cumulative requests
+  int64 success_requests = 5;            // 成功请求数 | EN Number of successful requests
+  int64 failed_requests = 6;             // 失败请求数 | EN Number of failed requests
+  double avg_latency = 7;                // 平均响应延迟(毫秒) | EN Average response latency (milliseconds)
+  double p95_latency = 8;                // P95 响应延迟（毫秒）：95%的请求延迟小于该值 | EN P95 response latency (milliseconds): 95% of requests have latency less than this value
+  double p99_latency = 9;                // P99 响应延迟（毫秒）：99%的请求延迟小于该值 | EN P99 response latency (milliseconds): 99% of requests have latency less than this value
+  double min_latency = 10;               // 最小响应延迟（毫秒） | EN Minimum response latency (milliseconds)
+  double max_latency = 11;               // 最大响应延迟（毫秒） | EN Maximum response latency (milliseconds)
+  double qps = 12;                       // 每秒请求数（Queries Per Second） | EN Queries Per Second
+  map<string, int64> status_codes = 13;  // HTTP 状态码/GRPC 错误码计数（如 "200": 1000, "500": 50） | EN HTTP status code/GRPC error code count (e.g., "200": 1000, "500": 50)
+  map<string, int64> error_types = 14;   // 错误类型计数（如 "timeout": 20, "connection_error": 10） | EN Error type count (e.g., "timeout": 20, "connection_error": 10)
+  repeated APIStatsData api_stats = 15;  // 按 API 名聚合的统计（多接口场景） | EN Per-API aggregated statistics (multi-API scenarios)
+  double p50_latency = 16;               // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
+  double p90_latency = 17;               // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
+  repeated uint64 latency_buckets = 18;  // 延迟直方图桶计数（窗口增量，分桶布局与 statistics.LatencyHistogram 一致） | EN Latency histogram bucket counts (per-window deltas, layout matches statistics.LatencyHistogram)
+  int64 first_request_ms = 19;           // 窗口内最早请求的开始时间（Unix 毫秒），Master 据此算施压时长 | EN Start time of the earliest request in the window (Unix ms), used by Master for load duration
+  int64 last_request_ms = 20;            // 窗口内最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request in the window (Unix ms)
+  int64 window_start_ms = 21;            // 上报窗口的开始时刻（上一次刷新，Unix 毫秒）；窗口结束时刻见 timestamp | EN Start of the report window (previous flush, Unix ms); the end is timestamp
+  uint64 apdex_satisfied = 22;           // Apdex 满意数：成功且耗时 ≤ T（窗口增量） | EN Apdex satisfied: succeeded within T (per-window delta)
+  uint64 apdex_tolerating = 23;          // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T（窗口增量） | EN Apdex tolerating: succeeded within (T, 4T] (per-window delta)
+  uint64 apdex_frustrated = 24;          // Apdex 不满意数：失败或耗时 > 4T（窗口增量） | EN Apdex frustrated: failed or slower than 4T (per-window delta)
+  HTTPPhaseSums phase_sums = 25;         // HTTP 分阶段耗时累加量（窗口增量） | EN HTTP phase timing totals (per-window delta)
+  PacingSums pacing = 26;                // 定速压测发压记账（窗口增量） | EN Pacing ledger of rate-limited runs (per-window delta)
+  GeneratorSums generator = 27;          // 压测机资源采样（窗口增量） | EN Load generator resource samples (per-window delta)
+  uint64 active_workers = 28;            // 窗口结束时的活跃并发 | EN Active workers at the end of the window
+  uint64 rx_bytes = 29;                  // 窗口内连接层接收字节 | EN Bytes received on connections in the window
+  uint64 tx_bytes = 30;                  // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+  TxnWindow txn = 31;                    // 窗口内完成的业务事务 | EN Business transactions completed in the window
+  repeated SlowSample slow_samples = 32; // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+  repeated RendezvousSums rendezvous = 33; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+  repeated CacheSums cache = 34;           // 各接口 HTTP 缓存记账（窗口增量） | EN Per-API HTTP cache ledger (per-window delta)
+}
+
+// RendezvousSums 一个接口集合点的放行记账，布局与 pkg/statistics.RendezvousSums 一致：计数相加、最大值取大
+// [EN] Rendezvous ledger of one API; counts add up, the max takes the larger value
+message RendezvousSums {
+  string api = 1;            // 接口名 | EN API name
+  uint64 batches = 2;        // 放行批数 | EN Batches released
+  uint64 full = 3;           // 到齐放行的批数 | EN Batches released when full
+  uint64 timed_out = 4;      // 超时放行的批数 | EN Batches released on timeout
+  uint64 arrivals = 5;       // 经过集合点的人数 | EN VUs that passed the rendezvous
+  uint64 gather_ns = 6;      // 各批集合时长之和（纳秒） | EN Sum of batch gather time (ns)
+  uint64 gather_max_ns = 7;  // 最长集合时长（纳秒） | EN Longest gather time (ns)
+}
+
+// CacheSums 一个接口的 HTTP 缓存记账，布局与 pkg/statistics.CacheSums 一致：各项相加
+// [EN] HTTP cache ledger of one API; every count adds up
+message CacheSums {
+  string api = 1;           // 接口名 | EN API name
+  uint64 hits = 2;          // 新鲜期内直接复用、没有发出的请求 | EN Requests served from a fresh cache entry without being sent
+  uint64 conditional = 3;   // 带校验值发出的条件请求 | EN Conditional requests sent with validators
+  uint64 not_modified = 4;  // 条件请求得到 304 的次数 | EN Conditional requests answered with 304
+}
+
+// PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
+// [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value
+message PacingSums {
+  uint64 issued = 1;      // 按计划放行的请求数 | EN Requests released on schedule
+  uint64 late = 2;        // 晚于计划时刻放行的请求数 | EN Requests released later than planned
+  uint64 dropped = 3;     // 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
+  uint64 lag_sum_ns = 4;  // 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
+  uint64 lag_max_ns = 5;  // 最大晚到时长（纳秒） | EN Maximum lateness (ns)
+  uint64 scaled = 6;      // 自动追加的 worker 数 | EN Workers added by auto-scaling
+  uint64 warm_issued = 7;   // 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
+  uint64 warm_late = 8;     // 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
+  uint64 warm_dropped = 9;  // 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+  SparseLatencyHistogram intended = 10;  // 按计划发出时刻计的延迟直方图（协调遗漏校正） | EN Latency histogram measured from the intended send time (coordinated-omission corrected)
+}
+
+// GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums 一致
+message GeneratorSums {
+  uint64 samples = 1;  // 采样次数 | EN Number of samples
+  uint64 hot = 2;      // CPU 过热的采样次数 | EN Samples with CPU above the hot line
+  uint64 cpu_sum = 3;  // CPU 百分比之和 × 100 | EN Sum of CPU percent × 100
+  uint64 cpu_max = 4;  // CPU 百分比峰值 × 100 | EN Peak CPU percent × 100
+  uint64 mem_max = 5;  // 内存使用率峰值 × 100 | EN Peak memory percent × 100
+}
+
+// HTTPPhaseSums HTTP 分阶段耗时累加量，跨窗口、跨节点直接相加，布局与 pkg/statistics.PhaseSums 一致
+// [EN] Additive HTTP phase totals, summed across windows and slaves; layout matches pkg/statistics.PhaseSums
+// SlowSample 一条慢请求样本 | EN One slow request sample
+message SlowSample {
+  string id = 1;              // 请求 ID | EN request id
+  string api = 2;             // 接口名 | EN API name
+  string method = 3;          // 请求方法 | EN method
+  string url = 4;             // 请求地址 | EN URL
+  int32 status = 5;           // 状态码 | EN status code
+  bool success = 6;           // 是否成功 | EN succeeded
+  double duration_ms = 7;     // 耗时（毫秒） | EN duration in ms
+  int64 at_ms = 8;            // 完成时刻（Unix 毫秒） | EN completion time in unix ms
+  string node = 9;            // 节点 | EN node
+  string trace_id = 10;       // 追踪 ID | EN trace id
+  string server_trace_id = 11; // 服务端追踪 ID | EN server trace id
+  bool traced = 12;           // 有分阶段耗时 | EN phase timing available
+  bool reused = 13;           // 复用了连接 | EN connection reused
+  double blocked_ms = 14;     // 等连接（毫秒） | EN blocked ms
+  double dns_ms = 15;         // DNS（毫秒） | EN DNS ms
+  double connect_ms = 16;     // 建连（毫秒） | EN connect ms
+  double tls_ms = 17;         // TLS（毫秒） | EN TLS ms
+  double send_ms = 18;        // 发送（毫秒） | EN send ms
+  double wait_ms = 19;        // 等首字节（毫秒） | EN wait ms
+  double receive_ms = 20;     // 接收（毫秒） | EN receive ms
+  double size = 21;           // 响应字节 | EN response bytes
+  string error = 22;          // 错误消息 | EN error message
+  string response = 23;       // 响应开头一段 | EN response snippet
+  string curl = 24;           // 复现命令 | EN curl command
+}
+
+message HTTPPhaseSums {
+  uint64 count = 1;       // 采到完整阶段的请求数 | EN Requests with complete phase data
+  uint64 new_conns = 2;   // 其中新建连接的请求数 | EN Of those, requests on a new connection
+  uint64 blocked_ns = 3;  // 等连接耗时之和（纳秒） | EN Sum of connection wait (ns)
+  uint64 dns_ns = 4;      // DNS 解析耗时之和（纳秒） | EN Sum of DNS lookup (ns)
+  uint64 connect_ns = 5;  // TCP 建连耗时之和（纳秒） | EN Sum of TCP connect (ns)
+  uint64 tls_ns = 6;      // TLS 握手耗时之和（纳秒） | EN Sum of TLS handshake (ns)
+  uint64 send_ns = 7;     // 发送请求耗时之和（纳秒） | EN Sum of request send (ns)
+  uint64 wait_ns = 8;     // 等待首字节耗时之和（纳秒） | EN Sum of time to first byte (ns)
+  uint64 receive_ns = 9;  // 接收响应体耗时之和（纳秒） | EN Sum of body receive (ns)
+}
+
+// 上报响应 | EN Report Response
+// 主节点对统计数据上报的响应 | EN Master node's response to statistics reporting
+message ReportStatsResponse {
+  bool received = 1;   // 数据是否成功接收 | EN Whether data is received successfully
+  string message = 2;  // 接收结果描述 | EN Description of reception result
+}
+
+// 任务完成请求 | EN Task Completion Request
+// 从节点向主节点报告任务执行完成的请求参数 | EN Request parameters for slave node to report task execution completion to master node
+message ReportTaskCompletionRequest {
+  string slave_id = 1;       // 从节点 ID | EN Slave node ID
+  string task_id = 2;        // 任务 ID | EN Task ID
+  bool success = 3;          // 任务是否成功完成 | EN Whether task completed successfully
+  string error_message = 4;  // 失败原因（仅在success=false时有效） | EN Failure reason (only valid when success=false)
+  int64 completed_at = 5;    // 任务完成时间戳（毫秒） | EN Task completion timestamp (milliseconds)
+}
+
+// 任务完成响应 | EN Task Completion Response
+// 主节点对任务完成通知的响应 | EN Master node's response to task completion notification
+message ReportTaskCompletionResponse {
+  bool acknowledged = 1;  // 是否确认接收 | EN Whether receipt is acknowledged
+  string message = 2;     // 响应描述信息 | EN Response description information
+}
+
+// 下线请求 | EN Unregister Request
+// 从节点向主节点发起的下线请求参数 | EN Parameters for slave node to initiate unregistration request to master node
+message UnregisterSlaveRequest {
+  string slave_id = 1;  // 从节点 ID | EN Slave node ID
+  string reason = 2;    // 下线原因（如 "正常退出"、"系统升级"） | EN Unregistration reason (e.g., "normal exit", "system upgrade")
+}
+
+// 下线响应 | EN Unregister Response
+// 主节点对下线请求的响应 | EN Master node's response to unregistration request
+message UnregisterSlaveResponse {
+  bool success = 1;    // 下线是否成功 | EN Whether unregistration is successful
+  string message = 2;  // 下线结果描述 | EN Description of unregistration result
+}
+
+// 配置更新 | EN Configuration Update
+// 主节点向从节点下发的配置更新请求 | EN Configuration update request sent by master node to slave node
+message UpdateConfigRequest {
+  string slave_id = 1;             // 从节点 ID | EN Slave node ID
+  map<string, string> config = 2;  // 键值对形式的配置项（如 "max_workers": "1000"） | EN Key-value configuration items (e.g., "max_workers": "1000")
+}
+
+// 更新响应 | EN Update Response
+// 从节点对配置更新请求的响应 | EN Slave node's response to configuration update request
+message UpdateConfigResponse {
+  bool success = 1;    // 配置更新是否成功 | EN Whether configuration update is successful
+  string message = 2;  // 更新结果描述（失败时说明原因） | EN Description of update result (explain reason if failed)
+}
+
+// 详情查询请求 | EN Details Query Request
+// 主节点查询从节点请求详情的请求参数 | EN Request parameters for master node to query slave node request details
+message GetRequestDetailsRequest {
+  string slave_id = 1;  // 从节点 ID | EN Slave node ID
+  string task_id = 2;   // 任务 ID | EN Task ID
+  int32 offset = 3;     // 分页偏移量（从0开始） | EN Pagination offset (starting from 0)
+  int32 limit = 4;      // 每页数量（最大1000） | EN Number of items per page (max 1000)
+  string status = 5;    // 状态过滤：all | success | failed | skipped | EN Status filter: all | success | failed | skipped
+}
+
+// 请求详情 | EN Request Detail
+// 单个请求的详细信息 | EN Detailed information of a single request
+message RequestDetail {
+  string id = 1;                              // 详情记录 ID | EN Detail record ID
+  string slave_id = 2;                        // 从节点 ID | EN Slave node ID
+  string task_id = 3;                         // 任务 ID | EN Task ID
+  int64 timestamp = 4;                        // 请求时间戳（Unix毫秒） | EN Request timestamp (Unix milliseconds)
+  int64 duration = 5;                         // 响应时长（纳秒） | EN Response duration (nanoseconds)
+  int32 status_code = 6;                      // 响应状态码 | EN Response status code
+  bool success = 7;                           // 是否成功 | EN Whether successful
+  bool skipped = 8;                           // 是否跳过 | EN Whether skipped
+  string skip_reason = 9;                     // 跳过原因 | EN Skip reason
+  uint64 group_id = 10;                       // 分组 ID | EN Group ID
+  string api_name = 11;                       // API 名称 | EN API name
+  string error = 12;                          // 错误信息 | EN Error message
+  double size = 13;                           // 响应大小 | EN Response size
+  string url = 14;                            // 请求 URL | EN Request URL
+  string method = 15;                         // 请求方法 | EN Request method
+  string query = 16;                          // Query 参数 | EN Query parameters
+  map<string, string> headers = 17;           // 请求头 | EN Request headers
+  string body = 18;                           // 请求体 | EN Request body
+  string response_body = 19;                  // 响应体 | EN Response body
+  map<string, string> response_headers = 20;  // 响应头 | EN Response headers
+  map<string, string> extracted_vars = 21;    // 提取的变量 | EN Extracted variables
+
+  // 以下四项此前缺失，导致 Master 侧的明细下钻既看不到追踪 ID，
+  // 也拿不到「哪条断言没过、期望什么实际什么」
+  // | EN These four were missing, so the master-side drill-down could show
+  // neither trace IDs nor which assertion failed with expect/actual
+  string trace_id = 22;                          // 本工具发出的 W3C trace-id | EN W3C trace-id sent by this tool
+  string server_trace_id = 23;                   // 从响应头回捞的服务端追踪 ID | EN Server trace ID captured from response headers
+  string server_trace_header = 24;               // 该 ID 来自哪个响应头 | EN Which response header it came from
+  repeated VerificationData verifications = 25;  // 验证结果列表 | EN Verification results
+}
+
+// 单条验证结果 | EN Single verification result
+message VerificationData {
+  string type = 1;         // 验证类型（STATUS_CODE、JSONPATH 等） | EN Verification type (STATUS_CODE, JSONPATH, etc.)
+  bool success = 2;        // 是否通过 | EN Whether it passed
+  bool skipped = 3;        // 是否未执行 | EN Whether it was skipped
+  string message = 4;      // 验证消息（失败原因） | EN Verification message (failure reason)
+  string expect = 5;       // 期望值 | EN Expected value
+  string actual = 6;       // 实际值 | EN Actual value
+  string field = 7;        // 验证的字段（JSONPath、Header 名等） | EN Field under verification (JSONPath, header name, etc.)
+  string operator = 8;     // 操作符（eq、contains 等） | EN Operator (eq, contains, etc.)
+  string description = 9;  // 验证描述 | EN Verification description
+}
+
+// 详情查询响应 | EN Details Query Response
+// 从节点返回的请求详情列表 | EN List of request details returned by slave node
+message GetRequestDetailsResponse {
+  int32 total = 1;                     // 总记录数（满足过滤条件的） | EN Total number of records (matching filter conditions)
+  int32 offset = 2;                    // 当前偏移量 | EN Current offset
+  int32 limit = 3;                     // 每页数量 | EN Number of items per page
+  repeated RequestDetail details = 4;  // 详情记录列表 | EN List of detail records
+  int64 total_requests = 5;            // 真实总请求数 | EN Real total number of requests
+  int64 success_count = 6;             // 真实成功数 | EN Real number of successful requests
+  int64 failed_count = 7;              // 真实失败数 | EN Real number of failed requests
+  int64 skipped_count = 8;             // 真实跳过数 | EN Real number of skipped requests
+}
+
+// 以下是 master / slave / control 共用的领域模型
+//
+// 同一份实体只在这里定义一次：master 内存里存的就是这些消息，control 的
+// REST 返回体也直接复用它们，不再各自手写一遍 Go struct 再做转换。
+//
+// [EN] Domain models shared by master, slave and control. Each entity is defined here only:
+// [EN] master keeps these messages in memory and control's REST replies reuse them directly,
+// [EN] instead of hand-writing another Go struct and converting between the two.
+
+// TimeRange 时间范围 | EN A closed time range
+message TimeRange {
+  google.protobuf.Timestamp start = 1;  // 开始时间 | EN start
+  google.protobuf.Timestamp end = 2;    // 结束时间 | EN end
+}
+
+// ResourceUsage 单节点资源采样 | EN Resource sample of one slave
+message ResourceUsage {
+  double cpu_percent = 1;                    // CPU 使用率 0-100 | EN CPU usage 0-100
+  double memory_percent = 2;                 // 内存使用率 0-100 | EN memory usage 0-100
+  int64 memory_used = 3;                     // 已用内存（字节） | EN memory used in bytes
+  int64 memory_total = 4;                    // 总内存（字节） | EN total memory in bytes
+  int32 active_tasks = 5;                    // 活跃任务数 | EN active tasks
+  int32 queued_tasks = 6;                    // 排队任务数 | EN queued tasks
+  double load_average = 7;                   // 系统负载 | EN system load average
+  double network_in_mbps = 8;                // 入流量（Mbps） | EN inbound traffic in Mbps
+  double network_out_mbps = 9;               // 出流量（Mbps） | EN outbound traffic in Mbps
+  double disk_io_util = 10;                  // 磁盘 IO 使用率 0-100 | EN disk IO utilisation 0-100
+  google.protobuf.Timestamp timestamp = 11;  // 采集时间 | EN sample time
+}
+
+// SlaveInfo 执行节点 | EN An execution node
+message SlaveInfo {
+  string id = 1;                                  // 节点 ID | EN slave id
+  string hostname = 2;                            // 主机名 | EN hostname
+  string ip = 3;                                  // 地址 | EN ip address
+  int32 grpc_port = 4;                            // gRPC 端口 | EN gRPC port
+  int32 realtime_port = 5;                        // 实时报告端口 | EN realtime report port
+  int32 cpu_cores = 6;                            // CPU 核数 | EN cpu cores
+  int64 memory = 7;                               // 内存容量 | EN memory size
+  string version = 8;                             // 版本号 | EN binary version
+  string region = 9;                              // 区域 | EN region
+  map<string, string> labels = 10;                // 自定义标签 | EN custom labels
+  AgentState state = 11;                          // 节点状态 | EN slave state
+  string current_task_id = 12;                    // 当前任务 | EN current task id
+  google.protobuf.Timestamp last_heartbeat = 13;  // 最后心跳 | EN last heartbeat
+  google.protobuf.Timestamp registered_at = 14;   // 注册时间 | EN registration time
+  int64 total_requests = 15;                      // 累计请求数 | EN total requests
+  double current_load = 16;                       // 当前负载 0-1 | EN current load 0-1
+  int32 health_check_fail = 17;                   // 健康检查失败次数 | EN failed health checks
+  ResourceUsage resource_usage = 18;              // 最近一次资源采样 | EN latest resource sample
+  NodeRole role = 19;                             // 节点角色 | EN node role
+  bool can_reuse = 20;                            // 忙时是否可复用 | EN reusable while busy
+  repeated string running_tasks = 21;             // 运行中任务 | EN running task ids
+  int32 max_concurrency = 22;                     // 最大并发任务数 | EN max concurrent tasks
+  bool draining = 23;                             // 是否已被驱逐 | EN whether the slave is drained
+  google.protobuf.Timestamp draining_at = 24;     // 驱逐时间 | EN drain time
+}
+
+// BlockedSlave 被强制下线的节点 | EN A slave that was force-removed and is blocked from re-registering
+message BlockedSlave {
+  string id = 1;                             // 节点 ID | EN slave id
+  google.protobuf.Timestamp blocked_at = 2;  // 拉黑时间 | EN blocked at
+}
+
+// Task 任务定义 | EN A task definition
+message Task {
+  string id = 1;                                // 任务 ID | EN task id
+  string protocol = 2;                          // 协议 | EN protocol
+  string target = 3;                            // 目标地址 | EN target address
+  int32 total_workers = 4;                      // 总并发 | EN total workers
+  int32 duration = 5;                           // 持续时长（秒） | EN duration in seconds
+  int32 ramp_up = 6;                            // 加压时长（秒） | EN ramp-up in seconds
+  bytes config_data = 7;                        // 原始配置（JSON 里是 base64） | EN raw config, base64 in JSON
+  int32 report_interval = 8;                    // 上报间隔（秒） | EN report interval in seconds
+  TaskState state = 9;                          // 任务状态 | EN task state
+  repeated string assigned_slaves = 10;         // 分配到的节点 | EN assigned slaves
+  google.protobuf.Timestamp created_at = 11;    // 创建时间 | EN created at
+  google.protobuf.Timestamp started_at = 12;    // 开始时间 | EN started at
+  google.protobuf.Timestamp completed_at = 13;  // 结束时间 | EN completed at
+  map<string, string> metadata = 14;            // 元数据 | EN metadata
+}
+
+// TaskConfig 外部提交任务时的配置 | EN Task configuration submitted from outside
+message TaskConfig {
+  string protocol = 1;              // 协议 | EN protocol
+  string target = 2;                // 目标地址 | EN target
+  int32 worker_count = 3;           // 并发数 | EN worker count
+  int32 duration = 4;               // 持续时长（秒） | EN duration in seconds
+  int32 ramp_up = 5;                // 加压时长（秒） | EN ramp-up in seconds
+  bytes config_data = 6;            // 原始配置 | EN raw config
+  map<string, string> metadata = 7; // 元数据 | EN metadata
+}
+
+// SubTask 分配给单个 Slave 的子任务 | EN A sub-task dispatched to one slave
+message SubTask {
+  string task_id = 1;      // 父任务 ID | EN parent task id
+  string sub_task_id = 2;  // 子任务 ID | EN sub-task id
+  string slave_id = 3;     // 目标节点 | EN target slave
+  int32 worker_count = 4;  // 并发数 | EN worker count
+  bytes config = 5;        // 子任务配置 | EN sub-task config
+}
+
+// TaskEvent 任务进入终态时的一次事件 | EN Emitted once when a task reaches a terminal state
+message TaskEvent {
+  int64 seq = 1;                     // 事件序号 | EN event sequence
+  string task_id = 2;                // 任务 ID | EN task id
+  TaskState state = 3;               // 新状态 | EN new state
+  TaskState previous_state = 4;      // 旧状态 | EN previous state
+  string protocol = 5;               // 协议 | EN protocol
+  string target = 6;                 // 目标地址 | EN target address
+  google.protobuf.Timestamp at = 7;  // 事件时间 | EN event time
+}
+
+// ThresholdResult 达标线结果 | EN Result of one threshold
+message ThresholdResult {
+  string metric = 1;     // 指标名 | EN metric name
+  string condition = 2;  // 表达式 | EN condition expression
+  double actual = 3;     // 实际值 | EN actual value
+  bool passed = 4;       // 是否通过 | EN whether it passed
+}
+
+// RunSummary 一轮压测的结果摘要 | EN Outcome summary of one run
+message RunSummary {
+  int64 total_requests = 1;                 // 总请求数 | EN total requests
+  int64 success_requests = 2;               // 成功数 | EN successful requests
+  int64 failed_requests = 3;                // 失败数 | EN failed requests
+  double success_rate = 4;                  // 成功率 | EN success rate
+  double qps = 5;                           // QPS | EN queries per second
+  double p50_ms = 6;                        // P50（毫秒） | EN P50 in milliseconds
+  double p95_ms = 7;                        // P95（毫秒） | EN P95 in milliseconds
+  double p99_ms = 8;                        // P99（毫秒） | EN P99 in milliseconds
+  repeated ThresholdResult thresholds = 9;  // 达标线明细 | EN threshold details
+  bool passed = 10;                         // 是否全部通过 | EN whether every threshold passed
+}
+
+// RunRecord 一轮压测的元数据与产物位置 | EN Metadata and artifact location of one run
+message RunRecord {
+  string task_id = 1;                           // 任务 ID，同时是 run_id | EN task id, also the run id
+  TaskState state = 2;                          // 任务状态 | EN task state
+  string protocol = 3;                          // 协议 | EN protocol
+  string target = 4;                            // 目标地址 | EN target address
+  int32 concurrency = 5;                        // 并发 | EN concurrency
+  string spec_hash = 6;                         // 配置指纹 | EN spec hash
+  string case_id = 7;                           // 来源用例 | EN source case id
+  string case_name = 8;                         // 来源用例名 | EN source case name
+  google.protobuf.Timestamp created_at = 9;     // 建档时间 | EN created at
+  google.protobuf.Timestamp started_at = 10;    // 开始时间 | EN started at
+  google.protobuf.Timestamp completed_at = 11;  // 结束时间 | EN completed at
+  google.protobuf.Timestamp generated_at = 12;  // 报告生成时间 | EN report generated at
+  string artifact_dir = 13;                     // 产物目录 | EN artifact directory
+  string report_url = 14;                       // 报告地址 | EN report url
+  RunSummary summary = 15;                      // 结果摘要 | EN outcome summary
+  repeated string slaves = 16;                  // 参与的节点 | EN participating slaves
+}
+
+// TimeSeriesPoint 秒级趋势采样点 | EN One sample of the per-second trend
+message TimeSeriesPoint {
+  int64 t = 1;     // 窗口起点（Unix 秒） | EN window start in unix seconds
+  uint64 req = 2;  // 窗口内请求数 | EN requests in the window
+  uint64 err = 3;  // 窗口内失败数 | EN failures in the window
+  double qps = 4;  // 窗口内 QPS | EN qps in the window
+  double avg = 5;  // 平均耗时（毫秒） | EN average latency in ms
+  double p50 = 6;  // P50（毫秒） | EN P50 in ms
+  double p95 = 7;  // P95（毫秒） | EN P95 in ms
+  double p99 = 8;  // P99（毫秒） | EN P99 in ms
+  uint64 vu = 9;   // 活跃并发（各节点之和） | EN active workers summed across slaves
+  repeated TimeSeriesApiPoint api = 10; // 各接口在窗口内的表现 | EN per-API figures in the window
+  uint64 rx = 11;  // 窗口内接收字节 | EN bytes received in the window
+  uint64 tx = 12;  // 窗口内发送字节 | EN bytes sent in the window
+  uint64 txn = 13; // 窗口内完成的业务事务数 | EN business transactions completed in the window
+  map<string, uint64> codes = 14; // 窗口内各状态码的响应数 | EN responses per status code in the window
+  map<uint32, uint64> heat = 15;  // 窗口内延迟分布：分档下标 → 请求数 | EN latency distribution: bin index -> requests
+  map<string, uint64> errs = 16;  // 窗口内各类错误（归一化消息）的次数，只留最多的几类 | EN errors per normalized message in the window, top few only
+}
+
+// TxnWindow 一个上报窗口内完成的业务事务（一轮依赖链走完算一笔） | EN business transactions completed in one window
+message TxnWindow {
+  uint64 total = 1;                          // 完成数 | EN completed
+  uint64 success = 2;                        // 每一步都成功的笔数 | EN all steps succeeded
+  int64 nanos = 3;                           // 耗时之和（纳秒，不含思考时间） | EN summed duration in ns, think time excluded
+  int32 steps = 4;                           // 链路步数 | EN steps per transaction
+  SparseLatencyHistogram histogram = 5;      // 耗时直方图增量 | EN duration histogram delta
+}
+
+// TimeSeriesApiPoint 单个接口在一个窗口内的表现 | EN per-API figures in one window
+message TimeSeriesApiPoint {
+  string name = 1; // 接口名 | EN API name
+  uint64 req = 2;  // 请求数 | EN requests
+  uint64 err = 3;  // 失败数 | EN failures
+  double avg = 4;  // 平均耗时（毫秒） | EN average latency in ms
+  double p95 = 5;  // P95（毫秒） | EN P95 in ms
+}
+
+// TimeSeriesData 趋势序列 | EN A trend series
+message TimeSeriesData {
+  int64 interval_sec = 1;               // 采样窗口秒数 | EN sampling window in seconds
+  repeated TimeSeriesPoint points = 2;  // 采样点 | EN samples
+  repeated double heat_edges = 3;       // 热力图分档上界（毫秒），下标等于长度的是兜底档 | EN heatmap bin upper bounds in ms; index == len is the open tail
+}
+
+// SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report window
+message SlaveStats {
+  string task_id = 1;                      // 任务 ID | EN task id
+  string slave_id = 2;                     // 节点 ID | EN slave id
+  int64 total_requests = 3;                // 总请求数 | EN total requests
+  int64 success_requests = 4;              // 成功数 | EN successful requests
+  int64 failed_requests = 5;               // 失败数 | EN failed requests
+  double success_rate = 6;                 // 成功率 | EN success rate
+  double avg_latency = 7;                  // 平均耗时 | EN average latency
+  double min_latency = 8;                  // 最小耗时 | EN minimum latency
+  double max_latency = 9;                  // 最大耗时 | EN maximum latency
+  double p50_latency = 10;                 // P50 | EN P50
+  double p95_latency = 11;                 // P95 | EN P95
+  double p90_latency = 12;                 // P90 | EN P90
+  double p99_latency = 13;                 // P99 | EN P99
+  double qps = 14;                         // QPS | EN qps
+  double total_qps = 15;                   // 聚合 QPS | EN aggregated qps
+  map<int32, int64> status_codes = 16;     // 状态码分布 | EN status code distribution
+  map<string, int64> error_types = 17;     // 错误归类 | EN error distribution
+  repeated APIStatsData api_stats = 18;    // 按 API 聚合 | EN per-api statistics
+  repeated uint64 latency_buckets = 19;    // 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
+  int64 first_request_ms = 20;             // 最早请求的开始时间（Unix 毫秒） | EN Start time of the earliest request (Unix ms)
+  int64 last_request_ms = 21;              // 最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request (Unix ms)
+  int64 window_end_ms = 22;                // 上报窗口的结束（刷新）时刻（Unix 毫秒），时序据此归属秒 | EN End (flush) time of the report window (Unix ms), used to place it in the time series
+  int64 window_start_ms = 23;              // 上报窗口的开始时刻（Unix 毫秒） | EN Start of the report window (Unix ms)
+  uint64 apdex_satisfied = 24;             // Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T
+  uint64 apdex_tolerating = 25;            // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within (T, 4T]
+  uint64 apdex_frustrated = 26;            // Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than 4T
+  HTTPPhaseSums phase_sums = 27;           // HTTP 分阶段耗时累加量 | EN HTTP phase timing totals
+  PacingSums pacing = 28;                  // 定速压测发压记账 | EN Pacing ledger of rate-limited runs
+  GeneratorSums generator = 29;            // 压测机资源采样 | EN Load generator resource samples
+  uint64 active_workers = 30;              // 窗口结束时的活跃并发 | EN Active workers at the end of the window
+  uint64 rx_bytes = 31;                    // 窗口内连接层接收字节 | EN Bytes received on connections in the window
+  uint64 tx_bytes = 32;                    // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+  TxnWindow txn = 33;                      // 窗口内完成的业务事务 | EN Business transactions completed in the window
+  repeated SlowSample slow_samples = 34;   // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+  repeated RendezvousSums rendezvous = 35; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+  repeated CacheSums cache = 36;           // 各接口 HTTP 缓存记账（窗口增量） | EN Per-API HTTP cache ledger (per-window delta)
+}
+
+// AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves
+message AggregatedStats {
+  string task_id = 1;                    // 任务 ID | EN task id
+  TimeRange time_range = 2;              // 统计时间范围 | EN covered time range
+  int32 total_agents = 3;                // 参与节点数 | EN agents involved
+  int64 total_requests = 4;              // 总请求数 | EN total requests
+  int64 success_requests = 5;            // 成功数 | EN successful requests
+  int64 failed_requests = 6;             // 失败数 | EN failed requests
+  double success_rate = 7;               // 成功率 | EN success rate
+  double avg_latency = 8;                // 平均耗时 | EN average latency
+  double min_latency = 9;                // 最小耗时 | EN minimum latency
+  double max_latency = 10;               // 最大耗时 | EN maximum latency
+  double p50_latency = 11;               // P50 | EN P50
+  double p90_latency = 12;               // P90 | EN P90
+  double p95_latency = 13;               // P95 | EN P95
+  double p99_latency = 14;               // P99 | EN P99
+  double total_qps = 15;                 // 聚合 QPS | EN aggregated qps
+  map<string, SlaveStats> by_slave = 16; // 按节点拆分 | EN per-slave breakdown
+  map<int32, int64> status_codes = 17;   // 状态码分布 | EN status code distribution
+  map<string, int64> error_types = 18;   // 错误归类 | EN error distribution
+  repeated APIStatsData api_stats = 19;  // 按 API 聚合 | EN per-api statistics
+}
+
+// RealtimePayload 聚合视图（report.js 直接消费的裸字段） | EN Aggregated view whose bare fields report.js consumes
+message RealtimePayload {
+  int64 total_requests = 1;               // 总请求数 | EN total requests
+  int64 success_requests = 2;             // 成功数 | EN successful requests
+  int64 failed_requests = 3;              // 失败数 | EN failed requests
+  double success_rate = 4;                // 成功率 | EN success rate
+  double qps = 5;                         // QPS | EN qps
+  double avg_latency = 6;                 // 平均耗时 | EN average latency
+  double min_latency = 7;                 // 最小耗时 | EN minimum latency
+  double max_latency = 8;                 // 最大耗时 | EN maximum latency
+  double p50_latency = 9;                 // P50 | EN P50
+  double p90_latency = 10;                // P90 | EN P90
+  double p95_latency = 11;                // P95 | EN P95
+  double p99_latency = 12;                // P99 | EN P99
+  map<int32, int64> status_codes = 13;    // 状态码分布 | EN status code distribution
+  map<string, int64> errors = 14;         // 错误归类 | EN error distribution
+  repeated APIStatsData api_stats = 15;   // 按 API 聚合 | EN per-api statistics
+  int32 total_agents = 16;                // 参与节点数 | EN agents involved
+  string slave_id = 17;                   // 单节点视图的节点 ID | EN slave id of the per-node view
+  string task_id = 18;                    // 任务 ID | EN task id
+  int64 elapsed_seconds = 19;             // 已用时长 | EN elapsed seconds
+  bool is_completed = 20;                 // 是否已完成 | EN whether the task completed
+  bool is_stopped = 21;                   // 是否已停止 | EN whether the task was stopped
+  bool is_paused = 22;                    // 是否暂停（Master 不支持） | EN paused flag, unsupported on master
+  TimeSeriesData timeseries = 23;         // 秒级趋势 | EN per-second trend
+  map<string, SlaveStats> by_slave = 24;  // 按节点拆分 | EN per-slave breakdown
+}

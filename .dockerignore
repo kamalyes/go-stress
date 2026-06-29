@@ -1,0 +1,26 @@
+# 镜像构建需要 Go 源码 + 前端源码（node 阶段现场构建 web/dist）
+# 其余内容不进构建上下文：node_modules 有 200MB，会让每次构建都多传一遍
+
+# 版本库与编辑器
+.git
+.gitignore
+.github
+.idea
+.vscode
+.trae
+
+# 前端依赖与旧产物：镜像内由 node 阶段从 web/src 重新构建
+web/node_modules
+web/dist
+
+# 文档与本地测试资产
+docs
+testserver
+*.md
+
+# 本地产物、缓存与日志
+bin
+runs
+coverage.out
+*.log
+*.test

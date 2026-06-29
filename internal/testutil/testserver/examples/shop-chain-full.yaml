@@ -1,0 +1,234 @@
+# 复杂依赖链演示用例：登录 -> 查商品 -> 下单 -> 支付 -> 查订单
+#
+# 目标：本地 mock 商城（testserver/mock/shop/main.go），启动方式：
+#   go run ./testserver/mock/shop   # 监听 127.0.0.1:3901
+#
+# 覆盖的高级特性：
+#   1. 5 步依赖链（depends_on 拓扑排序），上游失败下游自动跳过
+#   2. 3 类提取器：jsonpath / header / expression
+#   3. CSV 数据驱动（sku/buyer/qty 三列，整条链共用同一行）
+#   4. 8 种断言：STATUS_CODE / JSONPATH / JSON_SUBSET / REGEX / HEADER /
+#      NOT_EMPTY / CONTAINS / RESPONSE_TIME
+#   5. 分步骤 think_time（登录慢、内部调用快）
+#   6. stages 分阶段爬坡 + target_qps 定速
+#   7. 多指标达标线（p95/p99/失败率/成功率/qps）
+#   8. 内建函数：randomUUID / timestamp / randomInt / seq
+#
+# 试跑建议：先 concurrency=1、requests=1 验证链路，再放大
+
+protocol: http
+host: http://127.0.0.1:3901
+concurrency: 20
+duration: 1m
+timeout: 10s
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  X-Stress-Run: go-stress-chain-{{timestamp}}
+
+csv_data:
+  path: testserver/data/skus.csv
+  variables: [sku, buyer, qty]
+  delimiter: ","
+  recycle: true
+  ignore_first_line: true
+  sharing: worker          # 每个并发独立游标，避免所有 worker 抢同一行
+
+apis:
+  # ---------- 步骤 1：登录，拿 token / user_id ----------
+  - name: login
+    path: /api/login
+    method: POST
+    body: |
+      {"username":"{{.buyer}}","password":"pass-{{randomString 6}}"}
+    extractors:
+      - name: token
+        type: jsonpath
+        jsonpath: $.data.token
+      - name: user_id
+        type: jsonpath
+        jsonpath: $.data.user_id
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+        description: 登录必须 200
+      - type: JSONPATH
+        jsonpath: $.success
+        expect: true
+        description: 业务成功标志
+      - type: NOT_EMPTY
+        jsonpath: $.data.token
+        description: token 不能为空
+      - type: REGEX
+        jsonpath: $.data.token
+        expect: ^tk_u_[0-9a-f]{8}_[0-9a-f]{16}$
+        description: token 格式 tk_u_<8hex>_<16hex>
+      - type: RESPONSE_TIME
+        expect: 1000
+        description: 登录响应需在 1s 内
+    think_time:
+      type: uniform
+      delay: 200ms
+      range: 100ms
+
+  # ---------- 步骤 2：按 CSV 的 sku 查商品，校验价格 ----------
+  - name: product
+    path: /api/products?sku={{.sku}}
+    method: GET
+    depends_on: [login]
+    headers:
+      Authorization: Bearer {{.login.token}}
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSONPATH
+        jsonpath: $.data.sku
+        expect: '{{.sku}}'
+        description: 返回商品必须与请求 sku 一致
+      - type: JSONPATH
+        jsonpath: $.data.price
+        operator: '>'
+        expect: 0
+        description: 价格必须大于 0
+      - type: CONTAINS
+        jsonpath: $.data.tags
+        expect: stress
+        description: tags 里应含 stress 标记
+
+  # ---------- 步骤 3：下单，提取 order_id + 响应头 ----------
+  - name: create_order
+    path: /api/orders
+    method: POST
+    depends_on: [login, product]
+    headers:
+      Authorization: Bearer {{.login.token}}
+    body: |
+      {
+        "sku": "{{.sku}}",
+        "qty": {{.qty}}
+      }
+    extractors:
+      - name: order_id
+        type: jsonpath
+        jsonpath: $.data.order_id
+      - name: region
+        type: header
+        header: X-Order-Region
+      - name: order_ref
+        type: expression
+        expression: "{{.login.user_id}}-{{.sku}}"
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSON_SUBSET
+        expect:
+          code: 0
+          success: true
+        description: 下单业务码为 0
+      - type: REGEX
+        jsonpath: $.data.order_id
+        expect: ^[0-9a-f]{32}$
+        description: 订单号 32 位小写十六进制
+      - type: JSONPATH
+        jsonpath: $.data.user_id
+        expect: '{{.login.user_id}}'
+        description: 订单归属用户必须与登录用户一致
+      - type: JSONPATH
+        jsonpath: $.data.status
+        expect: created
+        description: 新订单初始状态 created
+      - type: HEADER
+        jsonpath: X-Order-Region
+        expect: cn-east-1
+        description: 校验下单响应头
+
+  # ---------- 步骤 4：支付，校验状态流转 + 支付渠道头 ----------
+  - name: pay
+    path: /api/orders/{{.create_order.order_id}}/pay
+    method: POST
+    depends_on: [create_order]
+    headers:
+      Authorization: Bearer {{.login.token}}
+    body: |
+      {"pay_method":"alipay","request_id":"{{randomUUID}}"}
+    extractors:
+      - name: pay_no
+        type: jsonpath
+        jsonpath: $.data.pay_no
+      - name: pay_channel
+        type: header
+        header: X-Pay-Channel
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSONPATH
+        jsonpath: $.data.status
+        expect: paid
+        description: 支付后状态应为 paid
+      - type: JSONPATH
+        jsonpath: $.data.order_id
+        expect: '{{.create_order.order_id}}'
+        description: 支付返回的订单号必须与下单一致
+      - type: NOT_EMPTY
+        jsonpath: $.data.pay_no
+        description: 支付流水号不能为空
+      - type: HEADER
+        jsonpath: X-Pay-Channel
+        expect: alipay
+        description: 支付渠道头应为 alipay
+    think_time:
+      type: constant
+      delay: 50ms
+
+  # ---------- 步骤 5：回查订单，确认最终态 ----------
+  - name: get_order
+    path: /api/orders/{{.create_order.order_id}}
+    method: GET
+    depends_on: [pay]
+    headers:
+      Authorization: Bearer {{.login.token}}
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+      - type: JSON_SUBSET
+        expect:
+          code: 0
+          success: true
+          data:
+            status: paid
+            sku: '{{.sku}}'
+        description: 回查订单终态为 paid 且 sku 一致
+      - type: JSONPATH
+        jsonpath: $.data.pay_no
+        expect: '{{.pay.pay_no}}'
+        description: 回查流水号与支付返回一致
+      - type: JSONPATH
+        jsonpath: $.data.amount
+        operator: '>'
+        expect: 0
+        description: 订单金额必须大于 0
+
+advanced:
+  target_qps: 200
+  stages:
+    - duration: 20s
+      target_qps: 50
+    - duration: 20s
+      target_qps: 150
+    - duration: 20s
+      target_qps: 300
+  enable_retry: true
+  max_retries: 2
+  retry_interval: 200ms
+  disable_realtime: true
+
+thresholds:
+  http_req_duration:
+    - p(95)<200
+    - p(99)<500
+  http_req_failed:
+    - rate<0.01
+  http_req_success:
+    - rate>0.99
+  qps:
+    - '>100'

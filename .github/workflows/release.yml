@@ -14,7 +14,7 @@ on:
       go-version:
         description: 'Go version'
         required: false
-        default: '1.21'
+        default: '1.27'
       goproxy:
         description: 'GOPROXY (可选)'
         required: false
@@ -58,7 +58,7 @@ jobs:
       - name: 🛠️ Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ github.event.inputs.go-version || '1.26' }}
+          go-version: ${{ github.event.inputs.go-version || '1.27' }}
           cache: true
 
       - name: 📐 Check gofmt
@@ -82,8 +82,8 @@ jobs:
     env:
       UPX_VERSION: ${{ github.event.inputs.upx-version || '5.1.0' }}
       # 默认值须不低于 go.mod 的 go 指令：原先是 1.21，于是 17 个矩阵任务
-      # 各自先下载一遍 1.26 工具链才能构建，GOTOOLCHAIN=local 下则直接失败
-      GO_VERSION: ${{ github.event.inputs.go-version || '1.26' }}
+      # 各自先下载一遍 1.27 工具链才能构建，GOTOOLCHAIN=local 下则直接失败
+      GO_VERSION: ${{ github.event.inputs.go-version || '1.27' }}
       GOPROXY: ${{ github.event.inputs.goproxy || 'https://proxy.golang.org,direct' }}
       GOPRIVATE: ${{ github.event.inputs.goprivate || '' }}
     strategy:
@@ -169,7 +169,7 @@ jobs:
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
             go build -v -trimpath \
               -ldflags="-s -w -X main.version=$VERSION" \
-              -o "$OUT" main.go
+              -o "$OUT" ./cmd/go-stress
 
       - name: ♻️ UPX Cache
         id: upx-cache
@@ -228,6 +228,34 @@ jobs:
     # Tag 推送时自动创建 release，或手动触发时选择创建
     if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && github.event.inputs.create-release == 'yes')
     steps:
+      - name: ⬇️ Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 📦 Package Helm chart
+        # 把 chart 一并附到 Release：用户可以不克隆仓库，直接
+        # helm install stress https://github.com/.../releases/download/vX.Y.Z/go-stress-X.Y.Z.tgz
+        run: |
+          VERSION="${{ github.event.inputs.release-tag || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            VERSION="0.0.0-${GITHUB_SHA:0:7}"
+          fi
+          mkdir -p dist
+          helm package deploy/helm --version "$VERSION" --app-version "$VERSION" -d dist
+
+      - name: 📦 Stage deploy assets
+        # 把「远程安装要用到的文件」随 Release 一起发布，文档里因此可以只引用
+        # releases/latest/download/<file>，不会因为 master 分支变动而失效
+        run: |
+          mkdir -p dist/release
+          cp install.sh dist/release/
+          cp docker-compose.yml dist/release/
+          cp deploy/observability/grafana-dashboard.json dist/release/
+          cp deploy/observability/prometheus-rules.yaml dist/release/
+          tar -czf dist/release/examples.tar.gz -C internal/testutil/testserver/examples \
+            test-detail.yaml ticket-and-send.yaml websocket-quick.yaml \
+            websocket-echo.yaml websocket-chat.yaml example.curl.txt
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -240,4 +268,7 @@ jobs:
           name: Release ${{ github.event.inputs.release-tag || github.ref_name }}
           draft: false
           prerelease: false
-          files: dist/**/go-stress-*
+          files: |
+            dist/**/go-stress-*
+            dist/*.tgz
+            dist/release/*

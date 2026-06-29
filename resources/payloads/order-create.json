@@ -1,0 +1,6 @@
+{
+  "idempotency_key": "{{.request_id}}",
+  "sku": "{{.sku}}",
+  "quantity": 1,
+  "remark": "load-test"
+}

@@ -1,0 +1,30 @@
+host: https://api.example.com
+concurrency: 2
+requests: 5
+variables:
+  username: demo
+  password: "{{env \"DEMO_PASSWORD\"}}"
+apis:
+  - name: login
+    method: POST
+    path: /api/login
+    headers:
+      Content-Type: application/json
+    body: '{"username":"{{.username}}","password":"{{.password}}"}'
+    extractors:
+      - name: token
+        type: JSONPATH
+        jsonpath: $.data.token
+    verify:
+      - type: STATUS_CODE
+        expect: 200
+  - name: orders
+    method: GET
+    path: /api/orders
+    depends_on:
+      - login
+    headers:
+      Authorization: "Bearer {{.login.token}}"
+    verify:
+      - type: STATUS_CODE
+        expect: 200

@@ -1,0 +1,11 @@
+category: payloads
+description: 常用请求体样例：JSON 与表单，便于快速拼装写接口用例
+tags:
+  - payload
+  - body
+files:
+  - name: order-create.json
+    description: 创建订单 JSON 请求体样例，含幂等键与参数化字段
+  - name: form-login.txt
+    description: 表单登录请求体样例
+usage: 复制到配置的 body 字段，把占位值替换成变量引用，避免写死真实数据

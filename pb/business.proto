@@ -1,0 +1,5501 @@
+syntax = "proto3";
+
+// 业务协议（与 master/slave 调度无关）：流量录制、用例库、接口定义、计划、数据源与导入工具箱
+// 全部平铺在 pb/business.proto，新增业务接口直接加到对应模块小标题下；控制 master/slave 的控制面协议在
+// pb/control.proto，master/slave 之间只走 gRPC 的内部协议在 pb/stress.internal.proto
+//
+// 文件分三段：枚举、消息、服务。固定取值集合一律建 enum，禁止再退化成裸字符串；
+// 领域层沿用旧 JSON 字面量，协议边界由各域服务层的显式类型转换完成（不再反射桥接）。
+// REST 路由由本文件的 google.api.http 注解生成，不再手写 handler。
+//
+// [EN] Business protocols unrelated to master/slave scheduling: traffic recording, cases, API
+// [EN] definitions, plans, data sources and the import toolbox. They all live flat in
+// [EN] pb/business.proto. The control-plane contract lives in pb/control.proto and master/slave
+// [EN] internal RPCs live in pb/stress.internal.proto. The file is split into enums, messages and
+// [EN] services; fixed value sets must be enums rather than raw strings. REST routes come from the
+// [EN] annotations below instead of hand-written handlers.
+package stress.v1;
+
+import "google/api/annotations.proto";
+import "google/api/httpbody.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "stress.internal.proto";
+
+option go_package = "github.com/kamalyes/go-stress/apis/console;consolepb";
+
+// ##############################################################################################################
+// ##  一、枚举 | Enums
+// ##############################################################################################################
+
+// ApiDefStatus 接口定义状态
+//
+// [EN] API definition lifecycle status.
+enum ApiDefStatus {
+  API_DEF_STATUS_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  API_DEF_STATUS_UNDERWAY = 1;     // 进行中 | [EN] underway
+  API_DEF_STATUS_COMPLETED = 2;    // 已完成 | [EN] completed
+  API_DEF_STATUS_DEPRECATED = 3;   // 已废弃 | [EN] deprecated
+}
+
+// ApiDefBodyType 接口定义的请求体类型
+//
+// [EN] Request body type of an API definition.
+enum ApiDefBodyType {
+  API_DEF_BODY_TYPE_UNSPECIFIED = 0;            // 未设置 | [EN] unset
+  API_DEF_BODY_TYPE_NONE = 1;                   // 无请求体 | [EN] no body
+  API_DEF_BODY_TYPE_JSON = 2;                   // JSON | [EN] JSON
+  API_DEF_BODY_TYPE_XML = 3;                    // XML | [EN] XML
+  API_DEF_BODY_TYPE_RAW = 4;                    // 纯文本 | [EN] raw text
+  API_DEF_BODY_TYPE_FORM_DATA = 5;              // multipart/form-data | [EN] multipart/form-data
+  API_DEF_BODY_TYPE_X_WWW_FORM_URLENCODED = 6;  // x-www-form-urlencoded | [EN] x-www-form-urlencoded
+}
+
+// ApiDefAuthType 接口定义的认证方式
+//
+// [EN] Authentication type of an API definition.
+enum ApiDefAuthType {
+  API_DEF_AUTH_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  API_DEF_AUTH_TYPE_NONE = 1;         // 无认证 | [EN] no auth
+  API_DEF_AUTH_TYPE_BEARER = 2;       // Bearer Token | [EN] bearer token
+  API_DEF_AUTH_TYPE_BASIC = 3;        // Basic Auth | [EN] basic auth
+  API_DEF_AUTH_TYPE_APIKEY = 4;       // API Key | [EN] API key
+}
+
+// ApiDefVerifyType 断言规则类型（与 pkg/types.VerifyType 对应）
+//
+// [EN] Verification rule type matching pkg/types.VerifyType.
+enum ApiDefVerifyType {
+  API_DEF_VERIFY_TYPE_UNSPECIFIED = 0;     // 未设置 | [EN] unset
+  API_DEF_VERIFY_TYPE_STATUS_CODE = 1;     // 状态码校验 | [EN] status code check
+  API_DEF_VERIFY_TYPE_JSONPATH = 2;        // JSONPath 校验 | [EN] JSONPath check
+  API_DEF_VERIFY_TYPE_CONTAINS = 3;        // 响应体包含指定文本 | [EN] response body contains text
+  API_DEF_VERIFY_TYPE_REGEX = 4;           // 正则匹配 | [EN] regular expression match
+  API_DEF_VERIFY_TYPE_JSON_SCHEMA = 5;     // JSON Schema 校验 | [EN] JSON Schema validation
+  API_DEF_VERIFY_TYPE_JSON_VALID = 6;      // 响应体是合法 JSON | [EN] response body is valid JSON
+  API_DEF_VERIFY_TYPE_JSON_EQUAL = 7;      // 响应 JSON 与期望值完全一致 | [EN] response JSON equals expected
+  API_DEF_VERIFY_TYPE_JSON_SUBSET = 8;     // 响应 JSON 包含期望子集 | [EN] response JSON contains expected subset
+  API_DEF_VERIFY_TYPE_HEADER = 9;          // 响应头校验 | [EN] response header check
+  API_DEF_VERIFY_TYPE_RESPONSE_TIME = 10;  // 响应时间校验 | [EN] response time check
+  API_DEF_VERIFY_TYPE_RESPONSE_SIZE = 11;  // 响应大小校验 | [EN] response size check
+  API_DEF_VERIFY_TYPE_EMAIL = 12;          // Email 格式校验 | [EN] email format check
+  API_DEF_VERIFY_TYPE_IP = 13;             // IP 地址格式校验 | [EN] IP address check
+  API_DEF_VERIFY_TYPE_URL = 14;            // URL 格式校验 | [EN] URL format check
+  API_DEF_VERIFY_TYPE_UUID = 15;           // UUID 格式校验 | [EN] UUID format check
+  API_DEF_VERIFY_TYPE_BASE64 = 16;         // Base64 格式校验 | [EN] Base64 format check
+  API_DEF_VERIFY_TYPE_LENGTH = 17;         // 字符串长度校验 | [EN] string length check
+  API_DEF_VERIFY_TYPE_PREFIX = 18;         // 前缀校验 | [EN] prefix check
+  API_DEF_VERIFY_TYPE_SUFFIX = 19;         // 后缀校验 | [EN] suffix check
+  API_DEF_VERIFY_TYPE_EMPTY = 20;          // 空值校验 | [EN] empty check
+  API_DEF_VERIFY_TYPE_NOT_EMPTY = 21;      // 非空校验 | [EN] not-empty check
+  API_DEF_VERIFY_TYPE_CUSTOM = 22;         // 自定义验证器 | [EN] custom validator
+}
+
+// ApiDefExtractorSource 后置提取器的提取来源
+//
+// [EN] Where a post-response extractor reads from.
+enum ApiDefExtractorSource {
+  API_DEF_EXTRACTOR_SOURCE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  API_DEF_EXTRACTOR_SOURCE_RESPONSE = 1;     // 从响应提取 | [EN] from response
+  API_DEF_EXTRACTOR_SOURCE_REQUEST = 2;      // 从请求提取 | [EN] from request
+}
+
+// ApiDefExtractorType 后置提取器的提取方式
+//
+// [EN] How a post-response extractor extracts a value.
+enum ApiDefExtractorType {
+  API_DEF_EXTRACTOR_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  API_DEF_EXTRACTOR_TYPE_JSONPATH = 1;     // JSONPath 提取 | [EN] JSONPath extraction
+  API_DEF_EXTRACTOR_TYPE_REGEX = 2;        // 正则表达式提取 | [EN] regular expression extraction
+  API_DEF_EXTRACTOR_TYPE_BOUNDARY = 3;     // 左右边界之间文本提取 | [EN] text between boundaries
+  API_DEF_EXTRACTOR_TYPE_HEADER = 4;       // 响应头提取 | [EN] header extraction
+  API_DEF_EXTRACTOR_TYPE_EXPRESSION = 5;   // 表达式提取 | [EN] expression extraction
+  API_DEF_EXTRACTOR_TYPE_CSS = 6;          // HTML 的 CSS 选择器提取 | [EN] CSS selector over HTML
+}
+
+// PlanTriggerMode 计划触发模式
+//
+// [EN] How a plan is triggered.
+enum PlanTriggerMode {
+  PLAN_TRIGGER_MODE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  PLAN_TRIGGER_MODE_MANUAL = 1;       // 手动触发 | [EN] manual trigger
+  PLAN_TRIGGER_MODE_INTERVAL = 2;     // 固定间隔 | [EN] fixed interval
+  PLAN_TRIGGER_MODE_CRON = 3;         // cron 表达式 | [EN] cron expression
+  PLAN_TRIGGER_MODE_ONCE = 4;         // 一次性触发 | [EN] one-shot trigger
+  PLAN_TRIGGER_MODE_HOURLY = 5;       // 每小时 | [EN] hourly
+  PLAN_TRIGGER_MODE_DAILY = 6;        // 每天 | [EN] daily
+  PLAN_TRIGGER_MODE_WEEKLY = 7;       // 每周 | [EN] weekly
+}
+
+// DataSourceType 公共数据源类型
+//
+// [EN] Shared data source kind.
+enum DataSourceType {
+  DATA_SOURCE_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  DATA_SOURCE_TYPE_SQL = 1;          // 关系库 | [EN] SQL database
+  DATA_SOURCE_TYPE_REDIS = 2;        // Redis | [EN] Redis
+  DATA_SOURCE_TYPE_KAFKA = 3;        // Kafka | [EN] Kafka
+}
+
+// SqlDriver 关系库驱动
+//
+// [EN] SQL driver name.
+enum SqlDriver {
+  SQL_DRIVER_UNSPECIFIED = 0;  // 未设置，按 DSN 前缀推断 | [EN] unset, infer from DSN
+  SQL_DRIVER_MYSQL = 1;        // MySQL | [EN] MySQL
+  SQL_DRIVER_POSTGRES = 2;     // PostgreSQL | [EN] PostgreSQL
+}
+
+// KafkaSaslMechanism Kafka SASL 认证机制
+//
+// [EN] Kafka SASL authentication mechanism.
+enum KafkaSaslMechanism {
+  KAFKA_SASL_MECHANISM_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  KAFKA_SASL_MECHANISM_PLAIN = 1;        // PLAIN | [EN] PLAIN
+}
+
+// SqlStatementKind SQL 语句类型
+//
+// [EN] Kind of a SQL statement.
+enum SqlStatementKind {
+  SQL_STATEMENT_KIND_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  SQL_STATEMENT_KIND_QUERY = 1;        // 查询语句 | [EN] query statement
+  SQL_STATEMENT_KIND_EXEC = 2;         // 写入 / 变更语句 | [EN] exec statement
+}
+
+// SqlTableKind 表或视图
+//
+// [EN] Whether a relation is a table or a view.
+enum SqlTableKind {
+  SQL_TABLE_KIND_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  SQL_TABLE_KIND_TABLE = 1;        // 表 | [EN] table
+  SQL_TABLE_KIND_VIEW = 2;         // 视图 | [EN] view
+}
+
+// SqlFieldKey 字段键类型
+//
+// [EN] Column key kind.
+enum SqlFieldKey {
+  SQL_FIELD_KEY_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  SQL_FIELD_KEY_PRIMARY = 1;      // 主键（PK / PRI） | [EN] primary key
+  SQL_FIELD_KEY_UNIQUE = 2;       // 唯一键（UNI） | [EN] unique key
+  SQL_FIELD_KEY_INDEX = 3;        // 普通索引（MUL） | [EN] indexed key
+}
+
+// SqlAssistMode AI SQL 助手的工作模式
+//
+// [EN] Working mode of the AI SQL assistant.
+enum SqlAssistMode {
+  SQL_ASSIST_MODE_UNSPECIFIED = 0;  // 未设置，默认生成 | [EN] unset, defaults to generate
+  SQL_ASSIST_MODE_GENERATE = 1;     // 生成 SQL | [EN] generate SQL
+  SQL_ASSIST_MODE_EXPLAIN = 2;      // 解释 SQL | [EN] explain SQL
+  SQL_ASSIST_MODE_OPTIMIZE = 3;     // 优化 SQL | [EN] optimize SQL
+}
+
+// RedisValueType Redis 命令返回值类型
+//
+// [EN] Redis command reply type.
+enum RedisValueType {
+  REDIS_VALUE_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REDIS_VALUE_TYPE_STRING = 1;       // 字符串 | [EN] string
+  REDIS_VALUE_TYPE_ARRAY = 2;        // 数组 | [EN] array
+  REDIS_VALUE_TYPE_MAP = 3;          // 映射 | [EN] map
+  REDIS_VALUE_TYPE_NUMBER = 4;       // 数字 | [EN] number
+  REDIS_VALUE_TYPE_BOOL = 5;         // 布尔 | [EN] bool
+  REDIS_VALUE_TYPE_NIL = 6;          // 空值 | [EN] nil
+}
+
+// FunctionScope 内置函数作用域
+//
+// [EN] Scope where a built-in function is available.
+enum FunctionScope {
+  FUNCTION_SCOPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  FUNCTION_SCOPE_TEMPLATE = 1;     // 模板函数 | [EN] template function
+  FUNCTION_SCOPE_SCRIPT = 2;       // 仅脚本可用 | [EN] script-only function
+}
+
+// HarValueSource HAR 变量候选的取值来源
+//
+// [EN] Where a HAR variable candidate value comes from.
+enum HarValueSource {
+  HAR_VALUE_SOURCE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  HAR_VALUE_SOURCE_JSONPATH = 1;     // JSONPath | [EN] JSONPath
+  HAR_VALUE_SOURCE_HEADER = 2;       // 响应头 | [EN] response header
+  HAR_VALUE_SOURCE_BOUNDARY = 3;     // 正文左右边界 | [EN] body left/right boundary
+}
+
+// HarLocation HAR 变量注入位置
+//
+// [EN] Where a HAR variable is injected.
+enum HarLocation {
+  HAR_LOCATION_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  HAR_LOCATION_URL = 1;          // URL | [EN] URL
+  HAR_LOCATION_HEADER = 2;       // 请求头 | [EN] header
+  HAR_LOCATION_BODY = 3;         // 请求体 | [EN] body
+}
+
+// JmxDropSeverity JMeter 未导入项的严重程度
+//
+// [EN] Severity of a dropped JMeter element.
+enum JmxDropSeverity {
+  JMX_DROP_SEVERITY_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  JMX_DROP_SEVERITY_INFO = 1;         // 不影响负载 | [EN] informational
+  JMX_DROP_SEVERITY_WARN = 2;         // 校验强度下降 | [EN] warning
+  JMX_DROP_SEVERITY_FATAL = 3;        // 会改变施加的负载 | [EN] fatal
+}
+
+// SwaggerParamLocation Swagger / OpenAPI 参数位置
+//
+// [EN] Parameter location in a Swagger / OpenAPI document.
+enum SwaggerParamLocation {
+  SWAGGER_PARAM_LOCATION_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  SWAGGER_PARAM_LOCATION_QUERY = 1;        // 查询参数 | [EN] query
+  SWAGGER_PARAM_LOCATION_HEADER = 2;       // 请求头 | [EN] header
+  SWAGGER_PARAM_LOCATION_PATH = 3;         // 路径参数 | [EN] path
+  SWAGGER_PARAM_LOCATION_COOKIE = 4;       // Cookie | [EN] cookie
+  SWAGGER_PARAM_LOCATION_FORM_DATA = 5;    // 表单字段（formData） | [EN] formData
+  SWAGGER_PARAM_LOCATION_BODY = 6;         // 请求体 | [EN] body
+}
+
+// PostmanBodyMode Postman 请求体模式
+//
+// [EN] Request body mode of a Postman request.
+enum PostmanBodyMode {
+  POSTMAN_BODY_MODE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  POSTMAN_BODY_MODE_NONE = 1;         // 无请求体 | [EN] no body
+  POSTMAN_BODY_MODE_RAW = 2;          // 原始文本 | [EN] raw text
+  POSTMAN_BODY_MODE_URLENCODED = 3;   // x-www-form-urlencoded | [EN] urlencoded
+  POSTMAN_BODY_MODE_FORM_DATA = 4;    // form-data | [EN] form-data
+  POSTMAN_BODY_MODE_GRAPHQL = 5;      // GraphQL | [EN] GraphQL
+  POSTMAN_BODY_MODE_FILE = 6;         // 文件 | [EN] file
+}
+
+// FlowNodeType 积木流程节点类型：第一版即覆盖全部控制块（D6）
+//
+// [EN] Building-block node type; the first version already covers every control block (D6).
+enum FlowNodeType {
+  FLOW_NODE_TYPE_UNSPECIFIED = 0;     // 未设置 | [EN] unset
+  FLOW_NODE_TYPE_HTTP_REQUEST = 1;    // HTTP 请求 | [EN] HTTP request
+  FLOW_NODE_TYPE_GRPC_REQUEST = 2;    // gRPC 请求 | [EN] gRPC request
+  FLOW_NODE_TYPE_WS_SESSION = 3;      // WebSocket 会话 | [EN] WebSocket session
+  FLOW_NODE_TYPE_WAIT = 4;            // 等待 | [EN] wait
+  FLOW_NODE_TYPE_SCRIPT = 5;          // 脚本钩子 | [EN] script hook
+  FLOW_NODE_TYPE_EXTRACT = 6;         // 变量提取 | [EN] extract variable
+  FLOW_NODE_TYPE_ASSERT = 7;          // 断言 | [EN] assertion
+  FLOW_NODE_TYPE_SET_VARIABLE = 8;    // 设置变量 | [EN] set variable
+  FLOW_NODE_TYPE_LOOP = 9;            // 循环块 | [EN] loop block
+  FLOW_NODE_TYPE_BRANCH = 10;         // 分支块 | [EN] branch block
+  FLOW_NODE_TYPE_PARALLEL = 11;       // 并行块 | [EN] parallel block
+  FLOW_NODE_TYPE_ONCE = 12;           // 仅一次块 | [EN] once block
+  FLOW_NODE_TYPE_SUBFLOW = 13;        // 子流程 | [EN] subflow
+  FLOW_NODE_TYPE_CHAOS_INJECT = 14;   // 混沌注入 | [EN] chaos injection
+  FLOW_NODE_TYPE_KAFKA_REQUEST = 15;  // Kafka 消息 | [EN] Kafka message
+  FLOW_NODE_TYPE_REDIS_COMMAND = 16;  // Redis 命令 | [EN] Redis command
+  FLOW_NODE_TYPE_MQTT_PUBLISH = 17;   // MQTT 发布 | [EN] MQTT publish
+  FLOW_NODE_TYPE_SOCKET_REQUEST = 18; // TCP / UDP 原生 Socket | [EN] raw TCP / UDP socket
+}
+
+// CaseTestType 用例测试类型
+//
+// [EN] Case test type.
+enum CaseTestType {
+  CASE_TEST_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  CASE_TEST_TYPE_API = 1;          // 接口测试 | [EN] API test
+  CASE_TEST_TYPE_FUNCTIONAL = 2;   // 功能测试 | [EN] functional test
+  CASE_TEST_TYPE_PERFORMANCE = 3;  // 性能测试 | [EN] performance test
+  CASE_TEST_TYPE_INTEGRATION = 4;  // 集成测试 | [EN] integration test
+}
+
+// PriorityLevel 用例与测试点优先级
+//
+// [EN] Priority level for cases and test points.
+enum PriorityLevel {
+  PRIORITY_LEVEL_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  PRIORITY_LEVEL_P0 = 1;           // P0 最高 | [EN] P0 highest
+  PRIORITY_LEVEL_P1 = 2;           // P1 | [EN] P1
+  PRIORITY_LEVEL_P2 = 3;           // P2 | [EN] P2
+  PRIORITY_LEVEL_P3 = 4;           // P3 最低 | [EN] P3 lowest
+}
+
+// ReviewStatus 用例评审状态
+//
+// [EN] Case review status.
+enum ReviewStatus {
+  REVIEW_STATUS_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REVIEW_STATUS_DRAFT = 1;        // 草稿 | [EN] draft
+  REVIEW_STATUS_PENDING = 2;      // 待评审 | [EN] pending review
+  REVIEW_STATUS_APPROVED = 3;     // 已通过 | [EN] approved
+  REVIEW_STATUS_REJECTED = 4;     // 已驳回 | [EN] rejected
+}
+
+// RequirementDimensionKey 需求评审六维评分键
+//
+// [EN] Requirement review dimension key.
+enum RequirementDimensionKey {
+  REQUIREMENT_DIMENSION_KEY_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REQUIREMENT_DIMENSION_KEY_CLARITY = 1;      // 清晰度 | [EN] clarity
+  REQUIREMENT_DIMENSION_KEY_TESTABILITY = 2;  // 可测性 | [EN] testability
+  REQUIREMENT_DIMENSION_KEY_BOUNDARY = 3;     // 边界条件 | [EN] boundary
+  REQUIREMENT_DIMENSION_KEY_DEPENDENCY = 4;   // 依赖与数据 | [EN] dependency
+  REQUIREMENT_DIMENSION_KEY_PERFORMANCE = 5;  // 性能与容量 | [EN] performance
+  REQUIREMENT_DIMENSION_KEY_SECURITY = 6;     // 安全与权限 | [EN] security
+}
+
+// RequirementTestPointType 测试点类型
+//
+// [EN] Test point type derived from a requirement.
+enum RequirementTestPointType {
+  REQUIREMENT_TEST_POINT_TYPE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REQUIREMENT_TEST_POINT_TYPE_POSITIVE = 1;     // 正向 | [EN] positive
+  REQUIREMENT_TEST_POINT_TYPE_NEGATIVE = 2;     // 负向 | [EN] negative
+  REQUIREMENT_TEST_POINT_TYPE_BOUNDARY = 3;     // 边界 | [EN] boundary
+  REQUIREMENT_TEST_POINT_TYPE_PERFORMANCE = 4;  // 性能 | [EN] performance
+  REQUIREMENT_TEST_POINT_TYPE_SECURITY = 5;     // 安全 | [EN] security
+}
+
+// RequirementGrade 需求评审等级
+//
+// [EN] Requirement review grade.
+enum RequirementGrade {
+  REQUIREMENT_GRADE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REQUIREMENT_GRADE_A = 1;            // A | [EN] A
+  REQUIREMENT_GRADE_B = 2;            // B | [EN] B
+  REQUIREMENT_GRADE_C = 3;            // C | [EN] C
+  REQUIREMENT_GRADE_D = 4;            // D | [EN] D
+}
+
+// RequirementStatus 需求评审状态
+//
+// [EN] Requirement review lifecycle status.
+enum RequirementStatus {
+  REQUIREMENT_STATUS_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  REQUIREMENT_STATUS_REVIEWED = 1;     // 已评审 | [EN] reviewed
+  REQUIREMENT_STATUS_CONVERTED = 2;    // 已转用例 | [EN] converted
+}
+
+// EvidenceLevel 证据分级 L1-L4
+//
+// [EN] Evidence level L1-L4.
+enum EvidenceLevel {
+  EVIDENCE_LEVEL_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  EVIDENCE_LEVEL_L1 = 1;           // 指标摘要 | [EN] metric summary
+  EVIDENCE_LEVEL_L2 = 2;           // 错误聚合 | [EN] error aggregation
+  EVIDENCE_LEVEL_L3 = 3;           // 失败样本 | [EN] failure samples
+  EVIDENCE_LEVEL_L4 = 4;           // 可重放请求 | [EN] replayable request
+}
+
+// GraphNodeKind 资产图节点类型
+//
+// [EN] Asset graph node kind.
+enum GraphNodeKind {
+  GRAPH_NODE_KIND_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  GRAPH_NODE_KIND_API = 1;          // 接口 | [EN] API
+  GRAPH_NODE_KIND_CASE = 2;         // 用例 | [EN] case
+  GRAPH_NODE_KIND_PLAN = 3;         // 计划 | [EN] plan
+}
+
+// GraphEdgeKind 资产图边类型
+//
+// [EN] Asset graph edge kind.
+enum GraphEdgeKind {
+  GRAPH_EDGE_KIND_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  GRAPH_EDGE_KIND_REFERENCES = 1;   // 用例引用接口 | [EN] case references API
+  GRAPH_EDGE_KIND_DEPENDS_ON = 2;   // 接口依赖接口 | [EN] API depends on API
+  GRAPH_EDGE_KIND_CONTAINS = 3;     // 计划包含用例 | [EN] plan contains case
+}
+
+// EgressMode 出口模式
+//
+// [EN] Egress mode.
+enum EgressMode {
+  EGRESS_MODE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  EGRESS_MODE_DIRECT = 1;       // 直连 | [EN] direct
+  EGRESS_MODE_PROXY = 2;        // 代理 | [EN] proxy
+}
+
+// EgressStrategy 代理选择策略
+//
+// [EN] Proxy selection strategy.
+enum EgressStrategy {
+  EGRESS_STRATEGY_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  EGRESS_STRATEGY_ROUND_ROBIN = 1;  // 轮询 | [EN] round robin
+  EGRESS_STRATEGY_RANDOM = 2;       // 随机 | [EN] random
+}
+
+// ResiliencePhase 断点阶段
+//
+// [EN] Checkpoint phase.
+enum ResiliencePhase {
+  RESILIENCE_PHASE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  RESILIENCE_PHASE_RUNNING = 1;      // 运行中 | [EN] running
+  RESILIENCE_PHASE_PAUSED = 2;       // 已暂停 | [EN] paused
+  RESILIENCE_PHASE_DONE = 3;         // 已完成 | [EN] done
+}
+
+// GoalStatus 目标闸门判定状态
+//
+// [EN] Goal gate verdict.
+enum GoalStatus {
+  GOAL_STATUS_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  GOAL_STATUS_MET = 1;          // 达标 | [EN] met
+  GOAL_STATUS_UNMET = 2;        // 未达标 | [EN] unmet
+  GOAL_STATUS_SKIPPED = 3;      // 未配置目标 | [EN] skipped
+}
+
+// PlanTrendPointState 计划趋势点状态
+//
+// [EN] State of one plan trend point.
+enum PlanTrendPointState {
+  PLAN_TREND_POINT_STATE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  PLAN_TREND_POINT_STATE_COMPLETED = 1;    // 完成 | [EN] completed
+  PLAN_TREND_POINT_STATE_FAILED = 2;       // 有失败 | [EN] failed
+}
+
+// ReportExportFormat 报告导出格式
+//
+// [EN] Deliverable report export format.
+enum ReportExportFormat {
+  REPORT_EXPORT_FORMAT_UNSPECIFIED = 0;  // 未设置，默认 md | [EN] unset, defaults to md
+  REPORT_EXPORT_FORMAT_MD = 1;           // Markdown | [EN] Markdown
+  REPORT_EXPORT_FORMAT_DOCX = 2;         // docx | [EN] docx
+  REPORT_EXPORT_FORMAT_BOTH = 3;         // 同时导出并返回下载地址 | [EN] export both and return URLs
+  REPORT_EXPORT_FORMAT_PDF = 4;          // PDF | [EN] PDF
+}
+
+// ReportLanguage 报告语言
+//
+// [EN] Deliverable report language.
+enum ReportLanguage {
+  REPORT_LANGUAGE_UNSPECIFIED = 0;  // 未设置，默认 zh-CN | [EN] unset, defaults to zh-CN
+  REPORT_LANGUAGE_ZH_CN = 1;        // 简体中文 | [EN] Simplified Chinese
+  REPORT_LANGUAGE_ZH_TW = 2;        // 繁体中文 | [EN] Traditional Chinese
+  REPORT_LANGUAGE_EN = 3;           // 英文 | [EN] English
+}
+
+// CompareDirection 指标对比方向
+//
+// [EN] Direction of a metric comparison.
+enum CompareDirection {
+  COMPARE_DIRECTION_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  COMPARE_DIRECTION_BETTER = 1;       // 改善 | [EN] better
+  COMPARE_DIRECTION_WORSE = 2;        // 变差 | [EN] worse
+  COMPARE_DIRECTION_UNCHANGED = 3;    // 持平 | [EN] unchanged
+}
+
+// CompareTrend 多轮对比趋势
+//
+// [EN] Overall trend of a multi-run comparison.
+enum CompareTrend {
+  COMPARE_TREND_UNSPECIFIED = 0;   // 未设置 | [EN] unset
+  COMPARE_TREND_IMPROVING = 1;     // 向好 | [EN] improving
+  COMPARE_TREND_REGRESSING = 2;    // 变差 | [EN] regressing
+  COMPARE_TREND_STABLE = 3;        // 平稳 | [EN] stable
+  COMPARE_TREND_INSUFFICIENT = 4;  // 数据不足 | [EN] insufficient
+}
+
+// UpdateStatus 更新记录状态
+//
+// [EN] Update record status.
+enum UpdateStatus {
+  UPDATE_STATUS_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  UPDATE_STATUS_APPLIED = 1;      // 已换装 | [EN] applied
+  UPDATE_STATUS_FAILED = 2;       // 失败 | [EN] failed
+  UPDATE_STATUS_ROLLED_BACK = 3;  // 已回滚 | [EN] rolled back
+}
+
+// 后台更新下载阶段
+//
+// [EN] Background update download phase.
+enum UpdateDownloadPhase {
+  UPDATE_DOWNLOAD_PHASE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  UPDATE_DOWNLOAD_PHASE_IDLE = 1;         // 空闲 | [EN] idle
+  UPDATE_DOWNLOAD_PHASE_DOWNLOADING = 2;  // 下载中 | [EN] downloading
+  UPDATE_DOWNLOAD_PHASE_VERIFYING = 3;    // 校验中 | [EN] verifying
+  UPDATE_DOWNLOAD_PHASE_READY = 4;        // 已就绪，可安装 | [EN] ready to install
+  UPDATE_DOWNLOAD_PHASE_APPLYING = 5;     // 换装中 | [EN] applying
+  UPDATE_DOWNLOAD_PHASE_FAILED = 6;       // 失败 | [EN] failed
+  UPDATE_DOWNLOAD_PHASE_CANCELED = 7;     // 已取消 | [EN] canceled
+}
+
+// PlanStageState 计划阶段执行状态
+//
+// [EN] Execution state of a plan stage.
+enum PlanStageState {
+  PLAN_STAGE_STATE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
+  PLAN_STAGE_STATE_PENDING = 1;      // 等待执行 | [EN] pending
+  PLAN_STAGE_STATE_RUNNING = 2;      // 执行中 | [EN] running
+  PLAN_STAGE_STATE_DONE = 3;         // 已完成 | [EN] done
+  PLAN_STAGE_STATE_FAILED = 4;       // 失败 | [EN] failed
+  PLAN_STAGE_STATE_SKIPPED = 5;      // 已跳过 / 已停止 | [EN] skipped
+}
+
+// ##############################################################################################################
+// ##  二、消息 | Messages
+// ##############################################################################################################
+
+//====  流量录制 | Traffic Recording  ====//
+
+// 列表里的一条录制记录（不含报文）
+//
+// [EN] One captured entry as a list item, without bodies
+message RecordEntryView {
+  int32 seq = 1;                       // 全局序号：详情与删除按它定位 | [EN] global sequence used by detail and delete
+  google.protobuf.Timestamp time = 2;  // 录制时间 | [EN] when it was captured
+  string method = 3;                   // HTTP 方法 | [EN] HTTP method
+  string url = 4;                      // 请求地址 | [EN] request URL
+  int32 status = 5;                    // 响应状态码 | [EN] response status code
+}
+
+// 单条录制记录的完整报文
+//
+// [EN] One captured entry including the full request and response bodies
+message RecordEntry {
+  int32 seq = 1;                             // 全局序号 | [EN] global sequence
+  google.protobuf.Timestamp time = 2;        // 录制时间 | [EN] when it was captured
+  string method = 3;                         // HTTP 方法 | [EN] HTTP method
+  string url = 4;                            // 请求地址 | [EN] request URL
+  int32 status = 5;                          // 响应状态码 | [EN] response status code
+  string mime_type = 6;                      // 响应 MIME 类型 | [EN] response MIME type
+  map<string, string> request_headers = 7;   // 请求头 | [EN] request headers
+  string request_body = 8;                   // 请求体 | [EN] request body
+  map<string, string> response_headers = 9;  // 响应头 | [EN] response headers
+  string response_body = 10;                 // 响应体 | [EN] response body
+  string response_encoding = 11;             // 响应体为二进制时取 base64 | [EN] base64 when the response body is binary
+}
+
+// 某个时刻的录制状态
+//
+// [EN] A point-in-time view of the recorder
+message RecordStatus {
+  bool available = 1;                   // 录制代理是否启用 | [EN] whether the proxy is available
+  bool enabled = 2;                     // 是否正在录制 | [EN] whether recording is on
+  string addr = 3;                      // 浏览器要设置的代理地址 | [EN] proxy address for the browser
+  int32 entries = 4;                    // 已录制条数 | [EN] captured entry count
+  string cert_path = 5;                 // 根证书落盘路径 | [EN] root certificate path on disk
+  string ca_url = 6;                    // 根证书下载地址 | [EN] root certificate download URL
+  repeated RecordEntryView recent = 7;  // 最近记录（不含报文） | [EN] recent entries without bodies
+}
+
+// 查询录制状态请求
+//
+// [EN] Recording status request
+message RecordStatusRequest {}
+
+// 查询录制状态响应
+//
+// [EN] Recording status response
+message RecordStatusResponse {
+  RecordStatus status = 1;  // 录制状态 | [EN] recording status
+}
+
+// 开始录制请求
+//
+// [EN] Start recording request
+message RecordStartRequest {}
+
+// 开始录制响应
+//
+// [EN] Start recording response
+message RecordStartResponse {
+  RecordStatus status = 1;  // 开启后的录制状态 | [EN] recording status after enabling
+}
+
+// 停止录制请求
+//
+// [EN] Stop recording request
+message RecordStopRequest {}
+
+// 停止录制响应
+//
+// [EN] Stop recording response
+message RecordStopResponse {
+  RecordStatus status = 1;  // 停止后的录制状态 | [EN] recording status after disabling
+}
+
+// 清空录制内容请求
+//
+// [EN] Clear recording request
+message RecordClearRequest {}
+
+// 清空录制内容响应
+//
+// [EN] Clear recording response
+message RecordClearResponse {
+  RecordStatus status = 1;  // 清空后的录制状态 | [EN] recording status after clearing
+}
+
+// 单条录制记录查询请求
+//
+// [EN] Single entry query
+message RecordEntryRequest {
+  int32 seq = 1;  // 全局序号 | [EN] global sequence @inject_tag: validate:"required,gte=1"
+}
+
+// 单条录制记录查询响应
+//
+// [EN] Single entry response
+message RecordEntryResponse {
+  RecordEntry entry = 1;  // 完整报文 | [EN] entry with full bodies
+}
+
+// 单条录制记录删除请求
+//
+// [EN] Single entry deletion
+message RecordEntryDeleteRequest {
+  int32 seq = 1;  // 全局序号 | [EN] global sequence @inject_tag: validate:"required,gte=1"
+}
+
+// 单条录制记录删除响应
+//
+// [EN] Single entry deletion response
+message RecordEntryDeleteResponse {
+  RecordStatus status = 1;  // 删除后的录制状态 | [EN] recording status after deleting the entry
+}
+
+// 导出 HAR 请求
+//
+// [EN] HAR export request
+message RecordSnapshotRequest {}
+
+// 导出 HAR 响应
+//
+// [EN] HAR export response
+message RecordSnapshotResponse {
+  string har = 1;  // HAR 文档原文（JSON） | [EN] HAR document text (JSON)
+}
+
+// 根证书下载请求
+//
+// [EN] Root certificate download request
+message RecordCARequest {}
+
+// 根证书下载响应
+//
+// [EN] Root certificate download response
+message RecordCAResponse {
+  string pem = 1;       // PEM 编码的根证书 | [EN] PEM-encoded root certificate
+  string filename = 2;  // 建议的下载文件名 | [EN] suggested download file name
+}
+
+//====  用例 | Cases  ====//
+
+// 用例列表/详情里的一条用例
+//
+// [EN] One case as shown in the list or detail view
+message CaseItem {
+  string id = 1;                               // 用例 ID | [EN] case ID
+  string name = 2;                             // 用例名称 | [EN] case name
+  string folder = 3;                           // 目录名 | [EN] folder name
+  string folder_id = 4;                        // 目录 ID | [EN] folder ID
+  repeated string tags = 5;                    // 标签 | [EN] tags
+  string description = 6;                      // 描述 | [EN] description
+  string source = 7;                           // 来源：manual / zip / git / run | [EN] source
+  string format = 8;                           // 格式：yaml / json | [EN] format
+  string workspace = 9;                        // 工作区目录 | [EN] workspace directory
+  string entry = 10;                           // 入口文件（相对工作区） | [EN] entry file relative to the workspace
+  uint32 size = 11;                            // 入口文件大小（字节） | [EN] entry file size in bytes
+  google.protobuf.Timestamp created_at = 12;   // 创建时间 | [EN] created time
+  google.protobuf.Timestamp updated_at = 13;   // 更新时间 | [EN] updated time
+  string last_task_id = 14;                    // 最近一次试跑的任务 ID | [EN] last debug/run task ID
+  google.protobuf.Timestamp last_run_at = 15;  // 最近运行时间 | [EN] last run time
+  string level = 16;                           // 用例等级 P0~P3 | [EN] case priority level
+  string review_status = 17;                   // 评审状态 | [EN] review status
+  string last_execute_result = 18;             // 最近执行结果 | [EN] last execute result
+  string prerequisite = 19;                    // 前置操作 | [EN] prerequisite
+  string edit_type = 20;                       // 编辑模式 steps / text | [EN] edit mode
+  string owner = 21;                           // 维护人 | [EN] owner
+  string protocol = 22;                        // 列表解析出的协议 | [EN] parsed protocol for the list
+  string method = 23;                          // 首个接口方法 | [EN] first API method
+  string path = 24;                            // 首个接口路径 | [EN] first API path
+  int32 api_count = 25;                        // 接口数量 | [EN] API count
+  int32 stale_defs = 26;                       // 引用了已更新定义的数量 | [EN] stale definition reference count
+}
+
+// 用例预检结果
+//
+// [EN] Case validation result
+message CaseValidation {
+  bool ok = 1;                        // 是否通过 | [EN] whether validation passed
+  string error = 2;                   // 失败原因 | [EN] error message
+  string protocol = 3;                // 压测协议 | [EN] protocol
+  string target = 4;                  // 目标地址 | [EN] target URL
+  uint32 concurrency = 5;             // 并发数 | [EN] concurrency
+  int32 duration_seconds = 6;         // 持续时长（秒） | [EN] duration in seconds
+  uint32 requests = 7;                // 请求数（字符串避免 JS 精度丢失时由前端处理） | [EN] request count
+  int32 api_count = 8;                // 接口数量 | [EN] API count
+  bool has_script = 9;                // 是否配置脚本 | [EN] whether scripts are configured
+  string script_engine = 10;          // 脚本引擎 | [EN] script engine
+  int32 variable_count = 11;          // 变量数量 | [EN] variable count
+  repeated string missing_env = 12;   // 缺失的环境变量 | [EN] missing environment variables
+  repeated string provided_env = 13;  // 凭证库已提供的变量 | [EN] variables provided by the secret store
+}
+
+// 用例版本
+//
+// [EN] One case revision
+message CaseRevision {
+  int32 seq = 1;                             // 版本序号 | [EN] revision sequence
+  string message = 2;                        // 提交说明 | [EN] commit message
+  google.protobuf.Timestamp created_at = 3;  // 创建时间 | [EN] created time
+  uint32 size = 4;                           // 正文大小（字节） | [EN] content size in bytes
+  int32 revert_of = 5;                       // 回滚自哪个版本 | [EN] revision this one reverts
+}
+
+// 字符串列表（用于 thresholds 这类 map 值）
+//
+// [EN] A list of strings used as a map value such as thresholds
+message StringList {
+  repeated string values = 1;
+}
+
+// 断言规则摘要
+//
+// [EN] Summary of one assertion rule
+message CasePreviewVerify {
+  string type = 1;
+  string jsonpath = 2;
+  string operator = 3;
+  string expect = 4;
+  string description = 5;
+  bool continue_on_failure = 6;
+}
+
+// 后置提取器摘要
+//
+// [EN] Summary of one extractor
+message CasePreviewExtractor {
+  string name = 1;
+  string type = 2;
+  string source = 3;
+  string jsonpath = 4;
+  string regex = 5;
+  string header = 6;
+  string default = 7;
+}
+
+// 前置/后置处理器摘要
+//
+// [EN] Summary of one processor
+message CasePreviewProcessor {
+  string name = 1;
+  string type = 2;
+  string on_error = 3;
+  string output = 4;
+  string statement = 5;
+}
+
+// 处理器清单
+//
+// [EN] Processor lists
+message CasePreviewProcessors {
+  repeated CasePreviewProcessor pre = 1;
+  repeated CasePreviewProcessor post = 2;
+}
+
+// 预览里的单个接口
+//
+// [EN] One API in the preview
+message CasePreviewAPI {
+  string name = 1;
+  string method = 2;
+  string url = 3;
+  map<string, string> headers = 4;
+  string body = 5;
+  repeated string depends_on = 6;
+  int32 weight = 7;
+  int32 repeat = 8;
+  bool once = 9;
+  string condition = 10;
+  int32 think_time_ms = 11;
+  repeated CasePreviewVerify verify = 12;
+  repeated CasePreviewExtractor extractors = 13;
+  CasePreviewProcessors processors = 14;
+  string ref = 15;
+  int32 ref_version = 16;
+  string ref_name = 17;
+  bool ref_stale = 18;
+  bool ref_deleted = 19;
+}
+
+// 用例预览：配置解析后的结构化视图
+//
+// [EN] Structured view of a parsed case
+message CasePreview {
+  string name = 1;
+  CaseValidation validation = 2;
+  repeated CasePreviewAPI apis = 3;
+  bool has_script = 4;
+  string script_engine = 5;
+  string script_request = 6;
+  string script_response = 7;
+  string script_file = 8;
+  string script_response_file = 9;
+  repeated string variables = 10;
+  map<string, StringList> thresholds = 11;
+  repeated string connections = 12;
+  repeated string environments = 13;
+  int32 revision_count = 14;
+  string last_task_id = 15;
+  google.protobuf.Timestamp last_run_at = 16;
+  string report_url = 17;
+}
+
+// 查询用例列表请求
+message ListCasesRequest {}
+
+// 查询用例列表响应
+message ListCasesResponse {
+  repeated CaseItem cases = 1;  // 用例列表 | [EN] cases
+  int32 total = 2;              // 总数 | [EN] total count
+  string base_dir = 3;          // 用例根目录 | [EN] case base directory
+  string storage = 4;           // 存储位置 | [EN] storage location
+}
+
+// 新建用例请求（字段与前端扁平 JSON 对齐）
+message CreateCaseRequest {
+  string name = 1;
+  string folder = 2;
+  string folder_id = 3;
+  repeated string tags = 4;
+  string description = 5;
+  string content = 6;
+  string filename = 7;
+  string level = 8;
+  string review_status = 9;
+  string last_execute_result = 10;
+  string prerequisite = 11;
+  string edit_type = 12;
+  string owner = 13;
+}
+
+// 新建用例响应
+message CreateCaseResponse {
+  CaseItem case = 1;
+}
+
+// 查询用例详情请求
+message GetCaseRequest {
+  string case_id = 1;  // 用例 ID | [EN] case ID
+}
+
+// 查询用例详情响应
+message GetCaseResponse {
+  CaseItem case = 1;
+  string content = 2;  // 用例正文 | [EN] case content
+}
+
+// 更新用例请求
+message UpdateCaseRequest {
+  string case_id = 1;
+  string name = 2;
+  string folder = 3;
+  string folder_id = 4;
+  repeated string tags = 5;
+  string description = 6;
+  string content = 7;
+  string filename = 8;
+  string level = 9;
+  string review_status = 10;
+  string last_execute_result = 11;
+  string prerequisite = 12;
+  string edit_type = 13;
+  string owner = 14;
+}
+
+// 更新用例响应
+message UpdateCaseResponse {
+  CaseItem case = 1;
+}
+
+// 删除用例请求
+message DeleteCaseRequest {
+  string case_id = 1;
+}
+
+// 删除用例响应
+message DeleteCaseResponse {
+  string message = 1;
+}
+
+// 预检用例请求
+message ValidateCaseRequest {
+  string case_id = 1;
+}
+
+// 提交用例请求
+message CommitCaseRequest {
+  string case_id = 1;
+  string message = 2;
+  string name = 3;
+  string folder = 4;
+  string folder_id = 5;
+  repeated string tags = 6;
+  string description = 7;
+  string content = 8;
+  string level = 9;
+  string review_status = 10;
+  string edit_type = 11;
+  string prerequisite = 12;
+  string owner = 13;
+}
+
+// 提交用例响应
+message CommitCaseResponse {
+  CaseItem case = 1;
+  CaseRevision revision = 2;
+}
+
+// 查询用例版本请求
+message ListCaseRevisionsRequest {
+  string case_id = 1;
+}
+
+// 查询用例版本响应
+message ListCaseRevisionsResponse {
+  repeated CaseRevision revisions = 1;
+}
+
+// 用例版本对比请求
+message DiffCaseRequest {
+  string case_id = 1;
+  int32 from = 2;  // 起始版本 | [EN] source revision
+  int32 to = 3;    // 目标版本，0 表示当前工作副本 | [EN] target revision, 0 for working copy
+}
+
+// 用例版本对比响应
+message DiffCaseResponse {
+  string diff = 1;
+  int32 from = 2;
+  int32 to = 3;
+}
+
+// 回滚用例请求
+message RevertCaseRequest {
+  string case_id = 1;
+  int32 seq = 2;       // 回滚到的版本 | [EN] revision to revert to
+  string message = 3;  // 回滚说明 | [EN] revert message
+}
+
+// 回滚用例响应
+message RevertCaseResponse {
+  CaseItem case = 1;
+  CaseRevision revision = 2;
+}
+
+// 预览用例请求
+message PreviewCaseRequest {
+  string case_id = 1;
+}
+
+// 批量删除用例请求
+message BatchDeleteCasesRequest {
+  repeated string ids = 1;
+}
+
+// 批量操作结果
+message CaseBatchResult {
+  repeated string deleted = 1;
+  repeated string moved = 2;
+  map<string, string> failed = 3;
+}
+
+// 批量移动用例请求
+message BatchMoveCasesRequest {
+  repeated string ids = 1;
+  string folder_id = 2;
+}
+
+//====  用例场景与步骤 | Case scenario & steps  ====//
+
+// 场景编排步骤入参
+//
+// [EN] One scenario step input
+message CaseScenarioStep {
+  string name = 1;          // 接口名 | [EN] API name
+  int32 repeat = 2;         // 循环次数，0/1 表示不循环 | [EN] repeat count
+  int32 think_time_ms = 3;  // 执行后的等待时间（毫秒） | [EN] post-step wait in ms
+  bool once = 4;            // 仅一次控制器 | [EN] once controller
+  string condition = 5;     // 条件控制器表达式 | [EN] condition controller
+}
+
+// 保存场景编排请求
+message ScenarioSaveRequest {
+  string case_id = 1;
+  repeated CaseScenarioStep steps = 2;
+  string message = 3;
+  bool link_depends = 4;  // 是否串成依赖链 | [EN] chain steps through depends_on
+}
+
+// 保存场景编排响应
+message ScenarioSaveResponse {
+  CaseItem case = 1;
+  CaseRevision revision = 2;
+}
+
+// 追加到用例的一步
+message CaseStepInput {
+  string kind = 1;       // def / case / manual | [EN] step source kind
+  string ref = 2;        // 接口定义 ID | [EN] definition ID
+  string from_case = 3;  // 来源用例 ID | [EN] source case ID
+  string api_name = 4;   // 来源接口名 | [EN] source API name
+  string name = 5;
+  string method = 6;
+  string url = 7;
+}
+
+// 追加用例步骤请求
+message AddCaseStepsRequest {
+  string case_id = 1;
+  repeated CaseStepInput steps = 2;
+  bool link_depends = 3;
+  string message = 4;
+}
+
+// 追加用例步骤响应
+message AddCaseStepsResponse {
+  CaseItem case = 1;
+  CaseRevision revision = 2;
+  repeated string added = 3;  // 实际追加的接口名（重名已补后缀） | [EN] added API names
+}
+
+// 用多个接口定义生成用例请求
+message CreateCaseFromDefsRequest {
+  string name = 1;
+  repeated string def_ids = 2;
+  string folder_id = 3;
+  string message = 4;
+  int32 concurrency = 5;
+  int32 requests = 6;
+}
+
+// 用多个接口定义生成用例响应
+message CreateCaseFromDefsResponse {
+  CaseItem case = 1;
+  int32 apis = 2;  // 生成的接口数量 | [EN] generated API count
+}
+
+//====  积木流程 | Building-block flow  ====//
+
+// 流程变量：名字与任意 JSON 类型的值
+//
+// [EN] One flow-level variable with a name and an arbitrary JSON value.
+message FlowVariable {
+  string name = 1;                  // 变量名 | [EN] variable name
+  google.protobuf.Value value = 2;  // 变量值，任意 JSON 类型 | [EN] value of any JSON type
+}
+
+// 流程边：from 执行完之后才轮到 to，即 to 依赖 from
+//
+// [EN] Flow edge: `to` runs after `from`, meaning `to` depends on `from`.
+message FlowEdge {
+  string from = 1;       // 上游节点 ID | [EN] source node ID
+  string to = 2;         // 下游节点 ID | [EN] target node ID
+  string condition = 3;  // 边的条件表达式，留空表示无条件 | [EN] edge condition, empty means always
+}
+
+// 思考时间配置（与 config.ThinkTimeConfig 对应）
+//
+// [EN] Think-time configuration mirrored from config.ThinkTimeConfig.
+message FlowThinkTimeConfig {
+  string type = 1;                         // constant / uniform / gaussian | [EN] distribution type
+  google.protobuf.Duration delay = 2;      // 基础延迟 | [EN] base delay
+  google.protobuf.Duration range = 3;      // uniform 随机区间上界 | [EN] uniform upper bound
+  google.protobuf.Duration deviation = 4;  // gaussian 标准差 | [EN] gaussian deviation
+}
+
+// 思考时间（节点快捷写法：只写固定延迟时用）
+//
+// [EN] Convenience wait duration for simple delays.
+message FlowDelayConfig {
+  google.protobuf.Duration duration = 1;  // 等待时长 | [EN] wait duration
+}
+
+// 断言规则（与 config.VerifyConfig 对应）
+//
+// [EN] One assertion rule mirrored from config.VerifyConfig.
+message FlowVerifyConfig {
+  string type = 1;                   // 断言类型 | [EN] assertion type
+  string jsonpath = 2;               // JSONPath 表达式 | [EN] JSONPath expression
+  string custom = 3;                 // 自定义验证器名 | [EN] custom verifier name
+  string operator = 4;               // 比较操作符 | [EN] comparison operator
+  google.protobuf.Value expect = 5;  // 期望值，任意 JSON 类型 | [EN] expected value of any JSON type
+  bool regex = 6;                    // 是否按正则匹配 | [EN] whether to match as regex
+  string description = 7;            // 描述 | [EN] description
+  bool continue_on_failure = 8;      // 失败时是否继续 | [EN] continue on failure
+}
+
+// 提取器数据转换（与 config.TransformConfig 对应）
+//
+// [EN] Extractor transform mirrored from config.TransformConfig.
+message FlowTransformConfig {
+  string function = 1;                      // 函数名 | [EN] function name
+  repeated google.protobuf.Value args = 2;  // 函数参数 | [EN] function arguments
+  string template = 3;                      // 模板表达式 | [EN] template expression
+}
+
+// 响应提取器（与 config.ExtractorConfig 对应）
+//
+// [EN] Response extractor mirrored from config.ExtractorConfig.
+message FlowExtractorConfig {
+  string name = 1;                               // 提取变量名 | [EN] extracted variable name
+  string source = 2;                             // response / request | [EN] extraction source
+  string type = 3;                               // JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION / CSS | [EN] extractor type
+  string jsonpath = 4;                           // JSONPath 表达式 | [EN] JSONPath expression
+  string regex = 5;                              // 正则表达式 | [EN] regular expression
+  string left_boundary = 6;                      // 左边界 | [EN] left boundary
+  string right_boundary = 7;                     // 右边界 | [EN] right boundary
+  int32 match_number = 8;                        // 第几次匹配 | [EN] match index
+  string header = 9;                             // 响应头名称 | [EN] response header name
+  string expression = 10;                        // 表达式提取模板 | [EN] expression template
+  repeated FlowTransformConfig transforms = 11;  // 数据转换管道 | [EN] transform pipeline
+  string default = 12;                           // 提取失败默认值 | [EN] default when extraction fails
+  string selector = 13;                          // CSS 选择器 | [EN] CSS selector
+  string attribute = 14;                         // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
+}
+
+// 前置/后置处理器（与 config.ProcessorConfig 对应）
+//
+// [EN] Pre/post processor mirrored from config.ProcessorConfig.
+message FlowProcessorConfig {
+  string name = 1;                       // 处理器名称 | [EN] processor name
+  string type = 2;                       // sql / redis / kafka | [EN] processor type
+  optional bool enabled = 3;             // 是否启用，缺省启用 | [EN] whether enabled, defaults to true
+  string connection = 4;                 // 数据源连接名 | [EN] connection name
+  google.protobuf.Duration timeout = 5;  // 超时 | [EN] timeout
+  string on_error = 6;                   // 失败策略 | [EN] error policy
+  string output = 7;                     // 输出变量名 | [EN] output variable
+  repeated string output_variables = 8;  // 输出变量列表 | [EN] output variables
+  int32 max_rows = 9;                    // 最大行数 | [EN] max rows
+  string query = 10;                     // SQL 语句 | [EN] SQL statement
+  string command = 11;                   // Redis 命令 | [EN] Redis command
+  repeated string args = 12;             // Redis 命令参数 | [EN] Redis command arguments
+  string mode = 13;                      // Kafka 模式 | [EN] Kafka mode
+  string topic = 14;                     // Kafka topic | [EN] Kafka topic
+  string key = 15;                       // Kafka 消息键 | [EN] Kafka key
+  string value = 16;                     // Kafka 消息体 | [EN] Kafka value
+  int32 read_count = 17;                 // Kafka 消费条数 | [EN] Kafka read count
+}
+
+// 脚本钩子（与 config.ScriptConfig 对应）
+//
+// [EN] Script hooks mirrored from config.ScriptConfig.
+message FlowScriptConfig {
+  string engine = 1;                     // 脚本引擎 | [EN] script engine
+  google.protobuf.Duration timeout = 2;  // 脚本超时 | [EN] script timeout
+  string request = 3;                    // 请求钩子脚本 | [EN] request hook script
+  string response = 4;                   // 响应钩子脚本 | [EN] response hook script
+  string file = 5;                       // 请求钩子脚本文件 | [EN] request hook file
+  string response_file = 6;              // 响应钩子脚本文件 | [EN] response hook file
+  google.protobuf.Duration tick = 7;     // 定时脚本间隔 | [EN] ticker interval
+  string on_tick = 8;                    // 定时脚本 | [EN] ticker script
+  string on_tick_file = 9;               // 定时脚本文件 | [EN] ticker script file
+  FlowExecScriptConfig exec = 10;        // 外部命令脚本 | [EN] external command script
+}
+
+// 外部命令脚本配置
+//
+// [EN] External command script configuration.
+message FlowExecScriptConfig {
+  repeated string command = 1;  // 命令与参数 | [EN] command and arguments
+  map<string, string> env = 2;  // 环境变量 | [EN] environment variables
+}
+
+// HTTP 客户端配置（与 config.HTTPConfig 对应）
+//
+// [EN] HTTP client settings mirrored from config.HTTPConfig.
+message FlowHTTPConfig {
+  bool http2 = 1;                                  // 是否启用 HTTP/2 | [EN] whether HTTP/2 is enabled
+  optional bool keepalive = 2;                     // 是否保持连接，缺省沿用默认 | [EN] keep connections alive, unset keeps default
+  optional bool follow_redirects = 3;              // 是否跟随重定向，缺省沿用默认 | [EN] follow redirects, unset keeps default
+  int32 max_conns_per_host = 4;                    // 每 host 最大连接数 | [EN] max connections per host
+  int32 max_idle_conns = 5;                        // 每 host 空闲连接数 | [EN] idle connections per host
+  google.protobuf.Duration idle_conn_timeout = 6;  // 空闲连接超时 | [EN] idle connection timeout
+  FlowNetworkConfig network = 7;                   // 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
+  FlowTLSConfig tls = 8;                           // HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
+  FlowHTTPCacheConfig cache = 9;                   // 每个虚拟用户的私有 HTTP 缓存 | [EN] per virtual user HTTP cache
+}
+
+// 每个虚拟用户的私有 HTTP 缓存（与 config.HTTPCacheConfig 对应）
+//
+// [EN] Per virtual user HTTP cache mirrored from config.HTTPCacheConfig.
+message FlowHTTPCacheConfig {
+  bool always_revalidate = 1;     // 新鲜期内也发条件请求 | [EN] revalidate even while fresh
+  bool clear_each_iteration = 2;  // 每轮迭代清空缓存 | [EN] empty the cache every iteration
+  int32 max_entries = 3;          // 每个虚拟用户最多缓存几条 | [EN] entries per virtual user
+}
+
+// 出口 IP 轮转与网络环境模拟（与 config.NetworkConfig 对应）
+//
+// [EN] Source IP rotation and network emulation mirrored from config.NetworkConfig.
+message FlowNetworkConfig {
+  repeated string source_ips = 1;          // 出口 IP，每条新建连接轮流绑定一个 | [EN] source IPs, rotated per new connection
+  string profile = 2;                      // 预设档位 2g / 3g-slow / 3g / 4g / lte | [EN] preset profile
+  int32 download_kbps = 3;                 // 每条连接下行带宽 | [EN] per-connection download bandwidth
+  int32 upload_kbps = 4;                   // 每条连接上行带宽 | [EN] per-connection upload bandwidth
+  google.protobuf.Duration latency = 5;    // 附加往返时延 | [EN] added round-trip latency
+}
+
+// TLS 配置（与 config.TLSConfig 对应）
+//
+// [EN] TLS settings mirrored from config.TLSConfig.
+message FlowTLSConfig {
+  bool enabled = 1;               // 是否启用 | [EN] whether enabled
+  string cert_file = 2;           // 客户端证书 | [EN] client certificate
+  string key_file = 3;            // 客户端私钥 | [EN] client key
+  string ca_file = 4;             // CA 证书 | [EN] CA certificate
+  bool insecure_skip_verify = 5;  // 是否跳过证书校验 | [EN] skip certificate verification
+}
+
+// gRPC 流式调用配置
+//
+// [EN] gRPC streaming settings.
+message FlowGRPCStreamConfig {
+  int32 messages = 1;                     // 消息条数 | [EN] message count
+  google.protobuf.Duration interval = 2;  // 消息间隔 | [EN] interval between messages
+}
+
+// gRPC 配置（与 config.GRPCConfig 对应）
+//
+// [EN] gRPC settings mirrored from config.GRPCConfig.
+message FlowGRPCConfig {
+  bool use_reflection = 1;           // 是否使用反射 | [EN] use reflection
+  string service = 2;                // 服务名 | [EN] service name
+  string method = 3;                 // 方法名 | [EN] method name
+  string proto_file = 4;             // proto 文件路径 | [EN] proto file path
+  map<string, string> metadata = 5;  // gRPC metadata | [EN] gRPC metadata
+  FlowTLSConfig tls = 6;             // TLS 配置 | [EN] TLS settings
+  string codec = 7;                  // json / binary | [EN] codec
+  FlowGRPCStreamConfig stream = 8;   // 流式调用配置 | [EN] streaming settings
+}
+
+// WebSocket 配置（与 config.WebSocketConfig 对应）
+//
+// [EN] WebSocket settings mirrored from config.WebSocketConfig.
+message FlowWebSocketConfig {
+  google.protobuf.Duration ping_interval = 1;  // ping 间隔 | [EN] ping interval
+  google.protobuf.Duration ping_timeout = 2;   // ping 超时 | [EN] ping timeout
+}
+
+// 混沌注入配置（与 config.ChaosConfig 对应）
+//
+// [EN] Chaos injection settings mirrored from config.ChaosConfig.
+message FlowChaosConfig {
+  bool enabled = 1;                      // 总开关 | [EN] master switch
+  google.protobuf.Duration latency = 2;  // 注入延迟基准 | [EN] base latency
+  google.protobuf.Duration jitter = 3;   // 延迟抖动 | [EN] latency jitter
+  double error_rate = 4;                 // 错误注入概率 | [EN] error injection rate
+  double drop_rate = 5;                  // 连接中断概率 | [EN] drop injection rate
+  string error_message = 6;              // 注入错误文案 | [EN] injected error message
+}
+
+// 分阶段负载中的一个阶段
+//
+// [EN] One stage of staged load.
+message FlowStage {
+  google.protobuf.Duration duration = 1;  // 阶段时长 | [EN] stage duration
+  double target_qps = 2;                  // 目标 QPS | [EN] target QPS
+  string mode = 3;                        // 控速模式：linear / step | [EN] stage mode
+}
+
+// 高级配置（与 config.AdvancedConfig 对应）
+//
+// [EN] Advanced settings mirrored from config.AdvancedConfig.
+message FlowAdvancedConfig {
+  bool enable_breaker = 1;                      // 启用熔断器 | [EN] enable breaker
+  int32 max_failures = 2;                       // 熔断最大失败次数 | [EN] max failures
+  google.protobuf.Duration reset_timeout = 3;   // 熔断重置超时 | [EN] breaker reset timeout
+  bool enable_retry = 4;                        // 启用重试 | [EN] enable retry
+  int32 max_retries = 5;                        // 最大重试次数 | [EN] max retries
+  google.protobuf.Duration retry_interval = 6;  // 重试间隔 | [EN] retry interval
+  google.protobuf.Duration ramp_up = 7;         // 渐进式启动时间 | [EN] ramp-up duration
+  int32 realtime_port = 8;                      // 实时报告端口 | [EN] realtime report port
+  repeated FlowStage stages = 9;                // 分阶段负载 | [EN] staged load
+  bool disable_realtime = 10;                   // 关闭实时报告服务 | [EN] disable realtime server
+  double target_qps = 11;                       // 目标速率 | [EN] target rate
+  bool disable_trace_header = 12;               // 关闭 traceparent 注入 | [EN] disable traceparent injection
+  string request_id_header = 13;                // 请求 ID 头名 | [EN] request ID header name
+  repeated string trace_capture_headers = 14;   // 回捞的追踪头 | [EN] captured trace headers
+  uint64 max_concurrency = 15;                  // 定速时自动扩并发的上限 | [EN] auto-scaling concurrency cap for rate-limited runs
+}
+
+// CSV 数据驱动配置（与 config.CSVDataConfig 对应）
+//
+// [EN] CSV data-driven settings mirrored from config.CSVDataConfig.
+message FlowCSVDataConfig {
+  string path = 1;                // CSV 文件路径 | [EN] CSV file path
+  repeated string variables = 2;  // 列名到变量名映射 | [EN] column-to-variable mapping
+  string delimiter = 3;           // 分隔符 | [EN] delimiter
+  optional bool recycle = 4;      // 数据用尽后是否回绕 | [EN] recycle when exhausted
+  bool ignore_first_line = 5;     // 是否忽略表头 | [EN] ignore the header line
+  string sharing = 6;             // 共享范围 | [EN] sharing scope
+  int32 shard_index = 7;          // 分片序号 | [EN] shard index
+  int32 shard_count = 8;          // 分片总数 | [EN] shard count
+  bool bind_row = 9;              // 是否按请求序列绑定同一行 | [EN] bind one row per sequence
+  int32 rotate_rows = 10;         // 行轮换次数 | [EN] row rotation count
+}
+
+// 环境配置（与 config.EnvironmentConfig 对应）
+//
+// [EN] Environment settings mirrored from config.EnvironmentConfig.
+message FlowEnvironmentConfig {
+  string host = 1;                                   // 环境 host | [EN] environment host
+  map<string, string> headers = 2;                   // 公共请求头 | [EN] common headers
+  map<string, google.protobuf.Value> variables = 3;  // 环境变量 | [EN] environment variables
+  map<string, string> secrets = 4;                   // 凭证变量名映射 | [EN] secret mappings
+}
+
+// 结果投递配置（与 config.OutputConfig 对应）
+//
+// [EN] Output sink settings mirrored from config.OutputConfig.
+message FlowOutputConfig {
+  string type = 1;                 // kafka | influxdb | otel
+  repeated string brokers = 2;     // Kafka broker 列表 | [EN] Kafka brokers
+  string topic = 3;                // 目标 Topic | [EN] target topic
+  string client_id = 4;            // 客户端标识 | [EN] client ID
+  string detail = 5;               // 明细投递策略 | [EN] detail policy
+  double sample_rate = 6;          // 抽样比例 | [EN] sample rate
+  int32 max_body_bytes = 7;        // 报文截断长度 | [EN] max body bytes
+  int32 queue_size = 8;            // 在途消息上限 | [EN] queue size
+  bool tls = 9;                    // 是否启用 TLS | [EN] whether TLS is enabled
+  bool insecure_skip_verify = 10;  // 是否跳过证书校验 | [EN] skip certificate verification
+  string sasl_mechanism = 11;      // SASL 机制 | [EN] SASL mechanism
+  string username = 12;            // 用户名 | [EN] username
+  string password = 13;            // 密码 | [EN] password
+  string url = 14;                 // InfluxDB / OTel Collector 地址 | [EN] InfluxDB or OTel collector URL
+  string database = 15;            // InfluxDB v1 库名或 v2 bucket | [EN] InfluxDB database or bucket
+  string org = 16;                 // InfluxDB v2 组织 | [EN] InfluxDB v2 org
+  string token = 17;               // InfluxDB v2 令牌 | [EN] InfluxDB v2 token
+  google.protobuf.Duration flush_interval = 18;  // 写入 / 导出周期 | [EN] flush or export interval
+  map<string, string> headers = 19;              // OTel 导出请求头 | [EN] OTel export headers
+}
+
+// 通知配置（与 notify.Options 对应）
+//
+// [EN] Notification settings mirrored from notify.Options.
+message FlowNotifyConfig {
+  string kind = 1;                       // dingtalk / wecom | [EN] bot kind
+  string url = 2;                        // 机器人 webhook | [EN] webhook URL
+  string on = 3;                         // always / failure | [EN] trigger condition
+  google.protobuf.Duration timeout = 4;  // 发送超时 | [EN] send timeout
+}
+
+// 数据源连接（与 config.ConnConfig 对应）
+//
+// [EN] Data source connection mirrored from config.ConnConfig.
+message FlowConnectionConfig {
+  string type = 1;                                 // 连接类型 | [EN] connection type
+  string driver = 2;                               // SQL 驱动 | [EN] SQL driver
+  string dsn = 3;                                  // 数据源地址 | [EN] DSN
+  int32 max_open_conns = 4;                        // 连接池上限 | [EN] max open connections
+  int32 max_idle_conns = 5;                        // 空闲连接数 | [EN] max idle connections
+  google.protobuf.Duration conn_max_lifetime = 6;  // 连接最长存活时间 | [EN] conn max lifetime
+  string addr = 7;                                 // Redis 地址 | [EN] Redis address
+  string username = 8;                             // 用户名 | [EN] username
+  string password = 9;                             // 密码 | [EN] password
+  int32 db = 10;                                   // 库序号 | [EN] database index
+  bool tls = 11;                                   // 是否启用 TLS | [EN] whether TLS is enabled
+  repeated string brokers = 12;                    // Kafka broker 列表 | [EN] Kafka brokers
+  string client_id = 13;                           // 客户端标识 | [EN] client ID
+  string sasl_mechanism = 14;                      // SASL 机制 | [EN] SASL mechanism
+}
+
+// 令牌续期配置（与 config.TokenConfig 对应）
+//
+// [EN] Token refresh settings mirrored from config.TokenConfig.
+message FlowTokenConfig {
+  repeated string apis = 1;           // 令牌链接口名 | [EN] token chain API names
+  repeated int32 trigger_status = 2;  // 触发状态码 | [EN] trigger status codes
+  int32 max_refresh = 3;              // 最大续期次数 | [EN] max refresh count
+}
+
+// 请求配置（与 config.APIConfig 中除名字、依赖、条件、思考时间外的字段对应）
+//
+// [EN] Request settings mirrored from config.APIConfig fields other than name, deps, condition and think time.
+message FlowRequestConfig {
+  string host = 1;                                    // Host | [EN] host
+  string path = 2;                                    // Path | [EN] path
+  string url = 3;                                     // 完整 URL | [EN] full URL
+  string method = 4;                                  // HTTP 方法 | [EN] HTTP method
+  map<string, string> headers = 5;                    // 请求头 | [EN] headers
+  string body = 6;                                    // 请求体 | [EN] body
+  int32 weight = 7;                                   // 权重 | [EN] weight
+  int32 repeat = 8;                                   // 重复次数 | [EN] repeat count
+  repeated FlowVerifyConfig verify = 9;               // 断言规则 | [EN] assertion rules
+  repeated FlowExtractorConfig extractors = 10;       // 响应提取器 | [EN] response extractors
+  repeated FlowProcessorConfig pre_processors = 11;   // 前置处理器 | [EN] pre processors
+  repeated FlowProcessorConfig post_processors = 12;  // 后置处理器 | [EN] post processors
+  FlowScriptConfig script = 13;                       // 脚本钩子 | [EN] script hooks
+  string ref = 14;                                    // 接口定义引用 | [EN] definition reference
+  int32 ref_version = 15;                             // 定义版本 | [EN] definition version
+  bool once = 16;                                     // 仅一次控制器 | [EN] once controller
+  string topic = 17;                                  // Kafka 目标 topic | [EN] Kafka target topic
+  string key = 18;                                    // Kafka 分区键模板 | [EN] Kafka partition key template
+  string command = 19;                                // Redis 命令 | [EN] Redis command
+  repeated string args = 20;                          // Redis 追加参数 | [EN] Redis extra args
+  FlowRendezvousConfig rendezvous = 21;               // 集合点 | [EN] rendezvous
+  FlowEmbeddedResourcesConfig embedded_resources = 22;  // 页面内嵌资源下载 | [EN] embedded resource download
+  repeated string tags = 23;                          // 接口标签 | [EN] API tags
+}
+
+// 页面内嵌资源下载（与 config.EmbeddedResourcesConfig 对应）
+//
+// [EN] Download of the images, styles and scripts an HTML page references.
+message FlowEmbeddedResourcesConfig {
+  int32 concurrency = 1;  // 同时下载数，缺省 6 | [EN] parallel downloads, defaults to 6
+  int32 max = 2;          // 每页最多几个，缺省 100 | [EN] cap per page, defaults to 100
+  bool all_hosts = 3;     // 也拉第三方域名 | [EN] also fetch other hosts
+  string include = 4;     // 只拉匹配的地址（正则） | [EN] regex a URL must match
+  string exclude = 5;     // 不拉匹配的地址（正则） | [EN] regex that excludes a URL
+}
+
+// 集合点：攒齐一批虚拟用户再同时放行（与 config.RendezvousConfig 对应）
+//
+// [EN] Rendezvous: hold VUs until a batch is full, then release them together.
+message FlowRendezvousConfig {
+  int32 size = 1;                        // 每批人数 | [EN] VUs per batch
+  google.protobuf.Duration timeout = 2;  // 一批最多等多久，缺省 10s | [EN] max wait per batch, defaults to 10s
+}
+
+// 完整接口配置（钩子与准备阶段的 apis 使用，与 config.APIConfig 完整对应）
+//
+// [EN] Full API configuration mirroring config.APIConfig, used by hook/setup APIs.
+message FlowAPIConfig {
+  string name = 1;                     // 接口名 | [EN] API name
+  FlowRequestConfig request = 2;       // 请求字段 | [EN] request fields
+  repeated string depends_on = 3;      // 依赖的接口名 | [EN] dependencies
+  FlowThinkTimeConfig think_time = 4;  // 思考时间 | [EN] think time
+  string condition = 5;                // 条件控制器 | [EN] condition controller
+}
+
+// 收尾钩子配置（与 config.HookConfig 对应）
+//
+// [EN] Teardown hook settings mirrored from config.HookConfig.
+message FlowHookConfig {
+  google.protobuf.Duration timeout = 1;  // 总超时 | [EN] total timeout
+  repeated FlowAPIConfig apis = 2;       // 清理请求链 | [EN] cleanup request chain
+}
+
+// 准备阶段配置（与 config.SetupConfig 对应）
+//
+// [EN] Setup phase settings mirrored from config.SetupConfig.
+message FlowSetupConfig {
+  google.protobuf.Duration timeout = 1;  // 总超时 | [EN] total timeout
+  repeated FlowAPIConfig apis = 2;       // 准备请求链 | [EN] setup request chain
+  uint64 rounds = 3;                     // 跑几轮 | [EN] round count
+  bool continue_on_error = 4;            // 失败是否继续 | [EN] continue on error
+}
+
+// 自定义函数（与 config.CustomFunctionConfig 对应）
+//
+// [EN] Custom template function mirrored from config.CustomFunctionConfig.
+message FlowCustomFunctionConfig {
+  repeated string params = 1;   // 参数名 | [EN] parameter names
+  string lang = 2;              // 语言 | [EN] language
+  string template = 3;          // 模板函数体 | [EN] template body
+  string code = 4;              // 脚本函数体 | [EN] script body
+  string timeout = 5;           // 脚本超时 | [EN] script timeout
+  repeated string command = 6;  // exec 启动命令 | [EN] exec command
+  string description = 7;       // 用途说明 | [EN] description
+}
+
+// 流程级压测设置（与 config.Config 除 APIs/Variables 外的字段对应）
+//
+// [EN] Flow-level benchmark settings mirroring config.Config excluding APIs and variables.
+message FlowSettings {
+  string protocol = 1;                                   // 协议类型 | [EN] protocol
+  uint64 concurrency = 2;                                // 并发数 | [EN] concurrency
+  uint64 requests = 3;                                   // 每并发请求数 | [EN] requests per concurrency
+  google.protobuf.Duration duration = 4;                 // 持续时长 | [EN] duration
+  google.protobuf.Duration timeout = 5;                  // 单请求超时 | [EN] request timeout
+  string host = 6;                                       // 公共 Host | [EN] common host
+  string url = 7;                                        // 完整 URL | [EN] full URL
+  string method = 8;                                     // 默认方法 | [EN] default method
+  map<string, string> headers = 9;                       // 公共请求头 | [EN] common headers
+  string body = 10;                                      // 公共请求体 | [EN] common body
+  FlowThinkTimeConfig think_time = 11;                   // 全局思考时间 | [EN] global think time
+  FlowCSVDataConfig csv_data = 12;                       // CSV 数据驱动 | [EN] CSV data settings
+  string environment = 13;                               // 默认环境名 | [EN] default environment
+  map<string, FlowEnvironmentConfig> environments = 14;  // 环境层 | [EN] environments
+  FlowHTTPConfig http = 15;                              // HTTP 配置 | [EN] HTTP settings
+  FlowGRPCConfig grpc = 16;                              // gRPC 配置 | [EN] gRPC settings
+  FlowWebSocketConfig websocket = 17;                    // WebSocket 配置 | [EN] WebSocket settings
+  FlowAdvancedConfig advanced = 18;                      // 高级配置 | [EN] advanced settings
+  FlowChaosConfig chaos = 19;                            // 混沌注入 | [EN] chaos settings
+  FlowVerifyConfig verify = 20;                          // 公共断言 | [EN] common assertions
+  map<string, StringList> thresholds = 21;               // 达标线 | [EN] thresholds
+  repeated FlowOutputConfig outputs = 22;                // 结果投递 | [EN] outputs
+  FlowNotifyConfig notify = 23;                          // 结束通知 | [EN] notifications
+  string storage = 24;                                   // 存储模式 | [EN] storage mode
+  string run_mode = 25;                                  // 运行模式 | [EN] run mode
+  map<string, FlowConnectionConfig> connections = 26;    // 数据源连接 | [EN] connections
+  repeated FlowProcessorConfig pre_processors = 27;      // 全局前置处理器 | [EN] global pre processors
+  repeated FlowProcessorConfig post_processors = 28;     // 全局后置处理器 | [EN] global post processors
+  FlowScriptConfig script = 29;                          // 全局脚本钩子 | [EN] global script hooks
+  FlowTokenConfig token = 30;                            // 令牌续期 | [EN] token refresh
+  FlowHookConfig hook = 31;                              // 收尾钩子 | [EN] teardown hook
+  FlowSetupConfig setup = 32;                            // 准备阶段 | [EN] setup phase
+  FlowKafkaConfig kafka = 33;                            // Kafka 配置 | [EN] Kafka settings
+  FlowRedisConfig redis = 34;                            // Redis 配置 | [EN] Redis settings
+  string topic = 35;                                     // 公共 Kafka topic | [EN] common Kafka topic
+  string key = 36;                                       // 公共 Kafka 分区键 | [EN] common Kafka key
+  string command = 37;                                   // 公共 Redis 命令 | [EN] common Redis command
+  repeated string args = 38;                             // 公共 Redis 参数 | [EN] common Redis args
+  FlowAbortOnFailConfig abort_on_fail = 39;              // 阈值熔断 | [EN] abort on threshold failure
+  google.protobuf.Duration apdex_t = 40;                 // Apdex 满意阈值 | [EN] Apdex satisfied threshold
+  FlowMonitorConfig monitor = 41;                        // 被测服务指标关联 | [EN] target-service metrics
+  FlowBreakpointConfig breakpoint = 42;                  // 破坏点测试 | [EN] breakpoint test
+  repeated FlowScenarioConfig scenarios = 43;            // 多场景 | [EN] scenarios
+  FlowMQTTConfig mqtt = 44;                              // MQTT 配置 | [EN] MQTT settings
+  FlowSocketConfig socket = 45;                          // 原生 Socket 配置 | [EN] raw socket settings
+  map<string, FlowCustomFunctionConfig> functions = 46;  // 自定义模板函数 | [EN] custom template functions
+  EgressConfig egress = 47;                              // 出口治理 | [EN] egress policy
+}
+
+// 多场景中的一个场景（与 config.ScenarioConfig 对应）
+//
+// [EN] One scenario mirrored from config.ScenarioConfig.
+message FlowScenarioConfig {
+  string name = 1;                         // 场景名 | [EN] scenario name
+  repeated string apis = 2;                // 包含的接口名 | [EN] API names
+  uint64 concurrency = 3;                  // 并发 | [EN] concurrency
+  double target_qps = 4;                   // 固定到达率 | [EN] fixed arrival rate
+  repeated FlowStage stages = 5;           // 分阶段到达率 | [EN] staged arrival rate
+  google.protobuf.Duration ramp_up = 6;    // 并发爬升 | [EN] ramp-up
+  google.protobuf.Duration start_time = 7; // 起压后多久开始 | [EN] start delay
+  google.protobuf.Duration duration = 8;   // 持续多久 | [EN] duration
+}
+
+// 破坏点测试（与 config.BreakpointConfig 对应）
+//
+// [EN] Breakpoint (stress-to-failure) settings mirrored from config.BreakpointConfig.
+message FlowBreakpointConfig {
+  bool enabled = 1;                     // 是否开启 | [EN] enabled
+  google.protobuf.Duration p95 = 2;     // 窗口 P95 上限 | [EN] per-window p95 limit
+  double error_rate = 3;                // 窗口错误率上限（0~1） | [EN] per-window error-rate limit
+  google.protobuf.Duration sustain = 4; // 连续越线多久 | [EN] breach duration
+  google.protobuf.Duration delay = 5;   // 预热期 | [EN] warm-up delay
+}
+
+// 阈值熔断（与 config.AbortOnFailConfig 对应）
+//
+// [EN] Abort-on-threshold-failure settings mirrored from config.AbortOnFailConfig.
+message FlowAbortOnFailConfig {
+  bool enabled = 1;                     // 是否开启 | [EN] enabled
+  google.protobuf.Duration delay = 2;   // 预热期 | [EN] warm-up delay
+  uint64 min_requests = 3;              // 最少样本数 | [EN] minimum requests
+}
+
+// 被测服务指标关联（与 config.MonitorConfig 对应）
+//
+// [EN] Target-service metric correlation mirrored from config.MonitorConfig.
+message FlowMonitorConfig {
+  string prometheus = 1;                  // Prometheus 查询地址 | [EN] Prometheus query URL
+  map<string, string> headers = 2;        // 查询附带的请求头 | [EN] query headers
+  repeated FlowMonitorMetric metrics = 3; // 要关联的指标 | [EN] metrics to correlate
+}
+
+// 一条被测服务指标
+//
+// [EN] One target-service metric.
+message FlowMonitorMetric {
+  string name = 1;   // 展示名 | [EN] display name
+  string query = 2;  // PromQL | [EN] PromQL
+  string unit = 3;   // 单位 | [EN] unit
+}
+
+// 积木节点配置：按节点类型使用对应的子消息
+//
+// [EN] One flow node with a typed config chosen by node type.
+message FlowNode {
+  string id = 1;          // 节点 ID，图内唯一 | [EN] unique node ID
+  FlowNodeType type = 2;  // 节点类型 | [EN] node type
+  string name = 3;        // 节点显示名；请求节点同时作为接口名 | [EN] node name; API name for request nodes
+  oneof config {
+    FlowRequestConfig http = 10;              // HTTP 请求 | [EN] HTTP request
+    FlowGRPCRequestConfig grpc = 11;          // gRPC 请求 | [EN] gRPC request
+    FlowWSSessionConfig ws = 12;              // WebSocket 会话 | [EN] WebSocket session
+    FlowDelayConfig wait = 13;                // 等待 | [EN] wait
+    FlowScriptConfig script = 14;             // 脚本钩子 | [EN] script hook
+    FlowExtractorConfig extract = 15;         // 变量提取 | [EN] extract variable
+    FlowAssertConfig assert = 16;             // 断言 | [EN] assertion
+    FlowSetVariableConfig set_variable = 17;  // 设置变量 | [EN] set variable
+    FlowLoopConfig loop = 18;                 // 循环块 | [EN] loop block
+    FlowBranchConfig branch = 19;             // 分支块 | [EN] branch block
+    FlowParallelConfig parallel = 20;         // 并行块 | [EN] parallel block
+    FlowOnceConfig once = 21;                 // 仅一次块 | [EN] once block
+    FlowSubflowConfig subflow = 22;           // 子流程 | [EN] subflow
+    FlowChaosConfig chaos = 23;               // 混沌注入 | [EN] chaos injection
+    FlowRequestConfig kafka = 30;             // Kafka 消息 | [EN] Kafka message
+    FlowRequestConfig redis = 31;             // Redis 命令 | [EN] Redis command
+    FlowRequestConfig mqtt = 32;              // MQTT 发布 | [EN] MQTT publish
+    FlowRequestConfig socket = 33;            // TCP / UDP 原生 Socket | [EN] raw socket request
+  }
+  repeated string depends_on = 24;        // 依赖的节点 ID | [EN] depended node IDs
+  int32 retry = 25;                       // 重试次数 | [EN] retry count
+  google.protobuf.Duration timeout = 26;  // 节点超时 | [EN] node timeout
+  FlowThinkTimeConfig think_time = 27;    // 节点思考时间 | [EN] node think time
+  string condition = 28;                  // 条件表达式 | [EN] condition expression
+  optional bool enabled = 29;             // 是否启用，缺省启用 | [EN] whether enabled, defaults to true
+}
+
+// gRPC 请求节点配置
+//
+// [EN] gRPC request node configuration.
+message FlowGRPCRequestConfig {
+  FlowRequestConfig request = 1;     // 通用请求字段 | [EN] shared request fields
+  string service = 2;                // gRPC 服务名 | [EN] gRPC service
+  string method = 3;                 // gRPC 方法名 | [EN] gRPC method
+  string proto_file = 4;             // proto 文件路径 | [EN] proto file path
+  bool use_reflection = 5;           // 是否使用反射 | [EN] use reflection
+  map<string, string> metadata = 6;  // gRPC metadata | [EN] gRPC metadata
+  string codec = 7;                  // json / binary | [EN] codec
+  FlowTLSConfig tls = 8;             // TLS 配置 | [EN] TLS settings
+  FlowGRPCStreamConfig stream = 9;   // 流式调用配置 | [EN] streaming settings
+}
+
+// WebSocket 会话节点配置
+//
+// [EN] WebSocket session node configuration.
+message FlowWSSessionConfig {
+  FlowRequestConfig request = 1;               // 通用请求字段 | [EN] shared request fields
+  repeated string messages = 2;                // 依次发送的消息 | [EN] messages to send in order
+  google.protobuf.Duration ping_interval = 3;  // ping 间隔 | [EN] ping interval
+  google.protobuf.Duration ping_timeout = 4;   // ping 超时 | [EN] ping timeout
+}
+
+// Kafka 协议配置（生产者灌压）
+//
+// [EN] Kafka protocol settings mirrored from config.KafkaConfig.
+message FlowKafkaConfig {
+  repeated string brokers = 1;           // broker 列表 | [EN] broker list
+  map<string, string> dial_hosts = 2;    // advertised 地址 → 实际 dial 地址 | [EN] dial host overrides
+  string client_id = 3;                  // 客户端标识 | [EN] client ID
+  FlowTLSConfig tls = 4;                 // TLS 配置 | [EN] TLS settings
+  string sasl_mechanism = 5;             // SASL 机制 | [EN] SASL mechanism
+  string username = 6;                   // SASL 用户名 | [EN] SASL username
+  string password = 7;                   // SASL 密码 | [EN] SASL password
+  string topic = 8;                      // 默认 topic | [EN] default topic
+  string key = 9;                        // 默认分区键模板 | [EN] default key template
+  string codec = 10;                     // 消息编码 | [EN] message codec
+  string proto_file = 11;                // proto 文件 | [EN] proto file
+  string message_type = 12;              // 消息类型 | [EN] message type
+  string compression = 13;               // 压缩算法 | [EN] compression
+  string acks = 14;                      // 写入确认级别 | [EN] acks
+  optional bool idempotent = 15;         // 幂等生产者 | [EN] idempotent producer
+  google.protobuf.Duration linger = 16;  // 攒批等待时间 | [EN] linger
+  int32 batch_bytes = 17;                // 单批字节上限 | [EN] batch bytes
+  int32 max_buffered_records = 18;       // 在途消息上限 | [EN] max buffered records
+  string partitioner = 19;               // 分区器 | [EN] partitioner
+  double hot_key_ratio = 20;             // 热点倾斜比例 | [EN] hot key ratio
+  repeated string hot_keys = 21;         // 热点键集合 | [EN] hot keys
+  repeated string allowed_topics = 22;   // 允许的 topic 白名单 | [EN] allowed topics
+  bool dry_run = 23;                     // 只校验不发送 | [EN] dry run
+}
+
+// MQTT 协议配置（设备发布压测）
+//
+// [EN] MQTT protocol settings mirrored from config.MQTTConfig.
+message FlowMQTTConfig {
+  string broker = 1;                              // broker 地址 | [EN] broker URL
+  string client_id_prefix = 2;                    // 客户端 ID 前缀 | [EN] client ID prefix
+  string username = 3;                            // 用户名 | [EN] username
+  string password = 4;                            // 密码 | [EN] password
+  string topic = 5;                               // 默认 topic | [EN] default topic
+  int32 qos = 6;                                  // QoS 0/1/2 | [EN] QoS 0/1/2
+  bool retain = 7;                                // 保留消息 | [EN] retain flag
+  bool persistent_session = 8;                    // 持久会话 | [EN] persistent session
+  google.protobuf.Duration keep_alive = 9;        // 心跳间隔 | [EN] keep alive
+  google.protobuf.Duration connect_timeout = 10;  // 建连超时 | [EN] connect timeout
+  FlowTLSConfig tls = 11;                         // TLS 配置 | [EN] TLS settings
+  repeated string allowed_topics = 12;            // 发布白名单 | [EN] allowed topics
+  bool dry_run = 13;                              // 只校验不发布 | [EN] dry run
+}
+
+// 原生 Socket 协议配置：目标写在节点 url（tcp:// tls:// udp://），这里只管载荷与分帧
+//
+// [EN] Raw socket settings mirrored from config.SocketConfig.
+message FlowSocketConfig {
+  string encoding = 1;                            // text / hex / base64 | [EN] payload encoding
+  string delimiter = 2;                           // 响应分隔符 | [EN] response delimiter
+  int32 length_prefix = 3;                        // 长度头字节数 1/2/4 | [EN] length prefix bytes
+  int32 read_bytes = 4;                           // 固定读取字节数 | [EN] fixed read size
+  bool no_response = 5;                           // 只发不收 | [EN] fire and forget
+  bool short_connection = 6;                      // 短连接 | [EN] new connection per request
+  google.protobuf.Duration connect_timeout = 7;   // 建连超时 | [EN] connect timeout
+  int32 max_response_size = 8;                    // 响应上限字节数 | [EN] max response bytes
+  FlowTLSConfig tls = 9;                          // TLS 配置 | [EN] TLS settings
+}
+
+// Redis 协议配置（命令压测）
+//
+// [EN] Redis protocol settings mirrored from config.RedisConfig.
+message FlowRedisConfig {
+  string addr = 1;                              // host:port | [EN] host:port
+  string username = 2;                          // ACL 用户名 | [EN] ACL username
+  string password = 3;                          // 密码 | [EN] password
+  int32 db = 4;                                 // 库序号 | [EN] database index
+  string client_name = 5;                       // 客户端名称 | [EN] client name
+  FlowTLSConfig tls = 6;                        // TLS 配置 | [EN] TLS settings
+  int32 pool_size = 7;                          // 连接池上限 | [EN] pool size
+  int32 min_idle_conns = 8;                     // 最小空闲连接 | [EN] min idle conns
+  google.protobuf.Duration dial_timeout = 9;    // 建连超时 | [EN] dial timeout
+  google.protobuf.Duration read_timeout = 10;   // 读超时 | [EN] read timeout
+  google.protobuf.Duration write_timeout = 11;  // 写超时 | [EN] write timeout
+  int32 max_retries = 12;                       // 重试次数 | [EN] max retries
+  bool dry_run = 13;                            // 只校验不执行 | [EN] dry run
+}
+
+// 断言节点配置
+//
+// [EN] Assertion node configuration.
+message FlowAssertConfig {
+  repeated FlowVerifyConfig rules = 1;  // 断言规则列表 | [EN] assertion rules
+}
+
+// 设置变量节点配置
+//
+// [EN] Set-variable node configuration.
+message FlowSetVariableConfig {
+  repeated FlowVariable variables = 1;  // 要设置的变量 | [EN] variables to set
+}
+
+// 循环块配置：其下游节点统一按次数重复
+//
+// [EN] Loop block configuration: downstream nodes inherit the repeat count.
+message FlowLoopConfig {
+  int32 times = 1;  // 循环次数 | [EN] iteration count
+}
+
+// 分支块配置：其下游节点统一附加条件
+//
+// [EN] Branch block configuration: downstream nodes inherit the condition.
+message FlowBranchConfig {
+  string condition = 1;  // 条件表达式 | [EN] condition expression
+}
+
+// 并行块配置
+//
+// [EN] Parallel block configuration.
+message FlowParallelConfig {
+  int32 concurrency = 1;  // 并行度，0 表示不限 | [EN] concurrency, 0 means unlimited
+}
+
+// 仅一次块配置：其下游节点整轮压测只执行一次
+//
+// [EN] Once block configuration: downstream nodes run once per worker.
+message FlowOnceConfig {}
+
+// 子流程配置：可直接内嵌子流程，或用 flow_id 引用已保存流程
+//
+// [EN] Subflow configuration; either embed the child flow or reference it by flow_id.
+message FlowSubflowConfig {
+  string flow_id = 1;  // 子流程 ID | [EN] subflow ID
+  Flow flow = 2;       // 内嵌子流程定义 | [EN] embedded subflow definition
+}
+
+// 积木流程 IR：YAML 用例与画布是同一 IR 的两个视图
+//
+// [EN] Flow IR: YAML cases and the canvas are two views over the same IR.
+message Flow {
+  string id = 1;                        // 流程 ID | [EN] flow ID
+  string name = 2;                      // 流程名 | [EN] flow name
+  int32 version = 3;                    // 流程版本 | [EN] flow version
+  repeated FlowNode nodes = 4;          // 节点列表 | [EN] nodes
+  repeated FlowEdge edges = 5;          // 依赖边 | [EN] dependency edges
+  repeated FlowVariable variables = 6;  // 流程变量 | [EN] flow variables
+  FlowSettings settings = 7;            // 压测级设置 | [EN] benchmark settings
+  string layout = 8;                    // apis（默认）或 single（顶层单接口） | [EN] apis (default) or single
+}
+
+// 流程校验问题
+//
+// [EN] One validation issue raised for a flow.
+message FlowIssue {
+  string node_id = 1;  // 相关节点 ID | [EN] related node ID
+  string field = 2;    // 字段路径 | [EN] field path
+  string message = 3;  // 问题描述 | [EN] issue description
+}
+
+// 获取用例流程请求
+message FlowGetRequest {
+  string case_id = 1;  // 用例 ID | [EN] case ID
+}
+
+// 获取用例流程响应
+message FlowGetResponse {
+  Flow flow = 1;  // 流程 IR | [EN] flow IR
+}
+
+// 保存用例流程请求：把流程渲染回用例 YAML 并提交新版本
+//
+// [EN] Saves a flow by rendering it back to case YAML and committing a revision.
+message FlowSaveRequest {
+  string case_id = 1;  // 用例 ID | [EN] case ID
+  Flow flow = 2;       // 流程 IR | [EN] flow IR
+  string message = 3;  // 提交说明 | [EN] commit message
+}
+
+// 保存用例流程响应
+message FlowSaveResponse {
+  CaseItem case = 1;          // 用例信息 | [EN] case metadata
+  CaseRevision revision = 2;  // 新版本 | [EN] new revision
+  Flow flow = 3;              // 保存后的规范化流程 | [EN] normalized saved flow
+}
+
+// 校验流程请求：可直接传 Flow，或传用例 YAML 正文
+//
+// [EN] Validates a flow directly or from case YAML content.
+message FlowValidateRequest {
+  Flow flow = 1;       // 流程 IR | [EN] flow IR
+  string content = 2;  // 用例正文（YAML / JSON） | [EN] case content (YAML / JSON)
+}
+
+// 校验流程响应
+message FlowValidateResponse {
+  bool ok = 1;                    // 是否通过 | [EN] whether validation passed
+  repeated FlowIssue issues = 2;  // 问题列表 | [EN] validation issues
+}
+
+// 编译流程请求：编译为可执行的 config.Config
+//
+// [EN] Compiles a flow into an executable config.Config.
+message FlowCompileRequest {
+  Flow flow = 1;       // 流程 IR | [EN] flow IR
+  string content = 2;  // 用例正文（YAML / JSON） | [EN] case content (YAML / JSON)
+}
+
+// 编译流程响应
+message FlowCompileResponse {
+  string yaml = 1;  // 编译后的 YAML | [EN] compiled YAML
+  string json = 2;  // 编译后的 JSON | [EN] compiled JSON
+}
+
+// 单步试跑请求：复用单接口调试引擎发一次真实请求
+//
+// [EN] Debugs one flow node by reusing the single-API debug engine.
+message FlowDebugNodeRequest {
+  string case_id = 1;                       // 可选：提供上下文环境的用例 ID | [EN] optional case ID for context
+  FlowNode node = 2;                        // 要试跑的节点 | [EN] node to debug
+  Flow flow = 3;                            // 可选：所属流程，缺省从用例解析 | [EN] optional owning flow, parsed from case when omitted
+  map<string, string> variables = 4;        // 前置节点回填的变量 | [EN] variables filled by previous nodes
+  string environment = 5;                   // 调试环境名 | [EN] environment name
+  bool run_processors = 6;                  // 是否执行前后置处理器 | [EN] run pre/post processors
+  bool run_scripts = 7;                     // 是否执行脚本钩子 | [EN] run script hooks
+  int32 timeout_seconds = 8;                // 超时时间（秒） | [EN] timeout in seconds
+  optional bool follow_redirects = 9;       // 是否跟随重定向 | [EN] follow redirects
+  optional bool insecure_skip_verify = 10;  // 是否跳过证书校验 | [EN] skip TLS verify
+}
+
+// 单步试跑响应
+message FlowDebugNodeResponse {
+  CaseDebugResult result = 1;         // 调试结果 | [EN] debug result
+  map<string, string> variables = 2;  // 回填后的变量表（入参 + 提取值） | [EN] variables after run (input + extracted)
+}
+
+//====  用例导入与快照 | Case import & snapshots  ====//
+
+// 导入时被跳过的文件
+message CaseImportSkip {
+  string file = 1;
+  string reason = 2;
+}
+
+// Git 导入用例请求
+message ImportCasesGitRequest {
+  string url = 1;
+  string ref = 2;
+  string folder = 3;
+  string folder_id = 4;
+  repeated string tags = 5;
+}
+
+// 导入结果
+message ImportCasesResult {
+  string workspace = 1;
+  repeated CaseItem cases = 2;
+  repeated CaseImportSkip skipped = 3;
+  int32 scanned = 4;
+}
+
+// 快照文件
+message CaseSnapshotFile {
+  string path = 1;
+  uint32 size = 2;
+  string sha256 = 3;
+}
+
+// 用例库快照
+message CaseSnapshot {
+  string id = 1;
+  string root = 2;
+  string note = 3;
+  google.protobuf.Timestamp created_at = 4;
+  repeated CaseSnapshotFile files = 5;
+  repeated string skipped = 6;
+}
+
+// 快照列表响应
+message ListCaseSnapshotsResponse {
+  repeated CaseSnapshot snapshots = 1;
+  int32 total = 2;
+}
+
+// 快照对比变更
+message CaseSnapshotChange {
+  string path = 1;
+  string type = 2;  // added / removed / modified | [EN] change type
+  string diff = 3;
+}
+
+// 快照对比请求
+message DiffCaseSnapshotRequest {
+  string snapshot_id = 1;
+}
+
+// 快照对比响应
+message DiffCaseSnapshotResponse {
+  repeated CaseSnapshotChange changes = 1;
+  int32 total = 2;
+}
+
+// 恢复快照请求
+message RestoreCaseSnapshotRequest {
+  string snapshot_id = 1;
+}
+
+// 恢复快照响应
+message RestoreCaseSnapshotResponse {
+  string message = 1;
+}
+
+//====  用例执行、引用与历史 | Case run, references & history  ====//
+
+// 运行结果摘要
+message CaseRunSummary {
+  uint32 total_requests = 1;  // 总请求数 | [EN] total requests
+  double success_rate = 2;    // 成功率 | [EN] success rate
+  double qps = 3;             // QPS | [EN] QPS
+  double p95_ms = 4;          // P95 耗时（毫秒） | [EN] P95 latency in ms
+  bool passed = 5;            // 是否全部达标 | [EN] whether thresholds passed
+}
+
+// 用例执行历史的一条记录
+message CaseRunRecord {
+  string task_id = 1;
+  string state = 2;  // 状态名 | [EN] state name
+  string protocol = 3;
+  string target = 4;
+  int32 concurrency = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp completed_at = 8;
+  string report_url = 9;
+  CaseRunSummary summary = 10;
+  repeated string regressions = 11;  // 与同配置前几次运行的中位数相比明显变差的指标：p95 / qps / err | [EN] metrics clearly worse than the median of earlier runs with the same config
+}
+
+// 用例执行历史响应
+message ListCaseRunsResponse {
+  repeated CaseRunRecord runs = 1;
+}
+
+// 用例被计划引用的一条关系
+message CaseReference {
+  string plan_id = 1;
+  string plan_name = 2;
+  bool enabled = 3;
+  int32 stage_index = 4;  // 阶段序号，从 1 开始 | [EN] 1-based stage index
+  string stage_name = 5;
+}
+
+// 用例引用关系响应
+message ListCaseReferencesResponse {
+  repeated CaseReference references = 1;
+}
+
+// 从运行记录创建用例请求
+message CreateCaseFromRunRequest {
+  string task_id = 1;
+  string name = 2;
+}
+
+// 从运行记录创建用例响应
+message CreateCaseFromRunResponse {
+  CaseItem case = 1;
+}
+
+// 用例发起试跑请求
+message RunCaseRequest {
+  string case_id = 1;
+  uint32 concurrency = 2;         // 覆盖并发数 | [EN] override concurrency
+  int32 duration_seconds = 3;     // 覆盖持续时长（秒） | [EN] override duration in seconds
+  uint32 requests = 4;            // 覆盖请求数 | [EN] override request count
+  bool start = 5;                 // 是否立即启动 | [EN] start immediately
+  repeated string slave_ids = 6;  // 指定节点 | [EN] target slave IDs
+  string slave_region = 7;        // 指定区域 | [EN] target region
+  string api_name = 8;            // 只压指定接口及依赖链 | [EN] run only this API and dependencies
+}
+
+// 用例发起试跑响应
+message RunCaseResponse {
+  string case_id = 1;
+  string task_id = 2;
+  bool started = 3;
+  string warning = 4;  // 已建任务但启动失败时的提示 | [EN] warning when task was created but not started
+}
+
+//====  用例导入、定义同步与调试 | Case import, definition sync & debug  ====//
+
+// zip 导入用例请求
+message ImportCasesZipRequest {
+  bytes file = 1;            // zip 包内容（JSON 中按 base64 传输） | [EN] zip archive bytes (base64 in JSON)
+  string filename = 2;       // 原始文件名 | [EN] original file name
+  string folder = 3;         // 追加的父目录 | [EN] parent folder name
+  string folder_id = 4;      // 归属目录 ID | [EN] folder ID
+  repeated string tags = 5;  // 追加标签 | [EN] tags
+}
+
+// Swagger 导入请求
+message ImportCasesSwaggerRequest {
+  bytes file = 1;                         // 上传的文档内容（JSON 中按 base64 传输） | [EN] uploaded document bytes (base64 in JSON)
+  string source = 2;                      // 文档地址或粘贴原文 | [EN] document URL or pasted text
+  string base_url = 3;                    // 覆盖文档里的基地址 | [EN] override base URL
+  string filter = 4;                      // 接口过滤规则 | [EN] operation filter
+  string name = 5;                        // 用例名或定义模块名 | [EN] case name or definition module
+  string folder_id = 6;                   // 用例归属目录 ID | [EN] target folder ID
+  repeated string tags = 7;               // 用例标签 | [EN] case tags
+  int32 interval_minutes = 8;             // 大于 0 且来源是 URL 时创建定时同步 | [EN] create a schedule when positive and source is a URL
+  string target = 9;                      // 导入落点：case / definition | [EN] import target
+  string mode = 10;                       // 定义层导入模式：overwrite / skip | [EN] definition import mode
+  repeated int32 order = 11;              // 选中接口下标及执行顺序，留空导入全部 | [EN] selected operation indexes in order; empty imports all
+  google.protobuf.Struct variables = 12;  // 覆盖自动推断的变量默认值 | [EN] variable default overrides
+}
+
+// Swagger 定时导入任务
+message SwaggerSchedule {
+  string id = 1;
+  string name = 2;
+  string source_url = 3;
+  string base_url = 4;
+  string filter = 5;
+  string case_id = 6;
+  int32 interval_minutes = 7;
+  bool enabled = 8;
+  google.protobuf.Timestamp last_run_at = 9;
+  string last_error = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+// Swagger 导入响应
+message SwaggerImportResponse {
+  CaseItem case = 1;  // 落点为用例时的生成结果 | [EN] created case when target is case
+  string title = 2;
+  string version = 3;
+  string base_url = 4;
+  int32 api_count = 5;
+  repeated string skipped = 6;    // 跳过的接口说明 | [EN] skipped operations
+  string target = 7;              // definition 落点时回显 | [EN] echoed target
+  int32 created = 8;              // 落点为定义时新增数 | [EN] created definitions
+  int32 updated = 9;              // 落点为定义时更新数 | [EN] updated definitions
+  SwaggerSchedule schedule = 10;  // 自动创建的定时任务 | [EN] auto-created schedule
+  string folder_id = 11;          // 自动创建或合并后的目录 ID | [EN] created or merged folder ID
+}
+
+// 定时导入任务列表请求
+message ListSwaggerSchedulesRequest {}
+
+// 定时导入任务列表响应
+message ListSwaggerSchedulesResponse {
+  repeated SwaggerSchedule schedules = 1;
+}
+
+// 新建定时导入任务请求
+message CreateSwaggerScheduleRequest {
+  string name = 1;
+  string source_url = 2;
+  string base_url = 3;
+  string filter = 4;
+  string case_id = 5;
+  int32 interval_minutes = 6;
+}
+
+// 新建定时导入任务响应
+message CreateSwaggerScheduleResponse {
+  SwaggerSchedule schedule = 1;
+}
+
+// 删除定时导入任务请求
+message DeleteSwaggerScheduleRequest {
+  string schedule_id = 1;
+}
+
+// 删除定时导入任务响应
+message DeleteSwaggerScheduleResponse {
+  string message = 1;
+}
+
+// 立即同步定时导入任务请求
+message SyncSwaggerScheduleRequest {
+  string schedule_id = 1;
+}
+
+// 立即同步定时导入任务响应
+message SyncSwaggerScheduleResponse {
+  SwaggerSchedule schedule = 1;
+}
+
+// 用例内接口与定义差异预览请求
+message PreviewCaseSyncRequest {
+  string case_id = 1;
+  string api = 2;  // 用例内接口名 | [EN] API name inside the case
+}
+
+// 用例内接口与定义差异预览响应
+message PreviewCaseSyncResponse {
+  string diff = 1;
+  string api = 2;
+  string definition_name = 3;
+  int32 definition_version = 4;
+}
+
+// 同步用例内接口请求
+message SyncCaseAPIRequest {
+  string case_id = 1;
+  string api = 2;  // 用例内接口名 | [EN] API name inside the case
+}
+
+// 同步用例内接口响应
+message SyncCaseAPIResponse {
+  CaseItem case = 1;
+  string diff = 2;
+}
+
+// 单接口调试请求
+message DebugCaseRequest {
+  string case_id = 1;
+  string api_name = 2;                      // 接口名称 | [EN] API name
+  int32 api_index = 3;                      // 接口序号（api_name 为空时使用） | [EN] API index when api_name is empty
+  string method = 4;                        // 覆盖方法 | [EN] override method
+  string url = 5;                           // 覆盖地址 | [EN] override URL
+  map<string, string> headers = 6;          // 覆盖请求头 | [EN] override headers
+  string body = 7;                          // 覆盖请求体 | [EN] override body
+  int32 timeout_seconds = 8;                // 超时时间（秒） | [EN] timeout in seconds
+  string environment = 9;                   // 调试环境名 | [EN] environment name
+  optional bool follow_redirects = 10;      // 是否跟随重定向，缺省沿用用例配置 | [EN] follow redirects, inherit when unset
+  optional bool insecure_skip_verify = 11;  // 是否跳过证书校验，缺省沿用用例配置 | [EN] skip TLS verify, inherit when unset
+  bool run_processors = 12;                 // 是否执行前置/后置处理器 | [EN] execute pre/post processors
+  bool run_scripts = 13;                    // 是否执行脚本钩子 | [EN] execute script hooks
+}
+
+// 单条断言的调试结果
+message CaseDebugAssertion {
+  string type = 1;
+  string jsonpath = 2;
+  string description = 3;
+  string operator = 4;
+  string expect = 5;
+  string actual = 6;
+  string message = 7;
+  bool ok = 8;
+  string error = 9;
+}
+
+// 单个后置提取器的调试结果
+message CaseDebugExtractor {
+  string name = 1;
+  string type = 2;
+  string jsonpath = 3;
+  string value = 4;
+  string error = 5;
+}
+
+// 单接口调试结果
+message CaseDebugResult {
+  string api = 1;
+  string method = 2;
+  string url = 3;
+  string environment = 4;
+  int32 status = 5;                          // HTTP 状态码 | [EN] HTTP status code
+  int32 elapsed_ms = 6;                      // 耗时（毫秒，int32 保证 JSON 输出数字） | [EN] elapsed ms, int32 keeps JSON numeric
+  map<string, string> headers = 7;           // 响应头 | [EN] response headers
+  string body = 8;                           // 响应体（截断） | [EN] response body (truncated)
+  int32 body_bytes = 9;                      // 响应体字节数 | [EN] response body size in bytes
+  bool body_truncated = 10;                  // 响应体是否截断 | [EN] whether the body was truncated
+  map<string, string> request_headers = 11;  // 实际请求头 | [EN] request headers sent
+  string request_body = 12;                  // 实际请求体 | [EN] request body sent
+  repeated CaseDebugAssertion assertions = 13;
+  repeated CaseDebugExtractor extractors = 14;
+  bool processors_run = 15;  // 是否执行了处理器 | [EN] whether processors ran
+  string processor_error = 16;
+  map<string, string> variables = 17;  // 执行后变量表 | [EN] variables after execution
+  bool scripts_run = 18;               // 是否执行了脚本 | [EN] whether scripts ran
+  string script_engine = 19;
+  string script_error = 20;
+  string error = 21;                 // 传输层错误 | [EN] transport error
+  repeated string set_cookies = 22;  // 原始 Set-Cookie 头 | [EN] raw Set-Cookie headers
+}
+
+// 把调试请求保存为新用例请求
+message SaveCaseFromDebugRequest {
+  string case_id = 1;
+  string name = 2;
+  string folder_id = 3;
+  string api_name = 4;
+  string method = 5;
+  string url = 6;
+  map<string, string> headers = 7;
+  string body = 8;
+  uint32 concurrency = 9;
+  uint32 requests = 10;
+  int32 timeout_seconds = 11;
+}
+
+// 把调试请求保存为新用例响应
+message SaveCaseFromDebugResponse {
+  CaseItem case = 1;
+}
+
+//====  接口定义 | API Definitions  ====//
+
+// 定义里的有序键值行（请求头 / 查询参数 / REST 变量默认值）
+//
+// [EN] Ordered key-value row used for headers, query parameters and REST variable defaults.
+message ApiDefKV {
+  string key = 1;          // 键名 | [EN] key name
+  string value = 2;        // 键值 | [EN] key value
+  string description = 3;  // 说明 | [EN] description
+}
+
+// 定义的认证配置：各类型只填对应字段
+//
+// [EN] Authentication settings; only the fields matching auth_type are used.
+message ApiDefAuth {
+  string bearer_token = 1;   // Bearer 令牌 | [EN] bearer token
+  string username = 2;       // Basic 用户名 | [EN] basic auth username
+  string password = 3;       // Basic 密码 | [EN] basic auth password
+  string api_key_name = 4;   // API Key 名称 | [EN] API key name
+  string api_key_value = 5;  // API Key 值 | [EN] API key value
+}
+
+// 断言规则（与 config.VerifyConfig 对应）
+//
+// [EN] Verification rule matching config.VerifyConfig.
+message ApiDefVerify {
+  ApiDefVerifyType type = 1;         // 验证类型 | [EN] verification type
+  string jsonpath = 2;               // JSONPath 表达式（type=jsonpath） | [EN] JSONPath expression
+  string custom = 3;                 // 自定义验证器名称（type=custom） | [EN] custom validator name
+  string operator = 4;               // 比较操作符：eq / ne / gt / gte / lt / lte / contains / regex | [EN] comparison operator
+  google.protobuf.Value expect = 5;  // 期望值，任意 JSON 类型 | [EN] expected value of any JSON type
+  bool regex = 6;                    // 是否按正则匹配 | [EN] whether to match as a regular expression
+  string description = 7;            // 验证描述 | [EN] verification description
+  bool continue_on_failure = 8;      // 失败后是否继续执行后续接口 | [EN] continue after failure
+}
+
+// 提取器数据转换步骤
+//
+// [EN] One transform step in an extractor pipeline.
+message ApiDefTransform {
+  string function = 1;                      // 函数名，如 trim / upper / md5 | [EN] transform function name
+  repeated google.protobuf.Value args = 2;  // 函数参数 | [EN] function arguments
+  string template = 3;                      // 模板表达式（复杂转换用） | [EN] template expression for complex transforms
+}
+
+// 后置提取器（与 config.ExtractorConfig 对应）
+//
+// [EN] Post-response extractor matching config.ExtractorConfig.
+message ApiDefExtractor {
+  string name = 1;                           // 提取变量名 | [EN] extracted variable name
+  ApiDefExtractorSource source = 2;          // 提取源 | [EN] extraction source
+  ApiDefExtractorType type = 3;              // 提取方式 | [EN] extraction type
+  string jsonpath = 4;                       // JSONPath 表达式 | [EN] JSONPath expression
+  string regex = 5;                          // 正则表达式 | [EN] regular expression
+  string left_boundary = 6;                  // 左边界，空串表示正文开头 | [EN] left boundary
+  string right_boundary = 7;                 // 右边界，空串表示正文结尾 | [EN] right boundary
+  int32 match_number = 8;                    // 第几次匹配，0 表示第 1 次 | [EN] match index, 0 means first
+  string header = 9;                         // 响应头名称 | [EN] header name
+  string expression = 10;                    // 表达式（如 {{.first_name}}） | [EN] expression
+  repeated ApiDefTransform transforms = 11;  // 数据转换管道 | [EN] transform pipeline
+  string default = 12;                       // 提取失败时的默认值 | [EN] fallback value
+  string selector = 13;                      // CSS 选择器 | [EN] CSS selector
+  string attribute = 14;                     // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
+}
+
+// 接口定义
+//
+// [EN] API definition.
+message ApiDefinition {
+  string id = 1;                                      // 定义 ID | [EN] definition ID
+  string name = 2;                                    // 名称 | [EN] name
+  string module = 3;                                  // 所属模块 | [EN] module
+  ApiDefStatus status = 4;                            // 状态 | [EN] status
+  Protocol protocol = 5;                              // 协议，目前仅 HTTP | [EN] protocol, currently HTTP only
+  string method = 6;                                  // HTTP 方法 | [EN] HTTP method
+  string path = 7;                                    // 路径或完整 URL，占位符用 {id} / {{id}} | [EN] path or URL with placeholders
+  string description = 8;                             // 描述 | [EN] description
+  repeated string tags = 9;                           // 标签 | [EN] tags
+  repeated ApiDefKV headers = 10;                     // 请求头 | [EN] request headers
+  repeated ApiDefKV query = 11;                       // 查询参数 | [EN] query parameters
+  repeated ApiDefKV rest = 12;                        // REST 变量默认值 | [EN] REST variable defaults
+  ApiDefBodyType body_type = 13;                      // 请求体类型 | [EN] request body type
+  string body = 14;                                   // 请求体内容 | [EN] request body
+  ApiDefAuthType auth_type = 15;                      // 认证类型 | [EN] auth type
+  ApiDefAuth auth = 16;                               // 认证配置 | [EN] auth settings
+  repeated ApiDefVerify verify = 17;                  // 断言规则 | [EN] verification rules
+  repeated ApiDefExtractor extractors = 18;           // 后置提取器 | [EN] extractors
+  int32 response_status = 19;                         // 响应状态码定义 | [EN] defined response status
+  string response_body = 20;                          // 响应体定义 | [EN] defined response body
+  int32 version = 21;                                 // 定义版本，每次保存自增 | [EN] definition version bumped on each save
+  google.protobuf.Timestamp created_at = 22;          // 创建时间 | [EN] creation time
+  google.protobuf.Timestamp updated_at = 23;          // 更新时间 | [EN] update time
+  string host = 24;                                   // 基础地址（可选） | [EN] optional base URL
+  FlowThinkTimeConfig think_time = 25;                // 思考时间 | [EN] think time
+  repeated FlowProcessorConfig pre_processors = 26;   // 前置处理器 | [EN] pre processors
+  repeated FlowProcessorConfig post_processors = 27;  // 后置处理器 | [EN] post processors
+  FlowScriptConfig script = 28;                       // 脚本钩子 | [EN] script hooks
+  string folder_id = 29;                              // 所属目录 ID，空串表示未分组 | [EN] folder ID, empty means ungrouped
+}
+
+// 新建接口定义请求
+//
+// [EN] Request to create an API definition.
+message CreateApiDefRequest {
+  string name = 1;                                    // 名称 | [EN] name
+  string module = 2;                                  // 所属模块 | [EN] module
+  ApiDefStatus status = 3;                            // 状态 | [EN] status
+  string method = 4;                                  // HTTP 方法 | [EN] HTTP method
+  string path = 5;                                    // 路径或完整 URL | [EN] path or URL
+  string description = 6;                             // 描述 | [EN] description
+  repeated string tags = 7;                           // 标签 | [EN] tags
+  repeated ApiDefKV headers = 8;                      // 请求头 | [EN] request headers
+  repeated ApiDefKV query = 9;                        // 查询参数 | [EN] query parameters
+  repeated ApiDefKV rest = 10;                        // REST 变量默认值 | [EN] REST variable defaults
+  ApiDefBodyType body_type = 11;                      // 请求体类型 | [EN] request body type
+  string body = 12;                                   // 请求体内容 | [EN] request body
+  ApiDefAuthType auth_type = 13;                      // 认证类型 | [EN] auth type
+  ApiDefAuth auth = 14;                               // 认证配置 | [EN] auth settings
+  repeated ApiDefVerify verify = 15;                  // 断言规则 | [EN] verification rules
+  repeated ApiDefExtractor extractors = 16;           // 后置提取器 | [EN] extractors
+  int32 response_status = 17;                         // 响应状态码定义 | [EN] defined response status
+  string response_body = 18;                          // 响应体定义 | [EN] defined response body
+  string host = 19;                                   // 基础地址（可选） | [EN] optional base URL
+  FlowThinkTimeConfig think_time = 20;                // 思考时间 | [EN] think time
+  repeated FlowProcessorConfig pre_processors = 21;   // 前置处理器 | [EN] pre processors
+  repeated FlowProcessorConfig post_processors = 22;  // 后置处理器 | [EN] post processors
+  FlowScriptConfig script = 23;                       // 脚本钩子 | [EN] script hooks
+  string folder_id = 24;                              // 所属目录 ID | [EN] folder ID
+}
+
+// 新建接口定义响应
+//
+// [EN] Response of creating an API definition.
+message CreateApiDefResponse {
+  ApiDefinition definition = 1;  // 新建的定义 | [EN] created definition
+}
+
+// 接口定义列表请求
+//
+// [EN] Request to list API definitions.
+message ListApiDefsRequest {}
+
+// 接口定义列表响应
+//
+// [EN] Response listing API definitions.
+message ListApiDefsResponse {
+  repeated ApiDefinition definitions = 1;  // 定义清单 | [EN] definitions
+  int32 total = 2;                         // 总数 | [EN] total count
+}
+
+// 接口定义详情请求
+//
+// [EN] Request to get one API definition.
+message GetApiDefRequest {
+  string id = 1;  // 定义 ID | [EN] definition ID
+}
+
+// 接口定义详情响应
+//
+// [EN] Response with one API definition.
+message GetApiDefResponse {
+  ApiDefinition definition = 1;  // 定义详情 | [EN] definition
+}
+
+// 更新接口定义请求
+//
+// [EN] Request to update an API definition.
+message UpdateApiDefRequest {
+  string id = 1;                                      // 定义 ID（取自路径） | [EN] definition ID from path
+  string name = 2;                                    // 名称 | [EN] name
+  string module = 3;                                  // 所属模块 | [EN] module
+  ApiDefStatus status = 4;                            // 状态 | [EN] status
+  string method = 5;                                  // HTTP 方法 | [EN] HTTP method
+  string path = 6;                                    // 路径或完整 URL | [EN] path or URL
+  string description = 7;                             // 描述 | [EN] description
+  repeated string tags = 8;                           // 标签 | [EN] tags
+  repeated ApiDefKV headers = 9;                      // 请求头 | [EN] request headers
+  repeated ApiDefKV query = 10;                       // 查询参数 | [EN] query parameters
+  repeated ApiDefKV rest = 11;                        // REST 变量默认值 | [EN] REST variable defaults
+  ApiDefBodyType body_type = 12;                      // 请求体类型 | [EN] request body type
+  string body = 13;                                   // 请求体内容 | [EN] request body
+  ApiDefAuthType auth_type = 14;                      // 认证类型 | [EN] auth type
+  ApiDefAuth auth = 15;                               // 认证配置 | [EN] auth settings
+  repeated ApiDefVerify verify = 16;                  // 断言规则 | [EN] verification rules
+  repeated ApiDefExtractor extractors = 17;           // 后置提取器 | [EN] extractors
+  int32 response_status = 18;                         // 响应状态码定义 | [EN] defined response status
+  string response_body = 19;                          // 响应体定义 | [EN] defined response body
+  string host = 20;                                   // 基础地址（可选） | [EN] optional base URL
+  FlowThinkTimeConfig think_time = 21;                // 思考时间 | [EN] think time
+  repeated FlowProcessorConfig pre_processors = 22;   // 前置处理器 | [EN] pre processors
+  repeated FlowProcessorConfig post_processors = 23;  // 后置处理器 | [EN] post processors
+  FlowScriptConfig script = 24;                       // 脚本钩子 | [EN] script hooks
+  string folder_id = 25;                              // 所属目录 ID | [EN] folder ID
+}
+
+// 更新接口定义响应
+//
+// [EN] Response of updating an API definition.
+message UpdateApiDefResponse {
+  ApiDefinition definition = 1;  // 更新后的定义 | [EN] updated definition
+}
+
+// 删除接口定义请求
+//
+// [EN] Request to delete an API definition.
+message DeleteApiDefRequest {
+  string id = 1;  // 定义 ID | [EN] definition ID
+}
+
+// 删除接口定义响应
+//
+// [EN] Response of deleting an API definition.
+message DeleteApiDefResponse {
+  string message = 1;  // 提示文案 | [EN] message
+}
+
+// 定义引用项：哪些用例引用了该定义
+//
+// [EN] One case referencing a definition, with staleness info.
+message ApiDefReference {
+  string case_id = 1;     // 引用定义的用例 ID | [EN] referencing case ID
+  string case_name = 2;   // 用例名称 | [EN] case name
+  string api_name = 3;    // 用例内接口名 | [EN] API name inside the case
+  int32 ref_version = 4;  // 用例记录的引用版本 | [EN] referenced version stored in the case
+  int32 def_version = 5;  // 定义当前版本 | [EN] current definition version
+  bool stale = 6;         // 引用是否落后于定义 | [EN] whether the reference is stale
+}
+
+// 定义引用请求
+//
+// [EN] Request to list cases referencing a definition.
+message ListApiDefReferencesRequest {
+  string id = 1;  // 定义 ID | [EN] definition ID
+}
+
+// 定义引用响应
+//
+// [EN] Response listing referencing cases.
+message ListApiDefReferencesResponse {
+  repeated ApiDefReference references = 1;  // 引用清单 | [EN] references
+}
+
+// 从定义生成用例请求
+//
+// [EN] Request to create a case from an API definition.
+message CreateCaseFromApiDefRequest {
+  string id = 1;         // 定义 ID（取自路径） | [EN] definition ID from path
+  string name = 2;       // 用例名称，空则沿用定义名 | [EN] case name, defaults to definition name
+  string folder_id = 3;  // 目标目录 ID | [EN] target folder ID
+}
+
+// 从定义生成用例响应
+//
+// [EN] Response of creating a case from a definition.
+message CreateCaseFromApiDefResponse {
+  CaseItem case = 1;  // 新建的用例 | [EN] created case
+}
+
+//====  计划 | Plans  ====//
+
+// 计划阶段：一组按顺序执行的用例及阶段级覆盖参数
+//
+// [EN] One plan stage: an ordered list of cases with optional load overrides.
+message PlanStage {
+  string name = 1;             // 阶段名称 | [EN] stage name
+  repeated string cases = 2;   // 按顺序执行的用例 ID | [EN] ordered case IDs
+  double concurrency = 3;      // 覆盖用例并发数，0 表示用用例默认值 | [EN] concurrency override, 0 means case default
+  int32 duration_seconds = 4;  // 覆盖用例时长（秒），0 表示用用例默认值 | [EN] duration override in seconds
+  double requests = 5;         // 覆盖用例请求数，优先于时长 | [EN] requests override, takes precedence over duration
+  bool continue_on_error = 6;  // 用例失败后是否继续 | [EN] continue after a case fails
+  int32 pause_seconds = 7;     // 阶段结束后等待多久再进入下一阶段 | [EN] pause before the next stage
+}
+
+// 阶段执行进度与失败原因
+//
+// [EN] Execution progress and failure reason of one plan stage.
+message PlanStageProgress {
+  int32 index = 1;                             // 阶段下标（从 0 开始） | [EN] zero-based stage index
+  string name = 2;                             // 阶段名称 | [EN] stage name
+  PlanStageState state = 3;                    // 执行状态 | [EN] execution state
+  int32 case_total = 4;                        // 阶段用例总数 | [EN] total cases in stage
+  int32 case_done = 5;                         // 已完成用例数 | [EN] completed cases
+  int32 case_failed = 6;                       // 失败用例数 | [EN] failed cases
+  string current_case = 7;                     // 当前执行用例 ID | [EN] current case ID
+  repeated string task_ids = 8;                // 本阶段产生的任务 ID | [EN] task IDs produced by this stage
+  string error = 9;                            // 阶段失败原因 | [EN] stage failure reason
+  google.protobuf.Timestamp started_at = 10;   // 开始时间 | [EN] start time
+  google.protobuf.Timestamp finished_at = 11;  // 结束时间 | [EN] finish time
+}
+
+// 计划触发方式
+//
+// [EN] How a plan is triggered.
+message PlanTrigger {
+  PlanTriggerMode mode = 1;              // 触发模式 | [EN] trigger mode
+  int32 interval_seconds = 2;            // interval 模式的间隔（秒） | [EN] interval in seconds for interval mode
+  string cron = 3;                       // cron 模式的 5 段表达式（分 时 日 月 周） | [EN] 5-field cron expression
+  google.protobuf.Timestamp run_at = 4;  // once 模式触发时刻；daily/weekly 可指定时分 | [EN] one-shot time or time-of-day
+  PlanRetry retry = 5;                   // 失败重试策略 | [EN] failure retry policy
+}
+
+// 计划失败重试策略
+//
+// [EN] Failure retry policy for plans.
+message PlanRetry {
+  int32 max_retries = 1;             // 失败后最多重试次数 | [EN] max retries after failure
+  int32 retry_interval_seconds = 2;  // 重试基础间隔（秒） | [EN] base retry interval in seconds
+  bool backoff = 3;                  // 是否指数退避 | [EN] exponential backoff
+}
+
+// 计划目标：可验收的达标标准（复用 thresholds 表达式语法）
+//
+// [EN] Plan goal: acceptance criteria reusing the thresholds expression dialect.
+message PlanGoal {
+  string description = 1;                      // 目标描述 | [EN] goal description
+  map<string, StringList> criteria = 2;        // 指标 → 表达式列表（如 p(95)<300） | [EN] metric to expressions
+  string status = 3;                           // 最近一次判定：met / unmet / skipped | [EN] latest verdict
+  string summary = 4;                          // 判定摘要 | [EN] verdict summary
+  google.protobuf.Timestamp evaluated_at = 5;  // 最近判定时间 | [EN] last evaluated time
+}
+
+// 压测计划：用例集合 + 阶段 + 触发方式
+//
+// [EN] Load-test plan: cases grouped into stages with a trigger rule.
+message Plan {
+  string id = 1;                                   // 计划 ID | [EN] plan ID
+  string name = 2;                                 // 计划名称 | [EN] plan name
+  string description = 3;                          // 描述 | [EN] description
+  string folder_id = 4;                            // 所属目录 ID，空串表示未分组 | [EN] folder ID, empty means ungrouped
+  bool enabled = 5;                                // 是否启用定时触发 | [EN] whether scheduled triggering is enabled
+  repeated PlanStage stages = 6;                   // 阶段清单 | [EN] stages
+  PlanTrigger trigger = 7;                         // 触发方式 | [EN] trigger rule
+  google.protobuf.Timestamp created_at = 8;        // 创建时间 | [EN] creation time
+  google.protobuf.Timestamp updated_at = 9;        // 更新时间 | [EN] update time
+  google.protobuf.Timestamp last_run_at = 10;      // 最近一次运行时间 | [EN] last run time
+  google.protobuf.Timestamp next_run_at = 11;      // 下次计划运行时间 | [EN] next scheduled run time
+  repeated string last_run_ids = 12;               // 最近运行的任务 ID 清单 | [EN] recent run task IDs
+  bool running = 13;                               // 是否正在运行 | [EN] whether the plan is running
+  string current_stage = 14;                       // 当前执行阶段名 | [EN] current stage name
+  string current_case = 15;                        // 当前执行用例 ID | [EN] current case ID
+  string last_error = 16;                          // 最近一次错误 | [EN] last error message
+  string environment = 17;                         // 执行时套用的环境名 | [EN] environment applied to each case
+  string execution_mode = 18;                      // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
+  repeated string slave_ids = 19;                  // 指定执行节点 ID | [EN] selected slave IDs
+  string slave_region = 20;                        // 指定执行区域 | [EN] selected slave region
+  PlanGoal goal = 21;                              // 目标闸门：可验收标准与最近判定 | [EN] goal gate criteria and verdict
+  int32 consecutive_failures = 22;                 // 连续失败次数 | [EN] consecutive failure count
+  string paused_reason = 23;                       // 暂停原因 | [EN] pause reason
+  repeated PlanStageProgress stage_progress = 24;  // 各阶段执行进度与失败原因 | [EN] per-stage execution progress
+}
+
+// 计划最近运行摘要
+//
+// [EN] Brief summary of a recent plan run.
+message PlanRunBrief {
+  string task_id = 1;     // 任务 ID | [EN] task ID
+  TaskState state = 2;    // 任务状态 | [EN] task state
+  string target = 3;      // 目标地址 | [EN] target address
+  string report_url = 4;  // 报告地址 | [EN] report URL
+}
+
+// 计划列表请求
+//
+// [EN] Request to list plans.
+message ListPlansRequest {}
+
+// 计划列表响应
+//
+// [EN] Response listing plans.
+message ListPlansResponse {
+  repeated Plan plans = 1;  // 计划清单 | [EN] plans
+  int32 total = 2;          // 总数 | [EN] total count
+  string base_dir = 3;      // 计划存储目录 | [EN] plan storage directory
+  bool database = 4;        // 是否由数据库存储 | [EN] whether backed by database
+}
+
+// 新建计划请求
+//
+// [EN] Request to create a plan.
+message CreatePlanRequest {
+  string name = 1;                // 计划名称 | [EN] plan name
+  string description = 2;         // 描述 | [EN] description
+  string folder_id = 3;           // 所属目录 ID | [EN] folder ID
+  bool enabled = 4;               // 是否启用定时触发 | [EN] whether scheduled triggering is enabled
+  repeated PlanStage stages = 5;  // 阶段清单 | [EN] stages
+  PlanTrigger trigger = 6;        // 触发方式 | [EN] trigger rule
+  string environment = 7;         // 执行时套用的环境名 | [EN] environment applied to each case
+  string execution_mode = 8;      // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
+  repeated string slave_ids = 9;  // 指定执行节点 ID | [EN] selected slave IDs
+  string slave_region = 10;       // 指定执行区域 | [EN] selected slave region
+  PlanGoal goal = 11;             // 目标闸门：可验收标准 | [EN] goal gate criteria
+}
+
+// 新建计划响应
+//
+// [EN] Response of creating a plan.
+message CreatePlanResponse {
+  Plan plan = 1;  // 新建的计划 | [EN] created plan
+}
+
+// 计划详情请求
+//
+// [EN] Request to get one plan.
+message GetPlanRequest {
+  string id = 1;  // 计划 ID | [EN] plan ID
+}
+
+// 计划详情响应
+//
+// [EN] Response with one plan and its recent runs.
+message GetPlanResponse {
+  Plan plan = 1;                   // 计划详情 | [EN] plan
+  repeated PlanRunBrief runs = 2;  // 最近运行摘要 | [EN] recent runs
+}
+
+// 更新计划请求
+//
+// [EN] Request to update a plan.
+message UpdatePlanRequest {
+  string id = 1;                   // 计划 ID（取自路径） | [EN] plan ID from path
+  string name = 2;                 // 计划名称 | [EN] plan name
+  string description = 3;          // 描述 | [EN] description
+  string folder_id = 4;            // 所属目录 ID | [EN] folder ID
+  bool enabled = 5;                // 是否启用定时触发 | [EN] whether scheduled triggering is enabled
+  repeated PlanStage stages = 6;   // 阶段清单 | [EN] stages
+  PlanTrigger trigger = 7;         // 触发方式 | [EN] trigger rule
+  string environment = 8;          // 执行时套用的环境名 | [EN] environment applied to each case
+  string execution_mode = 9;       // sequential 串行 / parallel 并行 | [EN] sequential or parallel stage execution
+  repeated string slave_ids = 10;  // 指定执行节点 ID | [EN] selected slave IDs
+  string slave_region = 11;        // 指定执行区域 | [EN] selected slave region
+  PlanGoal goal = 12;              // 目标闸门：可验收标准 | [EN] goal gate criteria
+}
+
+// 更新计划响应
+//
+// [EN] Response of updating a plan.
+message UpdatePlanResponse {
+  Plan plan = 1;  // 更新后的计划 | [EN] updated plan
+}
+
+// 删除计划请求
+//
+// [EN] Request to delete a plan.
+message DeletePlanRequest {
+  string id = 1;  // 计划 ID | [EN] plan ID
+}
+
+// 删除计划响应
+//
+// [EN] Response of deleting a plan.
+message DeletePlanResponse {
+  string message = 1;  // 提示文案 | [EN] message
+}
+
+// 手动触发计划请求
+//
+// [EN] Request to trigger a plan manually.
+message RunPlanRequest {
+  string id = 1;  // 计划 ID | [EN] plan ID
+}
+
+// 手动触发计划响应
+//
+// [EN] Response of triggering a plan manually.
+message RunPlanResponse {
+  string plan_id = 1;  // 计划 ID | [EN] plan ID
+  bool started = 2;    // 是否已启动 | [EN] whether it started
+}
+
+// 停止计划请求
+//
+// [EN] Request to stop a running plan.
+message StopPlanRequest {
+  string id = 1;  // 计划 ID | [EN] plan ID
+}
+
+// 停止计划响应
+//
+// [EN] Response of stopping a plan.
+message StopPlanResponse {
+  string plan_id = 1;  // 计划 ID | [EN] plan ID
+  bool stopped = 2;    // 是否已停止 | [EN] whether it stopped
+}
+
+//====  公共数据源 | Data Sources  ====//
+
+// 公共数据源：SQL / Redis / Kafka 连接信息（存库前密码与 DSN 会加密）
+//
+// [EN] Shared data source connection settings for SQL / Redis / Kafka; secrets are encrypted at rest.
+message DataSource {
+  string name = 1;                            // 数据源名称，唯一标识 | [EN] unique data source name
+  DataSourceType type = 2;                    // 连接类型 | [EN] connection type
+  SqlDriver driver = 3;                       // SQL 驱动，未设置时按 DSN 推断 | [EN] SQL driver, inferred when unset
+  string dsn = 4;                             // SQL DSN，支持 ${ENV} | [EN] SQL DSN, supports ${ENV}
+  int32 max_open_conns = 5;                   // 连接池上限，默认 4 | [EN] max open connections, default 4
+  int32 max_idle_conns = 6;                   // 空闲连接数，默认 2 | [EN] max idle connections, default 2
+  double conn_max_lifetime = 7;               // 连接最长存活时间（纳秒） | [EN] connection max lifetime in nanoseconds
+  string addr = 8;                            // Redis 地址 host:port | [EN] Redis address
+  string username = 9;                        // ACL 用户名（可选） | [EN] ACL username, optional
+  string password = 10;                       // 密码，支持 ${ENV} | [EN] password, supports ${ENV}
+  int32 db = 11;                              // Redis 库序号 | [EN] Redis database index
+  bool tls = 12;                              // Redis 是否启用 TLS | [EN] whether TLS is enabled
+  repeated string brokers = 13;               // Kafka broker 列表 | [EN] Kafka brokers
+  string client_id = 14;                      // Kafka 客户端标识 | [EN] Kafka client ID
+  KafkaSaslMechanism sasl_mechanism = 15;     // Kafka SASL 机制 | [EN] Kafka SASL mechanism
+  google.protobuf.Timestamp updated_at = 16;  // 最近保存时间 | [EN] last saved time
+}
+
+// 数据源列表请求
+//
+// [EN] Request to list data sources.
+message ListDataSourcesRequest {}
+
+// 数据源列表响应
+//
+// [EN] Response listing data sources.
+message ListDataSourcesResponse {
+  repeated DataSource items = 1;  // 数据源清单 | [EN] data sources
+  int32 total = 2;                // 总数 | [EN] total count
+}
+
+// 数据源详情请求
+//
+// [EN] Request to get one data source.
+message GetDataSourceRequest {
+  string name = 1;  // 数据源名称 | [EN] data source name
+}
+
+// 删除数据源请求
+//
+// [EN] Request to delete a data source.
+message DeleteDataSourceRequest {
+  string name = 1;  // 数据源名称 | [EN] data source name
+}
+
+// 删除数据源响应
+//
+// [EN] Response of deleting a data source.
+message DeleteDataSourceResponse {
+  string deleted = 1;  // 已删除的数据源名称 | [EN] deleted data source name
+}
+
+// 数据源连通性测试结果
+//
+// [EN] Connectivity test result; failures are reported here instead of as HTTP errors.
+message DataSourceTestResult {
+  bool ok = 1;            // 是否连通 | [EN] whether connection succeeded
+  string message = 2;     // 结果说明 | [EN] result message
+  double latency_ms = 3;  // 耗时（毫秒） | [EN] latency in milliseconds
+}
+
+// SQL 结果列
+//
+// [EN] One column of a SQL query result.
+message SqlColumn {
+  string name = 1;  // 列名 | [EN] column name
+  string type = 2;  // 驱动返回的列类型 | [EN] column type returned by the driver
+}
+
+// SQL 查询请求
+//
+// [EN] Request to execute a SQL statement.
+message SqlQueryRequest {
+  string name = 1;  // 数据源名称（取自路径） | [EN] data source name from path
+  string sql = 2;   // 要执行的 SQL | [EN] SQL statement
+  int32 limit = 3;  // 期望行数，0 用默认值，超过上限按上限算 | [EN] expected row limit, 0 means default
+}
+
+// SQL 查询结果
+//
+// [EN] Result of executing a SQL statement.
+message SqlQueryResult {
+  repeated SqlColumn columns = 1;               // 结果列 | [EN] result columns
+  repeated google.protobuf.ListValue rows = 2;  // 结果行，单元格可为 null 或字符串 | [EN] result rows, cells are null or string
+  int32 row_count = 3;                          // 返回行数 | [EN] returned row count
+  bool truncated = 4;                           // 是否被行数上限截断 | [EN] whether rows were truncated
+  double affected_rows = 5;                     // 写语句影响行数 | [EN] affected rows for write statements
+  double elapsed_ms = 6;                        // 执行耗时（毫秒） | [EN] elapsed time in milliseconds
+  SqlStatementKind statement = 7;               // 语句类型 | [EN] statement kind
+}
+
+// SQL 表清单项
+//
+// [EN] One table in the schema tree or table list.
+message SqlTable {
+  string schema = 1;      // 所属 schema | [EN] schema name
+  string name = 2;        // 表名 | [EN] table name
+  SqlTableKind kind = 3;  // 类型 | [EN] kind
+  string comment = 4;     // 表注释 | [EN] table comment
+  double row_count = 5;   // 大致行数 | [EN] approximate row count
+  double size_bytes = 6;  // 占用磁盘空间（字节） | [EN] storage size in bytes
+  string updated_at = 7;  // 最近更新时间 | [EN] last updated time
+}
+
+// SQL 字段
+//
+// [EN] One column definition of a table.
+message SqlField {
+  string name = 1;      // 字段名 | [EN] field name
+  string type = 2;      // 字段类型 | [EN] field type
+  bool nullable = 3;    // 是否可空 | [EN] whether nullable
+  string default = 4;   // 默认值表达式，没有为空 | [EN] default value expression
+  SqlFieldKey key = 5;  // 键类型 | [EN] key kind
+  string extra = 6;     // 附加信息，如 auto_increment | [EN] extra info such as auto_increment
+  string comment = 7;   // 字段注释 | [EN] field comment
+}
+
+// SQL 索引
+//
+// [EN] One index of a table.
+message SqlIndex {
+  string name = 1;              // 索引名 | [EN] index name
+  repeated string columns = 2;  // 索引列 | [EN] indexed columns
+  bool unique = 3;              // 是否唯一索引 | [EN] whether unique
+  bool primary = 4;             // 是否主键索引 | [EN] whether primary
+}
+
+// SQL 表信息：字段 + 索引 + DDL
+//
+// [EN] Table details: fields, indexes and DDL.
+message SqlTableInfo {
+  SqlDriver driver = 1;           // SQL 驱动 | [EN] SQL driver
+  string table = 2;               // 表名 | [EN] table name
+  string comment = 3;             // 表注释 | [EN] table comment
+  repeated SqlField columns = 4;  // 字段清单 | [EN] fields
+  repeated SqlIndex indexes = 5;  // 索引清单 | [EN] indexes
+  string ddl = 6;                 // 建表语句 | [EN] DDL statement
+}
+
+// SQL 库表结构：不带 table 时只有表清单，带了就附上字段
+//
+// [EN] Database schema: table list, plus fields when a table is requested.
+message SqlSchema {
+  SqlDriver driver = 1;           // SQL 驱动 | [EN] SQL driver
+  repeated SqlTable tables = 2;   // 表清单 | [EN] tables
+  string table = 3;               // 请求的表名 | [EN] requested table name
+  repeated SqlField columns = 4;  // 该表的字段 | [EN] columns of the requested table
+}
+
+// 读取库表结构请求
+//
+// [EN] Request to inspect database schema.
+message SqlSchemaRequest {
+  string name = 1;   // 数据源名称（取自路径） | [EN] data source name from path
+  string table = 2;  // 可选表名，带上则附上字段 | [EN] optional table name to include columns
+}
+
+// 读取表信息请求
+//
+// [EN] Request to inspect one table.
+message SqlTableRequest {
+  string name = 1;   // 数据源名称（取自路径） | [EN] data source name from path
+  string table = 2;  // 表名（查询参数） | [EN] table name from query string
+}
+
+// AI SQL 请求
+//
+// [EN] Request to generate SQL from natural language.
+message SqlAssistRequest {
+  string name = 1;             // 数据源名称（取自路径） | [EN] data source name from path
+  string question = 2;         // 自然语言描述 | [EN] natural language question
+  string dialect = 3;          // SQL 方言：mysql / postgres，空则按数据源驱动推断 | [EN] SQL dialect
+  repeated string tables = 4;  // 当前连接的表名，帮模型别拼错 | [EN] table names in the current connection
+  string current_sql = 5;      // 编辑器里已有的 SQL | [EN] existing SQL in the editor
+  SqlAssistMode mode = 6;      // 模式 | [EN] mode
+  string skill = 7;            // 选中的内置 SQL 技能名 | [EN] selected built-in SQL skill
+  string session_id = 8;       // 关联的助手会话 ID | [EN] assistant session ID
+}
+
+// AI SQL 结果
+//
+// [EN] Result of AI SQL generation.
+message SqlAssistResponse {
+  string sql = 1;          // 生成的 SQL | [EN] generated SQL
+  string explanation = 2;  // 中文说明 | [EN] explanation
+  SqlAssistMode mode = 3;  // 本次模式 | [EN] mode used
+  string session_id = 4;   // 关联会话 ID | [EN] assistant session ID
+}
+
+// 行更新请求
+//
+// [EN] Request to update one row by primary key.
+message SqlRowUpdateRequest {
+  string name = 1;                     // 数据源名称（取自路径） | [EN] data source name from path
+  string table = 2;                    // 表名 | [EN] table name
+  string pk_column = 3;                // 主键列名 | [EN] primary key column
+  string pk_value = 4;                 // 主键值 | [EN] primary key value
+  google.protobuf.Struct changes = 5;  // 列名到新值的映射，null 表示置 NULL | [EN] column to new value map, null means SQL NULL
+  bool dry_run = 6;                    // 只生成 SQL 预览不执行 | [EN] preview SQL only without executing
+}
+
+// 批量插入请求
+//
+// [EN] Request to insert rows in batch.
+message SqlRowsInsertRequest {
+  string name = 1;                              // 数据源名称（取自路径） | [EN] data source name from path
+  string table = 2;                             // 表名 | [EN] table name
+  repeated string columns = 3;                  // 列顺序 | [EN] column order
+  repeated google.protobuf.ListValue rows = 4;  // 行数据，单元格可为 null 或字符串 | [EN] rows, cells are null or string
+  bool dry_run = 5;                             // 只生成 SQL 预览不执行 | [EN] preview SQL only without executing
+}
+
+// SQL 写操作结果
+//
+// [EN] Result of a SQL write operation.
+message SqlWriteResult {
+  repeated string statements = 1;  // 预计或已执行的 SQL | [EN] generated or executed statements
+  double affected_rows = 2;        // 影响行数 | [EN] affected rows
+  bool dry_run = 3;                // 是否为预览 | [EN] whether this was a dry run
+}
+
+// Redis 命令请求
+//
+// [EN] Request to execute a Redis command.
+message RedisCommandRequest {
+  string name = 1;     // 数据源名称（取自路径） | [EN] data source name from path
+  string command = 2;  // 命令文本，支持引号包裹参数 | [EN] command text, supports quoted arguments
+}
+
+// Redis 命令结果
+//
+// [EN] Result of executing a Redis command.
+message RedisResult {
+  string command = 1;               // 回显执行的命令 | [EN] executed command echo
+  RedisValueType type = 2;          // 结果类型 | [EN] result type
+  google.protobuf.Value value = 3;  // 命令返回值，任意 JSON 类型 | [EN] returned value of any JSON type
+  double elapsed_ms = 4;            // 执行耗时（毫秒） | [EN] elapsed time in milliseconds
+}
+
+// Kafka topic
+//
+// [EN] One Kafka topic with partition count.
+message KafkaTopic {
+  string name = 1;       // topic 名称 | [EN] topic name
+  int32 partitions = 2;  // 分区数 | [EN] partition count
+}
+
+// Kafka topic 列表响应
+//
+// [EN] Response listing Kafka topics.
+message KafkaTopicsResponse {
+  repeated KafkaTopic topics = 1;  // topic 清单 | [EN] topics
+}
+
+// Kafka 最近消息请求
+//
+// [EN] Request to read recent Kafka messages.
+message KafkaMessagesRequest {
+  string name = 1;   // 数据源名称（取自路径） | [EN] data source name from path
+  string topic = 2;  // topic 名称 | [EN] topic name
+  int32 limit = 3;   // 拉取条数 | [EN] message limit
+}
+
+// Kafka 消息
+//
+// [EN] One Kafka message.
+message KafkaMessage {
+  string topic = 1;      // topic 名称 | [EN] topic name
+  int32 partition = 2;   // 分区号 | [EN] partition number
+  double offset = 3;     // 偏移量 | [EN] offset
+  string key = 4;        // 消息键 | [EN] message key
+  string value = 5;      // 消息体 | [EN] message value
+  string timestamp = 6;  // 时间戳 | [EN] timestamp
+}
+
+// Kafka 最近消息响应
+//
+// [EN] Response with recent Kafka messages.
+message KafkaMessagesResponse {
+  repeated KafkaMessage messages = 1;  // 消息清单 | [EN] messages
+}
+
+// ER 图字段
+//
+// [EN] One column in an ER diagram table.
+message ErColumn {
+  string name = 1;   // 字段名 | [EN] column name
+  string type = 2;   // 字段类型 | [EN] column type
+  bool primary = 3;  // 是否主键 | [EN] whether primary key
+  bool foreign = 4;  // 是否外键的一端 | [EN] whether a foreign key column
+}
+
+// ER 图表
+//
+// [EN] One table in an ER diagram.
+message ErTable {
+  string schema = 1;              // 所属 schema | [EN] schema name
+  string name = 2;                // 表名 | [EN] table name
+  repeated ErColumn columns = 3;  // 字段清单 | [EN] columns
+}
+
+// ER 图外键关系：从 from 指向 to
+//
+// [EN] Foreign key relation pointing from one table to another.
+message ErRelation {
+  string from_schema = 1;  // 来源 schema | [EN] source schema
+  string from_table = 2;   // 来源表 | [EN] source table
+  string from_column = 3;  // 来源列 | [EN] source column
+  string to_schema = 4;    // 目标 schema | [EN] target schema
+  string to_table = 5;     // 目标表 | [EN] target table
+  string to_column = 6;    // 目标列 | [EN] target column
+}
+
+// ER 图
+//
+// [EN] ER diagram of a database.
+message ErDiagram {
+  SqlDriver driver = 1;               // SQL 驱动 | [EN] SQL driver
+  repeated ErTable tables = 2;        // 表清单 | [EN] tables
+  repeated ErRelation relations = 3;  // 外键关系 | [EN] relations
+  bool truncated = 4;                 // 是否因数量上限被截断 | [EN] whether truncated
+}
+
+// ER 图请求
+//
+// [EN] Request to read an ER diagram.
+message SqlErRequest {
+  string name = 1;  // 数据源名称（取自路径） | [EN] data source name from path
+}
+
+//====  导入与工具箱 | Import & Toolbox  ====//
+
+// 内置函数手册一条：与 config.FunctionDoc 对应
+//
+// [EN] One built-in function entry matching config.FunctionDoc.
+message FunctionDoc {
+  string name = 1;          // 函数名，与 funcMap 键一致 | [EN] function name
+  string args = 2;          // 参数说明，空串表示无参 | [EN] argument hint, empty means no args
+  string snippet = 3;       // 示例调用片段 | [EN] example call snippet
+  string summary = 4;       // 中文用途说明 | [EN] summary
+  string group = 5;         // 分组 | [EN] group
+  FunctionScope scope = 6;  // 作用域 | [EN] scope
+  string go_name = 7;       // Go 引擎里的调用形式（仅脚本专用函数） | [EN] Go engine call form for script-only functions
+}
+
+// 内置函数手册请求
+//
+// [EN] Request to read the built-in function catalog.
+message GetFunctionCatalogRequest {}
+
+// 内置函数手册响应
+//
+// [EN] Response with the built-in function catalog.
+message FunctionCatalogResponse {
+  repeated FunctionDoc functions = 1;  // 全部内置函数 | [EN] all built-in functions
+  repeated string groups = 2;          // 模板函数的分组顺序 | [EN] group order for template functions
+  int32 total = 3;                     // 函数总数 | [EN] total count
+}
+
+// HAR 回放步骤
+//
+// [EN] One replay step in a HAR recording.
+message HarStep {
+  int32 index = 1;    // 1 起的执行顺序 | [EN] 1-based execution index
+  string name = 2;    // 步骤名，如 step01_POST_api_login | [EN] step name
+  string method = 3;  // HTTP 方法 | [EN] HTTP method
+  string url = 4;     // 请求地址 | [EN] request URL
+  int32 status = 5;   // 录制到的状态码 | [EN] recorded status code
+}
+
+// HAR 变量出现位置
+//
+// [EN] Where a candidate variable value occurs in a later step.
+message HarOccurrence {
+  int32 step_index = 1;      // 出现该值的步骤（1 起） | [EN] 1-based step index
+  string step_name = 2;      // 步骤名 | [EN] step name
+  HarLocation location = 3;  // 注入位置 | [EN] injection location
+  string field = 4;          // 字段名（header 或 body 内路径） | [EN] field name
+  string preview = 5;        // 脱敏后的上下文 | [EN] masked preview context
+}
+
+// HAR 变量候选
+//
+// [EN] A variable candidate extractable from a step and injectable into later steps.
+message HarVariableCandidate {
+  int32 step_index = 1;                    // 值来自哪一步（1 起） | [EN] source step index
+  string step_name = 2;                    // 来源步骤名 | [EN] source step name
+  string name = 3;                         // 建议变量名 | [EN] suggested variable name
+  HarValueSource source = 4;               // 来源类型 | [EN] source kind
+  string jsonpath = 5;                     // JSONPath 表达式 | [EN] JSONPath expression
+  string header = 6;                       // 响应头名称 | [EN] header name
+  string value_preview = 7;                // 脱敏后的值 | [EN] masked value preview
+  repeated HarOccurrence occurrences = 8;  // 后续步骤里携带该值的位置 | [EN] occurrences in later steps
+  string left_boundary = 9;                // 边界提取的左边界 | [EN] left boundary
+  string right_boundary = 10;              // 边界提取的右边界 | [EN] right boundary
+}
+
+// HAR 分析请求
+//
+// [EN] Request to analyze a HAR recording.
+message HarAnalyzeRequest {
+  string har = 1;            // HAR 原文 | [EN] raw HAR content
+  repeated int32 order = 2;  // 最终执行顺序到录制顺序下标的映射，留空沿用文件顺序 | [EN] execution order to recorded index mapping
+}
+
+// HAR 分析响应
+//
+// [EN] Response of HAR analysis.
+message HarAnalyzeResponse {
+  repeated HarStep steps = 1;                   // 重排后的步骤链 | [EN] reordered steps
+  repeated HarVariableCandidate variables = 2;  // 可注入变量候选 | [EN] injectable variable candidates
+}
+
+// HAR 注入位置选择
+//
+// [EN] One injection position confirmed by the wizard.
+message HarOccurrenceChoice {
+  int32 step_index = 1;      // 注入到哪一步（1 起） | [EN] target step index
+  HarLocation location = 2;  // 注入位置 | [EN] injection location
+  string field = 3;          // 字段名 | [EN] field name
+  int32 ref_step_index = 4;  // 引用哪个提取器来源步骤，留空表示变量自身 | [EN] extractor source step index
+  string ref_name = 5;       // 引用哪个提取器名称，留空表示变量自身 | [EN] extractor name
+}
+
+// HAR 变量选择
+//
+// [EN] One variable confirmed by the wizard.
+message HarVariableChoice {
+  int32 step_index = 1;                          // 值来自哪一步（1 起） | [EN] source step index
+  string name = 2;                               // 变量名 | [EN] variable name
+  HarValueSource source = 3;                     // 来源类型 | [EN] source kind
+  string jsonpath = 4;                           // JSONPath 表达式 | [EN] JSONPath expression
+  string header = 5;                             // 响应头名称 | [EN] header name
+  string default = 6;                            // 默认值 | [EN] default value
+  repeated HarOccurrenceChoice occurrences = 7;  // 勾选的注入位置 | [EN] selected injection positions
+  string left_boundary = 8;                      // 边界提取的左边界 | [EN] left boundary
+  string right_boundary = 9;                     // 边界提取的右边界 | [EN] right boundary
+}
+
+// HAR 生成配置请求
+//
+// [EN] Request to build a configuration from HAR.
+message HarBuildRequest {
+  string har = 1;                            // HAR 原文 | [EN] raw HAR content
+  repeated int32 order = 2;                  // 最终执行顺序 | [EN] execution order
+  repeated HarVariableChoice variables = 3;  // 向导确认的变量配置 | [EN] confirmed variable choices
+}
+
+// HAR 生成配置响应
+//
+// [EN] Response with generated YAML configuration.
+message HarBuildResponse {
+  string yaml = 1;  // 生成的配置 YAML | [EN] generated YAML configuration
+  int32 steps = 2;  // 生成的接口步骤数 | [EN] generated API count
+}
+
+// JMeter 导入请求
+//
+// [EN] Request to import a JMeter script.
+message JmeterImportRequest {
+  bytes jmx = 1;         // .jmx 文件内容（JSON 中按 base64 传输） | [EN] .jmx content (base64 in JSON)
+  bool allow_lossy = 2;  // 是否接受会改变负载的丢失项 | [EN] whether to accept lossy drops affecting load
+}
+
+// JMeter 未导入项
+//
+// [EN] One element that could not be imported, with reason and severity.
+message JmeterDrop {
+  string element = 1;            // 元素标签，如 ConstantThroughputTimer | [EN] element tag
+  string name = 2;               // 元素的 testname | [EN] element test name
+  string reason = 3;             // 为什么导不了 | [EN] why it cannot be imported
+  JmxDropSeverity severity = 4;  // 严重程度 | [EN] severity
+}
+
+// JMeter 导入响应：转换报告无论成败都回传
+//
+// [EN] JMeter import response; the conversion report is always returned.
+message JmeterImportResponse {
+  string version = 1;             // 脚本声明的 JMeter 版本 | [EN] JMeter version declared by the script
+  repeated string mapped = 2;     // 已映射的条目 | [EN] mapped elements
+  repeated JmeterDrop drops = 3;  // 未能导入的条目 | [EN] dropped elements
+  bool fatal = 4;                 // 是否存在会改变负载模型的致命丢失项 | [EN] whether fatal drops exist
+  string message = 5;             // 有损导入前的提示文案 | [EN] message before lossy import
+  string yaml = 6;                // 生成的配置 YAML | [EN] generated YAML configuration
+  int32 apis = 7;                 // 生成的接口步骤数 | [EN] generated API count
+}
+
+// gRPC 探测请求
+//
+// [EN] Request to probe a gRPC target.
+message GrpcProbeRequest {
+  string target = 1;                 // 目标地址，可带 scheme | [EN] target address, scheme optional
+  bool tls = 2;                      // 是否使用 TLS | [EN] whether to use TLS
+  bool insecure_skip_verify = 3;     // TLS 是否跳过证书校验 | [EN] whether to skip TLS verification
+  map<string, string> metadata = 4;  // 附加请求元数据 | [EN] extra request metadata
+  int32 timeout = 5;                 // 超时秒数，默认 5，最大 30 | [EN] timeout in seconds, default 5, max 30
+}
+
+// gRPC 反射方法
+//
+// [EN] One method discovered via gRPC reflection.
+message GrpcMethodInfo {
+  string name = 1;            // 方法名，如 SayHello | [EN] method name
+  string full_name = 2;       // 全名，如 helloworld.Greeter.SayHello | [EN] full method name
+  string input = 3;           // 入参消息全名 | [EN] input message full name
+  string output = 4;          // 出参消息全名 | [EN] output message full name
+  bool client_streaming = 5;  // 是否客户端流 | [EN] whether client streaming
+  bool server_streaming = 6;  // 是否服务端流 | [EN] whether server streaming
+}
+
+// gRPC 反射服务
+//
+// [EN] One service discovered via gRPC reflection.
+message GrpcServiceInfo {
+  string name = 1;                      // 服务全名 | [EN] service full name
+  repeated GrpcMethodInfo methods = 2;  // 方法清单 | [EN] methods
+}
+
+// gRPC 探测结果
+//
+// [EN] Result of probing a gRPC target.
+message GrpcProbeResponse {
+  string target = 1;                      // 实际拨号地址 | [EN] dialed target
+  bool reachable = 2;                     // TCP 端口是否可连 | [EN] whether the TCP port is reachable
+  double tcp_latency_ms = 3;              // TCP 握手耗时（毫秒） | [EN] TCP handshake latency in milliseconds
+  bool reflection = 4;                    // 是否探测到反射服务 | [EN] whether reflection is available
+  double reflection_latency_ms = 5;       // 反射列举服务耗时（毫秒） | [EN] reflection latency in milliseconds
+  repeated GrpcServiceInfo services = 6;  // 服务与方法清单 | [EN] services and methods
+  string error = 7;                       // 失败原因 | [EN] failure reason
+  string hint = 8;                        // 下一步建议 | [EN] next-step hint
+}
+
+// Swagger 参数摘要
+//
+// [EN] Parameter summary shown in the import wizard.
+message SwaggerParamInfo {
+  string name = 1;                    // 参数名 | [EN] parameter name
+  SwaggerParamLocation in = 2;        // 参数位置 | [EN] parameter location
+  bool required = 3;                  // 是否必填 | [EN] whether required
+  string type = 4;                    // 参数类型 | [EN] parameter type
+  google.protobuf.Value example = 5;  // 示例值 | [EN] example value
+  google.protobuf.Value default = 6;  // 默认值 | [EN] default value
+}
+
+// Swagger 可导入接口
+//
+// [EN] One importable operation parsed from a Swagger document.
+message SwaggerOperation {
+  int32 index = 1;                           // 操作在文档中的下标 | [EN] operation index in the document
+  string method = 2;                         // HTTP 方法 | [EN] HTTP method
+  string path = 3;                           // 接口路径 | [EN] API path
+  string name = 4;                           // 生成的接口名 | [EN] generated API name
+  string summary = 5;                        // 接口摘要 | [EN] summary
+  repeated string tags = 6;                  // 标签 | [EN] tags
+  repeated SwaggerParamInfo parameters = 7;  // 参数摘要 | [EN] parameter summaries
+  bool has_body = 8;                         // 是否有请求体 | [EN] whether it has a request body
+}
+
+// Swagger 解析请求
+//
+// [EN] Request to analyze a Swagger/OpenAPI document.
+message SwaggerAnalyzeRequest {
+  string source = 1;    // 文档 URL 或 JSON/YAML 原文 | [EN] document URL or raw JSON/YAML
+  string base_url = 2;  // 覆盖文档基地址 | [EN] base URL override
+  string filter = 3;    // 只解析路径包含该关键字的接口 | [EN] path keyword filter
+}
+
+// Swagger 解析结果
+//
+// [EN] Analysis result of a Swagger/OpenAPI document.
+message SwaggerAnalysis {
+  string title = 1;                          // 文档标题 | [EN] document title
+  string version = 2;                        // 文档版本 | [EN] document version
+  string base_url = 3;                       // 推导出的基地址 | [EN] derived base URL
+  repeated SwaggerOperation operations = 4;  // 接口清单 | [EN] operations
+  google.protobuf.Struct variables = 5;      // 自动推断的变量候选 | [EN] inferred variable candidates
+  repeated string skipped = 6;               // 被跳过的接口说明 | [EN] skipped operations
+}
+
+// Swagger 生成配置请求
+//
+// [EN] Request to build a configuration from a Swagger document.
+message SwaggerBuildRequest {
+  string source = 1;                     // 文档 URL 或 JSON/YAML 原文 | [EN] document URL or raw JSON/YAML
+  string base_url = 2;                   // 覆盖文档基地址 | [EN] base URL override
+  repeated int32 order = 3;              // 选中的操作下标及执行顺序 | [EN] selected operation indexes in order
+  google.protobuf.Struct variables = 4;  // 覆盖自动推断的变量默认值 | [EN] variable default overrides
+  string filter = 5;                     // 路径关键字过滤 | [EN] path keyword filter
+}
+
+// Swagger 生成/导入响应
+//
+// [EN] Response with generated YAML configuration or import summary.
+message SwaggerBuildResponse {
+  string title = 1;             // 文档标题 | [EN] document title
+  string version = 2;           // 文档版本 | [EN] document version
+  string base_url = 3;          // 推导出的基地址 | [EN] derived base URL
+  int32 api_count = 4;          // 生成的接口数 | [EN] generated API count
+  repeated string skipped = 5;  // 被跳过的接口说明 | [EN] skipped operations
+  string yaml = 6;              // 生成的配置 YAML | [EN] generated YAML configuration
+}
+
+// Swagger 导入请求
+//
+// [EN] Request to import a Swagger document directly.
+message SwaggerImportWizardRequest {
+  string source = 1;    // 文档 URL 或 JSON/YAML 原文 | [EN] document URL or raw JSON/YAML
+  string base_url = 2;  // 覆盖文档基地址 | [EN] base URL override
+  string filter = 3;    // 路径关键字过滤 | [EN] path keyword filter
+}
+
+// Postman 请求参数摘要
+//
+// [EN] Header or query parameter summary of a Postman request.
+message PostmanParamInfo {
+  string name = 1;                    // 参数名 | [EN] parameter name
+  SwaggerParamLocation in = 2;        // 参数位置 | [EN] parameter location
+  bool required = 3;                  // 是否必填 | [EN] whether required
+  string type = 4;                    // 参数类型 | [EN] parameter type
+  google.protobuf.Value example = 5;  // 示例值 | [EN] example value
+  google.protobuf.Value default = 6;  // 默认值 | [EN] default value
+}
+
+// Postman 可导入请求
+//
+// [EN] One importable request parsed from a Postman collection.
+message PostmanRequestInfo {
+  int32 index = 1;                        // 请求在集合里的下标 | [EN] request index
+  string name = 2;                        // 请求名 | [EN] request name
+  string folder = 3;                      // 文件夹路径 | [EN] folder path
+  string method = 4;                      // HTTP 方法 | [EN] HTTP method
+  string url = 5;                         // 原始 URL | [EN] original URL
+  string path = 6;                        // 模板化后的路径 | [EN] templated path
+  string summary = 7;                     // 请求描述 | [EN] request description
+  repeated PostmanParamInfo headers = 8;  // 请求头摘要 | [EN] header summaries
+  repeated PostmanParamInfo query = 9;    // 查询参数摘要 | [EN] query summaries
+  bool has_body = 10;                     // 是否有请求体 | [EN] whether it has a body
+  PostmanBodyMode body_mode = 11;         // 请求体模式 | [EN] request body mode
+}
+
+// Postman 解析请求
+//
+// [EN] Request to analyze a Postman collection.
+message PostmanAnalyzeRequest {
+  string source = 1;    // Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+  string base_url = 2;  // 覆盖集合基地址 | [EN] base URL override
+  string filter = 3;    // 请求关键字过滤 | [EN] request keyword filter
+}
+
+// Postman 解析结果
+//
+// [EN] Analysis result of a Postman collection.
+message PostmanAnalysis {
+  string title = 1;                          // 集合名称 | [EN] collection name
+  string description = 2;                    // 集合描述 | [EN] collection description
+  string base_url = 3;                       // 推导出的基地址 | [EN] derived base URL
+  repeated PostmanRequestInfo requests = 4;  // 请求清单 | [EN] requests
+  google.protobuf.Struct variables = 5;      // 自动推断的变量候选 | [EN] inferred variable candidates
+  repeated string skipped = 6;               // 被跳过的请求说明 | [EN] skipped requests
+  repeated string warnings = 7;              // 转换提示 | [EN] conversion warnings
+}
+
+// Postman 生成配置请求
+//
+// [EN] Request to build a configuration from a Postman collection.
+message PostmanBuildRequest {
+  string source = 1;                     // Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+  string base_url = 2;                   // 覆盖集合基地址 | [EN] base URL override
+  repeated int32 order = 3;              // 选中的请求下标及执行顺序 | [EN] selected request indexes in order
+  google.protobuf.Struct variables = 4;  // 覆盖自动推断的变量默认值 | [EN] variable default overrides
+  string filter = 5;                     // 请求关键字过滤 | [EN] request keyword filter
+}
+
+// Postman 生成配置响应
+//
+// [EN] Response with generated YAML configuration from a Postman collection.
+message PostmanBuildResponse {
+  string title = 1;              // 集合名称 | [EN] collection name
+  string base_url = 2;           // 推导出的基地址 | [EN] derived base URL
+  int32 api_count = 3;           // 生成的接口数 | [EN] generated API count
+  repeated string skipped = 4;   // 被跳过的请求说明 | [EN] skipped requests
+  repeated string warnings = 5;  // 转换提示 | [EN] conversion warnings
+  string yaml = 6;               // 生成的配置 YAML | [EN] generated YAML configuration
+}
+
+// Postman 导入请求（工具箱直接生成配置）
+//
+// [EN] Request to import a Postman collection directly in the toolbox.
+message PostmanImportWizardRequest {
+  string source = 1;    // Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+  string base_url = 2;  // 覆盖集合基地址 | [EN] base URL override
+  string filter = 3;    // 请求关键字过滤 | [EN] request keyword filter
+}
+
+// Postman 导入用例/定义请求
+//
+// [EN] Request to import a Postman collection as a case or definitions.
+message ImportCasesPostmanRequest {
+  bytes file = 1;                         // 上传的 Collection 内容（JSON 中按 base64 传输） | [EN] uploaded collection bytes (base64 in JSON)
+  string source = 2;                      // Collection URL 或粘贴原文 | [EN] collection URL or pasted text
+  string base_url = 3;                    // 覆盖集合基地址 | [EN] base URL override
+  string filter = 4;                      // 请求关键字过滤 | [EN] request keyword filter
+  string name = 5;                        // 用例名或定义模块名 | [EN] case name or definition module
+  string folder_id = 6;                   // 用例归属目录 ID | [EN] target folder ID
+  repeated string tags = 7;               // 用例标签 | [EN] case tags
+  string target = 8;                      // 导入落点：case / definition | [EN] import target
+  string mode = 9;                        // 定义层导入模式：overwrite / skip | [EN] definition import mode
+  repeated int32 order = 10;              // 选中请求下标及执行顺序，留空导入全部 | [EN] selected request indexes in order; empty imports all
+  google.protobuf.Struct variables = 11;  // 覆盖自动推断的变量默认值 | [EN] variable default overrides
+}
+
+// Postman 导入响应
+//
+// [EN] Response of importing a Postman collection.
+message PostmanImportResponse {
+  CaseItem case = 1;             // 落点为用例时的生成结果 | [EN] created case when target is case
+  string title = 2;              // 集合名称 | [EN] collection name
+  string base_url = 3;           // 推导出的基地址 | [EN] derived base URL
+  int32 api_count = 4;           // 导入的接口数 | [EN] imported API count
+  repeated string skipped = 5;   // 被跳过的请求说明 | [EN] skipped requests
+  repeated string warnings = 6;  // 转换提示 | [EN] conversion warnings
+  string target = 7;             // definition 落点时回显 | [EN] echoed target
+  int32 created = 8;             // 落点为定义时新增数 | [EN] created definitions
+  int32 updated = 9;             // 落点为定义时更新数 | [EN] updated definitions
+  string folder_id = 10;         // 自动创建或合并后的目录 ID | [EN] created or merged folder ID
+}
+
+// 导入导出规格请求
+//
+// [EN] Request to export a case or API definitions as Postman / OpenAPI 3.
+message ExportSpecRequest {
+  string case_id = 1;                  // 导出用例 ID（与 definition_ids 二选一） | [EN] case ID (or definition IDs)
+  repeated string definition_ids = 2;  // 导出接口定义 ID 列表 | [EN] API definition IDs
+  string title = 3;                    // 文档标题 | [EN] document title
+  string version = 4;                  // 文档版本 | [EN] document version
+  string base_url = 5;                 // 覆盖文档基地址 | [EN] base URL override
+  string format = 6;                   // 导出格式：json / yaml | [EN] export format: json / yaml
+}
+
+// 导入导出规格响应
+//
+// [EN] Response carrying the exported document.
+message ExportSpecResponse {
+  string content = 1;   // 导出的文档内容 | [EN] exported document content
+  string filename = 2;  // 建议文件名 | [EN] suggested file name
+  string format = 3;    // 实际格式 | [EN] actual format
+  int32 api_count = 4;  // 导出的接口数 | [EN] exported API count
+  string title = 5;     // 文档标题 | [EN] document title
+}
+
+//====  单令牌鉴权 | Token Auth  ====//
+
+// 校验请求是否已通过鉴权
+//
+// [EN] Request to verify whether the current request is authenticated.
+message AuthVerifyRequest {}
+
+// 鉴权校验结果
+//
+// [EN] Authentication verification result.
+message AuthVerifyResponse {
+  bool ok = 1;             // 是否通过 | [EN] whether authenticated
+  bool auth_required = 2;  // 是否启用令牌鉴权 | [EN] whether token auth is enabled
+}
+
+// 令牌登录请求
+//
+// [EN] Request to exchange an access token for a session cookie.
+message AuthLoginRequest {
+  string token = 1;  // 访问令牌 | [EN] access token
+}
+
+// 令牌登录结果
+//
+// [EN] Result of a token login.
+message AuthLoginResponse {
+  bool ok = 1;             // 是否成功 | [EN] whether login succeeded
+  bool auth_required = 2;  // 是否启用令牌鉴权 | [EN] whether token auth is enabled
+}
+
+// 退出登录请求
+//
+// [EN] Request to clear the session cookie.
+message AuthLogoutRequest {}
+
+// 退出登录结果
+//
+// [EN] Result of clearing the session cookie.
+message AuthLogoutResponse {
+  bool ok = 1;  // 是否成功 | [EN] whether logout succeeded
+}
+
+//====  报告导出与多轮对比 | Report export & compare  ====//
+
+// 交付级报告导出请求
+//
+// [EN] Request to export a deliverable report for one run.
+message ExportReportRequest {
+  string run_id = 1;              // 运行 ID | [EN] run ID
+  ReportExportFormat format = 2;  // 导出格式 | [EN] export format
+  ReportLanguage lang = 3;        // 报告语言 | [EN] report language
+  string project = 4;             // 项目名称 | [EN] project name
+  string issuer = 5;              // 出具方 | [EN] issuer
+  string operator = 6;            // 执行人 | [EN] operator
+}
+
+// 对比请求里的单次运行描述
+//
+// [EN] One run descriptor in a comparison request.
+message ReportRunRef {
+  string run_id = 1;       // 运行 ID | [EN] run ID
+  string label = 2;        // 展示标签 | [EN] display label
+  string version = 3;      // 版本号 | [EN] version
+  string environment = 4;  // 环境 | [EN] environment
+}
+
+// 多轮对比请求
+//
+// [EN] Request to compare multiple run reports.
+message CompareReportsRequest {
+  repeated ReportRunRef runs = 1;  // POST 传入的运行描述 | [EN] runs supplied by POST
+  repeated string run_ids = 2;     // GET 传入的运行 ID 列表 | [EN] run IDs supplied by GET
+}
+
+// 单次运行的可比指标摘要
+//
+// [EN] Comparable metric summary of one run.
+message ReportMetricSummary {
+  string run_id = 1;
+  string label = 2;
+  string version = 3;
+  string environment = 4;
+  uint64 total_requests = 5;
+  uint64 failed_requests = 6;
+  double success_rate = 7;
+  double success_rate_lower = 8;
+  double success_rate_upper = 9;
+  double qps = 10;
+  double avg_latency_ms = 11;
+  double p95_latency_ms = 12;
+  double p99_latency_ms = 13;
+}
+
+// 单个指标的对比结果
+//
+// [EN] Comparison result of one metric.
+message ReportMetricComparison {
+  string name = 1;
+  string unit = 2;
+  double base = 3;
+  double candidate = 4;
+  double delta = 5;
+  double delta_percent = 6;
+  CompareDirection direction = 7;
+  bool significant = 8;
+  string note = 9;
+}
+
+// 基线与候选两次运行的对比
+//
+// [EN] Pairwise comparison between baseline and candidate runs.
+message ReportPairComparison {
+  string base_run_id = 1;
+  string candidate_run_id = 2;
+  repeated ReportMetricComparison metrics = 3;
+  bool significant = 4;
+  repeated string hints = 5;
+  double success_rate_diff = 6;
+}
+
+// 多轮对比结果
+//
+// [EN] Multi-run comparison result.
+message ReportComparison {
+  repeated ReportMetricSummary runs = 1;
+  repeated ReportPairComparison pairs = 2;
+  CompareTrend trend = 3;
+  string summary = 4;
+}
+
+// 多轮对比响应
+//
+// [EN] Response of comparing run reports.
+message CompareReportsResponse {
+  ReportComparison comparison = 1;
+  string markdown = 2;
+}
+
+//====  需求评审与用例资产 | Requirement review & case assets  ====//
+
+// 单个评分维度
+//
+// [EN] One review dimension score.
+message RequirementDimension {
+  RequirementDimensionKey key = 1;
+  string name = 2;
+  int32 score = 3;
+  string reason = 4;
+  string suggestion = 5;
+}
+
+// 从需求提取的测试点
+//
+// [EN] Test point extracted from a requirement.
+message RequirementTestPoint {
+  string id = 1;
+  string title = 2;
+  RequirementTestPointType type = 3;
+  PriorityLevel priority = 4;
+  string expected = 5;
+  string source = 6;
+}
+
+// 用例草稿步骤
+//
+// [EN] One step of a case draft.
+message RequirementDraftStep {
+  string action = 1;
+  string expected = 2;
+}
+
+// 由测试点生成的用例草稿
+//
+// [EN] Case draft generated from a test point.
+message RequirementCaseDraft {
+  string id = 1;
+  string test_point_id = 2;
+  string name = 3;
+  string description = 4;
+  CaseTestType test_type = 5;
+  PriorityLevel priority = 6;
+  string suite = 7;
+  ReviewStatus review_status = 8;
+  repeated RequirementDraftStep steps = 9;
+  string config = 10;
+}
+
+// 一次需求评审结果
+//
+// [EN] One requirement review record.
+message RequirementReview {
+  string id = 1;
+  string title = 2;
+  string requirement = 3;
+  repeated RequirementDimension dimensions = 4;
+  int32 total_score = 5;
+  RequirementGrade grade = 6;
+  repeated RequirementTestPoint test_points = 7;
+  repeated RequirementCaseDraft drafts = 8;
+  RequirementStatus status = 9;
+  repeated string converted_cases = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+// 需求评审列表请求
+//
+// [EN] Request to list requirement reviews.
+message ListRequirementsRequest {
+  int32 limit = 1;  // 返回条数上限 | [EN] max entries
+}
+
+// 需求评审列表响应
+//
+// [EN] Response listing requirement reviews.
+message ListRequirementsResponse {
+  repeated RequirementReview reviews = 1;
+}
+
+// 提交需求评审请求
+//
+// [EN] Request to review a requirement.
+message CreateRequirementRequest {
+  string title = 1;        // 需求标题 | [EN] requirement title
+  string requirement = 2;  // 需求正文 | [EN] requirement text
+}
+
+// 提交需求评审响应
+//
+// [EN] Response of reviewing a requirement.
+message CreateRequirementResponse {
+  bool ok = 1;
+  RequirementReview review = 2;
+}
+
+// 需求评审详情请求
+//
+// [EN] Request to get one requirement review.
+message GetRequirementRequest {
+  string id = 1;
+}
+
+// 需求评审详情响应
+//
+// [EN] Response with one requirement review.
+message GetRequirementResponse {
+  RequirementReview review = 1;
+}
+
+// 删除需求评审请求
+//
+// [EN] Request to delete a requirement review.
+message DeleteRequirementRequest {
+  string id = 1;
+}
+
+// 删除需求评审响应
+//
+// [EN] Response of deleting a requirement review.
+message DeleteRequirementResponse {
+  bool ok = 1;
+}
+
+// 草稿转正式用例请求
+//
+// [EN] Request to convert requirement drafts into formal cases.
+message ConvertRequirementRequest {
+  string id = 1;                  // 评审 ID | [EN] review ID
+  repeated string draft_ids = 2;  // 指定草稿子集，空表示全部 | [EN] draft subset, empty means all
+  string folder_id = 3;           // 目标目录 ID | [EN] target folder ID
+}
+
+// 转换生成的一条用例
+//
+// [EN] One case created from a draft.
+message ConvertedRequirementCase {
+  string case_id = 1;
+  string name = 2;
+  PriorityLevel priority = 3;
+  string suite = 4;
+}
+
+// 草稿转正式用例响应
+//
+// [EN] Response of converting requirement drafts.
+message ConvertRequirementResponse {
+  bool ok = 1;
+  repeated ConvertedRequirementCase created = 2;
+  RequirementReview review = 3;
+}
+
+// 用例资产条目
+//
+// [EN] Case asset entry.
+message CaseAsset {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  CaseTestType test_type = 4;
+  PriorityLevel priority = 5;
+  string suite = 6;
+  ReviewStatus review_status = 7;
+  string owner = 8;
+  repeated string tags = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+// 用例资产列表请求
+//
+// [EN] Request to list case assets.
+message ListCaseAssetsRequest {
+  string suite = 1;            // 套件过滤 | [EN] suite filter
+  PriorityLevel priority = 2;  // 优先级过滤 | [EN] priority filter
+  CaseTestType test_type = 3;  // 测试类型过滤 | [EN] test type filter
+}
+
+// 用例资产列表响应
+//
+// [EN] Response listing case assets.
+message ListCaseAssetsResponse {
+  repeated CaseAsset cases = 1;
+}
+
+// 更新用例资产属性请求
+//
+// [EN] Request to update case asset attributes.
+message UpdateCaseAssetRequest {
+  string case_id = 1;
+  CaseTestType test_type = 2;
+  PriorityLevel priority = 3;
+  string suite = 4;
+  ReviewStatus review_status = 5;
+  string owner = 6;
+  repeated string tags = 7;
+}
+
+// 更新用例资产属性响应
+//
+// [EN] Response of updating case asset attributes.
+message UpdateCaseAssetResponse {
+  bool ok = 1;
+  CaseAsset case = 2;
+}
+
+// 用例资产 CSV 导出请求
+//
+// [EN] Request to export case assets as CSV.
+message ExportCaseAssetsRequest {
+  string suite = 1;  // 套件过滤 | [EN] suite filter
+}
+
+// 用例资产 CSV 导入请求
+//
+// [EN] Request to import case assets from CSV.
+message ImportCaseAssetsRequest {
+  string csv = 1;        // CSV 正文 | [EN] CSV content
+  string folder_id = 2;  // 目标目录 ID | [EN] target folder ID
+}
+
+// 用例资产 CSV 导入响应
+//
+// [EN] Response of importing case assets from CSV.
+message ImportCaseAssetsResponse {
+  bool ok = 1;
+  repeated string imported = 2;  // 导入成功的用例 ID | [EN] created case IDs
+  repeated string errors = 3;    // 行级错误说明 | [EN] row-level errors
+}
+
+//====  计划运行趋势 | Plan trend  ====//
+
+// 趋势上的一个点
+//
+// [EN] One point on a plan trend.
+message PlanTrendPoint {
+  string task_id = 1;
+  PlanTrendPointState state = 2;
+  google.protobuf.Timestamp at = 3;
+  uint64 total_requests = 4;
+  uint64 failed_requests = 5;
+  double success_rate = 6;
+  double qps = 7;
+  double p95_ms = 8;
+  double p99_ms = 9;
+  repeated string top_errors = 10;
+  GoalStatus goal_status = 11;
+}
+
+// 趋势汇总
+//
+// [EN] Plan trend summary.
+message PlanTrendSummary {
+  int32 points = 1;
+  double avg_success_rate = 2;
+  double avg_qps = 3;
+  double avg_p95_ms = 4;
+  int32 failed_runs = 5;
+  repeated string top_errors = 6;
+}
+
+// 计划运行趋势请求
+//
+// [EN] Request for a plan's recent run trend.
+message GetPlanTrendRequest {
+  string plan_id = 1;  // 计划 ID | [EN] plan ID
+  int32 limit = 2;     // 最近运行条数 | [EN] recent run count
+}
+
+// 计划运行趋势响应
+//
+// [EN] Response with recent run trend points and summary.
+message GetPlanTrendResponse {
+  string plan_id = 1;
+  string plan_name = 2;
+  bool enabled = 3;
+  google.protobuf.Timestamp next_run_at = 4;
+  google.protobuf.Timestamp last_run_at = 5;
+  string last_error = 6;
+  int32 consecutive_failures = 7;
+  string paused_reason = 8;
+  repeated PlanTrendPoint points = 9;
+  PlanTrendSummary summary = 10;
+}
+
+//====  证据回归库 | Regression specs  ====//
+
+// 确定性回归规格
+//
+// [EN] Deterministic regression spec.
+message RegressionSpec {
+  string id = 1;
+  string name = 2;
+  string source_run_id = 3;
+  EvidenceLevel evidence_level = 4;
+  string method = 5;
+  string url = 6;
+  map<string, string> headers = 7;
+  string body = 8;
+  int32 expected_status = 9;
+  string error_msg = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+// 一次重放结果
+//
+// [EN] Result of replaying a regression spec.
+message RegressionReplayResult {
+  string spec_id = 1;
+  bool passed = 2;
+  int32 status_code = 3;
+  int32 expected_status = 4;
+  int64 elapsed_ms = 5;
+  string body_snippet = 6;
+  string error = 7;
+  string replayed_at = 8;
+}
+
+// 报告证据分级统计
+//
+// [EN] Evidence level counts of a report.
+message EvidenceLevels {
+  int32 l1 = 1;
+  int32 l2 = 2;
+  int32 l3 = 3;
+  int32 l4 = 4;
+}
+
+// 回归规格列表请求
+//
+// [EN] Request to list regression specs.
+message ListRegressionsRequest {}
+
+// 回归规格列表响应
+//
+// [EN] Response listing regression specs.
+message ListRegressionsResponse {
+  repeated RegressionSpec specs = 1;
+}
+
+// 生成或保存回归规格请求
+//
+// [EN] Request to build regression specs from a run report or save one spec.
+message CreateRegressionsRequest {
+  string run_id = 1;
+  optional bool save = 2;   // 是否入库，缺省为 true | [EN] whether to persist, defaults to true
+  RegressionSpec spec = 3;  // 直接保存单条规格 | [EN] save one spec directly
+}
+
+// 生成或保存回归规格响应
+//
+// [EN] Response of building or saving regression specs.
+message CreateRegressionsResponse {
+  bool ok = 1;
+  repeated RegressionSpec specs = 2;
+  EvidenceLevels levels = 3;
+  bool saved = 4;
+}
+
+// 删除回归规格请求
+//
+// [EN] Request to delete a regression spec.
+message DeleteRegressionRequest {
+  string id = 1;
+}
+
+// 删除回归规格响应
+//
+// [EN] Response of deleting a regression spec.
+message DeleteRegressionResponse {
+  bool ok = 1;
+}
+
+// 重放回归规格请求
+//
+// [EN] Request to replay one regression spec.
+message ReplayRegressionRequest {
+  string id = 1;
+}
+
+// 重放回归规格响应
+//
+// [EN] Response of replaying one regression spec.
+message ReplayRegressionResponse {
+  bool ok = 1;
+  RegressionReplayResult result = 2;
+}
+
+//====  出口治理 | Egress  ====//
+
+// SSH 跳板配置
+//
+// [EN] SSH jump host configuration.
+message EgressSSHJump {
+  string host = 1;
+  int32 port = 2;
+  string user = 3;
+  string key_path = 4;
+}
+
+// 出口治理配置
+//
+// [EN] Egress policy configuration.
+message EgressConfig {
+  EgressMode mode = 1;
+  repeated string proxies = 2;
+  EgressStrategy strategy = 3;
+  EgressSSHJump ssh_jump = 4;
+  bool require_receipt = 5;
+}
+
+// 出口回执
+//
+// [EN] Egress receipt of one request.
+message EgressReceipt {
+  string id = 1;
+  string task_id = 2;
+  string target = 3;
+  EgressMode mode = 4;
+  string proxy = 5;
+  string jump = 6;
+  google.protobuf.Timestamp at = 7;
+  bool success = 8;
+}
+
+// 出口回执列表请求
+//
+// [EN] Request to list recent egress receipts.
+message ListEgressReceiptsRequest {
+  int32 limit = 1;
+}
+
+// 出口回执列表响应
+//
+// [EN] Response listing egress receipts.
+message ListEgressReceiptsResponse {
+  repeated EgressReceipt receipts = 1;
+}
+
+// 出口策略校验响应
+//
+// [EN] Response of validating an egress policy.
+message EgressValidationResponse {
+  bool ok = 1;
+  string error = 2;
+}
+
+// 代理探测请求
+//
+// [EN] Request to probe proxy connectivity.
+message TestEgressProxyRequest {
+  string proxy = 1;
+  string probe_url = 2;
+}
+
+//====  资产图 | Asset graph  ====//
+
+// 资产图节点
+//
+// [EN] Asset graph node.
+message GraphNode {
+  string id = 1;
+  GraphNodeKind kind = 2;
+  string label = 3;
+  string detail = 4;
+  map<string, string> meta = 5;
+}
+
+// 资产图边
+//
+// [EN] Asset graph edge.
+message GraphEdge {
+  string from = 1;
+  string to = 2;
+  GraphEdgeKind kind = 3;
+}
+
+// 资产图概览
+//
+// [EN] Asset graph summary.
+message GraphSummary {
+  int32 apis = 1;
+  int32 cases = 2;
+  int32 plans = 3;
+  int32 edges = 4;
+  int32 orphans = 5;
+  int32 dangling_edges = 6;
+}
+
+// 资产图请求
+//
+// [EN] Request for the asset graph.
+message GetAssetGraphRequest {}
+
+// 资产图响应
+//
+// [EN] Asset graph response.
+message AssetGraph {
+  repeated GraphNode nodes = 1;
+  repeated GraphEdge edges = 2;
+  GraphSummary summary = 3;
+}
+
+//====  长稳韧性 | Resilience  ====//
+
+// 长稳策略配置
+//
+// [EN] Long-running resilience policy.
+message ResiliencePolicy {
+  int32 checkpoint_interval_seconds = 1;
+  repeated string pause_windows = 2;
+  bool resume_on_restart = 3;
+  int32 max_attempts = 4;
+  double max_error_rate = 5;
+}
+
+// 断点快照
+//
+// [EN] Resilience checkpoint snapshot.
+message ResilienceCheckpoint {
+  string task_id = 1;
+  string plan_id = 2;
+  uint64 total_requests = 3;
+  uint64 completed_requests = 4;
+  int64 elapsed_ms = 5;
+  ResiliencePhase phase = 6;
+  string paused_reason = 7;
+  int32 attempts = 8;
+  google.protobuf.Timestamp started_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+// 断点列表请求
+//
+// [EN] Request to list checkpoints.
+message ListResilienceCheckpointsRequest {}
+
+// 断点列表响应
+//
+// [EN] Response listing checkpoints.
+message ListResilienceCheckpointsResponse {
+  repeated ResilienceCheckpoint checkpoints = 1;
+}
+
+// 保存断点响应
+//
+// [EN] Response of saving a checkpoint.
+message SaveResilienceCheckpointResponse {
+  bool ok = 1;
+  ResilienceCheckpoint checkpoint = 2;
+}
+
+// 删除断点请求
+//
+// [EN] Request to delete a checkpoint.
+message DeleteResilienceCheckpointRequest {
+  string task_id = 1;
+}
+
+// 删除断点响应
+//
+// [EN] Response of deleting a checkpoint.
+message DeleteResilienceCheckpointResponse {
+  bool ok = 1;
+}
+
+// 韧性策略校验响应
+//
+// [EN] Response of validating a resilience policy.
+message ResilienceValidationResponse {
+  bool ok = 1;
+  string error = 2;
+}
+
+// 续压决策请求
+//
+// [EN] Request to decide whether a checkpoint should resume.
+message DecideResilienceResumeRequest {
+  ResiliencePolicy policy = 1;
+  ResilienceCheckpoint checkpoint = 2;
+}
+
+// 续压决策响应
+//
+// [EN] Decision whether a checkpoint should resume.
+message DecideResilienceResumeResponse {
+  bool resume = 1;
+  string reason = 2;
+}
+
+//====  控制台更新 | Console update  ====//
+
+// 发布包产物
+//
+// [EN] One release artifact.
+message UpdateAsset {
+  string name = 1;
+  string url = 2;
+  int64 size = 3;
+  string sha256 = 4;
+}
+
+// 一次发布信息
+//
+// [EN] Release information.
+message UpdateRelease {
+  string version = 1;
+  string tag_name = 2;
+  string notes = 3;
+  string published_at = 4;
+  repeated UpdateAsset assets = 5;
+}
+
+// 更新检查结果
+//
+// [EN] Result of checking the latest release.
+message UpdateCheckResult {
+  string current_version = 1;
+  string latest_version = 2;
+  bool has_update = 3;
+  UpdateRelease release = 4;
+  UpdateAsset platform_asset = 5;
+  string docker_hint = 6;
+}
+
+// 更新检查请求
+//
+// [EN] Request to check for a newer release.
+message CheckUpdateRequest {
+  string version = 1;  // 当前版本，缺省取构建版本 | [EN] current version, defaults to build version
+  string repo = 2;     // GitHub 仓库，缺省 kamalyes/go-stress | [EN] GitHub repo, defaults to kamalyes/go-stress
+}
+
+// 更新记录
+//
+// [EN] One update record.
+message UpdateRecord {
+  string version = 1;
+  string previous_version = 2;
+  string sha256 = 3;
+  UpdateStatus status = 4;
+  string error = 5;
+  google.protobuf.Timestamp at = 6;
+}
+
+// 更新记录列表请求
+//
+// [EN] Request to list update records.
+message ListUpdateRecordsRequest {}
+
+// 更新记录列表响应
+//
+// [EN] Response listing update records.
+message ListUpdateRecordsResponse {
+  repeated UpdateRecord records = 1;
+}
+
+// 应用更新请求
+//
+// [EN] Request to download, verify and apply an update.
+message ApplyUpdateRequest {
+  string url = 1;
+  string sha256 = 2;
+  bool use_downloaded = 3;  // 使用后台下载已就绪的安装包 | [EN] apply the background-downloaded package
+}
+
+// 应用更新响应
+//
+// [EN] Response of applying an update.
+message ApplyUpdateResponse {
+  bool ok = 1;
+  string backup = 2;
+  string sha256 = 3;
+  string docker_hint = 4;
+}
+
+// 开始后台下载更新包请求
+//
+// [EN] Request to start downloading an update package in the background.
+message StartUpdateDownloadRequest {
+  string url = 1;
+  string sha256 = 2;
+  string version = 3;
+}
+
+// 查询后台更新下载状态请求
+//
+// [EN] Request for the background update download status.
+message GetUpdateDownloadRequest {}
+
+// 取消后台更新下载请求
+//
+// [EN] Request to cancel the background update download.
+message CancelUpdateDownloadRequest {}
+
+// 后台更新下载状态
+//
+// [EN] Background update download status.
+message UpdateDownloadStatus {
+  UpdateDownloadPhase phase = 1;
+  string version = 2;
+  string url = 3;
+  string sha256 = 4;
+  int64 received_bytes = 5;
+  int64 total_bytes = 6;
+  string error = 7;
+  bool active = 8;
+  google.protobuf.Timestamp started_at = 9;
+  google.protobuf.Timestamp finished_at = 10;
+}
+
+// ##############################################################################################################
+// ##  三、服务 | Services
+// ##############################################################################################################
+
+// RecordService 流量录制：浏览器走录制代理访问被测系统，命中的接口被记录下来
+//
+// 录制结果可导出为 HAR 后交给导入向导；根证书下载用于浏览器或系统安装信任。
+//
+// [EN] Traffic recording: the browser reaches the target through the recording proxy and hit
+// [EN] endpoints are captured. The result exports as HAR for the import wizard, and the root
+// [EN] certificate is downloadable for browser or OS trust.
+service RecordService {
+  // 查询录制状态：页面每 2 秒轮询一次
+  // [EN] Recording status, polled every two seconds by the page
+  rpc RecordStatus(RecordStatusRequest) returns (RecordStatusResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/record/status"
+    };
+  }
+
+  // 开始录制
+  // [EN] Turns recording on
+  rpc RecordStart(RecordStartRequest) returns (RecordStartResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/record/start"
+      body: "*"
+    };
+  }
+
+  // 停止录制：代理继续转发，只是不再记录
+  // [EN] Turns recording off; the proxy keeps forwarding but stops capturing
+  rpc RecordStop(RecordStopRequest) returns (RecordStopResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/record/stop"
+      body: "*"
+    };
+  }
+
+  // 清空已录制内容
+  // [EN] Drops everything captured so far
+  rpc RecordClear(RecordClearRequest) returns (RecordClearResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/record/clear"
+      body: "*"
+    };
+  }
+
+  // 单条录制记录：详情弹层按 seq 拉取完整报文
+  // [EN] One captured entry with full bodies, used by the detail dialog
+  rpc RecordEntry(RecordEntryRequest) returns (RecordEntryResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/record/entry"
+    };
+  }
+
+  // 删除单条录制记录
+  // [EN] Deletes one captured entry
+  rpc RecordEntryDelete(RecordEntryDeleteRequest) returns (RecordEntryDeleteResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/record/entry"
+    };
+  }
+
+  // 把录制结果导出成 HAR，供导入向导直接消费
+  // [EN] Exports captured traffic as HAR for the import wizard
+  rpc RecordSnapshot(RecordSnapshotRequest) returns (RecordSnapshotResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/record/snapshot"
+    };
+  }
+
+  // 下载根证书，供浏览器或系统安装信任
+  // [EN] Returns the root certificate for the browser or OS trust store
+  rpc RecordCA(RecordCARequest) returns (RecordCAResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/record/ca"
+    };
+  }
+}
+
+// CaseService 用例管理：列表、详情、版本、预检与批量操作
+//
+// 文件导入、调试、场景编排等动作在后续 RPC 中继续补齐，路由统一由本文件的注解生成。
+//
+// [EN] Case management: list, detail, revisions, validation and batch operations.
+// [EN] Import, debugging and scenario editing are added as further RPCs below; routes come from
+// [EN] the annotations in this file.
+service CaseService {
+  // 用例列表
+  // [EN] Lists cases
+  rpc ListCases(ListCasesRequest) returns (ListCasesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases"
+    };
+  }
+
+  // 新建用例
+  // [EN] Creates a case
+  rpc CreateCase(CreateCaseRequest) returns (CreateCaseResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases"
+      body: "*"
+    };
+  }
+
+  // 用例详情（含正文）
+  // [EN] Gets a case with its content
+  rpc GetCase(GetCaseRequest) returns (GetCaseResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}"
+    };
+  }
+
+  // 更新用例内容与元数据
+  // [EN] Updates case content and metadata
+  rpc UpdateCase(UpdateCaseRequest) returns (UpdateCaseResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/cases/{case_id}"
+      body: "*"
+    };
+  }
+
+  // 删除用例
+  // [EN] Deletes a case
+  rpc DeleteCase(DeleteCaseRequest) returns (DeleteCaseResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/cases/{case_id}"
+    };
+  }
+
+  // 预检用例
+  // [EN] Validates a case
+  rpc ValidateCase(ValidateCaseRequest) returns (CaseValidation) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/validate"
+      body: "*"
+    };
+  }
+
+  // 提交用例并生成版本
+  // [EN] Commits a case and creates a revision
+  rpc CommitCase(CommitCaseRequest) returns (CommitCaseResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/commit"
+      body: "*"
+    };
+  }
+
+  // 用例版本列表
+  // [EN] Lists case revisions
+  rpc ListCaseRevisions(ListCaseRevisionsRequest) returns (ListCaseRevisionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/revisions"
+    };
+  }
+
+  // 版本对比
+  // [EN] Diffs two revisions
+  rpc DiffCase(DiffCaseRequest) returns (DiffCaseResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/diff"
+    };
+  }
+
+  // 回滚到指定版本
+  // [EN] Reverts to a revision
+  rpc RevertCase(RevertCaseRequest) returns (RevertCaseResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/revert"
+      body: "*"
+    };
+  }
+
+  // 用例预览
+  // [EN] Previews a parsed case
+  rpc PreviewCase(PreviewCaseRequest) returns (CasePreview) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/preview"
+    };
+  }
+
+  // 批量删除用例
+  // [EN] Deletes multiple cases
+  rpc BatchDeleteCases(BatchDeleteCasesRequest) returns (CaseBatchResult) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/batch-delete"
+      body: "*"
+    };
+  }
+
+  // 批量移动用例目录
+  // [EN] Moves multiple cases to a folder
+  rpc BatchMoveCases(BatchMoveCasesRequest) returns (CaseBatchResult) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/batch-move"
+      body: "*"
+    };
+  }
+
+  // 保存场景编排
+  // [EN] Saves scenario ordering and controllers
+  rpc SaveCaseScenario(ScenarioSaveRequest) returns (ScenarioSaveResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/scenario"
+      body: "*"
+    };
+  }
+
+  // 追加用例步骤
+  // [EN] Appends steps to a case
+  rpc AddCaseSteps(AddCaseStepsRequest) returns (AddCaseStepsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/steps"
+      body: "*"
+    };
+  }
+
+  // 用多个接口定义生成用例
+  // [EN] Creates a case from multiple API definitions
+  rpc CreateCaseFromDefs(CreateCaseFromDefsRequest) returns (CreateCaseFromDefsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/from-defs"
+      body: "*"
+    };
+  }
+
+  // 从 Git 仓库导入用例
+  // [EN] Imports cases from a Git repository
+  rpc ImportCasesGit(ImportCasesGitRequest) returns (ImportCasesResult) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/import-git"
+      body: "*"
+    };
+  }
+
+  // 用例库快照列表
+  // [EN] Lists case library snapshots
+  rpc ListCaseSnapshots(ListCasesRequest) returns (ListCaseSnapshotsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/snapshots"
+    };
+  }
+
+  // 快照与当前用例库对比
+  // [EN] Diffs a snapshot against the current case library
+  rpc DiffCaseSnapshot(DiffCaseSnapshotRequest) returns (DiffCaseSnapshotResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/snapshots/{snapshot_id}/diff"
+    };
+  }
+
+  // 回滚到指定快照
+  // [EN] Restores the case library from a snapshot
+  rpc RestoreCaseSnapshot(RestoreCaseSnapshotRequest) returns (RestoreCaseSnapshotResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/snapshots/{snapshot_id}/restore"
+      body: "*"
+    };
+  }
+
+  // 从运行记录创建用例
+  // [EN] Creates a case from a run record
+  rpc CreateCaseFromRun(CreateCaseFromRunRequest) returns (CreateCaseFromRunResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/from-run"
+      body: "*"
+    };
+  }
+
+  // 用例被计划引用的关系
+  // [EN] Lists plan references of a case
+  rpc ListCaseReferences(GetCaseRequest) returns (ListCaseReferencesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/references"
+    };
+  }
+
+  // 用例执行历史
+  // [EN] Lists run history of a case
+  rpc ListCaseRuns(GetCaseRequest) returns (ListCaseRunsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/runs"
+    };
+  }
+
+  // 用例发起试跑
+  // [EN] Creates a task from a case and optionally starts it
+  rpc RunCase(RunCaseRequest) returns (RunCaseResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/run"
+      body: "*"
+    };
+  }
+
+  // 上传 zip 包导入用例
+  // [EN] Imports cases from an uploaded zip archive
+  rpc ImportCasesZip(ImportCasesZipRequest) returns (ImportCasesResult) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/import"
+      body: "*"
+    };
+  }
+
+  // 从 Swagger / OpenAPI 文档导入用例或接口定义
+  // [EN] Imports a Swagger/OpenAPI document as cases or definitions
+  rpc ImportCasesSwagger(ImportCasesSwaggerRequest) returns (SwaggerImportResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/import-swagger"
+      body: "*"
+    };
+  }
+
+  // 从 Postman Collection 导入用例或接口定义
+  // [EN] Imports a Postman collection as cases or definitions
+  rpc ImportCasesPostman(ImportCasesPostmanRequest) returns (PostmanImportResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/import-postman"
+      body: "*"
+    };
+  }
+
+  // Swagger 定时导入任务列表
+  // [EN] Lists Swagger import schedules
+  rpc ListSwaggerSchedules(ListSwaggerSchedulesRequest) returns (ListSwaggerSchedulesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/swagger-schedules"
+    };
+  }
+
+  // 新建 Swagger 定时导入任务
+  // [EN] Creates a Swagger import schedule
+  rpc CreateSwaggerSchedule(CreateSwaggerScheduleRequest) returns (CreateSwaggerScheduleResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/swagger-schedules"
+      body: "*"
+    };
+  }
+
+  // 删除 Swagger 定时导入任务
+  // [EN] Deletes a Swagger import schedule
+  rpc DeleteSwaggerSchedule(DeleteSwaggerScheduleRequest) returns (DeleteSwaggerScheduleResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/cases/swagger-schedules/{schedule_id}"
+    };
+  }
+
+  // 立即同步 Swagger 定时导入任务
+  // [EN] Syncs a Swagger import schedule once
+  rpc SyncSwaggerSchedule(SyncSwaggerScheduleRequest) returns (SyncSwaggerScheduleResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/swagger-schedules/{schedule_id}"
+      body: "*"
+    };
+  }
+
+  // 预览用例内接口与定义的差异
+  // [EN] Previews the diff between a case API and its definition
+  rpc PreviewCaseSync(PreviewCaseSyncRequest) returns (PreviewCaseSyncResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/sync-api"
+    };
+  }
+
+  // 同步用例内接口到定义当前版本
+  // [EN] Syncs a case API to the current definition version
+  rpc SyncCaseAPI(SyncCaseAPIRequest) returns (SyncCaseAPIResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/sync-api"
+      body: "*"
+    };
+  }
+
+  // 单接口调试：发一次真实请求
+  // [EN] Sends a single real request for one API in a case
+  rpc DebugCase(DebugCaseRequest) returns (CaseDebugResult) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/debug"
+      body: "*"
+    };
+  }
+
+  // 把调试请求保存为新用例
+  // [EN] Saves a debugged request as a new case
+  rpc SaveCaseFromDebug(SaveCaseFromDebugRequest) returns (SaveCaseFromDebugResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cases/{case_id}/debug-save"
+      body: "*"
+    };
+  }
+
+  // 用例资产台账列表
+  // [EN] Lists case assets with optional filters
+  rpc ListCaseAssets(ListCaseAssetsRequest) returns (ListCaseAssetsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/case-assets"
+    };
+  }
+
+  // 更新用例资产属性
+  // [EN] Updates case asset attributes
+  rpc UpdateCaseAsset(UpdateCaseAssetRequest) returns (UpdateCaseAssetResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/case-assets"
+      body: "*"
+    };
+  }
+
+  // 导出用例资产 CSV（Excel 兼容，带 BOM）
+  // [EN] Exports case assets as Excel-compatible CSV
+  rpc ExportCaseAssets(ExportCaseAssetsRequest) returns (google.api.HttpBody) {
+    option (google.api.http) = {
+      get: "/api/v1/case-assets/export"
+    };
+  }
+
+  // 导入用例资产 CSV 新建用例
+  // [EN] Imports case assets from CSV and creates cases
+  rpc ImportCaseAssets(ImportCaseAssetsRequest) returns (ImportCaseAssetsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/case-assets/import"
+      body: "*"
+    };
+  }
+}
+
+// ApiDefService 接口定义层：定义 CRUD、引用关系与从定义生成用例
+//
+// [EN] API definition layer: definition CRUD, references and creating cases from definitions.
+service ApiDefService {
+  // 接口定义列表
+  // [EN] Lists API definitions
+  rpc ListApiDefs(ListApiDefsRequest) returns (ListApiDefsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/api-defs"
+    };
+  }
+
+  // 新建接口定义
+  // [EN] Creates an API definition
+  rpc CreateApiDef(CreateApiDefRequest) returns (CreateApiDefResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/api-defs"
+      body: "*"
+    };
+  }
+
+  // 接口定义详情
+  // [EN] Gets an API definition
+  rpc GetApiDef(GetApiDefRequest) returns (GetApiDefResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/api-defs/{id}"
+    };
+  }
+
+  // 更新接口定义（版本自增）
+  // [EN] Updates an API definition and bumps its version
+  rpc UpdateApiDef(UpdateApiDefRequest) returns (UpdateApiDefResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/api-defs/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除接口定义
+  // [EN] Deletes an API definition
+  rpc DeleteApiDef(DeleteApiDefRequest) returns (DeleteApiDefResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/api-defs/{id}"
+    };
+  }
+
+  // 引用该定义的用例清单
+  // [EN] Lists cases referencing the definition
+  rpc ListApiDefReferences(ListApiDefReferencesRequest) returns (ListApiDefReferencesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/api-defs/{id}/references"
+    };
+  }
+
+  // 从定义生成用例
+  // [EN] Creates a case from the definition
+  rpc CreateCaseFromApiDef(CreateCaseFromApiDefRequest) returns (CreateCaseFromApiDefResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/api-defs/{id}/case"
+      body: "*"
+    };
+  }
+}
+
+// PlanService 计划库：增删改查、手动触发与停止
+//
+// [EN] Plan library: CRUD, manual trigger and stop.
+service PlanService {
+  // 计划列表
+  // [EN] Lists plans
+  rpc ListPlans(ListPlansRequest) returns (ListPlansResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plans"
+    };
+  }
+
+  // 新建计划
+  // [EN] Creates a plan
+  rpc CreatePlan(CreatePlanRequest) returns (CreatePlanResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plans"
+      body: "*"
+    };
+  }
+
+  // 计划详情（含最近运行）
+  // [EN] Gets a plan with its recent runs
+  rpc GetPlan(GetPlanRequest) returns (GetPlanResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plans/{id}"
+    };
+  }
+
+  // 保存计划定义
+  // [EN] Updates a plan
+  rpc UpdatePlan(UpdatePlanRequest) returns (UpdatePlanResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/plans/{id}"
+      body: "*"
+    };
+  }
+
+  // 删除计划
+  // [EN] Deletes a plan
+  rpc DeletePlan(DeletePlanRequest) returns (DeletePlanResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/plans/{id}"
+    };
+  }
+
+  // 手动触发一次
+  // [EN] Triggers a plan once
+  rpc RunPlan(RunPlanRequest) returns (RunPlanResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plans/{id}/run"
+      body: "*"
+    };
+  }
+
+  // 停止正在运行的实例
+  // [EN] Stops a running plan
+  rpc StopPlan(StopPlanRequest) returns (StopPlanResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/plans/{id}/stop"
+      body: "*"
+    };
+  }
+
+  // 计划运行趋势：最近任务的成功率、QPS、p95 与失败原因
+  // [EN] Recent run trend of a plan: success rate, QPS, p95 and top errors
+  rpc GetPlanTrend(GetPlanTrendRequest) returns (GetPlanTrendResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/plans/trend"
+    };
+  }
+}
+
+// DataSourceService 公共数据源与 SQL / Redis / Kafka 工作台
+//
+// [EN] Shared data sources and the SQL / Redis / Kafka workbench.
+service DataSourceService {
+  // 数据源列表
+  // [EN] Lists data sources
+  rpc ListDataSources(ListDataSourcesRequest) returns (ListDataSourcesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources"
+    };
+  }
+
+  // 保存数据源（按名称覆盖）
+  // [EN] Saves a data source by name
+  rpc UpsertDataSource(DataSource) returns (DataSource) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources"
+      body: "*"
+    };
+  }
+
+  // 试连一个数据源
+  // [EN] Tests connectivity of a data source
+  rpc TestDataSource(DataSource) returns (DataSourceTestResult) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/test"
+      body: "*"
+    };
+  }
+
+  // 数据源详情
+  // [EN] Gets a data source
+  rpc GetDataSource(GetDataSourceRequest) returns (DataSource) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources/{name}"
+    };
+  }
+
+  // 删除数据源
+  // [EN] Deletes a data source
+  rpc DeleteDataSource(DeleteDataSourceRequest) returns (DeleteDataSourceResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/datasources/{name}"
+    };
+  }
+
+  // 执行一条 SQL
+  // [EN] Executes a SQL statement
+  rpc SqlQuery(SqlQueryRequest) returns (SqlQueryResult) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/query"
+      body: "*"
+    };
+  }
+
+  // 读取库表结构
+  // [EN] Inspects database schema
+  rpc GetSqlSchema(SqlSchemaRequest) returns (SqlSchema) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources/{name}/schema"
+    };
+  }
+
+  // AI 生成 SQL
+  // [EN] Generates SQL from natural language
+  rpc SqlAssist(SqlAssistRequest) returns (SqlAssistResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/ai-sql"
+      body: "*"
+    };
+  }
+
+  // 读取表信息
+  // [EN] Inspects one table
+  rpc GetSqlTable(SqlTableRequest) returns (SqlTableInfo) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources/{name}/table"
+    };
+  }
+
+  // 读取 ER 图
+  // [EN] Reads the ER diagram
+  rpc SqlEr(SqlErRequest) returns (ErDiagram) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources/{name}/er"
+    };
+  }
+
+  // 行更新
+  // [EN] Updates a row by primary key
+  rpc SqlRowUpdate(SqlRowUpdateRequest) returns (SqlWriteResult) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/row-update"
+      body: "*"
+    };
+  }
+
+  // 批量插入
+  // [EN] Inserts rows in batch
+  rpc SqlRowsInsert(SqlRowsInsertRequest) returns (SqlWriteResult) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/rows-insert"
+      body: "*"
+    };
+  }
+
+  // Redis 命令
+  // [EN] Executes a Redis command
+  rpc RedisCommand(RedisCommandRequest) returns (RedisResult) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/redis"
+      body: "*"
+    };
+  }
+
+  // Kafka topic 列表
+  // [EN] Lists Kafka topics
+  rpc KafkaTopics(GetDataSourceRequest) returns (KafkaTopicsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/datasources/{name}/kafka-topics"
+    };
+  }
+
+  // Kafka 最近消息
+  // [EN] Reads recent Kafka messages
+  rpc KafkaMessages(KafkaMessagesRequest) returns (KafkaMessagesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/datasources/{name}/kafka-messages"
+      body: "*"
+    };
+  }
+}
+
+// ImportService 导入与工具箱：函数手册、HAR、JMeter、gRPC 探测与 Swagger
+//
+// [EN] Import and toolbox: function catalog, HAR, JMeter, gRPC probe and Swagger.
+service ImportService {
+  // 内置函数手册
+  // [EN] Returns the built-in function catalog
+  rpc GetFunctionCatalog(GetFunctionCatalogRequest) returns (FunctionCatalogResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/functions"
+    };
+  }
+
+  // 分析 HAR
+  // [EN] Analyzes a HAR recording
+  rpc HarAnalyze(HarAnalyzeRequest) returns (HarAnalyzeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/har/analyze"
+      body: "*"
+    };
+  }
+
+  // 生成 HAR 配置
+  // [EN] Builds a configuration from HAR
+  rpc HarBuild(HarBuildRequest) returns (HarBuildResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/har/build"
+      body: "*"
+    };
+  }
+
+  // 导入 JMeter 脚本
+  // [EN] Imports a JMeter script
+  rpc JmeterImport(JmeterImportRequest) returns (JmeterImportResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/jmeter/import"
+      body: "*"
+    };
+  }
+
+  // gRPC 探测
+  // [EN] Probes a gRPC target
+  rpc GrpcProbe(GrpcProbeRequest) returns (GrpcProbeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/grpc/probe"
+      body: "*"
+    };
+  }
+
+  // 解析 Swagger 文档
+  // [EN] Analyzes a Swagger document
+  rpc SwaggerAnalyze(SwaggerAnalyzeRequest) returns (SwaggerAnalysis) {
+    option (google.api.http) = {
+      post: "/api/v1/swagger/analyze"
+      body: "*"
+    };
+  }
+
+  // 生成 Swagger 配置
+  // [EN] Builds a configuration from Swagger
+  rpc SwaggerBuild(SwaggerBuildRequest) returns (SwaggerBuildResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/swagger/build"
+      body: "*"
+    };
+  }
+
+  // 导入 Swagger 文档
+  // [EN] Imports a Swagger document
+  rpc SwaggerImport(SwaggerImportWizardRequest) returns (SwaggerBuildResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/swagger/import"
+      body: "*"
+    };
+  }
+
+  // 解析 Postman Collection
+  // [EN] Analyzes a Postman collection
+  rpc PostmanAnalyze(PostmanAnalyzeRequest) returns (PostmanAnalysis) {
+    option (google.api.http) = {
+      post: "/api/v1/postman/analyze"
+      body: "*"
+    };
+  }
+
+  // 生成 Postman 配置
+  // [EN] Builds a configuration from a Postman collection
+  rpc PostmanBuild(PostmanBuildRequest) returns (PostmanBuildResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/postman/build"
+      body: "*"
+    };
+  }
+
+  // 导入 Postman Collection
+  // [EN] Imports a Postman collection directly
+  rpc PostmanImport(PostmanImportWizardRequest) returns (PostmanBuildResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/postman/import"
+      body: "*"
+    };
+  }
+
+  // 导出 Postman Collection
+  // [EN] Exports a case or API definitions as a Postman collection
+  rpc ExportPostman(ExportSpecRequest) returns (ExportSpecResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/export/postman"
+      body: "*"
+    };
+  }
+
+  // 导出 OpenAPI 3 文档
+  // [EN] Exports a case or API definitions as an OpenAPI 3 document
+  rpc ExportOpenAPI(ExportSpecRequest) returns (ExportSpecResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/export/openapi"
+      body: "*"
+    };
+  }
+}
+
+// FlowService 积木流程：同一 IR 的画布视图、校验、编译与单步试跑
+//
+// [EN] Building-block flows: canvas view of the same IR, validation, compilation and single-node debug.
+service FlowService {
+  // 读取用例的流程 IR
+  // [EN] Loads a case as flow IR
+  rpc FlowGet(FlowGetRequest) returns (FlowGetResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cases/{case_id}/flow"
+    };
+  }
+
+  // 保存流程并提交用例新版本
+  // [EN] Saves a flow and commits a new case revision
+  rpc FlowSave(FlowSaveRequest) returns (FlowSaveResponse) {
+    option (google.api.http) = {
+      put: "/api/v1/cases/{case_id}/flow"
+      body: "*"
+    };
+  }
+
+  // 校验流程（Flow 或用例正文）
+  // [EN] Validates a flow or case content
+  rpc FlowValidate(FlowValidateRequest) returns (FlowValidateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/flows/validate"
+      body: "*"
+    };
+  }
+
+  // 单步试跑：发一次真实请求并回填变量
+  // [EN] Debugs one node with a real request and returns filled variables
+  rpc FlowDebugNode(FlowDebugNodeRequest) returns (FlowDebugNodeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/flows/debug-node"
+      body: "*"
+    };
+  }
+
+  // 编译为可执行的配置
+  // [EN] Compiles a flow into executable configuration
+  rpc FlowCompile(FlowCompileRequest) returns (FlowCompileResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/flows/compile"
+      body: "*"
+    };
+  }
+}
+
+// AuthService 单令牌鉴权：校验当前请求、登录换取 Cookie 与退出
+//
+// [EN] Single-token auth: verify the current request, exchange a token for a cookie and log out.
+service AuthService {
+  // 校验当前请求是否已通过鉴权
+  // [EN] Verifies whether the current request is authenticated
+  rpc AuthVerify(AuthVerifyRequest) returns (AuthVerifyResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/auth/verify"
+    };
+  }
+
+  // 用访问令牌换取 HttpOnly Cookie
+  // [EN] Exchanges an access token for an HttpOnly session cookie
+  rpc AuthLogin(AuthLoginRequest) returns (AuthLoginResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/auth/login"
+      body: "*"
+    };
+  }
+
+  // 清除登录 Cookie
+  // [EN] Clears the login cookie
+  rpc AuthLogout(AuthLogoutRequest) returns (AuthLogoutResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/auth/logout"
+      body: "*"
+    };
+  }
+}
+
+// ReportService 报告交付：导出 Markdown / docx 与多轮对比
+//
+// [EN] Report delivery: Markdown/docx export and multi-run comparison.
+service ReportService {
+  // 导出交付级报告：md / docx 直接返回文件内容，both 返回下载地址
+  // [EN] Exports a deliverable report: md/docx return file bytes, both returns download URLs
+  rpc ExportReport(ExportReportRequest) returns (google.api.HttpBody) {
+    option (google.api.http) = {
+      get: "/api/v1/report/export"
+    };
+  }
+
+  // 多轮报告对比：指标差异、置信区间与趋势
+  // [EN] Compares multiple runs: metric diffs, confidence intervals and trend
+  rpc CompareReports(CompareReportsRequest) returns (CompareReportsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/report-compare"
+      body: "*"
+      additional_bindings {
+        get: "/api/v1/report-compare"
+      }
+    };
+  }
+}
+
+// RequirementService 需求评审：六维评分、测试点、用例草稿与转正式用例
+//
+// [EN] Requirement review: six-dimension scoring, test points, drafts and case conversion.
+service RequirementService {
+  // 评审记录列表
+  // [EN] Lists requirement reviews
+  rpc ListRequirements(ListRequirementsRequest) returns (ListRequirementsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/requirements"
+    };
+  }
+
+  // 提交需求并评审
+  // [EN] Reviews a requirement and stores the result
+  rpc CreateRequirement(CreateRequirementRequest) returns (CreateRequirementResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/requirements"
+      body: "*"
+    };
+  }
+
+  // 评审详情
+  // [EN] Gets one requirement review
+  rpc GetRequirement(GetRequirementRequest) returns (GetRequirementResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/requirements/{id}"
+    };
+  }
+
+  // 删除评审记录
+  // [EN] Deletes a requirement review
+  rpc DeleteRequirement(DeleteRequirementRequest) returns (DeleteRequirementResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/requirements/{id}"
+    };
+  }
+
+  // 草稿转为正式用例
+  // [EN] Converts drafts into formal cases
+  rpc ConvertRequirement(ConvertRequirementRequest) returns (ConvertRequirementResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/requirements/{id}/convert"
+      body: "*"
+    };
+  }
+}
+
+// RegressionService 证据回归库：从报告生成回归规格、列表、删除与单条重放
+//
+// [EN] Evidence regression library: build specs from reports, list, delete and replay.
+service RegressionService {
+  // 回归规格列表
+  // [EN] Lists regression specs
+  rpc ListRegressions(ListRegressionsRequest) returns (ListRegressionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/regressions"
+    };
+  }
+
+  // 从运行报告生成回归规格或直接保存单条规格
+  // [EN] Builds specs from a run report or saves one spec directly
+  rpc CreateRegressions(CreateRegressionsRequest) returns (CreateRegressionsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/regressions"
+      body: "*"
+    };
+  }
+
+  // 删除回归规格
+  // [EN] Deletes a regression spec
+  rpc DeleteRegression(DeleteRegressionRequest) returns (DeleteRegressionResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/regressions/{id}"
+    };
+  }
+
+  // 重放单条回归规格
+  // [EN] Replays one regression spec
+  rpc ReplayRegression(ReplayRegressionRequest) returns (ReplayRegressionResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/regressions/{id}/replay"
+    };
+  }
+}
+
+// EgressService 出口治理：回执查询、策略校验与代理探测
+//
+// [EN] Egress governance: receipts, policy validation and proxy probing.
+service EgressService {
+  // 最近出口回执
+  // [EN] Lists recent egress receipts
+  rpc ListEgressReceipts(ListEgressReceiptsRequest) returns (ListEgressReceiptsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/egress/receipts"
+    };
+  }
+
+  // 校验出口策略
+  // [EN] Validates an egress policy
+  rpc ValidateEgressPolicy(EgressConfig) returns (EgressValidationResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/egress/validate"
+      body: "*"
+    };
+  }
+
+  // 探测代理连通性
+  // [EN] Probes proxy connectivity
+  rpc TestEgressProxy(TestEgressProxyRequest) returns (EgressValidationResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/egress/test"
+      body: "*"
+    };
+  }
+}
+
+// GraphService 接口资产图与执行链路图
+//
+// [EN] Asset graph and execution-chain graph.
+service GraphService {
+  // 读取接口资产图
+  // [EN] Returns the asset and execution-chain graph
+  rpc GetAssetGraph(GetAssetGraphRequest) returns (AssetGraph) {
+    option (google.api.http) = {
+      get: "/api/v1/graph"
+    };
+  }
+}
+
+// ResilienceService 长稳韧性：断点管理、策略校验与续压决策
+//
+// [EN] Long-running resilience: checkpoints, policy validation and resume decision.
+service ResilienceService {
+  // 断点列表
+  // [EN] Lists checkpoints
+  rpc ListResilienceCheckpoints(ListResilienceCheckpointsRequest) returns (ListResilienceCheckpointsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/resilience/checkpoints"
+    };
+  }
+
+  // 保存断点快照
+  // [EN] Saves a checkpoint snapshot
+  rpc SaveResilienceCheckpoint(ResilienceCheckpoint) returns (SaveResilienceCheckpointResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/resilience/checkpoints"
+      body: "*"
+    };
+  }
+
+  // 删除断点
+  // [EN] Deletes a checkpoint
+  rpc DeleteResilienceCheckpoint(DeleteResilienceCheckpointRequest) returns (DeleteResilienceCheckpointResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/resilience/checkpoints/{task_id}"
+    };
+  }
+
+  // 校验长稳策略
+  // [EN] Validates a resilience policy
+  rpc ValidateResiliencePolicy(ResiliencePolicy) returns (ResilienceValidationResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/resilience/validate"
+      body: "*"
+    };
+  }
+
+  // 续压决策
+  // [EN] Decides whether a checkpoint should resume
+  rpc DecideResilienceResume(DecideResilienceResumeRequest) returns (DecideResilienceResumeResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/resilience/decide"
+      body: "*"
+    };
+  }
+}
+
+// UpdateService 控制台一键更新：Release 检查、更新记录与校验换装
+//
+// [EN] Console one-click update: release check, update records and verified apply.
+service UpdateService {
+  // 检查更新
+  // [EN] Checks for a newer release
+  rpc CheckUpdate(CheckUpdateRequest) returns (UpdateCheckResult) {
+    option (google.api.http) = {
+      get: "/api/v1/update/check"
+    };
+  }
+
+  // 更新记录
+  // [EN] Lists update records
+  rpc ListUpdateRecords(ListUpdateRecordsRequest) returns (ListUpdateRecordsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/update/records"
+    };
+  }
+
+  // 下载校验并原子换装
+  // [EN] Downloads, verifies and applies an update
+  rpc ApplyUpdate(ApplyUpdateRequest) returns (ApplyUpdateResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/update/apply"
+      body: "*"
+    };
+  }
+
+  // 非阻塞启动后台下载更新包
+  // [EN] Starts a background update download without blocking the request
+  rpc StartUpdateDownload(StartUpdateDownloadRequest) returns (UpdateDownloadStatus) {
+    option (google.api.http) = {
+      post: "/api/v1/update/download"
+      body: "*"
+    };
+  }
+
+  // 查询后台下载状态：页面轮询进度
+  // [EN] Polls the background download status
+  rpc GetUpdateDownload(GetUpdateDownloadRequest) returns (UpdateDownloadStatus) {
+    option (google.api.http) = {
+      get: "/api/v1/update/download"
+    };
+  }
+
+  // 取消后台下载
+  // [EN] Cancels the background download
+  rpc CancelUpdateDownload(CancelUpdateDownloadRequest) returns (UpdateDownloadStatus) {
+    option (google.api.http) = {
+      post: "/api/v1/update/download/cancel"
+      body: "*"
+    };
+  }
+}

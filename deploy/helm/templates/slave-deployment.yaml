@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "go-stress.fullname" . }}-slave
+  labels:
+    {{- include "go-stress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: slave
+spec:
+  replicas: {{ .Values.slave.replicas }}
+  selector:
+    matchLabels:
+      {{- include "go-stress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: slave
+  template:
+    metadata:
+      labels:
+        {{- include "go-stress.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: slave
+      {{- with .Values.slave.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}
+        runAsUser: {{ .Values.securityContext.runAsUser }}
+      containers:
+        - name: slave
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: GO_STRESS_MODE
+              value: slave
+            - name: GO_STRESS_MASTER_ADDR
+              value: "{{ include "go-stress.masterService" . }}:{{ .Values.service.grpcPort }}"
+            - name: GO_STRESS_GRPC_PORT
+              value: {{ .Values.service.grpcPort | quote }}
+            - name: GO_STRESS_REGION
+              value: {{ .Values.slave.region | quote }}
+            - name: GO_STRESS_MAX_CONCURRENCY
+              value: {{ .Values.slave.maxConcurrency | quote }}
+            - name: GO_STRESS_ABORT_ON_MASTER_LOST
+              value: {{ .Values.slave.abortOnMasterLost | quote }}
+            # Pod 名派生 Slave ID：重连可顶掉 Master 上的旧条目
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- with .Values.slave.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
+            - name: realtime
+              containerPort: 8088
+          resources:
+            {{- toYaml .Values.slave.resources | nindent 12 }}
+      {{- with .Values.slave.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.slave.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.slave.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,2439 @@
+swagger: "2.0"
+info:
+  title: |-
+    control 与 master 之间的唯一契约
+    [EN] The single contract between control and master
+  version: version not set
+tags:
+  - name: ControlService
+    description: |-
+      ControlService control（HTTP/SSE 边缘）调用 master 的唯一契约
+
+      control 不持有任何状态：它把浏览器请求原样转成这里的 RPC，再把 master
+      的返回值交给网关序列化成 JSON。请求/响应消息同时就是 REST 的 DTO，
+      领域模型留在 master 内部，两边不各写一套结构体。
+
+      每个 RPC 都有独立的 XxxRequest / XxxResponse：返回单体对象时用一层字段包起来，
+      这样新增字段不会改变既有 JSON 的层级，前端生成的类型也自带语义。
+
+      [EN] The only contract the control edge uses to reach master. control holds no state: it forwards
+      [EN] browser requests as RPCs and lets the gateway serialize master's replies into JSON. The messages
+      [EN] double as REST DTOs while domain models stay inside master.
+      [EN] Every RPC owns a distinct XxxRequest / XxxResponse; single objects come wrapped in a field so that
+      [EN] adding fields never reshapes the JSON and generated frontend types stay self-describing.
+consumes:
+  - application/json
+produces:
+  - application/json
+paths:
+  /api/realtime/stats:
+    get:
+      summary: |-
+        聚合实时统计：总览页的首屏取数，与实时通道共用同一份计算
+        [EN] Aggregated realtime statistics for the overview page, sharing the live channel's assembly
+      operationId: ControlService_GetRealtimeStats
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetRealtimeStatsResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 单节点视图 | [EN] per-slave view
+          in: query
+          required: false
+          type: string
+        - name: task_id
+          description: 单任务视图 | [EN] per-task view
+          in: query
+          required: false
+          type: string
+      tags:
+        - ControlService
+  /api/v1/environments:
+    get:
+      summary: |-
+        全局环境配置清单
+        [EN] Global environment settings list
+      operationId: ControlService_ListEnvironments
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListEnvironmentsResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+  /api/v1/environments/{name}:
+    delete:
+      summary: |-
+        删除环境配置
+        [EN] Delete an environment setting
+      operationId: ControlService_DeleteEnvironment
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1DeleteEnvironmentResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: name
+          description: 环境名 | [EN] environment name
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+    put:
+      summary: |-
+        新增或覆盖环境配置
+        [EN] Create or overwrite an environment setting
+      operationId: ControlService_SaveEnvironment
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1SaveEnvironmentResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: name
+          description: 环境名，由路径填充 | [EN] environment name, filled from path
+          in: path
+          required: true
+          type: string
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/ControlServiceSaveEnvironmentBody'
+      tags:
+        - ControlService
+  /api/v1/folders:
+    get:
+      summary: |-
+        目录树：平铺返回整棵树，前端按 parent_id 组树
+        [EN] Folder tree, returned flat so the frontend can assemble it by parent_id
+      operationId: ControlService_ListFolders
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListFoldersResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+    post:
+      summary: |-
+        新建目录：parent_id 为空表示挂在根上
+        [EN] Create a folder; an empty parent_id puts it at the root
+      operationId: ControlService_CreateFolder
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1CreateFolderResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1CreateFolderRequest'
+      tags:
+        - ControlService
+  /api/v1/folders/{folder_id}:
+    delete:
+      summary: |-
+        删除目录：只允许删空目录
+        [EN] Delete a folder: only empty folders qualify
+      operationId: ControlService_DeleteFolder
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1DeleteFolderResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: folder_id
+          description: 目录 ID | [EN] folder id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+    put:
+      summary: |-
+        目录改名或移动：name 为空表示不改名，parent_id 不传表示不移动、传空串表示移到根
+        [EN] Rename or move a folder: an empty name keeps the old one, an absent parent_id means no move and
+        [EN] an explicit empty string moves it to the root
+      operationId: ControlService_UpdateFolder
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1UpdateFolderResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: folder_id
+          description: 目录 ID，由路径填充 | [EN] folder id, filled from the path
+          in: path
+          required: true
+          type: string
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/ControlServiceUpdateFolderBody'
+      tags:
+        - ControlService
+  /api/v1/notify:
+    get:
+      summary: |-
+        通知配置：渠道（webhook 掩码）、最近投递与消息预览
+        [EN] Notification settings: channels with masked webhooks, recent deliveries and the message preview
+      operationId: ControlService_GetNotify
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetNotifyResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+    put:
+      summary: |-
+        保存通知配置：webhook 带回掩码表示沿用原值
+        [EN] Save notification settings: a masked webhook means the stored value is kept
+      operationId: ControlService_SaveNotify
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1SaveNotifyResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1SaveNotifyRequest'
+      tags:
+        - ControlService
+  /api/v1/notify/test:
+    post:
+      summary: |-
+        测试发送：只传 id 表示用已保存的渠道，传 channel 可测未保存的 webhook
+        [EN] Test delivery: an id targets a saved channel, while channel tests an unsaved webhook
+      operationId: ControlService_TestNotify
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1TestNotifyResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1TestNotifyRequest'
+      tags:
+        - ControlService
+  /api/v1/runs:
+    get:
+      summary: |-
+        运行历史
+        [EN] Run history
+      operationId: ControlService_ListRuns
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListRunsResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+  /api/v1/runs/{run_id}:
+    get:
+      summary: |-
+        单轮运行详情
+        [EN] Single run detail
+      operationId: ControlService_GetRun
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetRunResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: run_id
+          description: 运行 ID（等于任务 ID） | [EN] run id, equal to the task id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/secrets:
+    get:
+      summary: |-
+        凭证清单：只回元数据，不回传明文
+        [EN] Secret list: metadata only, never the plaintext
+      operationId: ControlService_ListSecrets
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListSecretsResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+  /api/v1/secrets/{key}:
+    delete:
+      summary: |-
+        删除凭证
+        [EN] Delete a secret
+      operationId: ControlService_DeleteSecret
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1DeleteSecretResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: key
+          description: 名称 | [EN] name
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+    put:
+      summary: |-
+        写入或覆盖凭证：值以 AES-GCM 加密落盘
+        [EN] Write or overwrite a secret; the value is encrypted with AES-GCM before it hits disk
+      operationId: ControlService_SetSecret
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1SetSecretResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: key
+          description: 名称，由路径填充 | [EN] name, filled from the path
+          in: path
+          required: true
+          type: string
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/ControlServiceSetSecretBody'
+      tags:
+        - ControlService
+  /api/v1/slaves:
+    get:
+      summary: |-
+        节点列表：控制台总览与节点页共用
+        [EN] Slave list shared by the console overview and the node page
+      operationId: ControlService_ListSlaves
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListSlavesResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+  /api/v1/slaves/{slave_id}:
+    get:
+      summary: |-
+        单节点详情
+        [EN] Single slave detail
+      operationId: ControlService_GetSlave
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetSlaveResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+    delete:
+      summary: |-
+        强制下线并拉黑：节点有任务在跑时需要显式 force
+        [EN] Evict and block a slave; an explicit force is required while it still runs tasks
+      operationId: ControlService_EvictSlave
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1EvictSlaveResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+        - name: force
+          description: 有任务在跑时必须为 true | [EN] must be true while tasks are still running
+          in: query
+          required: false
+          type: boolean
+      tags:
+        - ControlService
+  /api/v1/slaves/{slave_id}/drain:
+    post:
+      summary: |-
+        驱逐节点：仍上报心跳，但不再分配新任务
+        [EN] Drain a slave: heartbeats continue, new tasks are no longer assigned
+      operationId: ControlService_DrainSlave
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1DrainSlaveResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/slaves/{slave_id}/history:
+    get:
+      summary: |-
+        节点资源采样历史：详情页据此画 CPU / 内存曲线
+        [EN] Resource sampling history used by the detail page to plot CPU / memory curves
+      operationId: ControlService_GetSlaveHistory
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetSlaveHistoryResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+        - name: limit
+          description: 采样点上限，默认 60，最大 120 | [EN] sample cap, 60 by default, 120 at
+            most
+          in: query
+          required: false
+          type: integer
+          format: int32
+      tags:
+        - ControlService
+  /api/v1/slaves/{slave_id}/restore:
+    post:
+      summary: |-
+        解除拉黑：节点下次心跳会重新注册
+        [EN] Unblock a slave; its next heartbeat registers it again
+      operationId: ControlService_RestoreSlave
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1RestoreSlaveResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/slaves/{slave_id}/undrain:
+    post:
+      summary: |-
+        取消驱逐，恢复参与调度
+        [EN] Undrain a slave so it takes part in scheduling again
+      operationId: ControlService_UndrainSlave
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1UndrainSlaveResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 节点 ID | [EN] slave id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/stream:
+    get:
+      summary: 控制台实时通道：master 以 server-stream 推送，control 转成 text/event-stream
+      description: |-
+        每帧是一个 WatchConsoleResponse：scope=report 时 control 只下发 realtime 字段，
+        其余情况下发整帧，字段与各 REST 接口同形，前端断流后可直接退回轮询。
+
+        [EN] Console live channel: master pushes a server stream and control turns it into
+        [EN] text/event-stream. Each message is one WatchConsoleResponse: with scope=report control forwards
+        [EN] only realtime, otherwise the whole frame, whose fields match the REST endpoints so the frontend
+        [EN] can fall back to polling when the stream drops.
+      operationId: ControlService_WatchConsole
+      responses:
+        "200":
+          description: A successful response.(streaming responses)
+          schema:
+            type: object
+            properties:
+              result:
+                $ref: '#/definitions/v1WatchConsoleResponse'
+              error:
+                $ref: '#/definitions/rpcStatus'
+            title: Stream result of v1WatchConsoleResponse
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: slave_id
+          description: 单节点视图 | [EN] per-slave view
+          in: query
+          required: false
+          type: string
+        - name: task_id
+          description: 单任务视图 | [EN] per-task view
+          in: query
+          required: false
+          type: string
+        - name: scope
+          description: |-
+            scope: 空 = 整帧快照；report = 只推 realtime；events = 只推终态事件
+            [EN] scope: empty = full snapshot; report = realtime only; events = terminal events only
+          in: query
+          required: false
+          type: string
+      tags:
+        - ControlService
+  /api/v1/tasks:
+    get:
+      summary: |-
+        任务列表
+        [EN] Task list
+      operationId: ControlService_ListTasks
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ListTasksResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+    post:
+      summary: |-
+        创建任务：只入库排队，等 StartTask 再分发
+        [EN] Create a task: it is queued only, StartTask performs the dispatch
+      operationId: ControlService_CreateTask
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1CreateTaskResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1CreateTaskRequest'
+      tags:
+        - ControlService
+  /api/v1/tasks/{task_id}:
+    get:
+      summary: |-
+        任务详情
+        [EN] Single task detail
+      operationId: ControlService_GetTask
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetTaskResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: task_id
+          description: 任务 ID | [EN] task id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+    delete:
+      summary: |-
+        停止任务：沿用 DELETE 语义，与旧接口保持一致
+        [EN] Stop a task: keeps the DELETE semantics of the previous endpoint
+      operationId: ControlService_StopTask
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1StopTaskResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: task_id
+          description: 任务 ID | [EN] task id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/tasks/{task_id}/report:
+    get:
+      summary: |-
+        任务报告：返回产物地址与结果摘要，任务尚无数据时返回 FailedPrecondition
+        [EN] Task report: artifact locations plus the outcome summary; FailedPrecondition while no data exists
+      operationId: ControlService_GetTaskReport
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetTaskReportResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: task_id
+          description: 任务 ID | [EN] task id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/tasks/{task_id}/retry:
+    post:
+      summary: |-
+        重试任务：仅终态任务可重试，复制配置生成一条新记录
+        [EN] Retry a task: only terminal tasks qualify; the config is copied into a new record
+      operationId: ControlService_RetryTask
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1RetryTaskResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: task_id
+          description: 原任务 ID | [EN] original task id
+          in: path
+          required: true
+          type: string
+      tags:
+        - ControlService
+  /api/v1/tasks/{task_id}/start:
+    post:
+      summary: |-
+        启动任务：按入参选点，未指定则由 master 的选点策略决定
+        [EN] Start a task: explicit slaves win, otherwise master's selector decides
+      operationId: ControlService_StartTask
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1StartTaskResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: task_id
+          description: 任务 ID，由路径填充 | [EN] task id, filled from the path
+          in: path
+          required: true
+          type: string
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/ControlServiceStartTaskBody'
+      tags:
+        - ControlService
+  /healthz:
+    get:
+      summary: |-
+        健康检查：控制台顶栏用它判断边缘与 master 是否在线
+        [EN] Health probe used by the console header to tell whether the edge and master are up
+      operationId: ControlService_GetHealth
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1GetHealthResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      tags:
+        - ControlService
+definitions:
+  ControlServiceSaveEnvironmentBody:
+    type: object
+    properties:
+      description:
+        type: string
+        title: 说明 | [EN] description
+      host:
+        type: string
+        title: 基础地址 | [EN] base host
+      headers:
+        type: object
+        additionalProperties:
+          type: string
+        title: 公共请求头 | [EN] common request headers
+      variables:
+        type: object
+        additionalProperties:
+          type: string
+        title: 环境变量 | [EN] environment variables
+      secrets:
+        type: object
+        additionalProperties:
+          type: string
+        title: 变量名 → 凭证库键 | [EN] variable name to vault key mapping
+    title: |-
+      SaveEnvironmentRequest 新增或覆盖环境配置
+      [EN] Create or overwrite an environment setting
+  ControlServiceSetSecretBody:
+    type: object
+    properties:
+      value:
+        type: string
+        title: 明文，写入前加密 | [EN] plaintext, encrypted before storing
+      description:
+        type: string
+        title: 说明 | [EN] description
+    title: |-
+      SetSecretRequest 写入或覆盖凭证
+      [EN] Write or overwrite a secret
+  ControlServiceStartTaskBody:
+    type: object
+    properties:
+      slave_ids:
+        type: array
+        items:
+          type: string
+        title: 指定节点，空则由选点策略决定 | [EN] explicit slaves, empty means selector decides
+      slave_region:
+        type: string
+        title: 指定区域 | [EN] required region
+    title: |-
+      StartTaskRequest 启动任务
+      [EN] Start task request
+  ControlServiceUpdateFolderBody:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 新名称，空表示不改 | [EN] new name, empty keeps the old one
+      parent_id:
+        type: string
+        title: 新父目录 | [EN] new parent id
+    description: |-
+      name 为空表示不改名；parent_id 不传表示不移动，传空串表示移到根。
+
+      [EN] Rename or move a folder. An empty name keeps the old one; an absent parent_id means no move while
+      [EN] an explicit empty string moves the folder to the root.
+    title: UpdateFolderRequest 改名或移动目录
+  protobufAny:
+    type: object
+    properties:
+      '@type':
+        type: string
+        description: |-
+          Identifies the type of the serialized Protobuf message with a URI reference
+          consisting of a prefix ending in a slash and the fully-qualified type name.
+
+          Example: type.googleapis.com/google.protobuf.StringValue
+
+          This string must contain at least one `/` character, and the content after
+          the last `/` must be the fully-qualified name of the type in canonical
+          form, without a leading dot. Do not write a scheme on these URI references
+          so that clients do not attempt to contact them.
+
+          The prefix is arbitrary and Protobuf implementations are expected to
+          simply strip off everything up to and including the last `/` to identify
+          the type. `type.googleapis.com/` is a common default prefix that some
+          legacy implementations require. This prefix does not indicate the origin of
+          the type, and URIs containing it are not expected to respond to any
+          requests.
+
+          All type URL strings must be legal URI references with the additional
+          restriction (for the text format) that the content of the reference
+          must consist only of alphanumeric characters, percent-encoded escapes, and
+          characters in the following set (not including the outer backticks):
+          `/-.~_!$&()*+,;=`. Despite our allowing percent encodings, implementations
+          should not unescape them to prevent confusion with existing parsers. For
+          example, `type.googleapis.com%2FFoo` should be rejected.
+
+          In the original design of `Any`, the possibility of launching a type
+          resolution service at these type URLs was considered but Protobuf never
+          implemented one and considers contacting these URLs to be problematic and
+          a potential security issue. Do not attempt to contact type URLs.
+    additionalProperties: true
+    description: |-
+      `Any` contains an arbitrary serialized protocol buffer message along with a
+      URL that describes the type of the serialized message.
+
+      In its binary encoding, an `Any` is an ordinary message; but in other wire
+      forms like JSON, it has a special encoding. The format of the type URL is
+      described on the `type_url` field.
+
+      Protobuf APIs provide utilities to interact with `Any` values:
+
+      - A 'pack' operation accepts a message and constructs a generic `Any` wrapper
+        around it.
+      - An 'unpack' operation reads the content of an `Any` message, either into an
+        existing message or a new one. Unpack operations must check the type of the
+        value they unpack against the declared `type_url`.
+      - An 'is' operation decides whether an `Any` contains a message of the given
+        type, i.e. whether it can 'unpack' that type.
+
+      The JSON format representation of an `Any` follows one of these cases:
+
+      - For types without special-cased JSON encodings, the JSON format
+        representation of the `Any` is the same as that of the message, with an
+        additional `@type` field which contains the type URL.
+      - For types with special-cased JSON encodings (typically called 'well-known'
+        types, listed in https://protobuf.dev/programming-guides/json/#any), the
+        JSON format representation has a key `@type` which contains the type URL
+        and a key `value` which contains the JSON-serialized value.
+
+      The text format representation of an `Any` is like a message with one field
+      whose name is the type URL in brackets. For example, an `Any` containing a
+      `foo.Bar` message may be written `[type.googleapis.com/foo.Bar] { a: 2 }`.
+  rpcStatus:
+    type: object
+    properties:
+      code:
+        type: integer
+        format: int32
+      message:
+        type: string
+      details:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/protobufAny'
+  v1APIStatsData:
+    type: object
+    properties:
+      name:
+        type: string
+        title: API 名称 | EN API name
+      method:
+        type: string
+        title: 请求方法（取首次请求的取值） | EN HTTP method (from first request)
+      url:
+        type: string
+        title: 请求地址（取首次请求的取值） | EN Request URL (from first request)
+      requests:
+        type: string
+        format: int64
+        title: 该 API 的请求总数 | EN Total requests for this API
+      success:
+        type: string
+        format: int64
+        title: 成功数 | EN Success count
+      failed:
+        type: string
+        format: int64
+        title: 失败数 | EN Failure count
+      skipped:
+        type: string
+        format: int64
+        title: 跳过数（因依赖失败） | EN Skipped count (dependency failed)
+      avg_ms:
+        type: number
+        format: double
+        title: 平均耗时（毫秒） | EN Average latency (milliseconds)
+      min_ms:
+        type: number
+        format: double
+        title: 最小耗时（毫秒） | EN Minimum latency (milliseconds)
+      max_ms:
+        type: number
+        format: double
+        title: 最大耗时（毫秒） | EN Maximum latency (milliseconds)
+      p50_ms:
+        type: number
+        format: double
+        title: P50（毫秒） | EN P50 latency (milliseconds)
+      p95_ms:
+        type: number
+        format: double
+        title: P95（毫秒） | EN P95 latency (milliseconds)
+      p99_ms:
+        type: number
+        format: double
+        title: P99（毫秒） | EN P99 latency (milliseconds)
+      qps:
+        type: number
+        format: double
+        title: 该 API 的 QPS | EN QPS for this API
+      status_codes:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 该 API 的状态码分布 | EN Status code distribution for this API
+      errors:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 该 API 的错误归类 | EN Error classification for this API
+      success_rate:
+        type: number
+        format: double
+        title: 成功率（分母不含跳过） | EN Success rate excluding skips
+    title: |-
+      统计数据 | EN Statistics Data
+      从节点上报的压测任务实时统计数据 | EN Real-time statistics data of stress test task reported by slave node
+      单个 API 的聚合统计 | EN Per-API aggregated statistics
+      多接口压测时，Master 只拿到全局计数是看不出「哪个接口在报错」的，
+      必须按 API 名把这一层带过来 | EN Without this, the master only sees global
+      counters and cannot tell which API is failing
+  v1AgentState:
+    type: string
+    enum:
+      - AGENT_STATE_UNSPECIFIED
+      - AGENT_STATE_IDLE
+      - AGENT_STATE_RUNNING
+      - AGENT_STATE_STOPPING
+      - AGENT_STATE_ERROR
+      - AGENT_STATE_OFFLINE
+      - AGENT_STATE_BUSY
+      - AGENT_STATE_OVERLOADED
+      - AGENT_STATE_UNREACHABLE
+    default: AGENT_STATE_UNSPECIFIED
+    description: |-
+      - AGENT_STATE_UNSPECIFIED: 未指定状态（proto3 要求第一个值为 0） | EN Unspecified state (proto3 requires the first value to be 0)
+       - AGENT_STATE_IDLE: 空闲状态：代理已就绪，等待接收任务 | EN Idle state: Agent is ready and waiting to receive tasks
+       - AGENT_STATE_RUNNING: 运行中：代理正在执行压测任务 | EN Running: Agent is executing stress test tasks
+       - AGENT_STATE_STOPPING: 停止中：代理正在停止当前任务 | EN Stopping: Agent is stopping the current task
+       - AGENT_STATE_ERROR: 错误状态：代理运行出错，无法正常工作 | EN Error: Agent encountered an error and cannot work normally
+       - AGENT_STATE_OFFLINE: 离线状态：代理与主节点失联 | EN Offline: Agent lost connection with master node
+       - AGENT_STATE_BUSY: 繁忙：负载高但仍可复用 | EN Busy: high load but still reusable
+       - AGENT_STATE_OVERLOADED: 过载：不再分配新任务 | EN Overloaded: no new tasks are assigned
+       - AGENT_STATE_UNREACHABLE: 不可达：健康检查连续失败 | EN Unreachable: health checks keep failing
+    title: |-
+      Agent 状态枚举 | EN Agent state enumeration
+      定义压测代理（Slave）的运行状态 | EN Define the running state of stress test agent (Slave)
+  v1BlockedSlave:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 节点 ID | EN slave id
+      blocked_at:
+        type: string
+        format: date-time
+        title: 拉黑时间 | EN blocked at
+    title: BlockedSlave 被强制下线的节点 | EN A slave that was force-removed and is blocked
+      from re-registering
+  v1CreateFolderRequest:
+    type: object
+    properties:
+      parent_id:
+        type: string
+        title: 父目录，空表示根 | [EN] parent id, empty for root
+      name:
+        type: string
+        title: 目录名 | [EN] folder name
+    title: |-
+      CreateFolderRequest 新建目录
+      [EN] Create folder request
+  v1CreateFolderResponse:
+    type: object
+    properties:
+      folder:
+        $ref: '#/definitions/v1Folder'
+        title: 新目录 | [EN] the created folder
+    title: |-
+      CreateFolderResponse 新建结果
+      [EN] Create folder response
+  v1CreateTaskRequest:
+    type: object
+    properties:
+      config_file:
+        type: string
+        title: |-
+          config_file 是 YAML 内容或路径，与旧接口一致
+          [EN] config_file is YAML content or a path, same as the previous endpoint
+    title: |-
+      CreateTaskRequest 创建任务
+      [EN] Create task request
+  v1CreateTaskResponse:
+    type: object
+    properties:
+      task_id:
+        type: string
+        title: 新任务 ID | [EN] new task id
+      message:
+        type: string
+        title: 下一步提示 | [EN] next step hint
+    title: |-
+      CreateTaskResponse 创建结果
+      [EN] Create task response
+  v1DeleteEnvironmentResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      DeleteEnvironmentResponse 删除结果
+      [EN] Delete environment response
+  v1DeleteFolderResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      DeleteFolderResponse 删除结果
+      [EN] Delete folder response
+  v1DeleteSecretResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      DeleteSecretResponse 删除结果
+      [EN] Delete secret response
+  v1DrainSlaveResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      DrainSlaveResponse 驱逐结果
+      [EN] Drain result
+  v1EnvironmentConfig:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 环境名，用例里通过 environment 引用 | [EN] environment name
+      description:
+        type: string
+        title: 说明 | [EN] description
+      host:
+        type: string
+        title: 基础地址 | [EN] base host
+      headers:
+        type: object
+        additionalProperties:
+          type: string
+        title: 公共请求头 | [EN] common request headers
+      variables:
+        type: object
+        additionalProperties:
+          type: string
+        title: 环境变量 | [EN] environment variables
+      secrets:
+        type: object
+        additionalProperties:
+          type: string
+        title: 变量名 → 凭证库键 | [EN] variable name to vault key mapping
+      updated_at:
+        type: string
+        format: date-time
+        title: 更新时间 | [EN] updated at
+    title: |-
+      EnvironmentConfig 一个全局环境配置
+      [EN] One global environment setting
+  v1EvictSlaveResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+      running_tasks:
+        type: integer
+        format: int32
+        title: 下线时该节点正在跑的任务数 | [EN] tasks that were running on the slave
+    title: |-
+      EvictSlaveResponse 强制下线结果
+      [EN] Evict result
+  v1Folder:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 目录 ID | [EN] folder id
+      parent_id:
+        type: string
+        title: 父目录，空表示根 | [EN] parent id, empty for root
+      name:
+        type: string
+        title: 名称 | [EN] name
+      path:
+        type: string
+        title: 物化路径 | [EN] materialised path
+      level:
+        type: integer
+        format: int32
+        title: 层级，根为 1 | [EN] level, root is 1
+      sort:
+        type: integer
+        format: int32
+        title: 同级排序 | [EN] sibling order
+      system:
+        type: boolean
+        title: 是否系统目录 | [EN] whether it is a system folder
+      plan_count:
+        type: integer
+        format: int32
+        title: 直接挂在本目录的计划数 | [EN] plans directly in this folder
+      child_count:
+        type: integer
+        format: int32
+        title: 子目录数 | [EN] child folders
+      total_count:
+        type: integer
+        format: int32
+        title: 含子目录的计划总数 | [EN] plans including sub-folders
+      created_at:
+        type: string
+        format: date-time
+        title: 创建时间 | [EN] created at
+      updated_at:
+        type: string
+        format: date-time
+        title: 更新时间 | [EN] updated at
+    description: |-
+      邻接表结构：parent_id 为空表示根目录，path 是物化路径（如「回归/每日」）。
+      三个计数由 master 算好，页面不用自己遍历子树。
+
+      [EN] A folder node. parent_id empty means root and path is the materialised path (e.g. 回归/每日).
+      [EN] The three counters are computed by master so pages never walk the subtree themselves.
+    title: Folder 目录节点
+  v1GetHealthResponse:
+    type: object
+    properties:
+      status:
+        type: string
+        title: ok 表示 master 可用 | [EN] ok means master is reachable
+      slaves:
+        type: integer
+        format: int32
+        title: 当前节点数 | [EN] current slave count
+      time:
+        type: string
+        format: date-time
+        title: 服务器时间 | [EN] server time
+    title: |-
+      GetHealthResponse 健康检查响应
+      [EN] Health probe response
+  v1GetNotifyResponse:
+    type: object
+    properties:
+      settings:
+        $ref: '#/definitions/v1NotifySettings'
+        title: 渠道配置 | [EN] channel settings
+      deliveries:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1NotifyDelivery'
+        title: 最近投递，最新在前 | [EN] recent deliveries, newest first
+      preview:
+        $ref: '#/definitions/v1NotifyPreview'
+        title: 示例消息 | [EN] sample message
+      config_path:
+        type: string
+        title: 配置存储位置 | [EN] where the settings live
+      max_channels:
+        type: integer
+        format: int32
+        title: 渠道数上限 | [EN] channel limit
+    title: |-
+      GetNotifyResponse 通知配置
+      [EN] Notification settings
+  v1GetRealtimeStatsResponse:
+    type: object
+    properties:
+      realtime:
+        $ref: '#/definitions/v1RealtimePayload'
+        title: 实时统计 | [EN] realtime statistics
+    title: |-
+      GetRealtimeStatsResponse 聚合实时统计
+      [EN] Aggregated realtime statistics
+  v1GetRunResponse:
+    type: object
+    properties:
+      run:
+        $ref: '#/definitions/v1RunRecord'
+        title: 运行详情 | [EN] run detail
+    title: |-
+      GetRunResponse 单轮运行响应
+      [EN] Single run response
+  v1GetSlaveHistoryResponse:
+    type: object
+    properties:
+      slave_id:
+        type: string
+        title: 节点 ID | [EN] slave id
+      points:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1ResourceUsage'
+        title: 采样点，按时间递增 | [EN] samples in ascending time order
+    title: |-
+      GetSlaveHistoryResponse 节点资源历史
+      [EN] Slave resource history
+  v1GetSlaveResponse:
+    type: object
+    properties:
+      slave:
+        $ref: '#/definitions/v1SlaveInfo'
+        title: 节点信息 | [EN] slave detail
+    title: |-
+      GetSlaveResponse 单节点响应
+      [EN] Single slave response
+  v1GetTaskReportResponse:
+    type: object
+    properties:
+      task_id:
+        type: string
+        title: 任务 ID | [EN] task id
+      state:
+        $ref: '#/definitions/v1TaskState'
+        title: 任务状态 | [EN] task state
+      report_url:
+        type: string
+        title: 报告地址 | [EN] report url
+      generated_at:
+        type: string
+        format: date-time
+        title: 生成时间 | [EN] generated at
+      summary:
+        $ref: '#/definitions/v1RunSummary'
+        title: 结果摘要 | [EN] outcome summary
+      artifacts:
+        type: object
+        additionalProperties:
+          type: string
+        title: 产物地址（html/json/junit/manifest） | [EN] artifact locations
+    title: |-
+      GetTaskReportResponse 任务报告
+      [EN] Task report
+  v1GetTaskResponse:
+    type: object
+    properties:
+      task:
+        $ref: '#/definitions/v1Task'
+        title: 任务信息 | [EN] task detail
+    title: |-
+      GetTaskResponse 单任务响应
+      [EN] Single task response
+  v1ListEnvironmentsResponse:
+    type: object
+    properties:
+      environments:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1EnvironmentConfig'
+        title: 环境配置 | [EN] environment settings
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+    title: |-
+      ListEnvironmentsResponse 环境配置列表
+      [EN] Environment settings list
+  v1ListFoldersResponse:
+    type: object
+    properties:
+      folders:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1Folder'
+        title: 平铺目录 | [EN] flat folder list
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+      database:
+        type: boolean
+        title: 是否接了 PostgreSQL | [EN] whether PostgreSQL is configured
+    title: |-
+      ListFoldersResponse 目录列表
+      [EN] Folder list
+  v1ListRunsResponse:
+    type: object
+    properties:
+      runs:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1RunRecord'
+        title: 运行记录 | [EN] run records
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+    title: |-
+      ListRunsResponse 运行历史响应
+      [EN] Run history response
+  v1ListSecretsResponse:
+    type: object
+    properties:
+      secrets:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1SecretMeta'
+        title: 凭证元数据 | [EN] secret metadata
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+    title: |-
+      ListSecretsResponse 凭证列表
+      [EN] Secret list
+  v1ListSlavesResponse:
+    type: object
+    properties:
+      slaves:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1SlaveInfo'
+        title: 节点列表 | [EN] slaves
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+      blocked:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1BlockedSlave'
+        title: 被拉黑节点 | [EN] blocked slaves
+      stats:
+        $ref: '#/definitions/v1SlaveStateCounts'
+        title: 状态计数 | [EN] state counters
+    title: |-
+      ListSlavesResponse 节点列表响应
+      [EN] Slave list response
+  v1ListTasksResponse:
+    type: object
+    properties:
+      tasks:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1Task'
+        title: 任务列表 | [EN] tasks
+      total:
+        type: integer
+        format: int32
+        title: 总数 | [EN] total count
+    title: |-
+      ListTasksResponse 任务列表响应
+      [EN] Task list response
+  v1NodeRole:
+    type: string
+    enum:
+      - NODE_ROLE_UNSPECIFIED
+      - NODE_ROLE_MASTER
+      - NODE_ROLE_SLAVE
+      - NODE_ROLE_BOTH
+    default: NODE_ROLE_UNSPECIFIED
+    description: |-
+      - NODE_ROLE_UNSPECIFIED: 未指定 | EN unspecified
+       - NODE_ROLE_MASTER: Master | EN master
+       - NODE_ROLE_SLAVE: Slave | EN slave
+       - NODE_ROLE_BOTH: 双角色 | EN both roles
+    title: |-
+      节点角色枚举 | EN Node role enumeration
+      Master 与 Slave 共用一个角色定义，节点可以同时承担两种角色 | EN One role definition shared by master and
+      slave, since a node may take both roles
+  v1NotifyChannel:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 渠道 ID | [EN] channel id
+      name:
+        type: string
+        title: 名称 | [EN] name
+      kind:
+        $ref: '#/definitions/v1NotifyKind'
+        title: 平台 | [EN] platform
+      url:
+        type: string
+        title: webhook，读接口为掩码 | [EN] webhook, masked on reads
+      "on":
+        $ref: '#/definitions/v1NotifyTrigger'
+        title: 推送时机 | [EN] when to push
+      enabled:
+        type: boolean
+        title: 是否启用 | [EN] whether it is enabled
+    description: |-
+      webhook 读接口返回掩码；保存时原样带回表示沿用已存的值。
+
+      [EN] One chatbot channel. Reads return a masked webhook; sending it back unchanged keeps the stored value.
+    title: NotifyChannel 一个群机器人渠道
+  v1NotifyDelivery:
+    type: object
+    properties:
+      id:
+        type: string
+        format: int64
+        title: 记录 ID | [EN] record id
+      at:
+        type: string
+        format: date-time
+        title: 投递时间 | [EN] delivered at
+      channel:
+        type: string
+        title: 渠道名 | [EN] channel name
+      kind:
+        $ref: '#/definitions/v1NotifyKind'
+        title: 平台 | [EN] platform
+      event:
+        $ref: '#/definitions/v1NotifyEvent'
+        title: 事件 | [EN] event
+      task_id:
+        type: string
+        title: 任务 ID | [EN] task id
+      ok:
+        type: boolean
+        title: 是否成功 | [EN] whether it succeeded
+      error:
+        type: string
+        title: 失败原因 | [EN] failure reason
+      latency_ms:
+        type: string
+        format: int64
+        title: 耗时（毫秒） | [EN] latency in milliseconds
+      title:
+        type: string
+        title: 消息标题 | [EN] message title
+    title: |-
+      NotifyDelivery 一次投递记录
+      [EN] One delivery record
+  v1NotifyEvent:
+    type: string
+    enum:
+      - NOTIFY_EVENT_UNSPECIFIED
+      - NOTIFY_EVENT_TASK_COMPLETED
+      - NOTIFY_EVENT_TASK_FAILED
+      - NOTIFY_EVENT_TASK_STOPPED
+      - NOTIFY_EVENT_TEST
+    default: NOTIFY_EVENT_UNSPECIFIED
+    description: |-
+      - NOTIFY_EVENT_UNSPECIFIED: 未设置 | [EN] unset
+       - NOTIFY_EVENT_TASK_COMPLETED: 任务完成 | [EN] task completed
+       - NOTIFY_EVENT_TASK_FAILED: 任务失败 | [EN] task failed
+       - NOTIFY_EVENT_TASK_STOPPED: 任务停止 | [EN] task stopped
+       - NOTIFY_EVENT_TEST: 测试消息 | [EN] test message
+    title: |-
+      NotifyEvent 投递事件
+      [EN] Delivery event
+  v1NotifyKind:
+    type: string
+    enum:
+      - NOTIFY_KIND_UNSPECIFIED
+      - NOTIFY_KIND_DINGTALK
+      - NOTIFY_KIND_WECOM
+    default: NOTIFY_KIND_UNSPECIFIED
+    description: |-
+      - NOTIFY_KIND_UNSPECIFIED: 未设置 | [EN] unset
+       - NOTIFY_KIND_DINGTALK: 钉钉 | [EN] DingTalk
+       - NOTIFY_KIND_WECOM: 企业微信 | [EN] WeCom
+    title: |-
+      NotifyKind 群机器人平台
+      [EN] Chatbot platform
+  v1NotifyPreview:
+    type: object
+    properties:
+      title:
+        type: string
+        title: 标题 | [EN] title
+      markdown:
+        type: string
+        title: 正文 | [EN] markdown body
+    title: |-
+      NotifyPreview 模板生成的示例消息
+      [EN] Sample message rendered from the template
+  v1NotifySettings:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        title: 总开关 | [EN] master switch
+      channels:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1NotifyChannel'
+        title: 渠道列表 | [EN] channels
+      updated_at:
+        type: string
+        format: date-time
+        title: 保存时间 | [EN] last saved at
+    title: |-
+      NotifySettings 通知总配置
+      [EN] Notification settings
+  v1NotifyTrigger:
+    type: string
+    enum:
+      - NOTIFY_TRIGGER_UNSPECIFIED
+      - NOTIFY_TRIGGER_ALWAYS
+      - NOTIFY_TRIGGER_FAILURE
+    default: NOTIFY_TRIGGER_UNSPECIFIED
+    description: |-
+      - NOTIFY_TRIGGER_UNSPECIFIED: 未设置 | [EN] unset
+       - NOTIFY_TRIGGER_ALWAYS: 每轮结束都推送 | [EN] push after every run
+       - NOTIFY_TRIGGER_FAILURE: 仅失败时推送 | [EN] push only on failure
+    title: |-
+      NotifyTrigger 推送时机
+      [EN] When to push
+  v1RealtimePayload:
+    type: object
+    properties:
+      total_requests:
+        type: string
+        format: int64
+        title: 总请求数 | EN total requests
+      success_requests:
+        type: string
+        format: int64
+        title: 成功数 | EN successful requests
+      failed_requests:
+        type: string
+        format: int64
+        title: 失败数 | EN failed requests
+      success_rate:
+        type: number
+        format: double
+        title: 成功率 | EN success rate
+      qps:
+        type: number
+        format: double
+        title: QPS | EN qps
+      avg_latency:
+        type: number
+        format: double
+        title: 平均耗时 | EN average latency
+      min_latency:
+        type: number
+        format: double
+        title: 最小耗时 | EN minimum latency
+      max_latency:
+        type: number
+        format: double
+        title: 最大耗时 | EN maximum latency
+      p50_latency:
+        type: number
+        format: double
+        title: P50 | EN P50
+      p90_latency:
+        type: number
+        format: double
+        title: P90 | EN P90
+      p95_latency:
+        type: number
+        format: double
+        title: P95 | EN P95
+      p99_latency:
+        type: number
+        format: double
+        title: P99 | EN P99
+      status_codes:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 状态码分布 | EN status code distribution
+      errors:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 错误归类 | EN error distribution
+      api_stats:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1APIStatsData'
+        title: 按 API 聚合 | EN per-api statistics
+      total_agents:
+        type: integer
+        format: int32
+        title: 参与节点数 | EN agents involved
+      slave_id:
+        type: string
+        title: 单节点视图的节点 ID | EN slave id of the per-node view
+      task_id:
+        type: string
+        title: 任务 ID | EN task id
+      elapsed_seconds:
+        type: string
+        format: int64
+        title: 已用时长 | EN elapsed seconds
+      is_completed:
+        type: boolean
+        title: 是否已完成 | EN whether the task completed
+      is_stopped:
+        type: boolean
+        title: 是否已停止 | EN whether the task was stopped
+      is_paused:
+        type: boolean
+        title: 是否暂停（Master 不支持） | EN paused flag, unsupported on master
+      timeseries:
+        $ref: '#/definitions/v1TimeSeriesData'
+        title: 秒级趋势 | EN per-second trend
+      by_slave:
+        type: object
+        additionalProperties:
+          $ref: '#/definitions/v1SlaveStats'
+        title: 按节点拆分 | EN per-slave breakdown
+    title: RealtimePayload 聚合视图（report.js 直接消费的裸字段） | EN Aggregated view whose bare
+      fields report.js consumes
+  v1ResourceUsage:
+    type: object
+    properties:
+      cpu_percent:
+        type: number
+        format: double
+        title: CPU 使用率 0-100 | EN CPU usage 0-100
+      memory_percent:
+        type: number
+        format: double
+        title: 内存使用率 0-100 | EN memory usage 0-100
+      memory_used:
+        type: string
+        format: int64
+        title: 已用内存（字节） | EN memory used in bytes
+      memory_total:
+        type: string
+        format: int64
+        title: 总内存（字节） | EN total memory in bytes
+      active_tasks:
+        type: integer
+        format: int32
+        title: 活跃任务数 | EN active tasks
+      queued_tasks:
+        type: integer
+        format: int32
+        title: 排队任务数 | EN queued tasks
+      load_average:
+        type: number
+        format: double
+        title: 系统负载 | EN system load average
+      network_in_mbps:
+        type: number
+        format: double
+        title: 入流量（Mbps） | EN inbound traffic in Mbps
+      network_out_mbps:
+        type: number
+        format: double
+        title: 出流量（Mbps） | EN outbound traffic in Mbps
+      disk_io_util:
+        type: number
+        format: double
+        title: 磁盘 IO 使用率 0-100 | EN disk IO utilisation 0-100
+      timestamp:
+        type: string
+        format: date-time
+        title: 采集时间 | EN sample time
+    title: ResourceUsage 单节点资源采样 | EN Resource sample of one slave
+  v1RestoreSlaveResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      RestoreSlaveResponse 解除拉黑结果
+      [EN] Unblock result
+  v1RetryTaskResponse:
+    type: object
+    properties:
+      original_task_id:
+        type: string
+        title: 原任务 ID | [EN] original task id
+      new_task_id:
+        type: string
+        title: 新任务 ID | [EN] new task id
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+      state:
+        $ref: '#/definitions/v1TaskState'
+        title: 新任务状态（恒为待执行） | [EN] new task state, always pending
+    title: |-
+      RetryTaskResponse 重试结果
+      [EN] Retry response
+  v1RunRecord:
+    type: object
+    properties:
+      task_id:
+        type: string
+        title: 任务 ID，同时是 run_id | EN task id, also the run id
+      state:
+        $ref: '#/definitions/v1TaskState'
+        title: 任务状态 | EN task state
+      protocol:
+        type: string
+        title: 协议 | EN protocol
+      target:
+        type: string
+        title: 目标地址 | EN target address
+      concurrency:
+        type: integer
+        format: int32
+        title: 并发 | EN concurrency
+      spec_hash:
+        type: string
+        title: 配置指纹 | EN spec hash
+      case_id:
+        type: string
+        title: 来源用例 | EN source case id
+      case_name:
+        type: string
+        title: 来源用例名 | EN source case name
+      created_at:
+        type: string
+        format: date-time
+        title: 建档时间 | EN created at
+      started_at:
+        type: string
+        format: date-time
+        title: 开始时间 | EN started at
+      completed_at:
+        type: string
+        format: date-time
+        title: 结束时间 | EN completed at
+      generated_at:
+        type: string
+        format: date-time
+        title: 报告生成时间 | EN report generated at
+      artifact_dir:
+        type: string
+        title: 产物目录 | EN artifact directory
+      report_url:
+        type: string
+        title: 报告地址 | EN report url
+      summary:
+        $ref: '#/definitions/v1RunSummary'
+        title: 结果摘要 | EN outcome summary
+      slaves:
+        type: array
+        items:
+          type: string
+        title: 参与的节点 | EN participating slaves
+    title: RunRecord 一轮压测的元数据与产物位置 | EN Metadata and artifact location of one run
+  v1RunSummary:
+    type: object
+    properties:
+      total_requests:
+        type: string
+        format: int64
+        title: 总请求数 | EN total requests
+      success_requests:
+        type: string
+        format: int64
+        title: 成功数 | EN successful requests
+      failed_requests:
+        type: string
+        format: int64
+        title: 失败数 | EN failed requests
+      success_rate:
+        type: number
+        format: double
+        title: 成功率 | EN success rate
+      qps:
+        type: number
+        format: double
+        title: QPS | EN queries per second
+      p50_ms:
+        type: number
+        format: double
+        title: P50（毫秒） | EN P50 in milliseconds
+      p95_ms:
+        type: number
+        format: double
+        title: P95（毫秒） | EN P95 in milliseconds
+      p99_ms:
+        type: number
+        format: double
+        title: P99（毫秒） | EN P99 in milliseconds
+      thresholds:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1ThresholdResult'
+        title: 达标线明细 | EN threshold details
+      passed:
+        type: boolean
+        title: 是否全部通过 | EN whether every threshold passed
+    title: RunSummary 一轮压测的结果摘要 | EN Outcome summary of one run
+  v1SaveEnvironmentResponse:
+    type: object
+    properties:
+      environment:
+        $ref: '#/definitions/v1EnvironmentConfig'
+        title: 保存后的环境配置 | [EN] saved environment setting
+    title: |-
+      SaveEnvironmentResponse 保存结果
+      [EN] Save environment response
+  v1SaveNotifyRequest:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        title: 总开关 | [EN] master switch
+      channels:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1NotifyChannel'
+        title: 渠道列表 | [EN] channels
+    title: |-
+      SaveNotifyRequest 保存通知配置
+      [EN] Save notification settings
+  v1SaveNotifyResponse:
+    type: object
+    properties:
+      settings:
+        $ref: '#/definitions/v1NotifySettings'
+        title: 保存后的配置（webhook 掩码） | [EN] saved settings with masked webhooks
+    title: |-
+      SaveNotifyResponse 保存结果
+      [EN] Save notification settings response
+  v1SecretMeta:
+    type: object
+    properties:
+      key:
+        type: string
+        title: 名称，环境变量风格 | [EN] name in environment-variable style
+      description:
+        type: string
+        title: 说明 | [EN] description
+      updated_at:
+        type: string
+        format: date-time
+        title: 更新时间 | [EN] updated at
+      has_value:
+        type: boolean
+        title: 是否已配置值 | [EN] whether a value is stored
+    title: |-
+      SecretMeta 凭证元数据（不含明文）
+      [EN] Secret metadata without the plaintext
+  v1SetSecretResponse:
+    type: object
+    properties:
+      secret:
+        $ref: '#/definitions/v1SecretMeta'
+        title: 凭证元数据 | [EN] secret metadata
+    title: |-
+      SetSecretResponse 写入结果
+      [EN] Write secret response
+  v1SlaveInfo:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 节点 ID | EN slave id
+      hostname:
+        type: string
+        title: 主机名 | EN hostname
+      ip:
+        type: string
+        title: 地址 | EN ip address
+      grpc_port:
+        type: integer
+        format: int32
+        title: gRPC 端口 | EN gRPC port
+      realtime_port:
+        type: integer
+        format: int32
+        title: 实时报告端口 | EN realtime report port
+      cpu_cores:
+        type: integer
+        format: int32
+        title: CPU 核数 | EN cpu cores
+      memory:
+        type: string
+        format: int64
+        title: 内存容量 | EN memory size
+      version:
+        type: string
+        title: 版本号 | EN binary version
+      region:
+        type: string
+        title: 区域 | EN region
+      labels:
+        type: object
+        additionalProperties:
+          type: string
+        title: 自定义标签 | EN custom labels
+      state:
+        $ref: '#/definitions/v1AgentState'
+        title: 节点状态 | EN slave state
+      current_task_id:
+        type: string
+        title: 当前任务 | EN current task id
+      last_heartbeat:
+        type: string
+        format: date-time
+        title: 最后心跳 | EN last heartbeat
+      registered_at:
+        type: string
+        format: date-time
+        title: 注册时间 | EN registration time
+      total_requests:
+        type: string
+        format: int64
+        title: 累计请求数 | EN total requests
+      current_load:
+        type: number
+        format: double
+        title: 当前负载 0-1 | EN current load 0-1
+      health_check_fail:
+        type: integer
+        format: int32
+        title: 健康检查失败次数 | EN failed health checks
+      resource_usage:
+        $ref: '#/definitions/v1ResourceUsage'
+        title: 最近一次资源采样 | EN latest resource sample
+      role:
+        $ref: '#/definitions/v1NodeRole'
+        title: 节点角色 | EN node role
+      can_reuse:
+        type: boolean
+        title: 忙时是否可复用 | EN reusable while busy
+      running_tasks:
+        type: array
+        items:
+          type: string
+        title: 运行中任务 | EN running task ids
+      max_concurrency:
+        type: integer
+        format: int32
+        title: 最大并发任务数 | EN max concurrent tasks
+      draining:
+        type: boolean
+        title: 是否已被驱逐 | EN whether the slave is drained
+      draining_at:
+        type: string
+        format: date-time
+        title: 驱逐时间 | EN drain time
+    title: SlaveInfo 执行节点 | EN An execution node
+  v1SlaveStateCounts:
+    type: object
+    properties:
+      idle:
+        type: integer
+        format: int32
+        title: 空闲 | [EN] idle
+      running:
+        type: integer
+        format: int32
+        title: 运行中（含繁忙/过载） | [EN] running, including busy and overloaded
+      offline:
+        type: integer
+        format: int32
+        title: 离线（含不可达） | [EN] offline, including unreachable
+      error:
+        type: integer
+        format: int32
+        title: 错误 | [EN] error
+      online:
+        type: integer
+        format: int32
+        title: 在线合计 = 空闲 + 运行中 | [EN] online total = idle + running
+    description: |-
+      用字段而不是 map：键固定这五个，前端拿到的就是类型化字段，
+      不用再记住 map 里到底有哪几个 key。
+
+      [EN] Slave state counters. Explicit fields instead of a map: the set is fixed, so the frontend gets typed
+      [EN] fields and never has to remember which keys exist.
+    title: SlaveStateCounts 节点状态计数
+  v1SlaveStats:
+    type: object
+    properties:
+      task_id:
+        type: string
+        title: 任务 ID | EN task id
+      slave_id:
+        type: string
+        title: 节点 ID | EN slave id
+      total_requests:
+        type: string
+        format: int64
+        title: 总请求数 | EN total requests
+      success_requests:
+        type: string
+        format: int64
+        title: 成功数 | EN successful requests
+      failed_requests:
+        type: string
+        format: int64
+        title: 失败数 | EN failed requests
+      success_rate:
+        type: number
+        format: double
+        title: 成功率 | EN success rate
+      avg_latency:
+        type: number
+        format: double
+        title: 平均耗时 | EN average latency
+      min_latency:
+        type: number
+        format: double
+        title: 最小耗时 | EN minimum latency
+      max_latency:
+        type: number
+        format: double
+        title: 最大耗时 | EN maximum latency
+      p50_latency:
+        type: number
+        format: double
+        title: P50 | EN P50
+      p95_latency:
+        type: number
+        format: double
+        title: P95 | EN P95
+      p90_latency:
+        type: number
+        format: double
+        title: P90 | EN P90
+      p99_latency:
+        type: number
+        format: double
+        title: P99 | EN P99
+      qps:
+        type: number
+        format: double
+        title: QPS | EN qps
+      total_qps:
+        type: number
+        format: double
+        title: 聚合 QPS | EN aggregated qps
+      status_codes:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 状态码分布 | EN status code distribution
+      error_types:
+        type: object
+        additionalProperties:
+          type: string
+          format: int64
+        title: 错误归类 | EN error distribution
+      api_stats:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1APIStatsData'
+        title: 按 API 聚合 | EN per-api statistics
+    title: SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report
+      window
+  v1StartTaskResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      StartTaskResponse 启动结果
+      [EN] Start task response
+  v1StopTaskResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      StopTaskResponse 停止结果
+      [EN] Stop task response
+  v1Task:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 任务 ID | EN task id
+      protocol:
+        type: string
+        title: 协议 | EN protocol
+      target:
+        type: string
+        title: 目标地址 | EN target address
+      total_workers:
+        type: integer
+        format: int32
+        title: 总并发 | EN total workers
+      duration:
+        type: integer
+        format: int32
+        title: 持续时长（秒） | EN duration in seconds
+      ramp_up:
+        type: integer
+        format: int32
+        title: 加压时长（秒） | EN ramp-up in seconds
+      config_data:
+        type: string
+        format: byte
+        title: 原始配置（JSON 里是 base64） | EN raw config, base64 in JSON
+      report_interval:
+        type: integer
+        format: int32
+        title: 上报间隔（秒） | EN report interval in seconds
+      state:
+        $ref: '#/definitions/v1TaskState'
+        title: 任务状态 | EN task state
+      assigned_slaves:
+        type: array
+        items:
+          type: string
+        title: 分配到的节点 | EN assigned slaves
+      created_at:
+        type: string
+        format: date-time
+        title: 创建时间 | EN created at
+      started_at:
+        type: string
+        format: date-time
+        title: 开始时间 | EN started at
+      completed_at:
+        type: string
+        format: date-time
+        title: 结束时间 | EN completed at
+      metadata:
+        type: object
+        additionalProperties:
+          type: string
+        title: 元数据 | EN metadata
+    title: Task 任务定义 | EN A task definition
+  v1TaskEvent:
+    type: object
+    properties:
+      seq:
+        type: string
+        format: int64
+        title: 事件序号 | EN event sequence
+      task_id:
+        type: string
+        title: 任务 ID | EN task id
+      state:
+        $ref: '#/definitions/v1TaskState'
+        title: 新状态 | EN new state
+      previous_state:
+        $ref: '#/definitions/v1TaskState'
+        title: 旧状态 | EN previous state
+      protocol:
+        type: string
+        title: 协议 | EN protocol
+      target:
+        type: string
+        title: 目标地址 | EN target address
+      at:
+        type: string
+        format: date-time
+        title: 事件时间 | EN event time
+    title: TaskEvent 任务进入终态时的一次事件 | EN Emitted once when a task reaches a terminal
+      state
+  v1TaskState:
+    type: string
+    enum:
+      - TASK_STATE_UNSPECIFIED
+      - TASK_STATE_PENDING
+      - TASK_STATE_RUNNING
+      - TASK_STATE_COMPLETED
+      - TASK_STATE_FAILED
+      - TASK_STATE_STOPPED
+    default: TASK_STATE_UNSPECIFIED
+    description: |-
+      - TASK_STATE_UNSPECIFIED: 未指定状态 | EN Unspecified state
+       - TASK_STATE_PENDING: 待执行：任务已下发，等待代理开始执行 | EN Pending: Task has been issued, waiting for agent to start execution
+       - TASK_STATE_RUNNING: 运行中：任务正在执行 | EN Running: Task is being executed
+       - TASK_STATE_COMPLETED: 已完成：任务正常执行完毕 | EN Completed: Task finished execution normally
+       - TASK_STATE_FAILED: 执行失败：任务执行过程中出错 | EN Failed: Task encountered an error during execution
+       - TASK_STATE_STOPPED: 已停止：任务被手动停止 | EN Stopped: Task was manually stopped
+    title: |-
+      任务状态枚举 | EN Task state enumeration
+      定义压测任务的生命周期状态 | EN Define the lifecycle state of stress test tasks
+  v1TestNotifyRequest:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 已保存渠道的 ID | [EN] id of a saved channel
+      channel:
+        $ref: '#/definitions/v1NotifyChannel'
+        title: 未保存的渠道定义 | [EN] unsaved channel definition
+    title: |-
+      TestNotifyRequest 测试发送
+      [EN] Test delivery request
+  v1TestNotifyResponse:
+    type: object
+    properties:
+      delivery:
+        $ref: '#/definitions/v1NotifyDelivery'
+        title: 本次投递记录 | [EN] this delivery record
+    title: |-
+      TestNotifyResponse 测试结果
+      [EN] Test delivery response
+  v1ThresholdResult:
+    type: object
+    properties:
+      metric:
+        type: string
+        title: 指标名 | EN metric name
+      condition:
+        type: string
+        title: 表达式 | EN condition expression
+      actual:
+        type: number
+        format: double
+        title: 实际值 | EN actual value
+      passed:
+        type: boolean
+        title: 是否通过 | EN whether it passed
+    title: ThresholdResult 达标线结果 | EN Result of one threshold
+  v1TimeSeriesData:
+    type: object
+    properties:
+      interval_sec:
+        type: string
+        format: int64
+        title: 采样窗口秒数 | EN sampling window in seconds
+      points:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1TimeSeriesPoint'
+        title: 采样点 | EN samples
+    title: TimeSeriesData 趋势序列 | EN A trend series
+  v1TimeSeriesPoint:
+    type: object
+    properties:
+      t:
+        type: string
+        format: int64
+        title: 窗口起点（Unix 秒） | EN window start in unix seconds
+      req:
+        type: string
+        format: uint64
+        title: 窗口内请求数 | EN requests in the window
+      err:
+        type: string
+        format: uint64
+        title: 窗口内失败数 | EN failures in the window
+      qps:
+        type: number
+        format: double
+        title: 窗口内 QPS | EN qps in the window
+      avg:
+        type: number
+        format: double
+        title: 平均耗时（毫秒） | EN average latency in ms
+      p50:
+        type: number
+        format: double
+        title: P50（毫秒） | EN P50 in ms
+      p95:
+        type: number
+        format: double
+        title: P95（毫秒） | EN P95 in ms
+      p99:
+        type: number
+        format: double
+        title: P99（毫秒） | EN P99 in ms
+    title: TimeSeriesPoint 秒级趋势采样点 | EN One sample of the per-second trend
+  v1UndrainSlaveResponse:
+    type: object
+    properties:
+      message:
+        type: string
+        title: 处理结果 | [EN] result message
+    title: |-
+      UndrainSlaveResponse 取消驱逐结果
+      [EN] Undrain result
+  v1UpdateFolderResponse:
+    type: object
+    properties:
+      folder:
+        $ref: '#/definitions/v1Folder'
+        title: 更新后的目录 | [EN] the updated folder
+    title: |-
+      UpdateFolderResponse 更新结果
+      [EN] Update folder response
+  v1WatchConsoleResponse:
+    type: object
+    properties:
+      realtime:
+        $ref: '#/definitions/v1RealtimePayload'
+        title: 实时统计 | [EN] realtime statistics
+      slaves:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1SlaveInfo'
+        title: 节点列表 | [EN] slave list
+      slave_stats:
+        $ref: '#/definitions/v1SlaveStateCounts'
+        title: 节点状态计数 | [EN] slave state counters
+      blocked:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1BlockedSlave'
+        title: 被拉黑节点 | [EN] blocked slaves
+      tasks:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1Task'
+        title: 任务列表 | [EN] task list
+      runs:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1RunRecord'
+        title: 运行历史 | [EN] run history
+      slave:
+        $ref: '#/definitions/v1SlaveInfo'
+        title: 单节点视图的节点 | [EN] slave of the per-node view
+      history:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1ResourceUsage'
+        title: 单节点资源采样 | [EN] resource history of that slave
+      task:
+        $ref: '#/definitions/v1Task'
+        title: 单任务视图的任务 | [EN] task of the per-task view
+      events:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1TaskEvent'
+        title: 终态事件 | [EN] terminal state events
+      server_time:
+        type: string
+        format: int64
+        title: 服务器时间（Unix 秒） | [EN] server time in unix seconds
+    description: |-
+      帧里的数据模型全部来自 stress.v1：master 内存里就是这些消息，
+      这一层只负责把它们按连接拼成一帧，不再维护第二套结构。
+
+      [EN] One console snapshot frame. Every model comes from stress.v1: master keeps those messages
+      [EN] in memory and this layer only assembles them per connection, never a second copy.
+    title: WatchConsoleResponse 一帧控制台快照

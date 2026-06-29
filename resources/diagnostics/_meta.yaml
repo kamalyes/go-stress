@@ -1,0 +1,11 @@
+category: diagnostics
+description: 常见压测异常诊断清单：先看现象，再按证据定位
+tags:
+  - diagnostic
+  - troubleshooting
+files:
+  - name: slow-tail.md
+    description: p99 长尾排查：只有少数请求慢时按此清单定位
+  - name: high-error-rate.md
+    description: 错误率高排查：按状态码分布区分限流、下游超时与连接打满
+usage: 结合报告里的错误 TopN 与状态码分布读取对应清单，逐条验证并给出结论

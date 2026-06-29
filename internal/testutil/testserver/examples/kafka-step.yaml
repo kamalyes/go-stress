@@ -1,0 +1,29 @@
+# go-stress Kafka 灌压：阶梯控速（IN-01）
+# 每档整段保持目标速率（mode: step），逐档加压找消费端稳态拐点
+protocol: kafka
+concurrency: 100
+timeout: 10s
+
+# 单接口模式：目标 topic、分区键模板与消息值（body）
+topic: stream.facts.direct
+# 同 key 稳定落同一分区，模拟 2000 个虚拟联系人
+key: "acct-{{randomInt 1 2000}}|chat-{{randomInt 1 2000}}"
+body: '{"id":"{{randomUUID}}","platform":"PLATFORM_WHATSAPP","text":"hello {{seq}}"}'
+headers:
+  X-Trace: "{{randomUUID}}"
+
+advanced:
+  disable_realtime: true
+  stages:
+    - {duration: 30s, target_qps: 200, mode: step}
+    - {duration: 30s, target_qps: 500, mode: step}
+    - {duration: 30s, target_qps: 1000, mode: step}
+    - {duration: 30s, target_qps: 2000, mode: step}
+
+kafka:
+  brokers: [127.0.0.1:9092]
+  acks: all
+  idempotent: true
+  compression: snappy
+  # 白名单护栏：只允许发往目标 topic，防止误灌
+  allowed_topics: [stream.facts.direct]

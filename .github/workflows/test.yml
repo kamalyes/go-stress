@@ -7,22 +7,59 @@ on:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      # CI 配置自身的变更也要跑一遍：否则改了 workflow 却无法验证，
+      # 只能靠下一个人推代码时才发现写错了
+      - ".github/workflows/**"
+      - ".golangci.yml"
   pull_request:
     branches: [ master, develop ]
     paths:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - ".github/workflows/**"
+      - ".golangci.yml"
+  workflow_dispatch:
 
 jobs:
+  # 分层与静态检查门禁：只在 ubuntu 跑一次，避免三平台重复执行
+  Lint:
+    name: 🧹 Lint & Boundary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache: true
+
+      - name: Boundary Check
+        run: go test ./internal/server/service -run '^Test(LowerLayers|Distributed|ServerImports|PkgImports)' -count=1 -v
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+
+  # macOS 托管 runner 经常长时间排队，之前多次出现
+  # "not acquired by Runner of type hosted" 导致整条 Test 工作流被判失败。
+  # 默认只在 ubuntu/windows 上跑完整 race 测试，macOS 完整测试改为手动触发；
+  # darwin 的编译回归由下面 ubuntu 上的 Cross Build 兜底，保证每次 push 都能覆盖。
+  # [EN] macOS hosted runners are frequently unavailable and used to cancel the whole workflow.
+  # Full macOS tests are manual now; darwin buildability stays covered by Cross Build on ubuntu.
   Build:
     strategy:
+      fail-fast: false
       matrix:
-        # go.mod 要求 go 1.26.0，低于它的版本无法直接构建：
-        # 原先写 [1.21.x, 1.22.x] 时每个任务都在偷偷下载 1.26 工具链再编，
-        # 矩阵声称测了 1.21/1.22，实际跑的全是 1.26
-        go-version: [1.26.x]
-        platform: [ubuntu-latest, windows-latest, macos-latest, macos-14]
+        # go.mod 要求 go 1.27.0，低于它的版本无法直接构建：
+        # 原先写 [1.21.x, 1.22.x] 时每个任务都在偷偷下载新工具链再编，
+        # 矩阵声称测了低版本，实际跑的全是高版本
+        go-version: [1.27.x]
+        platform: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Fetch Repository
@@ -39,17 +76,96 @@ jobs:
         # （invalid array length -delta * delta）；v1.13.0（x/tools v0.36.0）已验证可编
         run: go install gotest.tools/gotestsum@v1.13.0 # 指定版本
       - name: Test
-        run: gotestsum -f testname -- ./... -race -count=1 -shuffle=on
-        continue-on-error: true
+        # 只跑一次：原先两个 Test 步骤，第一个失败后第二个直接 skipped，
+        # 等于同一套用例跑两遍却只产出一次结果；coverage 合并到这里
+        run: gotestsum -f testname --jsonfile test-report.json -- ./... -race -count=1 -coverprofile=coverage.txt -covermode=atomic -shuffle=on
 
-      - name: Test
-        run: gotestsum -f testname -- ./... -race -count=1 -coverprofile=coverage.txt -covermode=atomic -shuffle=on
+      # 失败用例写成 error annotation：Actions 日志接口需要认证，
+      # 而 check-run 的 annotations 匿名可读，排查平台差异时不必再让人贴日志
+      # 用 pwsh 而不是 python：三个 runner 都预装 PowerShell，Windows 上的
+      # python 解释器与编码差异曾让这一步自己也失败
+      - name: Annotate failures
+        if: always()
         continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "test-report.json")) { exit 0 }
+          $failed = @()
+          $outputs = @{}
+          foreach ($line in Get-Content "test-report.json") {
+            try { $event = $line | ConvertFrom-Json } catch { continue }
+            if (-not $event.Test) { continue }
+            if ($event.Output) {
+              $outputs[$event.Test] = "$($outputs[$event.Test])$($event.Output)"
+            }
+            if ($event.Action -eq 'fail') { $failed += $event.Test }
+          }
+          $failed = $failed | Sort-Object -Unique
+          foreach ($name in $failed) {
+            $lines = ($outputs[$name] -split "`n" | Where-Object { $_ -ne "" } | Select-Object -Last 15)
+            $detail = $lines -join " | "
+            if ($detail.Length -gt 1200) { $detail = $detail.Substring($detail.Length - 1200) }
+            Write-Output "::error title=FAIL $name::失败用例 $name :: $detail"
+          }
+          if ($failed.Count -gt 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## 失败用例"
+            foreach ($name in $failed) {
+              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- $name :: $($outputs[$name])"
+            }
+          }
+
       - name: Upload coverage reports to Codecov
-        if: ${{ matrix.platform == 'ubuntu-latest' && matrix.go-version == '1.26.x' }}
+        if: ${{ always() && matrix.platform == 'ubuntu-latest' && matrix.go-version == '1.27.x' }}
         uses: codecov/codecov-action@v4.5.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           file: ./coverage.txt
           flags: unittests
           slug: kamalyes/go-stress
+
+  # 跨平台编译检查：ubuntu 上一次验证 darwin/linux/windows 都能编译，
+  # 不依赖稀缺的 macOS runner；也覆盖纯构建类回归（embed、平台构建标签）
+  # [EN] Cross-compile check for darwin/linux/windows on ubuntu without relying on macOS runners.
+  CrossBuild:
+    name: 🧱 Cross Build (darwin / linux / windows)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache: true
+
+      - name: Build all targets
+        run: |
+          set -e
+          for target in "darwin amd64" "darwin arm64" "linux amd64" "linux arm64" "windows amd64"; do
+            set -- $target
+            echo "==> GOOS=$1 GOARCH=$2"
+            GOOS=$1 GOARCH=$2 go build -trimpath ./cmd/go-stress
+          done
+
+  # macOS 完整测试保留为手动触发（Actions 页面 Run workflow），避免托管 runner 排队取消拖垮主干 CI
+  # [EN] Full macOS test run stays available via workflow_dispatch only.
+  BuildMacOS:
+    name: 🍎 Build & Test (macos-latest)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.27.x
+          cache: true
+
+      - name: Install gotestsum
+        run: go install gotest.tools/gotestsum@v1.13.0
+
+      - name: Test
+        run: gotestsum -f testname -- ./... -race -count=1 -shuffle=on

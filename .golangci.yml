@@ -1,0 +1,109 @@
+# golangci-lint v2 配置：分层依赖用 depguard 守卫，与 boundary_test.go 双重校验
+# [EN] golangci-lint v2 configuration; layer dependencies are guarded by depguard and boundary_test.go
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  # 默认关闭 standard 集合，只启用明确勾选的检查；errcheck 基线存在历史遗留未检查错误，留待阶段 6 清理后开启
+  # [EN] The standard set stays off and only explicitly chosen checks run; errcheck has historical unchecked errors
+  # to be cleaned up in phase 6
+  default: none
+  enable:
+    - govet
+    - ineffassign
+    - misspell
+    - staticcheck
+    - unused
+    - depguard
+  settings:
+    misspell:
+      # Mosquitto 是 MQTT broker 的名字，不是拼写错误
+      ignore-rules:
+        - mosquitto
+    depguard:
+      rules:
+        # 下层（常量/模型/仓储/外部能力/配置/夹具/领域）不反向依赖接口层、调度层与装配层
+        # [EN] Lower layers never import the API, distributed or wiring layers
+        lower:
+          files:
+            - "**/internal/constants/**"
+            - "**/internal/model/**"
+            - "**/internal/repository/**"
+            - "**/internal/infra/**"
+            - "**/internal/config/**"
+            - "**/internal/testutil/**"
+            - "**/internal/core/**"
+          deny:
+            - pkg: github.com/kamalyes/go-stress/internal/server
+              desc: 下层不依赖接口层 | lower layers must not depend on the API layer
+            - pkg: github.com/kamalyes/go-stress/internal/distributed
+              desc: 下层不依赖调度层 | lower layers must not depend on the distributed layer
+            - pkg: github.com/kamalyes/go-stress/internal/app
+              desc: 下层不依赖装配层 | lower layers must not depend on the wiring layer
+        # 调度层不依赖接口层与装配层 | [EN] The distributed layer imports neither the API nor the wiring layer
+        distributed:
+          files: ["**/internal/distributed/**"]
+          deny:
+            - pkg: github.com/kamalyes/go-stress/internal/server
+              desc: 调度层不依赖接口层 | the distributed layer must not depend on the API layer
+            - pkg: github.com/kamalyes/go-stress/internal/app
+              desc: 调度层不依赖装配层 | the distributed layer must not depend on the wiring layer
+        # 接口层不依赖装配层 | [EN] The API layer does not depend on the wiring layer
+        server:
+          files: ["**/internal/server/**"]
+          deny:
+            - pkg: github.com/kamalyes/go-stress/internal/app
+              desc: 接口层不依赖装配层 | the API layer must not depend on the wiring layer
+        # 对外 SDK 不依赖内部业务包 | [EN] The exported SDK depends on no internal business packages
+        sdk:
+          files: ["**/pkg/**"]
+          deny:
+            - pkg: github.com/kamalyes/go-stress/internal/server
+              desc: SDK 不依赖接口层 | the SDK must not depend on the API layer
+            - pkg: github.com/kamalyes/go-stress/internal/distributed
+              desc: SDK 不依赖调度层 | the SDK must not depend on the distributed layer
+            - pkg: github.com/kamalyes/go-stress/internal/app
+              desc: SDK 不依赖装配层 | the SDK must not depend on the wiring layer
+            - pkg: github.com/kamalyes/go-stress/internal/assistant
+              desc: SDK 不依赖助手业务 | the SDK must not depend on the assistant
+            - pkg: github.com/kamalyes/go-stress/internal/mcp
+              desc: SDK 不依赖 MCP 业务 | the SDK must not depend on MCP
+            - pkg: github.com/kamalyes/go-stress/internal/chat
+              desc: SDK 不依赖终端会话 | the SDK must not depend on the chat terminal
+    govet:
+      enable:
+        - printf
+        - structtag
+      disable:
+        - shadow
+        - inline
+    staticcheck:
+      # 只保留静态正确性检查（SA*）：历史代码的风格类 ST*/S*/QF* 建议与 gRPC v1alpha 反射协议 deprecated 告警不作为门禁
+      # [EN] Only static correctness checks (SA*) stay enabled; historical style suggestions (ST*/S*/QF*) and the
+      # deprecated gRPC v1alpha reflection warnings are not gates
+      checks:
+        - all
+        - -ST*
+        - -S*
+        - -QF*
+        - -SA1019
+    unused:
+      field-writes-are-uses: true
+      exported-fields-are-used: false
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - unused
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

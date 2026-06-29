@@ -1,0 +1,619 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "title": "go-stress 压测平台",
+  "uid": "go-stress-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "run_id",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "query": "label_values(go_stress_run_info, run_id)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "到达率：目标 vs 实际",
+      "description": "两条线的缺口就是「压力没打上去」，先看生成器是否成为瓶颈",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "fillOpacity": 8,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "expected {{run_id}}",
+          "expr": "go_stress_run_expected_qps{run_id=~\"$run_id\"}"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "achieved {{run_id}}",
+          "expr": "go_stress_run_qps{run_id=~\"$run_id\"}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "延迟分位",
+      "description": "p95 / p99，单位秒",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{run_id}} p{{quantile}}",
+          "expr": "go_stress_run_latency_seconds{run_id=~\"$run_id\", quantile=~\"0.95|0.99\"}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "错误率",
+      "description": "失败请求 / 总请求",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{run_id}}",
+          "expr": "sum by (run_id) (rate(go_stress_run_failed_total{run_id=~\"$run_id\"}[1m])) / clamp_min(sum by (run_id) (rate(go_stress_run_requests_total{run_id=~\"$run_id\"}[1m])), 1e-9)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "压测节点状态",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{state}}",
+          "expr": "go_stress_slaves_total"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "节点心跳延迟",
+      "description": "超过 15s 基本可判定节点失联",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{slave_id}} ({{region}})",
+          "expr": "go_stress_slave_heartbeat_age_seconds"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "任务数",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{state}}",
+          "expr": "go_stress_tasks_total"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "MCP 服务健康",
+      "description": "1 健康 / 0 异常或未启用；异常时看 go_stress_mcp_tool_calls_total{status=\"error\"} 与后端日志",
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "MCP",
+          "expr": "go_stress_mcp_up"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "MCP 已注册工具数",
+      "description": "当前 MCP 服务暴露的工具数量",
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "tools",
+          "expr": "go_stress_mcp_tools"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "MCP 工具调用速率",
+      "description": "按工具与结果拆分的 MCP 调用速率",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{tool}} {{status}}",
+          "expr": "sum by (tool,status) (rate(go_stress_mcp_tool_calls_total[1m]))"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "MCP 工具调用延迟 P95",
+      "description": "MCP 工具执行延迟 P95（秒）",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{tool}} p95",
+          "expr": "histogram_quantile(0.95, sum by (le,tool) (rate(go_stress_mcp_tool_call_duration_seconds_bucket[5m])))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "模型调用速率与错误率",
+      "description": "按模型与结果拆分；错误率突增先看模型网关与配额",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{model}} {{status}}",
+          "expr": "sum by (model,status) (rate(go_stress_llm_calls_total[1m]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{model}} 错误率",
+          "expr": "sum by (model) (rate(go_stress_llm_calls_total{status=\"error\"}[1m])) / clamp_min(sum by (model) (rate(go_stress_llm_calls_total[1m])), 1e-9)"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "模型调用延迟 P95",
+      "description": "模型响应延迟 P95（秒）",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{model}} {{role}} p95",
+          "expr": "histogram_quantile(0.95, sum by (le,model,role) (rate(go_stress_llm_call_duration_seconds_bucket[5m])))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "模型 token 用量",
+      "description": "按模型与 prompt/completion 拆分的 token 速率",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{model}} {{type}}",
+          "expr": "sum by (model,type) (rate(go_stress_llm_tokens_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "助手工具调用",
+      "description": "工具调用速率与 P95 延迟",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 41
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{tool}} {{status}}",
+          "expr": "sum by (tool,status) (rate(go_stress_assistant_tool_calls_total[1m]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{tool}} p95",
+          "expr": "histogram_quantile(0.95, sum by (le,tool) (rate(go_stress_assistant_tool_call_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "审批裁决分布",
+      "description": "allow / deny / timeout / auto_allow / auto_deny 次数",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 41
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{decision}}",
+          "expr": "sum by (decision) (increase(go_stress_assistant_approvals_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "知识检索速率与延迟",
+      "description": "混合检索调用速率、错误与 P95 延迟",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 47
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{operation}} {{status}}",
+          "expr": "sum by (operation,status) (rate(go_stress_knowledge_retrieval_total[1m]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "{{operation}} p95",
+          "expr": "histogram_quantile(0.95, sum by (le,operation) (rate(go_stress_knowledge_retrieval_duration_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "知识检索命中数",
+      "description": "每次检索平均命中片段数",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 47
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{operation}} 平均命中",
+          "expr": "sum by (operation) (rate(go_stress_knowledge_retrieval_hits_total[5m])) / clamp_min(sum by (operation) (rate(go_stress_knowledge_retrieval_total[5m])), 1e-9)"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "控制面 HTTP 请求与 5xx",
+      "description": "管理面请求速率与 5xx 速率",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 53
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{route}} {{status}}",
+          "expr": "sum by (route,status) (rate(go_stress_control_http_requests_total[1m]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "5xx",
+          "expr": "sum(rate(go_stress_control_http_requests_total{status=~\"5..\"}[1m]))"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "控制面 HTTP 延迟 P95",
+      "description": "管理面请求延迟 P95（秒）",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 53
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{route}} p95",
+          "expr": "histogram_quantile(0.95, sum by (le,route) (rate(go_stress_control_http_request_duration_seconds_bucket[5m])))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

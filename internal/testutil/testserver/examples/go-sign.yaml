@@ -1,0 +1,42 @@
+# go-stress 本地压测脚本：Go 动态签名（yaegi 解释执行）
+# 被测服务：仓库自带 testserver（http://127.0.0.1:3000）
+# Go 脚本是完整 Go 文件，按需实现 func Request(c *rt.GoContext) error
+protocol: http
+host: http://127.0.0.1:3000
+concurrency: 10
+requests: 100
+timeout: 5s
+
+variables:
+  app_secret: "demo-secret"
+
+script:
+  engine: go
+  timeout: 100ms
+  request: |
+    package script
+
+    import (
+        "strconv"
+
+        rt "github.com/kamalyes/go-stress/pkg/scripting"
+    )
+
+    func Request(c *rt.GoContext) error {
+        ts := strconv.FormatInt(rt.Timestamp(), 10)
+        c.SetHeader("X-Timestamp", ts)
+        c.SetHeader("X-Nonce", rt.UUID())
+
+        payload := c.Req.Method + "\n" + c.Req.URL + "\n" + c.Req.Body + "\n" + ts
+        c.SetHeader("X-Sign", rt.HMACSHA256(c.Get("app_secret"), payload))
+        c.Set("last_ts", ts)
+        return nil
+    }
+
+apis:
+  - name: health
+    path: /api/health
+    method: GET
+    verify:
+      - type: STATUS_CODE
+        expect: "200"

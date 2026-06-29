@@ -1,0 +1,20 @@
+# 本地 / 测试集群：单 Master（不需要主备），3 个 Slave
+# 用法：kubectl apply -k deploy/k8s/overlays/local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: stress
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+images:
+  - name: ghcr.io/kamalyes/go-stress
+    newTag: local
+
+replicas:
+  - name: go-stress-master
+    count: 1
+  - name: go-stress-slave
+    count: 3

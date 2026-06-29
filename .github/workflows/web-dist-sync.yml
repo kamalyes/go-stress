@@ -1,0 +1,48 @@
+name: Web Dist Sync
+
+# web/dist 是 go:embed 与 go install 的编译输入，必须和 web/src 保持一致
+# 这里重建一次前端：产物与已提交的不一致就判失败，避免页面和代码漂移
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-dist-sync.yml"
+  push:
+    branches: [ master, develop ]
+    paths:
+      - "web/**"
+      - ".github/workflows/web-dist-sync.yml"
+
+jobs:
+  verify:
+    name: 🔍 dist 与源码一致
+    runs-on: ubuntu-latest
+    steps:
+      - name: ⬇️ Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 📦 Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: 🛠️ Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: 🏗️ Build web
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: ✅ Verify dist committed
+        run: |
+          if [ -n "$(git status --porcelain web/dist)" ]; then
+            echo "::error::web/dist 与 web/src 不一致，请本地执行 pnpm build 后提交产物"
+            git status --porcelain web/dist
+            exit 1
+          fi

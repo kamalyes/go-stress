@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: go-stress-master
+  labels:
+    app.kubernetes.io/name: go-stress
+    app.kubernetes.io/component: master
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: go-stress
+    app.kubernetes.io/component: master
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: grpc
+      port: 9090
+      targetPort: grpc
