@@ -79,3 +79,32 @@ func TestCompareRunsStableAndZeroRequests(t *testing.T) {
 	assert.Equal(t, 0.0, zero.Runs[0].SuccessRateUpper)
 	assert.False(t, zero.Pairs[0].Significant)
 }
+
+func TestCompareRunsMultipleRounds(t *testing.T) {
+	first := &Report{TotalRequests: 1000, SuccessRate: 90, QPS: 100, P95Latency: 200 * time.Millisecond}
+	second := &Report{TotalRequests: 1000, SuccessRate: 95, QPS: 105, P95Latency: 180 * time.Millisecond}
+	third := &Report{TotalRequests: 1000, SuccessRate: 99, QPS: 110, P95Latency: 150 * time.Millisecond}
+	labels := []RunLabel{
+		{RunID: "run-1", Version: "v1", Environment: "staging"},
+		{RunID: "run-2", Version: "v2", Environment: "staging"},
+		{RunID: "run-3", Version: "v3", Environment: "prod"},
+	}
+
+	result := CompareRuns([]*Report{first, second, third}, labels)
+	require.Len(t, result.Runs, 3)
+	require.Len(t, result.Pairs, 2)
+	// 多轮对比固定以第一轮为基线，其余每轮各成一对
+	assert.Equal(t, "run-1", result.Pairs[0].BaseRunID)
+	assert.Equal(t, "run-2", result.Pairs[0].CandidateRunID)
+	assert.Equal(t, "run-1", result.Pairs[1].BaseRunID)
+	assert.Equal(t, "run-3", result.Pairs[1].CandidateRunID)
+	assert.Equal(t, "improving", result.Trend)
+	assert.Contains(t, result.Summary, "共 3 轮")
+	assert.Equal(t, "prod", result.Runs[2].Environment)
+
+	md := result.RenderMarkdown()
+	assert.Contains(t, md, "run-1 → run-3")
+	assert.Contains(t, md, "v3")
+	assert.Contains(t, md, "prod")
+}
+

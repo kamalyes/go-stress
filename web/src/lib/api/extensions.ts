@@ -343,6 +343,14 @@ export interface ReportCompareView {
   markdown?: string
 }
 
+/** 参与对比的一轮运行：run_id 必填，版本与环境用于多版本、多环境对比 */
+export interface ReportRunRefInput {
+  run_id: string
+  label?: string
+  version?: string
+  environment?: string
+}
+
 export type UpdateCheckView = V1UpdateCheckResult
 export type UpdateDownloadView = V1UpdateDownloadStatus
 export type UpdateRecordView = V1UpdateRecord
@@ -546,9 +554,10 @@ export const extensionsApi = {
     request('/api/v1/assistant/tool-router', { method: 'DELETE' }),
 
   // 报告多轮对比（D5）
-  compareReports: async (runIds: string[]): Promise<ReportCompareView> => {
+  compareReports: async (runs: Array<string | ReportRunRefInput>): Promise<ReportCompareView> => {
+    const refs = runs.map(item => (typeof item === 'string' ? { run_id: item } : item))
     const res: V1CompareReportsResponse = await reportService.compareReports({
-      body: { run_ids: runIds },
+      body: { runs: refs },
     })
     return { comparison: res.comparison, markdown: res.markdown }
   },
