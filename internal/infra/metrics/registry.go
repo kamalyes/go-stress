@@ -24,11 +24,17 @@ var LatencyBuckets = []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // Histogram 累计桶直方图：Buckets 长度固定为 len(LatencyBuckets)+1（最后一个是 +Inf）
 //
-// [EN] Cumulative bucket histogram; the last bucket is +Inf.
+// P50 / P95 在生成快照时按 Prometheus histogram_quantile 的桶内线性插值算好，
+// 控制台直接展示，不再让前端硬编码一份分桶边界与算法
+//
+// [EN] Cumulative bucket histogram; the last bucket is +Inf. P50/P95 are precomputed in the
+// [EN] snapshot with the same in-bucket interpolation as Prometheus histogram_quantile.
 type Histogram struct {
 	Count   int64
 	Sum     float64
 	Buckets []int64
+	P50     float64
+	P95     float64
 }
 
 func newHistogram() *Histogram {
@@ -52,15 +58,63 @@ func (h *Histogram) observe(seconds float64) {
 	h.Sum += seconds
 }
 
-func (h *Histogram) copy() Histogram {
+// Quantile 计算分位数（秒）：与 Prometheus histogram_quantile 一致，命中桶内按 rank 线性插值
+//
+// 落进 +Inf 桶时只能返回最后一个有限边界，这是累计桶直方图的固有上界
+//
+// [EN] Returns the quantile in seconds with the same interpolation as Prometheus
+// [EN] histogram_quantile; values landing in +Inf fall back to the last finite bound.
+func (h *Histogram) Quantile(q float64) float64 {
+	if h == nil || h.Count <= 0 || q <= 0 {
+		return 0
+	}
+	if q > 1 {
+		q = 1
+	}
+	if len(h.Buckets) != len(LatencyBuckets)+1 {
+		return 0
+	}
+	rank := q * float64(h.Count)
+	// 默认落进 +Inf 桶：此时上下界都取最后一个有限边界
+	idx := len(LatencyBuckets)
+	for i := range LatencyBuckets {
+		if float64(h.Buckets[i]) >= rank {
+			idx = i
+			break
+		}
+	}
+	var prev int64
+	lower := 0.0
+	if idx > 0 {
+		prev = h.Buckets[idx-1]
+		lower = LatencyBuckets[idx-1]
+	}
+	upper := LatencyBuckets[len(LatencyBuckets)-1]
+	if idx < len(LatencyBuckets) {
+		upper = LatencyBuckets[idx]
+	}
+	inBucket := float64(h.Buckets[idx] - prev)
+	if inBucket <= 0 {
+		return upper
+	}
+	return lower + (upper-lower)*(rank-float64(prev))/inBucket
+}
+
+// snapshot 生成对外快照：拷贝累计桶并算好 P50 / P95
+//
+// [EN] Builds the exported snapshot, copying buckets and computing P50/P95.
+func (h *Histogram) snapshot() Histogram {
 	if h == nil {
 		return Histogram{Buckets: make([]int64, len(LatencyBuckets)+1)}
 	}
-	return Histogram{
+	out := Histogram{
 		Count:   h.Count,
 		Sum:     h.Sum,
 		Buckets: append([]int64(nil), h.Buckets...),
 	}
+	out.P50 = out.Quantile(0.5)
+	out.P95 = out.Quantile(0.95)
+	return out
 }
 
 // MCPStats MCP 服务健康概况
@@ -140,7 +194,10 @@ type HTTPStats struct {
 
 // RuntimeStats 运行时指标快照：与集群压测快照合并后一起渲染
 //
+// 趋势采样：近 TrendWindow 内按分区聚合的 P95，供控制台画趋势小图
+//
 // [EN] Runtime metrics snapshot merged with the cluster load-test snapshot.
+// [EN] Trend holds per-area aggregated P95 samples within TrendWindow for the console chart.
 type RuntimeStats struct {
 	MCP       MCPStats
 	MCPTools  []MCPToolStats
@@ -149,6 +206,30 @@ type RuntimeStats struct {
 	Approvals []ApprovalStats
 	Knowledge []KnowledgeStats
 	HTTP      []HTTPStats
+	Trend     []TrendPoint
+	// 窗口与采样间隔随快照下发，前端文案不用再硬编码一份
+	TrendWindowSeconds   int
+	TrendIntervalSeconds int
+}
+
+// 趋势采样参数：15 分钟窗口、10 秒一个点，够看短时劣化又不至于让快照过大
+const (
+	TrendInterval = 10 * time.Second
+	TrendWindow   = 15 * time.Minute
+)
+
+// TrendPoint 一次采样的分区 P95（秒）：分区内所有直方图合并后求分位，与 PromQL
+// sum by (le) + histogram_quantile 的口径一致
+//
+// [EN] One sampled per-area P95 in seconds; each area merges its histograms first, matching
+// [EN] PromQL sum by (le) followed by histogram_quantile.
+type TrendPoint struct {
+	At           time.Time
+	MCPP95       float64
+	ModelP95     float64
+	ToolP95      float64
+	KnowledgeP95 float64
+	HTTPP95      float64
 }
 
 type mcpEntry struct {
@@ -200,6 +281,10 @@ type Registry struct {
 	approvals    map[string]int64
 	knowledge    map[string]*knowledgeEntry
 	http         map[string]*httpEntry
+
+	// trend 是采样环：只追加采样点，超过窗口的旧点直接丢弃
+	trend     []TrendPoint
+	trendOnce sync.Once
 }
 
 var defaultRegistry = NewRegistry()
@@ -211,8 +296,13 @@ func DefaultRegistry() *Registry { return defaultRegistry }
 
 // RuntimeSnapshot 采集进程级运行时指标快照
 //
-// [EN] Collects the runtime metrics snapshot.
-func RuntimeSnapshot() *RuntimeStats { return defaultRegistry.Snapshot() }
+// 首次调用时启动趋势采样器：只有真正有人读指标才常驻这一个 goroutine
+//
+// [EN] Collects the runtime metrics snapshot and lazily starts the trend sampler on first use.
+func RuntimeSnapshot() *RuntimeStats {
+	defaultRegistry.startTrendSampler()
+	return defaultRegistry.Snapshot()
+}
 
 // NewRegistry 创建独立注册表（测试用）
 func NewRegistry() *Registry {
@@ -244,6 +334,85 @@ func (r *Registry) Reset() {
 	r.approvals = make(map[string]int64)
 	r.knowledge = make(map[string]*knowledgeEntry)
 	r.http = make(map[string]*httpEntry)
+	r.trend = nil
+}
+
+// startTrendSampler 启动趋势采样器：启动即采一点，之后每 TrendInterval 采一次
+//
+// 注册表随进程存活，采样器不需要额外停止逻辑；窗口裁剪保证快照不会无限增长
+//
+// [EN] Starts the trend sampler: samples immediately, then every TrendInterval.
+func (r *Registry) startTrendSampler() {
+	if r == nil {
+		return
+	}
+	r.trendOnce.Do(func() {
+		r.sampleTrend()
+		go func() {
+			ticker := time.NewTicker(TrendInterval)
+			defer ticker.Stop()
+			for range ticker.C {
+				r.sampleTrend()
+			}
+		}()
+	})
+}
+
+// sampleTrend 记录一次分区 P95 采样，并裁掉 TrendWindow 之外的旧点
+//
+// [EN] Records one per-area P95 sample and trims points outside TrendWindow.
+func (r *Registry) sampleTrend() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	r.trend = append(r.trend, TrendPoint{
+		At:           now,
+		MCPP95:       aggregateP95(latenciesOf(r.mcpCalls, func(entry *mcpEntry) *Histogram { return entry.latency })),
+		ModelP95:     aggregateP95(latenciesOf(r.models, func(entry *modelEntry) *Histogram { return entry.latency })),
+		ToolP95:      aggregateP95(latenciesOf(r.tools, func(entry *toolEntry) *Histogram { return entry.latency })),
+		KnowledgeP95: aggregateP95(latenciesOf(r.knowledge, func(entry *knowledgeEntry) *Histogram { return entry.latency })),
+		HTTPP95:      aggregateP95(latenciesOf(r.http, func(entry *httpEntry) *Histogram { return entry.latency })),
+	})
+	cutoff := now.Add(-TrendWindow)
+	kept := r.trend[:0]
+	for _, point := range r.trend {
+		if !point.At.Before(cutoff) {
+			kept = append(kept, point)
+		}
+	}
+	r.trend = kept
+}
+
+// latenciesOf 收集同一类条目的延迟直方图
+//
+// [EN] Collects latency histograms from one entry map.
+func latenciesOf[V any](m map[string]V, pick func(V) *Histogram) []*Histogram {
+	out := make([]*Histogram, 0, len(m))
+	for _, entry := range m {
+		out = append(out, pick(entry))
+	}
+	return out
+}
+
+// aggregateP95 合并分区内全部直方图后求 P95：分桶先相加再插值，不是平均各自的分位数
+//
+// [EN] Merges every histogram in an area before computing P95; buckets are summed, not averaged.
+func aggregateP95(histograms []*Histogram) float64 {
+	merged := Histogram{Buckets: make([]int64, len(LatencyBuckets)+1)}
+	for _, hist := range histograms {
+		if hist == nil || hist.Count <= 0 || len(hist.Buckets) != len(LatencyBuckets)+1 {
+			continue
+		}
+		merged.Count += hist.Count
+		merged.Sum += hist.Sum
+		for i, value := range hist.Buckets {
+			merged.Buckets[i] += value
+		}
+	}
+	return merged.Quantile(0.95)
 }
 
 // SetMCPHealth 更新 MCP 服务健康状态
@@ -459,6 +628,8 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			LastError:  r.mcpLastError,
 			LastCallAt: r.mcpLastCall,
 		},
+		TrendWindowSeconds:   int(TrendWindow / time.Second),
+		TrendIntervalSeconds: int(TrendInterval / time.Second),
 	}
 	for _, tool := range sortedKeys(r.mcpCalls) {
 		entry := r.mcpCalls[tool]
@@ -466,7 +637,7 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			Tool:    tool,
 			Calls:   entry.calls,
 			Errors:  entry.errors,
-			Latency: entry.latency.copy(),
+			Latency: entry.latency.snapshot(),
 		})
 	}
 	for _, key := range sortedKeys(r.models) {
@@ -477,7 +648,7 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			Errors:           entry.errors,
 			PromptTokens:     entry.promptTokens,
 			CompletionTokens: entry.completionTokens,
-			Latency:          entry.latency.copy(),
+			Latency:          entry.latency.snapshot(),
 		}
 		if len(parts) > 0 {
 			item.Provider = parts[0]
@@ -496,7 +667,7 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			Tool:    tool,
 			Calls:   entry.calls,
 			Errors:  entry.errors,
-			Latency: entry.latency.copy(),
+			Latency: entry.latency.snapshot(),
 		})
 	}
 	for _, decision := range sortedKeysInt64(r.approvals) {
@@ -509,13 +680,13 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			Calls:     entry.calls,
 			Errors:    entry.errors,
 			Hits:      entry.hits,
-			Latency:   entry.latency.copy(),
+			Latency:   entry.latency.snapshot(),
 		})
 	}
 	for _, key := range sortedKeys(r.http) {
 		entry := r.http[key]
 		parts := strings.Split(key, "\x1f")
-		item := HTTPStats{Calls: entry.calls, Latency: entry.latency.copy()}
+		item := HTTPStats{Calls: entry.calls, Latency: entry.latency.snapshot()}
 		if len(parts) > 0 {
 			item.Method = parts[0]
 		}
@@ -526,6 +697,11 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			item.Status = parts[2]
 		}
 		out.HTTP = append(out.HTTP, item)
+	}
+	if len(r.trend) > 0 {
+		// 拷贝一份，避免页面渲染期间采样器追加导致切片被并发改写
+		// [EN] Copy so the sampler can keep appending while the page renders.
+		out.Trend = append([]TrendPoint(nil), r.trend...)
 	}
 	return out
 }

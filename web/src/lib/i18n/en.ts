@@ -28,6 +28,7 @@ const en: Record<string, string> = {
   'nav.environments': 'Environments',
   'nav.notify': 'Notify Bots',
   'nav.realtime': 'Live Overview',
+  'nav.observability': 'Observability',
 
   'page.plansNew.title': 'New Load Test',
   'page.plansNew.subtitle': 'Guided setup: basics → scenario → load → environment & nodes → trigger & run',
@@ -35,6 +36,8 @@ const en: Record<string, string> = {
   'page.dashboard.subtitle': 'Cluster throughput, node resources and task activity, refreshed every 2 seconds',
   'page.operations.title': 'Assets & Governance',
   'page.operations.subtitle': 'Requirement reviews, case assets, API graph, evidence regressions, egress receipts and remote MCP',
+  'page.observability.title': 'Runtime Observability',
+  'page.observability.subtitle': 'MCP health, model and tool calls, approval decisions, knowledge retrieval and control-plane HTTP metrics from one registry; latency shown as mean and P95, polled every 5 seconds',
   'page.hub.title': 'Agent Hub',
   'page.hub.subtitle': 'Cross-session overview: what is running, waiting for approval or recently discussed; stop or approve in place',
   'page.assistant.title': 'AI Assistant',

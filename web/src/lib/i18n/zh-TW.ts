@@ -28,6 +28,7 @@ const zhTW: Record<string, string> = {
   'nav.environments': '環境設定',
   'nav.notify': '通知機器人',
   'nav.realtime': '即時總覽',
+  'nav.observability': '執行時可觀測',
 
   'page.plansNew.title': '新建壓測',
   'page.plansNew.subtitle': '統一精靈：基本資訊 → 場景 → 壓力 → 環境與節點 → 觸發與執行',
@@ -35,6 +36,8 @@ const zhTW: Record<string, string> = {
   'page.dashboard.subtitle': '叢集即時吞吐、節點資源與任務動態，每 2 秒自動刷新',
   'page.operations.title': '資產與治理',
   'page.operations.subtitle': '需求評審、用例資產、介面資產圖、證據回歸庫、出口回執與遠端 MCP',
+  'page.observability.title': '執行時可觀測',
+  'page.observability.subtitle': 'MCP 健康、模型與工具呼叫、審批裁決、知識檢索與控制面 HTTP 指標同源展示，延遲給出均值與 P95，5 秒輪詢',
   'page.hub.title': '智慧體總覽',
   'page.hub.subtitle': '跨會話總覽：誰在跑、誰在等授權、最近聊過什麼，可當場停止或批准',
   'page.assistant.title': 'AI 助手',

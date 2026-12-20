@@ -221,6 +221,8 @@ func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 func (hs *consoleServer) registerPageRoutes(mux *http.ServeMux) {
 	// Prometheus 指标
 	mux.HandleFunc("/metrics", hs.handleMetrics)
+	// 运行时指标 JSON：控制台可观测页读取，与 Prometheus 文本共用同一份注册表
+	mux.HandleFunc("/api/v1/observability/runtime", hs.handleObservabilityRuntime)
 
 	// 报告产物静态服务：/runs/<run_id>/index.html
 	mux.Handle("/runs/", hs.runFilesHandler())

@@ -12,6 +12,7 @@ package metrics
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,84 @@ func TestRuntimeMetricsRender(t *testing.T) {
 		if !strings.Contains(text, expect) {
 			t.Errorf("渲染结果缺少 %q\n%s", expect, text)
 		}
+	}
+}
+
+// TestHistogramQuantile 校验分位数与 Prometheus histogram_quantile 的桶内插值一致
+func TestHistogramQuantile(t *testing.T) {
+	empty := newHistogram()
+	if got := empty.Quantile(0.95); got != 0 {
+		t.Fatalf("无样本时分位数应为 0，实际 %v", got)
+	}
+
+	// 10 次 0.02 秒：全部落在 0.05 桶，rank 5 / 9.5 都按桶内比例插值
+	fast := newHistogram()
+	for i := 0; i < 10; i++ {
+		fast.observe(0.02)
+	}
+	assertClose(t, "P50", fast.Quantile(0.5), 0.025)
+	assertClose(t, "P95", fast.Quantile(0.95), 0.0475)
+
+	// 0.08 与 0.12 各一次：P50 命中 0.1 桶上界，P95 在 0.1~0.25 桶内插值
+	mixed := newHistogram()
+	mixed.observe(0.08)
+	mixed.observe(0.12)
+	assertClose(t, "P50", mixed.Quantile(0.5), 0.1)
+	assertClose(t, "P95", mixed.Quantile(0.95), 0.235)
+
+	// 超出最后一个有限边界时只能回落到 10 秒
+	slow := newHistogram()
+	slow.observe(30)
+	slow.observe(45)
+	assertClose(t, "P50", slow.Quantile(0.5), 10)
+
+	snapshot := mixed.snapshot()
+	assertClose(t, "snapshot.P50", snapshot.P50, 0.1)
+	assertClose(t, "snapshot.P95", snapshot.P95, 0.235)
+}
+
+// assertClose 浮点分位数比较：允许浮点误差
+func assertClose(t *testing.T, name string, got, want float64) {
+	t.Helper()
+	if math.Abs(got-want) > 1e-9 {
+		t.Fatalf("%s 期望 %v，实际 %v", name, want, got)
+	}
+}
+
+// TestTrendSamplerAggregatesP95 校验趋势点按分区合并直方图求 P95，并裁掉窗口外的旧点
+func TestTrendSamplerAggregatesP95(t *testing.T) {
+	registry := NewRegistry()
+	registry.RecordMCPCall("stress_run", 120*time.Millisecond, nil)
+	registry.RecordMCPCall("browser_open", 3*time.Second, nil)
+	registry.RecordHTTPRequest("GET", "/api/v1/plans", 200, 40*time.Millisecond)
+	registry.sampleTrend()
+
+	snapshot := registry.Snapshot()
+	if len(snapshot.Trend) != 1 {
+		t.Fatalf("趋势应有一个采样点，实际 %d", len(snapshot.Trend))
+	}
+	if snapshot.TrendWindowSeconds != int(TrendWindow/time.Second) || snapshot.TrendIntervalSeconds != int(TrendInterval/time.Second) {
+		t.Fatalf("窗口与采样间隔应随快照下发: %+v", snapshot)
+	}
+	point := snapshot.Trend[0]
+	if point.HTTPP95 <= 0 {
+		t.Fatalf("控制面 P95 应有值: %+v", point)
+	}
+	if point.ModelP95 != 0 || point.ToolP95 != 0 || point.KnowledgeP95 != 0 {
+		t.Fatalf("没有调用记录的分区应为 0: %+v", point)
+	}
+	// 0.12s 与 3s 合并后 P95 落在 2.5~5 秒桶内：不是两个分位数的平均值
+	if point.MCPP95 <= 2.5 {
+		t.Fatalf("合并后 P95 应超过 2.5 秒，实际 %v", point.MCPP95)
+	}
+
+	// 窗口外的旧点在下次采样时被裁掉：剩下窗口内的两个点
+	registry.mu.Lock()
+	registry.trend = append([]TrendPoint{{At: time.Now().Add(-2 * TrendWindow)}}, registry.trend...)
+	registry.mu.Unlock()
+	registry.sampleTrend()
+	if got := len(registry.Snapshot().Trend); got != 2 {
+		t.Fatalf("窗口外采样应被裁掉，实际保留 %d", got)
 	}
 }
 

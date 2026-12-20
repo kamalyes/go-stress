@@ -107,4 +107,3 @@ func TestCompareRunsMultipleRounds(t *testing.T) {
 	assert.Contains(t, md, "v3")
 	assert.Contains(t, md, "prod")
 }
-

@@ -1,0 +1,450 @@
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
+import {
+  IconActivity,
+  IconChartDots,
+  IconClock,
+  IconHeartbeat,
+} from '@tabler/icons-react'
+import { api, errorText, type RuntimeHistogram } from '@/lib/api'
+import { EmptyState, Kpi, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
+import { TrendChart } from '@/components/trend-chart'
+import type { BadgeTone } from '@/lib/labels'
+
+/** 轮询间隔：运行时指标变化比任务慢，5 秒足够看趋势又不让服务端空转 */
+const POLL_MS = 5000
+
+/** 趋势图可切换的分区：字段名与后端 TrendPoint 一一对应 */
+const TREND_SERIES = [
+  { key: 'MCPP95', label: 'MCP 工具' },
+  { key: 'ModelP95', label: '模型通道' },
+  { key: 'ToolP95', label: '助手工具' },
+  { key: 'KnowledgeP95', label: '知识检索' },
+  { key: 'HTTPP95', label: '控制面 HTTP' },
+] as const
+
+type TrendSeriesKey = (typeof TREND_SERIES)[number]['key']
+
+/** 审批裁决文案：后端记录的是英文枚举，页面统一翻成可读动作 */
+const DECISION_LABEL: Record<string, string> = {
+  allow: '人工放行',
+  deny: '人工拒绝',
+  timeout: '审批超时',
+  auto_allow: '规则放行',
+  auto_deny: '规则拒绝',
+}
+
+function secondsText(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '—'
+  return seconds >= 1 ? `${seconds.toFixed(2)} s` : `${(seconds * 1000).toFixed(0)} ms`
+}
+
+function latencyText(hist?: RuntimeHistogram | null): string {
+  if (!hist || hist.Count <= 0) return '—'
+  return secondsText(hist.Sum / hist.Count)
+}
+
+/** P95 由后端按 histogram_quantile 桶内插值算好，前端只负责格式化 */
+function p95Text(hist?: RuntimeHistogram | null): string {
+  if (!hist || hist.Count <= 0) return '—'
+  return secondsText(hist.P95)
+}
+
+function rateText(errors: number, calls: number): string {
+  if (calls <= 0) return '—'
+  return `${((errors / calls) * 100).toFixed(1)}%`
+}
+
+function tokenText(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}k`
+  return String(tokens)
+}
+
+function timeText(iso: string): string {
+  // Go 零值时间（0001-01-01）表示从未调用，统一显示占位符
+  if (!iso || iso.startsWith('0001')) return '—'
+  const at = Date.parse(iso)
+  if (Number.isNaN(at)) return '—'
+  return new Date(at).toLocaleString('zh-CN', { hour12: false })
+}
+
+function statusTone(status: string): BadgeTone {
+  if (status.startsWith('2')) return 'good'
+  if (status.startsWith('3')) return 'info'
+  if (status.startsWith('4')) return 'warn'
+  if (status.startsWith('5')) return 'bad'
+  return 'muted'
+}
+
+/**
+ * 运行时可观测页：把进程内指标注册表摊开成一屏
+ *
+ * 数据与 Prometheus 文本端点同源（metrics.RuntimeSnapshot），不另做统计口径；
+ * 均值用 Count / Sum，P95 由后端插值算好，趋势图只消费后端采样环。
+ */
+export function ObservabilityPage() {
+  const query = useQuery({
+    queryKey: ['observability-runtime'],
+    queryFn: api.runtimeMetrics,
+    refetchInterval: POLL_MS,
+  })
+  const [trendKey, setTrendKey] = useState<TrendSeriesKey>('MCPP95')
+
+  const mcpTools = useMemo(() => query.data?.MCPTools ?? [], [query.data])
+  const models = useMemo(() => query.data?.Models ?? [], [query.data])
+  const tools = useMemo(() => query.data?.Tools ?? [], [query.data])
+  const approvals = useMemo(() => query.data?.Approvals ?? [], [query.data])
+  const knowledge = useMemo(() => query.data?.Knowledge ?? [], [query.data])
+  const httpRoutes = useMemo(() => query.data?.HTTP ?? [], [query.data])
+  const trend = useMemo(() => query.data?.Trend ?? [], [query.data])
+
+  const trendPoints = useMemo(
+    () =>
+      trend
+        .map(point => ({ t: Date.parse(point.At) / 1000, value: point[trendKey] }))
+        .filter(point => Number.isFinite(point.t)),
+    [trend, trendKey],
+  )
+  const trendValues = trendPoints.map(point => point.value)
+  const trendCurrent = trendValues.length > 0 ? trendValues[trendValues.length - 1] : 0
+  const trendPeak = trendValues.length > 0 ? Math.max(...trendValues) : 0
+
+  const totals = useMemo(() => {
+    const sum = (items: Array<{ Calls: number }>) => items.reduce((acc, item) => acc + item.Calls, 0)
+    const approvalTotal = approvals.reduce((acc, item) => acc + item.Count, 0)
+    return {
+      models: sum(models),
+      tools: sum(tools),
+      approvals: approvalTotal,
+      knowledge: sum(knowledge),
+      http: httpRoutes.reduce((acc, item) => acc + item.Calls, 0),
+    }
+  }, [approvals, httpRoutes, knowledge, models, tools])
+
+  const mcp = query.data?.MCP
+  const mcpTone: BadgeTone = !mcp?.Enabled ? 'muted' : mcp.Healthy ? 'good' : 'bad'
+
+  if (query.isLoading) {
+    return (
+      <Panel>
+        <PanelHead title="运行时指标" subtitle="正在读取进程内指标注册表" />
+        <TableSkeleton rows={5} />
+      </Panel>
+    )
+  }
+
+  if (query.isError) {
+    return (
+      <Panel>
+        <PanelHead title="运行时指标" subtitle="读取失败" />
+        <EmptyState
+          icon={<IconActivity size={20} stroke={1.7} />}
+          title="拿不到运行时指标"
+          hint={errorText(query.error)}
+        />
+      </Panel>
+    )
+  }
+
+  return (
+    <>
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="rounded-[12px] border border-border bg-surface p-4">
+          <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+            <IconHeartbeat size={15} stroke={1.8} className="text-primary" />
+            MCP 服务
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <StatusBadge tone={mcpTone}>
+              {!mcp?.Enabled ? '未启用' : mcp.Healthy ? '健康' : '不可用'}
+            </StatusBadge>
+            <span className="text-[12px] text-subtle">{mcp?.Tools ?? 0} 个工具</span>
+          </div>
+          <p className="mt-2 text-[11px] text-subtle">最近调用 {timeText(mcp?.LastCallAt ?? '')}</p>
+          {mcp?.LastError ? (
+            <p className="mt-1 break-words text-[11px] text-danger">{mcp.LastError}</p>
+          ) : null}
+        </div>
+
+        <Kpi label="模型调用" value={totals.models} foot={`${models.length} 条通道`} />
+        <Kpi label="助手工具调用" value={totals.tools} foot={`${tools.length} 个工具`} />
+        <Kpi label="审批裁决" value={totals.approvals} foot={`${approvals.length} 种裁决`} />
+        <Kpi label="知识检索" value={totals.knowledge} foot={`${knowledge.length} 种操作`} />
+        <Kpi label="控制面请求" value={totals.http} foot={`${httpRoutes.length} 条路由`} />
+      </div>
+
+      <Panel>
+        <PanelHead
+          title="P95 趋势"
+          subtitle={
+            query.data?.TrendWindowSeconds
+              ? `近 ${Math.round(query.data.TrendWindowSeconds / 60)} 分钟 · 每 ${query.data.TrendIntervalSeconds} 秒采样，分区内直方图先合并再求分位`
+              : '等待首次采样'
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-1">
+              {TREND_SERIES.map(series => (
+                <button
+                  key={series.key}
+                  type="button"
+                  className={clsx('btn btn-xs', trendKey === series.key && 'btn-primary')}
+                  onClick={() => setTrendKey(series.key)}
+                >
+                  {series.label}
+                </button>
+              ))}
+            </div>
+          }
+        />
+        <div className="px-4">
+          <TrendChart
+            points={trendPoints}
+            height={160}
+            emptyText="采样中：至少需要两个采样点才能画出趋势"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-4 border-t border-border px-4 py-2 text-[11px] text-subtle">
+          <span>当前 {secondsText(trendCurrent)}</span>
+          <span>窗口峰值 {secondsText(trendPeak)}</span>
+          <span>{trendPoints.length} 个采样点</span>
+          <span className="ml-auto">0 表示该分区暂无调用；走高说明尾延迟在变差</span>
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="MCP 工具调用" subtitle="按工具聚合调用次数、错误率、平均延迟与 P95" />
+        <div className="overflow-x-auto">
+          {mcpTools.length === 0 ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">暂无 MCP 调用，助手执行工具后会在这里沉淀</p>
+          ) : (
+            <table className="gs-table">
+              <thead>
+                <tr>
+                  <th>工具</th>
+                  <th className="cell-num">调用次数</th>
+                  <th className="cell-num">错误次数</th>
+                  <th className="cell-num">错误率</th>
+                  <th className="cell-num">平均延迟</th>
+                  <th className="cell-num">P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mcpTools.map(item => (
+                  <tr key={item.Tool}>
+                    <td className="cell-id font-mono text-[11.5px]">{item.Tool}</td>
+                    <td className="cell-num">{item.Calls}</td>
+                    <td className="cell-num">{item.Errors}</td>
+                    <td className="cell-num">{rateText(item.Errors, item.Calls)}</td>
+                    <td className="cell-num">{latencyText(item.Latency)}</td>
+                    <td className="cell-num">{p95Text(item.Latency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHead title="模型通道" subtitle="按 provider / model / role 拆分调用量与 token 用量" />
+        <div className="overflow-x-auto">
+          {models.length === 0 ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">暂无模型调用，配置模型通道并对话后会出现数据</p>
+          ) : (
+            <table className="gs-table">
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>模型</th>
+                  <th>角色</th>
+                  <th className="cell-num">调用次数</th>
+                  <th className="cell-num">错误率</th>
+                  <th className="cell-num">输入 / 输出 token</th>
+                  <th className="cell-num">平均延迟</th>
+                  <th className="cell-num">P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {models.map(item => (
+                  <tr key={`${item.Provider}/${item.Model}/${item.Role}`}>
+                    <td className="cell-id font-mono text-[11.5px]">{item.Provider}</td>
+                    <td className="font-mono text-[11.5px]">{item.Model}</td>
+                    <td>{item.Role}</td>
+                    <td className="cell-num">{item.Calls}</td>
+                    <td className="cell-num">{rateText(item.Errors, item.Calls)}</td>
+                    <td className="cell-num">
+                      {tokenText(item.PromptTokens)} / {tokenText(item.CompletionTokens)}
+                    </td>
+                    <td className="cell-num">{latencyText(item.Latency)}</td>
+                    <td className="cell-num">{p95Text(item.Latency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </Panel>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel>
+          <PanelHead title="助手工具" subtitle="工具路由裁剪后实际执行到的那部分" />
+          <div className="overflow-x-auto">
+            {tools.length === 0 ? (
+              <p className="px-4 py-4 text-[12px] text-subtle">暂无助手工具调用</p>
+            ) : (
+              <table className="gs-table">
+                <thead>
+                  <tr>
+                    <th>工具</th>
+                    <th className="cell-num">调用次数</th>
+                    <th className="cell-num">错误率</th>
+                    <th className="cell-num">平均延迟</th>
+                    <th className="cell-num">P95</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tools.map(item => (
+                    <tr key={item.Tool}>
+                      <td className="cell-id font-mono text-[11.5px]">{item.Tool}</td>
+                      <td className="cell-num">{item.Calls}</td>
+                      <td className="cell-num">{rateText(item.Errors, item.Calls)}</td>
+                      <td className="cell-num">{latencyText(item.Latency)}</td>
+                      <td className="cell-num">{p95Text(item.Latency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHead title="审批裁决" subtitle="人工放行 / 拒绝、规则命中与超时的分布" />
+          <div className="overflow-x-auto">
+            {approvals.length === 0 ? (
+              <p className="px-4 py-4 text-[12px] text-subtle">暂无审批记录</p>
+            ) : (
+              <table className="gs-table">
+                <thead>
+                  <tr>
+                    <th>裁决</th>
+                    <th className="cell-num">次数</th>
+                    <th className="cell-num">占比</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {approvals.map(item => {
+                    const share = totals.approvals > 0 ? (item.Count / totals.approvals) * 100 : 0
+                    return (
+                      <tr key={item.Decision}>
+                        <td>{DECISION_LABEL[item.Decision] ?? item.Decision}</td>
+                        <td className="cell-num">{item.Count}</td>
+                        <td className="cell-num">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <div className="h-1 w-16 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full rounded-full bg-primary"
+                                style={{ width: `${Math.min(100, Math.round(share))}%` }}
+                              />
+                            </div>
+                            <span className="w-10 text-right tabular-nums">{share.toFixed(1)}%</span>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      <Panel>
+        <PanelHead title="知识检索" subtitle="召回调用、错误与命中片段数" />
+        <div className="overflow-x-auto">
+          {knowledge.length === 0 ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">暂无检索调用，知识库入库后对话即可命中</p>
+          ) : (
+            <table className="gs-table">
+              <thead>
+                <tr>
+                  <th>操作</th>
+                  <th className="cell-num">调用次数</th>
+                  <th className="cell-num">错误率</th>
+                  <th className="cell-num">命中片段</th>
+                  <th className="cell-num">平均延迟</th>
+                  <th className="cell-num">P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {knowledge.map(item => (
+                  <tr key={item.Operation}>
+                    <td className="cell-id font-mono text-[11.5px]">{item.Operation}</td>
+                    <td className="cell-num">{item.Calls}</td>
+                    <td className="cell-num">{rateText(item.Errors, item.Calls)}</td>
+                    <td className="cell-num">{item.Hits}</td>
+                    <td className="cell-num">{latencyText(item.Latency)}</td>
+                    <td className="cell-num">{p95Text(item.Latency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHead
+          title="控制面 HTTP"
+          subtitle={
+            <span className="flex items-center gap-1.5">
+              <IconClock size={12} stroke={1.8} />
+              与 Prometheus 文本端点同源，每 {POLL_MS / 1000} 秒轮询
+            </span>
+          }
+          actions={
+            <span className="flex items-center gap-1.5 text-[11px] text-subtle">
+              <IconChartDots size={13} stroke={1.8} />
+              均值取 Count / Sum，P95 由后端按 histogram_quantile 插值
+            </span>
+          }
+        />
+        <div className="overflow-x-auto">
+          {httpRoutes.length === 0 ? (
+            <p className="px-4 py-4 text-[12px] text-subtle">暂无控制面请求</p>
+          ) : (
+            <table className="gs-table">
+              <thead>
+                <tr>
+                  <th>方法</th>
+                  <th>路由</th>
+                  <th>状态码</th>
+                  <th className="cell-num">调用次数</th>
+                  <th className="cell-num">平均延迟</th>
+                  <th className="cell-num">P95</th>
+                </tr>
+              </thead>
+              <tbody>
+                {httpRoutes.map(item => (
+                  <tr key={`${item.Method} ${item.Route} ${item.Status}`}>
+                    <td className="font-mono text-[11.5px]">{item.Method}</td>
+                    <td className="cell-id font-mono text-[11.5px]">{item.Route}</td>
+                    <td>
+                      <StatusBadge tone={statusTone(item.Status)}>{item.Status}</StatusBadge>
+                    </td>
+                    <td className="cell-num">{item.Calls}</td>
+                    <td className="cell-num">{latencyText(item.Latency)}</td>
+                    <td className="cell-num">{p95Text(item.Latency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </Panel>
+    </>
+  )
+}

@@ -28,6 +28,7 @@ const zhCN: Record<string, string> = {
   'nav.environments': '环境配置',
   'nav.notify': '通知机器人',
   'nav.realtime': '实时总览',
+  'nav.observability': '运行时可观测',
 
   'page.plansNew.title': '新建压测',
   'page.plansNew.subtitle': '统一向导：基本信息 → 场景 → 压力 → 环境与节点 → 触发与运行',
@@ -35,6 +36,8 @@ const zhCN: Record<string, string> = {
   'page.dashboard.subtitle': '集群实时吞吐、节点资源与任务动态，每 2 秒自动刷新',
   'page.operations.title': '资产与治理',
   'page.operations.subtitle': '需求评审、用例资产、接口资产图、证据回归库、出口回执与远程 MCP',
+  'page.observability.title': '运行时可观测',
+  'page.observability.subtitle': 'MCP 健康、模型与工具调用、审批裁决、知识检索与控制面 HTTP 指标同源展示，延迟给出均值与 P95，5 秒轮询',
   'page.hub.title': '智能体总览',
   'page.hub.subtitle': '跨会话总览：谁在跑、谁在等授权、最近聊过什么，可当场停止或批准',
   'page.assistant.title': 'AI 助手',

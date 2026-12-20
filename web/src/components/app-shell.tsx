@@ -10,6 +10,7 @@ import {
   IconDatabase,
   IconFileCode,
   IconFolders,
+  IconGauge,
   IconGlobe,
   IconHistory,
   IconKey,
@@ -124,7 +125,10 @@ function buildNavGroups(t: (key: string) => string): NavGroup[] {
     },
     {
       label: t('nav.group.monitor'),
-      items: [{ href: '/realtime', label: t('nav.realtime'), icon: IconChartHistogram }],
+      items: [
+        { to: '/observability', label: t('nav.observability'), icon: IconGauge },
+        { href: '/realtime', label: t('nav.realtime'), icon: IconChartHistogram },
+      ],
     },
   ]
 }
@@ -133,6 +137,7 @@ const PAGE_META: Array<{ test: RegExp; key: string }> = [
   { test: /^\/plans\/new$/, key: 'plansNew' },
   { test: /^\/dashboard$/, key: 'dashboard' },
   { test: /^\/operations$/, key: 'operations' },
+  { test: /^\/observability$/, key: 'observability' },
   { test: /^\/hub$/, key: 'hub' },
   { test: /^\/assistant$/, key: 'assistant' },
   { test: /^\/tools$/, key: 'tools' },

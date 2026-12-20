@@ -18,6 +18,7 @@ const KnowledgePage = lazy(() => import('@/pages/knowledge').then(m => ({ defaul
 const PoliciesPage = lazy(() => import('@/pages/policies').then(m => ({ default: m.PoliciesPage })))
 const AgentsPage = lazy(() => import('@/pages/agents').then(m => ({ default: m.AgentsPage })))
 const OperationsPage = lazy(() => import('@/pages/operations').then(m => ({ default: m.OperationsPage })))
+const ObservabilityPage = lazy(() => import('@/pages/observability').then(m => ({ default: m.ObservabilityPage })))
 const DashboardPage = lazy(() => import('@/pages/dashboard').then(m => ({ default: m.DashboardPage })))
 const CreateTaskPage = lazy(() => import('@/pages/task/create').then(m => ({ default: m.CreateTaskPage })))
 const CaseLibraryPage = lazy(() => import('@/pages/cases').then(m => ({ default: m.CaseLibraryPage })))
@@ -94,6 +95,7 @@ export default function App() {
                   <Route path="/policies" element={<PoliciesPage />} />
                   <Route path="/agents" element={<AgentsPage />} />
                   <Route path="/operations" element={<OperationsPage />} />
+                  <Route path="/observability" element={<ObservabilityPage />} />
                   <Route path="/nodes" element={<NodeListPage />} />
                   <Route path="/create" element={<LegacyCreateRedirect />} />
                   <Route path="/definitions" element={<DefinitionsPage />} />
