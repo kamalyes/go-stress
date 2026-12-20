@@ -1,5 +1,5 @@
 /**
- * 运营与资产台：需求评审与用例草稿、用例资产台账、接口资产图、证据回归库、出口回执、长稳断点与远程 MCP
+ * 运营与资产台：用例资产台账、接口资产图、证据回归库、出口回执、长稳断点与远程 MCP
  *
  * 一个页面覆盖阶段二的资产与治理能力，全部数据来自控制台内置接口
  */
@@ -15,16 +15,14 @@ import {
   type AssetGraphNode,
   type CaseAsset,
   type RegressionReplayResult,
-  type RequirementRecord,
   type UpdateCheckView,
   type UpdateDownloadView,
   type UpdateRecordView,
 } from '@/lib/api'
 
-type TabKey = 'requirement' | 'assets' | 'graph' | 'regression' | 'egress' | 'mcp' | 'update'
+type TabKey = 'assets' | 'graph' | 'regression' | 'egress' | 'mcp' | 'update'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: 'requirement', label: '需求评审' },
   { key: 'assets', label: '用例资产' },
   { key: 'graph', label: '接口资产图' },
   { key: 'regression', label: '证据回归库' },
@@ -32,189 +30,6 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'mcp', label: '远程 MCP' },
   { key: 'update', label: '版本更新' },
 ]
-
-function RequirementTab() {
-  const queryClient = useQueryClient()
-  const confirm = useConfirm()
-  const listQuery = useQuery({ queryKey: ['requirements'], queryFn: api.listRequirements })
-  const [title, setTitle] = useState('')
-  const [text, setText] = useState('')
-  const [selected, setSelected] = useState<RequirementRecord | null>(null)
-
-  const reviewMutation = useMutation({
-    mutationFn: () => api.reviewRequirement({ title: title.trim(), text: text.trim() }),
-    onSuccess: record => {
-      toast.success('需求评审完成')
-      setSelected(record)
-      void queryClient.invalidateQueries({ queryKey: ['requirements'] })
-    },
-    onError: error => toast.error(`评审失败：${errorText(error)}`),
-  })
-
-  const convertMutation = useMutation({
-    mutationFn: (id: string) => api.convertRequirement(id),
-    onSuccess: result => {
-      toast.success(`已转为 ${result.created.length} 条用例`)
-      setSelected(result.requirement)
-      void queryClient.invalidateQueries({ queryKey: ['requirements'] })
-    },
-    onError: error => toast.error(`转换失败：${errorText(error)}`),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteRequirement(id),
-    onSuccess: () => {
-      toast.success('需求已删除')
-      setSelected(null)
-      void queryClient.invalidateQueries({ queryKey: ['requirements'] })
-    },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
-  })
-
-  const requirements = listQuery.data?.reviews ?? []
-  const review = selected
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-      <Panel>
-        <PanelHead title="提交需求评审" subtitle="输入需求标题与描述，自动给出六维评分、测试点与用例草稿" />
-        <div className="flex flex-col gap-3 p-4">
-          <Field label="需求标题">
-            <input
-              className="input"
-              value={title}
-              placeholder="下单接口支持优惠券叠加"
-              onChange={event => setTitle(event.target.value)}
-            />
-          </Field>
-          <Field label="需求描述" hint="越具体越好：触发条件、边界、依赖系统、性能与安全要求">
-            <textarea
-              className="input min-h-[140px]"
-              value={text}
-              placeholder="用户在结算页可选择多张优惠券……"
-              onChange={event => setText(event.target.value)}
-            />
-          </Field>
-          <button
-            className="btn btn-primary self-start"
-            disabled={!title.trim() || !text.trim() || reviewMutation.isPending}
-            onClick={() => reviewMutation.mutate()}
-          >
-            {reviewMutation.isPending ? '评审中…' : '开始评审'}
-          </button>
-
-          <div className="mt-2 flex flex-col gap-2">
-            {listQuery.isLoading ? (
-              <TableSkeleton rows={3} />
-            ) : requirements.length === 0 ? (
-              <EmptyState icon="◇" title="暂无评审记录" hint="提交一条需求后这里会保留评审结果" />
-            ) : (
-              requirements.map(item => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2"
-                >
-                  <button className="min-w-0 flex-1 text-left" onClick={() => setSelected(item)}>
-                    <div className="truncate text-sm text-foreground">{item.title}</div>
-                    <div className="truncate text-xs text-muted-fg">{item.requirement}</div>
-                  </button>
-                  <StatusBadge tone={item.grade === 'A' ? 'good' : item.grade === 'D' ? 'bad' : 'info'}>
-                    {item.total_score !== undefined ? `${item.total_score} 分 · ${item.grade ?? ''}` : '未评审'}
-                  </StatusBadge>
-                  <button
-                    className="text-xs text-danger hover:underline"
-                    onClick={async () => {
-                      const ok = await confirm({
-                        title: '删除需求',
-                        message: `确定删除需求「${item.title}」吗？`,
-                        confirmText: '删除',
-                        danger: true,
-                      })
-                      if (ok) deleteMutation.mutate(item.id)
-                    }}
-                  >
-                    删除
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </Panel>
-
-      <Panel>
-        <PanelHead
-          title={selected ? `评审结果：${selected.title ?? ''}` : '评审结果'}
-          subtitle={review ? `按六维规则打分 · 总分 ${review.total_score ?? 0}` : '选择左侧记录或提交新需求查看'}
-        />
-        <div className="flex flex-col gap-3 p-4">
-          {!review ? (
-            <EmptyState icon="◇" title="还没有评审结果" hint="提交需求后展示清晰度、可测性、边界、依赖、性能与安全评分" />
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Kpi label="总分" value={String(review.total_score ?? 0)} />
-                <Kpi label="等级" value={review.grade ?? '—'} />
-                <Kpi label="测试点" value={String(review.test_points?.length ?? 0)} />
-                <Kpi label="用例草稿" value={String(review.drafts?.length ?? 0)} />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(review.dimensions ?? []).map(item => (
-                  <div key={item.name} className="rounded-lg border border-border px-3 py-2">
-                    <div className="flex items-center justify-between text-xs text-muted-fg">
-                      <span>{item.name}</span>
-                      <span className="tabular-nums">{item.score}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-foreground">{item.reason}</div>
-                  </div>
-                ))}
-              </div>
-              {(review.dimensions ?? []).some(item => Boolean(item.suggestion)) && (
-                <div className="rounded-lg border border-border px-3 py-2 text-xs text-muted-fg">
-                  <div className="mb-1 text-foreground">改进建议</div>
-                  {(review.dimensions ?? [])
-                    .map(item => item.suggestion)
-                    .filter((item): item is string => Boolean(item))
-                    .map(item => (
-                      <div key={item}>· {item}</div>
-                    ))}
-                </div>
-              )}
-              <div className="flex flex-col gap-2">
-                {(review.drafts ?? []).map(draft => (
-                  <div key={draft.id} className="rounded-lg border border-border px-3 py-2">
-                    <div className="flex items-center gap-2 text-sm text-foreground">
-                      <StatusBadge tone="info">{draft.priority || 'P2'}</StatusBadge>
-                      <span className="truncate">{draft.name}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted-fg">{draft.description}</div>
-                    {draft.steps && draft.steps.length > 0 && (
-                      <ol className="mt-1 list-decimal pl-4 text-xs text-muted-fg">
-                        {draft.steps.map((step, index) => (
-                          <li key={`${draft.id}-${index}`}>
-                            {step.action}
-                            {step.expected ? ` → ${step.expected}` : ''}
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <button
-                className="btn btn-primary self-start"
-                disabled={convertMutation.isPending}
-                onClick={() => convertMutation.mutate(selected.id)}
-              >
-                {convertMutation.isPending ? '转换中…' : '一键转为用例'}
-              </button>
-            </>
-          )}
-        </div>
-      </Panel>
-    </div>
-  )
-}
 
 function AssetsTab() {
   const queryClient = useQueryClient()
@@ -1163,7 +978,7 @@ function UpdateTab() {
 }
 
 export function OperationsPage() {
-  const [tab, setTab] = useState<TabKey>('requirement')
+  const [tab, setTab] = useState<TabKey>('assets')
 
   return (
     <div className="flex flex-col gap-4">
@@ -1178,7 +993,6 @@ export function OperationsPage() {
           </button>
         ))}
       </div>
-      {tab === 'requirement' && <RequirementTab />}
       {tab === 'assets' && <AssetsTab />}
       {tab === 'graph' && <GraphTab />}
       {tab === 'regression' && <RegressionTab />}

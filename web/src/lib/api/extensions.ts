@@ -1,10 +1,10 @@
 /**
- * 控制台业务扩展接口：需求评审、用例资产、资产图、回归库、出口治理、长稳断点与计划趋势
+ * 控制台业务扩展接口：用例资产、资产图、回归库、出口治理、长稳断点与计划趋势
  *
  * 全部走 pb/business.proto 生成的 typed client，页面继续使用旧字面量；
  * 枚举与 64 位整数在这里显式转换，避免页面感知 wire 格式。
  *
- * [EN] Console business extensions: requirement review, case assets, asset graph, regression specs,
+ * [EN] Console business extensions: case assets, asset graph, regression specs,
  * [EN] egress governance, resilience checkpoints and plan trends. Every call goes through the typed
  * [EN] client generated from pb/business.proto; enum and int64 wire conversions live here.
  */
@@ -15,14 +15,12 @@ import {
   planService,
   regressionService,
   reportService,
-  requirementService,
   resilienceService,
   updateService,
   type V1ApplyUpdateResponse,
   type V1CaseAsset,
   type V1CaseTestType,
   type V1CompareReportsResponse,
-  type V1ConvertedRequirementCase,
   type V1EgressConfig,
   type V1EgressMode,
   type V1EgressReceipt,
@@ -35,10 +33,6 @@ import {
   type V1PriorityLevel,
   type V1RegressionReplayResult,
   type V1RegressionSpec,
-  type V1RequirementCaseDraft,
-  type V1RequirementDimension,
-  type V1RequirementReview,
-  type V1RequirementTestPoint,
   type V1ResilienceCheckpoint,
   type V1ReviewStatus,
   type V1UpdateCheckResult,
@@ -55,58 +49,11 @@ import {
   WIRE_GRAPH_EDGE_KIND,
   WIRE_GRAPH_NODE_KIND,
   WIRE_PRIORITY_LEVEL,
-  WIRE_REQUIREMENT_DIMENSION_KEY,
-  WIRE_REQUIREMENT_GRADE,
-  WIRE_REQUIREMENT_STATUS,
-  WIRE_REQUIREMENT_TEST_POINT_TYPE,
   WIRE_RESILIENCE_PHASE,
   WIRE_REVIEW_STATUS,
   fromWire,
   toWire,
 } from './wire'
-
-export type RequirementDimension = Omit<V1RequirementDimension, 'key'> & { key?: string }
-
-export type RequirementTestPoint = Omit<V1RequirementTestPoint, 'type' | 'priority'> & {
-  type?: string
-  priority?: string
-}
-
-export type RequirementCaseDraft = Omit<
-  V1RequirementCaseDraft,
-  'test_type' | 'priority' | 'review_status'
-> & {
-  test_type?: string
-  priority?: string
-  review_status?: string
-}
-
-export type RequirementReview = Omit<
-  V1RequirementReview,
-  'id' | 'grade' | 'status' | 'dimensions' | 'test_points' | 'drafts'
-> & {
-  id: string
-  grade?: string
-  status?: string
-  dimensions?: RequirementDimension[]
-  test_points?: RequirementTestPoint[]
-  drafts?: RequirementCaseDraft[]
-}
-
-export type RequirementRecord = RequirementReview
-
-export interface RequirementListResponse {
-  reviews: RequirementRecord[]
-}
-
-export type ConvertedRequirementCase = Omit<V1ConvertedRequirementCase, 'priority'> & {
-  priority?: string
-}
-
-export interface RequirementConvertResponse {
-  requirement: RequirementRecord
-  created: ConvertedRequirementCase[]
-}
 
 export type CaseAsset = Omit<V1CaseAsset, 'id' | 'test_type' | 'priority' | 'review_status'> & {
   id: string
@@ -223,30 +170,6 @@ export interface PlanTrendResponse {
   }
 }
 
-function requirementReviewFromWire(review: V1RequirementReview): RequirementRecord {
-  return {
-    ...review,
-    id: review.id ?? '',
-    grade: fromWire(WIRE_REQUIREMENT_GRADE, review.grade),
-    status: fromWire(WIRE_REQUIREMENT_STATUS, review.status),
-    dimensions: (review.dimensions ?? []).map(item => ({
-      ...item,
-      key: fromWire(WIRE_REQUIREMENT_DIMENSION_KEY, item.key),
-    })),
-    test_points: (review.test_points ?? []).map(item => ({
-      ...item,
-      type: fromWire(WIRE_REQUIREMENT_TEST_POINT_TYPE, item.type),
-      priority: fromWire(WIRE_PRIORITY_LEVEL, item.priority),
-    })),
-    drafts: (review.drafts ?? []).map(item => ({
-      ...item,
-      test_type: fromWire(WIRE_CASE_TEST_TYPE, item.test_type),
-      priority: fromWire(WIRE_PRIORITY_LEVEL, item.priority),
-      review_status: fromWire(WIRE_REVIEW_STATUS, item.review_status),
-    })),
-  }
-}
-
 function caseAssetFromWire(asset: V1CaseAsset): CaseAsset {
   return {
     ...asset,
@@ -356,38 +279,6 @@ export type UpdateDownloadView = V1UpdateDownloadStatus
 export type UpdateRecordView = V1UpdateRecord
 
 export const extensionsApi = {
-  // 需求评审与用例草稿
-  listRequirements: async (): Promise<RequirementListResponse> => {
-    const res = await requirementService.listRequirements({})
-    return { reviews: (res.reviews ?? []).map(requirementReviewFromWire) }
-  },
-  reviewRequirement: async (input: { title: string; text: string }): Promise<RequirementRecord> => {
-    const res = await requirementService.createRequirement({
-      body: { title: input.title, requirement: input.text },
-    })
-    return requirementReviewFromWire(res.review ?? {})
-  },
-  deleteRequirement: async (id: string): Promise<{ ok: boolean }> => {
-    const res = await requirementService.deleteRequirement({ id })
-    return { ok: Boolean(res.ok) }
-  },
-  convertRequirement: async (
-    id: string,
-    input: { draft_ids?: string[]; folder_id?: string } = {},
-  ): Promise<RequirementConvertResponse> => {
-    const res = await requirementService.convertRequirement({
-      id,
-      body: { draft_ids: input.draft_ids, folder_id: input.folder_id },
-    })
-    return {
-      created: (res.created ?? []).map(item => ({
-        ...item,
-        priority: fromWire(WIRE_PRIORITY_LEVEL, item.priority),
-      })),
-      requirement: requirementReviewFromWire(res.review ?? {}),
-    }
-  },
-
   // 用例资产台账
   listCaseAssets: async (
     filter: { suite?: string; test_type?: string; priority?: string } = {},

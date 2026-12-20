@@ -35,7 +35,7 @@ const zhTW: Record<string, string> = {
   'page.dashboard.title': '壓測總覽',
   'page.dashboard.subtitle': '叢集即時吞吐、節點資源與任務動態，每 2 秒自動刷新',
   'page.operations.title': '資產與治理',
-  'page.operations.subtitle': '需求評審、用例資產、介面資產圖、證據回歸庫、出口回執與遠端 MCP',
+  'page.operations.subtitle': '用例資產、介面資產圖、證據回歸庫、出口回執與遠端 MCP',
   'page.observability.title': '執行時可觀測',
   'page.observability.subtitle': 'MCP 健康、模型與工具呼叫、審批裁決、知識檢索與控制面 HTTP 指標同源展示，延遲給出均值與 P95，5 秒輪詢',
   'page.hub.title': '智慧體總覽',

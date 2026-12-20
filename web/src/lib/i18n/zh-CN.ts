@@ -35,7 +35,7 @@ const zhCN: Record<string, string> = {
   'page.dashboard.title': '压测总览',
   'page.dashboard.subtitle': '集群实时吞吐、节点资源与任务动态，每 2 秒自动刷新',
   'page.operations.title': '资产与治理',
-  'page.operations.subtitle': '需求评审、用例资产、接口资产图、证据回归库、出口回执与远程 MCP',
+  'page.operations.subtitle': '用例资产、接口资产图、证据回归库、出口回执与远程 MCP',
   'page.observability.title': '运行时可观测',
   'page.observability.subtitle': 'MCP 健康、模型与工具调用、审批裁决、知识检索与控制面 HTTP 指标同源展示，延迟给出均值与 P95，5 秒轮询',
   'page.hub.title': '智能体总览',
