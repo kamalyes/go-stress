@@ -86,3 +86,21 @@ func TestHandleObservabilityRuntimeRejectsPost(t *testing.T) {
 	assert.Equal(t, http.StatusMethodNotAllowed, recorder.Code)
 	assert.Equal(t, http.MethodGet, recorder.Header().Get("Allow"))
 }
+
+// TestHandleObservabilityRuntimeWindowParam 校验窗口参数生效与非法值被拒绝
+func TestHandleObservabilityRuntimeWindowParam(t *testing.T) {
+	hs := &consoleServer{}
+	recorder := httptest.NewRecorder()
+	hs.handleObservabilityRuntime(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/observability/runtime?window=5m", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var body metrics.RuntimeStats
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	assert.Equal(t, 300, body.TrendWindowSeconds)
+	assert.Equal(t, int(metrics.TrendInterval/time.Second), body.TrendIntervalSeconds)
+
+	for _, raw := range []string{"abc", "0s", "-5m", "2h"} {
+		badRecorder := httptest.NewRecorder()
+		hs.handleObservabilityRuntime(badRecorder, httptest.NewRequest(http.MethodGet, "/api/v1/observability/runtime?window="+raw, nil))
+		assert.Equal(t, http.StatusBadRequest, badRecorder.Code, raw)
+	}
+}

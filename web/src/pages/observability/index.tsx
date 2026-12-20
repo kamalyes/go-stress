@@ -15,16 +15,11 @@ import type { BadgeTone } from '@/lib/labels'
 /** 轮询间隔：运行时指标变化比任务慢，5 秒足够看趋势又不让服务端空转 */
 const POLL_MS = 5000
 
-/** 趋势图可切换的分区：字段名与后端 TrendPoint 一一对应 */
-const TREND_SERIES = [
-  { key: 'MCPP95', label: 'MCP 工具' },
-  { key: 'ModelP95', label: '模型通道' },
-  { key: 'ToolP95', label: '助手工具' },
-  { key: 'KnowledgeP95', label: '知识检索' },
-  { key: 'HTTPP95', label: '控制面 HTTP' },
-] as const
-
-type TrendSeriesKey = (typeof TREND_SERIES)[number]['key']
+/** 窗口文案由秒数动态生成，后端下发可选窗口即可，前端不再维护平行清单 */
+function windowLabel(seconds: number): string {
+  if (seconds <= 0) return '—'
+  return seconds % 60 === 0 ? `${seconds / 60} 分钟` : `${seconds} 秒`
+}
 
 /** 审批裁决文案：后端记录的是英文枚举，页面统一翻成可读动作 */
 const DECISION_LABEL: Record<string, string> = {
@@ -85,12 +80,14 @@ function statusTone(status: string): BadgeTone {
  * 均值用 Count / Sum，P95 由后端插值算好，趋势图只消费后端采样环。
  */
 export function ObservabilityPage() {
+  // 选中的分区与窗口都是空值起步：首次取快照后按后端下发的元数据确定默认值
+  const [areaKey, setAreaKey] = useState<string | null>(null)
+  const [windowSeconds, setWindowSeconds] = useState<number | null>(null)
   const query = useQuery({
-    queryKey: ['observability-runtime'],
-    queryFn: api.runtimeMetrics,
+    queryKey: ['observability-runtime', windowSeconds],
+    queryFn: () => api.runtimeMetrics(windowSeconds ?? undefined),
     refetchInterval: POLL_MS,
   })
-  const [trendKey, setTrendKey] = useState<TrendSeriesKey>('MCPP95')
 
   const mcpTools = useMemo(() => query.data?.MCPTools ?? [], [query.data])
   const models = useMemo(() => query.data?.Models ?? [], [query.data])
@@ -99,13 +96,18 @@ export function ObservabilityPage() {
   const knowledge = useMemo(() => query.data?.Knowledge ?? [], [query.data])
   const httpRoutes = useMemo(() => query.data?.HTTP ?? [], [query.data])
   const trend = useMemo(() => query.data?.Trend ?? [], [query.data])
+  const trendAreas = useMemo(() => query.data?.TrendAreas ?? [], [query.data])
+  const trendWindows = useMemo(() => query.data?.TrendWindowOptions ?? [], [query.data])
+
+  const activeArea = areaKey ?? trendAreas[0]?.Key ?? ''
+  const activeWindow = query.data?.TrendWindowSeconds ?? windowSeconds ?? 0
 
   const trendPoints = useMemo(
     () =>
       trend
-        .map(point => ({ t: Date.parse(point.At) / 1000, value: point[trendKey] }))
+        .map(point => ({ t: Date.parse(point.At) / 1000, value: point.Values[activeArea] ?? 0 }))
         .filter(point => Number.isFinite(point.t)),
-    [trend, trendKey],
+    [activeArea, trend],
   )
   const trendValues = trendPoints.map(point => point.value)
   const trendCurrent = trendValues.length > 0 ? trendValues[trendValues.length - 1] : 0
@@ -180,24 +182,37 @@ export function ObservabilityPage() {
           title="P95 趋势"
           subtitle={
             query.data?.TrendWindowSeconds
-              ? `近 ${Math.round(query.data.TrendWindowSeconds / 60)} 分钟 · 每 ${query.data.TrendIntervalSeconds} 秒采样，分区内直方图先合并再求分位`
+              ? `近 ${windowLabel(query.data.TrendWindowSeconds)} · 每 ${query.data.TrendIntervalSeconds} 秒采样，分区内直方图先合并再求分位`
               : '等待首次采样'
           }
           actions={
             <div className="flex flex-wrap items-center gap-1">
-              {TREND_SERIES.map(series => (
+              {trendWindows.map(seconds => (
                 <button
-                  key={series.key}
+                  key={seconds}
                   type="button"
-                  className={clsx('btn btn-xs', trendKey === series.key && 'btn-primary')}
-                  onClick={() => setTrendKey(series.key)}
+                  className={clsx('btn btn-xs', activeWindow === seconds && 'btn-primary')}
+                  disabled={query.isFetching && windowSeconds === seconds}
+                  onClick={() => setWindowSeconds(seconds)}
                 >
-                  {series.label}
+                  {windowLabel(seconds)}
                 </button>
               ))}
             </div>
           }
         />
+        <div className="flex flex-wrap items-center gap-1 px-4 pb-2">
+          {trendAreas.map(area => (
+            <button
+              key={area.Key}
+              type="button"
+              className={clsx('btn btn-xs', activeArea === area.Key && 'btn-primary')}
+              onClick={() => setAreaKey(area.Key)}
+            >
+              {area.Label}
+            </button>
+          ))}
+        </div>
         <div className="px-4">
           <TrendChart
             points={trendPoints}

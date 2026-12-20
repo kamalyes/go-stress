@@ -71,14 +71,16 @@ export interface RuntimeHTTPStats {
   Latency: RuntimeHistogram
 }
 
+/** 趋势分区元数据：Key 对应 RuntimeTrendPoint.Values 的键 */
+export interface RuntimeTrendArea {
+  Key: string
+  Label: string
+}
+
 /** 分区 P95 采样点：分区内直方图先合并再求分位，与 PromQL sum by (le) 口径一致 */
 export interface RuntimeTrendPoint {
   At: string
-  MCPP95: number
-  ModelP95: number
-  ToolP95: number
-  KnowledgeP95: number
-  HTTPP95: number
+  Values: Record<string, number>
 }
 
 /** 进程内运行时指标快照：没有数据时后端返回 null，页面统一按空数组处理 */
@@ -91,14 +93,18 @@ export interface RuntimeStats {
   Knowledge: RuntimeKnowledgeStats[] | null
   HTTP: RuntimeHTTPStats[] | null
   Trend: RuntimeTrendPoint[] | null
+  TrendAreas: RuntimeTrendArea[] | null
+  TrendWindowOptions: number[] | null
   TrendWindowSeconds: number
   TrendIntervalSeconds: number
 }
 
-
 export const systemApi = {
   healthz: () => controlApi.getHealth(),
-  runtimeMetrics: () => request<RuntimeStats>('/api/v1/observability/runtime'),
+  runtimeMetrics: (windowSeconds?: number) =>
+    request<RuntimeStats>(
+      `/api/v1/observability/runtime${windowSeconds ? `?window=${windowSeconds}s` : ''}`,
+    ),
   listSlaves: () => controlApi.listSlaves().then(res => res as import('./client').SlaveListResponse),
   realtimeStats: () => controlApi.getRealtimeStats({}).then(res => required(res.realtime, '实时统计')),
   taskRealtimeStats: (taskId: string) =>

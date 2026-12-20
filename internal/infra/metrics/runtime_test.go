@@ -115,28 +115,71 @@ func TestTrendSamplerAggregatesP95(t *testing.T) {
 	if len(snapshot.Trend) != 1 {
 		t.Fatalf("趋势应有一个采样点，实际 %d", len(snapshot.Trend))
 	}
-	if snapshot.TrendWindowSeconds != int(TrendWindow/time.Second) || snapshot.TrendIntervalSeconds != int(TrendInterval/time.Second) {
+	if snapshot.TrendWindowSeconds != int(DefaultTrendWindow/time.Second) || snapshot.TrendIntervalSeconds != int(TrendInterval/time.Second) {
 		t.Fatalf("窗口与采样间隔应随快照下发: %+v", snapshot)
 	}
+	if len(snapshot.TrendAreas) != len(TrendAreas) || snapshot.TrendAreas[0].Key != "mcp" {
+		t.Fatalf("趋势分区清单应随快照下发: %+v", snapshot.TrendAreas)
+	}
+	if len(snapshot.TrendWindowOptions) != len(trendWindows) || snapshot.TrendWindowOptions[0] != 300 {
+		t.Fatalf("可选窗口应随快照下发: %+v", snapshot.TrendWindowOptions)
+	}
 	point := snapshot.Trend[0]
-	if point.HTTPP95 <= 0 {
+	if point.Values["http"] <= 0 {
 		t.Fatalf("控制面 P95 应有值: %+v", point)
 	}
-	if point.ModelP95 != 0 || point.ToolP95 != 0 || point.KnowledgeP95 != 0 {
+	if point.Values["model"] != 0 || point.Values["tool"] != 0 || point.Values["knowledge"] != 0 {
 		t.Fatalf("没有调用记录的分区应为 0: %+v", point)
 	}
 	// 0.12s 与 3s 合并后 P95 落在 2.5~5 秒桶内：不是两个分位数的平均值
-	if point.MCPP95 <= 2.5 {
-		t.Fatalf("合并后 P95 应超过 2.5 秒，实际 %v", point.MCPP95)
+	if point.Values["mcp"] <= 2.5 {
+		t.Fatalf("合并后 P95 应超过 2.5 秒，实际 %v", point.Values["mcp"])
 	}
 
-	// 窗口外的旧点在下次采样时被裁掉：剩下窗口内的两个点
+	// 采样环上限之外的旧点在下次采样时被裁掉：剩下环内的两个点
 	registry.mu.Lock()
-	registry.trend = append([]TrendPoint{{At: time.Now().Add(-2 * TrendWindow)}}, registry.trend...)
+	registry.trend = append([]TrendPoint{{At: time.Now().Add(-2 * MaxTrendWindow)}}, registry.trend...)
 	registry.mu.Unlock()
 	registry.sampleTrend()
 	if got := len(registry.Snapshot().Trend); got != 2 {
-		t.Fatalf("窗口外采样应被裁掉，实际保留 %d", got)
+		t.Fatalf("环外采样应被裁掉，实际保留 %d", got)
+	}
+}
+
+// TestSnapshotWindowFiltersTrend 校验按请求窗口裁剪趋势点，且窗口上下界被规范化
+func TestSnapshotWindowFiltersTrend(t *testing.T) {
+	registry := NewRegistry()
+	oldPoint := TrendPoint{At: time.Now().Add(-20 * time.Minute), Values: map[string]float64{"http": 0.2}}
+	middlePoint := TrendPoint{At: time.Now().Add(-8 * time.Minute), Values: map[string]float64{"http": 0.3}}
+	latestPoint := TrendPoint{At: time.Now(), Values: map[string]float64{"http": 0.4}}
+	registry.mu.Lock()
+	registry.trend = []TrendPoint{oldPoint, middlePoint, latestPoint}
+	registry.mu.Unlock()
+
+	short := registry.SnapshotWindow(10 * time.Minute)
+	if len(short.Trend) != 2 || short.Trend[0].At != middlePoint.At {
+		t.Fatalf("10 分钟窗口应只剩 8 分钟前与当前两个点: %+v", short.Trend)
+	}
+	if short.TrendWindowSeconds != 600 {
+		t.Fatalf("窗口秒数应回传 600，实际 %d", short.TrendWindowSeconds)
+	}
+	// 快照里的值表是独立副本，改快照不会污染采样环
+	short.Trend[0].Values["http"] = 9
+	if middlePoint.Values["http"] != 0.3 {
+		t.Fatalf("快照应拷贝值表: %+v", middlePoint.Values)
+	}
+
+	wide := registry.SnapshotWindow(30 * time.Minute)
+	if len(wide.Trend) != 3 {
+		t.Fatalf("30 分钟窗口应保留全部三个点，实际 %d", len(wide.Trend))
+	}
+
+	// 非正窗口回落默认值，超过上限按上限截断
+	if got := registry.SnapshotWindow(0).TrendWindowSeconds; got != int(DefaultTrendWindow/time.Second) {
+		t.Fatalf("0 窗口应回落默认值，实际 %d", got)
+	}
+	if got := registry.SnapshotWindow(2 * time.Hour).TrendWindowSeconds; got != int(MaxTrendWindow/time.Second) {
+		t.Fatalf("超上限窗口应被截断为 60 分钟，实际 %d", got)
 	}
 }
 

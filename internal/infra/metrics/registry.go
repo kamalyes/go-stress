@@ -194,10 +194,10 @@ type HTTPStats struct {
 
 // RuntimeStats 运行时指标快照：与集群压测快照合并后一起渲染
 //
-// 趋势采样：近 TrendWindow 内按分区聚合的 P95，供控制台画趋势小图
+// 趋势采样：近 TrendWindowSeconds 内按分区聚合的 P95，供控制台画趋势小图
 //
 // [EN] Runtime metrics snapshot merged with the cluster load-test snapshot.
-// [EN] Trend holds per-area aggregated P95 samples within TrendWindow for the console chart.
+// [EN] Trend holds per-area aggregated P95 samples within TrendWindowSeconds for the console chart.
 type RuntimeStats struct {
 	MCP       MCPStats
 	MCPTools  []MCPToolStats
@@ -207,29 +207,52 @@ type RuntimeStats struct {
 	Knowledge []KnowledgeStats
 	HTTP      []HTTPStats
 	Trend     []TrendPoint
-	// 窗口与采样间隔随快照下发，前端文案不用再硬编码一份
+	// 趋势元数据随快照下发，前端按清单动态渲染分区与窗口，不再维护平行硬编码
+	TrendAreas           []TrendArea
+	TrendWindowOptions   []int
 	TrendWindowSeconds   int
 	TrendIntervalSeconds int
 }
 
-// 趋势采样参数：15 分钟窗口、10 秒一个点，够看短时劣化又不至于让快照过大
+// 趋势采样参数：10 秒一个点，采样环最多保留 60 分钟，接口按请求窗口裁剪
 const (
 	TrendInterval = 10 * time.Second
-	TrendWindow   = 15 * time.Minute
+	// DefaultTrendWindow 默认返回近 15 分钟；够看短时劣化又不至于让快照过大
+	DefaultTrendWindow = 15 * time.Minute
+	// MaxTrendWindow 采样环保留上限；超过窗口的旧点直接丢弃
+	MaxTrendWindow = 60 * time.Minute
 )
 
-// TrendPoint 一次采样的分区 P95（秒）：分区内所有直方图合并后求分位，与 PromQL
-// sum by (le) + histogram_quantile 的口径一致
+// trendWindows 可选窗口清单：前端按钮按快照里的 TrendWindowOptions 动态渲染
+var trendWindows = []time.Duration{5 * time.Minute, DefaultTrendWindow, 30 * time.Minute, MaxTrendWindow}
+
+// TrendArea 趋势分区元数据：Key 对应 TrendPoint.Values 的键
 //
-// [EN] One sampled per-area P95 in seconds; each area merges its histograms first, matching
-// [EN] PromQL sum by (le) followed by histogram_quantile.
+// [EN] Trend area metadata; Key indexes the Values map of each TrendPoint.
+type TrendArea struct {
+	Key   string
+	Label string
+}
+
+// TrendAreas 趋势分区清单：分区与实时指标一一对应，新增分区只在这里登记
+//
+// [EN] Trend area catalog: the single place to register a new trend area.
+var TrendAreas = []TrendArea{
+	{Key: "mcp", Label: "MCP 工具"},
+	{Key: "model", Label: "模型通道"},
+	{Key: "tool", Label: "助手工具"},
+	{Key: "knowledge", Label: "知识检索"},
+	{Key: "http", Label: "控制面 HTTP"},
+}
+
+// TrendPoint 一次采样的分区 P95（秒）：Values 的键集合与 TrendAreas 一致，
+// 分区内所有直方图合并后求分位，与 PromQL sum by (le) + histogram_quantile 口径一致
+//
+// [EN] One sampled per-area P95 in seconds; Values is keyed by TrendAreas and each area
+// [EN] merges its histograms first, matching PromQL sum by (le) + histogram_quantile.
 type TrendPoint struct {
-	At           time.Time
-	MCPP95       float64
-	ModelP95     float64
-	ToolP95      float64
-	KnowledgeP95 float64
-	HTTPP95      float64
+	At     time.Time
+	Values map[string]float64
 }
 
 type mcpEntry struct {
@@ -294,14 +317,22 @@ var defaultRegistry = NewRegistry()
 // [EN] Returns the process-wide metrics registry.
 func DefaultRegistry() *Registry { return defaultRegistry }
 
-// RuntimeSnapshot 采集进程级运行时指标快照
+// RuntimeSnapshot 采集进程级运行时指标快照（默认近 15 分钟趋势）
 //
 // 首次调用时启动趋势采样器：只有真正有人读指标才常驻这一个 goroutine
 //
 // [EN] Collects the runtime metrics snapshot and lazily starts the trend sampler on first use.
 func RuntimeSnapshot() *RuntimeStats {
+	return RuntimeSnapshotWindow(DefaultTrendWindow)
+}
+
+// RuntimeSnapshotWindow 按指定窗口采集进程级快照：window<=0 取默认，超过上限按上限截断
+//
+// [EN] Collects the runtime snapshot for the given window; non-positive falls back to the
+// [EN] default and values above MaxTrendWindow are clamped.
+func RuntimeSnapshotWindow(window time.Duration) *RuntimeStats {
 	defaultRegistry.startTrendSampler()
-	return defaultRegistry.Snapshot()
+	return defaultRegistry.SnapshotWindow(window)
 }
 
 // NewRegistry 创建独立注册表（测试用）
@@ -358,9 +389,9 @@ func (r *Registry) startTrendSampler() {
 	})
 }
 
-// sampleTrend 记录一次分区 P95 采样，并裁掉 TrendWindow 之外的旧点
+// sampleTrend 记录一次分区 P95 采样，并裁掉 MaxTrendWindow 之外的旧点
 //
-// [EN] Records one per-area P95 sample and trims points outside TrendWindow.
+// [EN] Records one per-area P95 sample and trims points outside MaxTrendWindow.
 func (r *Registry) sampleTrend() {
 	if r == nil {
 		return
@@ -369,14 +400,10 @@ func (r *Registry) sampleTrend() {
 	defer r.mu.Unlock()
 	now := time.Now()
 	r.trend = append(r.trend, TrendPoint{
-		At:           now,
-		MCPP95:       aggregateP95(latenciesOf(r.mcpCalls, func(entry *mcpEntry) *Histogram { return entry.latency })),
-		ModelP95:     aggregateP95(latenciesOf(r.models, func(entry *modelEntry) *Histogram { return entry.latency })),
-		ToolP95:      aggregateP95(latenciesOf(r.tools, func(entry *toolEntry) *Histogram { return entry.latency })),
-		KnowledgeP95: aggregateP95(latenciesOf(r.knowledge, func(entry *knowledgeEntry) *Histogram { return entry.latency })),
-		HTTPP95:      aggregateP95(latenciesOf(r.http, func(entry *httpEntry) *Histogram { return entry.latency })),
+		At:     now,
+		Values: r.areaP95(),
 	})
-	cutoff := now.Add(-TrendWindow)
+	cutoff := now.Add(-MaxTrendWindow)
 	kept := r.trend[:0]
 	for _, point := range r.trend {
 		if !point.At.Before(cutoff) {
@@ -384,6 +411,19 @@ func (r *Registry) sampleTrend() {
 		}
 	}
 	r.trend = kept
+}
+
+// areaP95 汇总各分区的合并 P95：键与 TrendAreas 一一对应，调用方持有 r.mu
+//
+// [EN] Builds the per-area merged P95 map keyed by TrendAreas; caller holds r.mu.
+func (r *Registry) areaP95() map[string]float64 {
+	return map[string]float64{
+		"mcp":       aggregateP95(latenciesOf(r.mcpCalls, func(entry *mcpEntry) *Histogram { return entry.latency })),
+		"model":     aggregateP95(latenciesOf(r.models, func(entry *modelEntry) *Histogram { return entry.latency })),
+		"tool":      aggregateP95(latenciesOf(r.tools, func(entry *toolEntry) *Histogram { return entry.latency })),
+		"knowledge": aggregateP95(latenciesOf(r.knowledge, func(entry *knowledgeEntry) *Histogram { return entry.latency })),
+		"http":      aggregateP95(latenciesOf(r.http, func(entry *httpEntry) *Histogram { return entry.latency })),
+	}
 }
 
 // latenciesOf 收集同一类条目的延迟直方图
@@ -615,8 +655,21 @@ func itoa(v int) string {
 //
 // [EN] Produces a deterministic runtime metrics snapshot sorted by labels.
 func (r *Registry) Snapshot() *RuntimeStats {
+	return r.SnapshotWindow(DefaultTrendWindow)
+}
+
+// SnapshotWindow 按窗口生成快照：趋势只返回窗口内的采样点，其余分区不受影响
+//
+// [EN] Produces the snapshot filtered to the requested trend window.
+func (r *Registry) SnapshotWindow(window time.Duration) *RuntimeStats {
 	if r == nil {
 		return nil
+	}
+	if window <= 0 {
+		window = DefaultTrendWindow
+	}
+	if window > MaxTrendWindow {
+		window = MaxTrendWindow
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -628,7 +681,9 @@ func (r *Registry) Snapshot() *RuntimeStats {
 			LastError:  r.mcpLastError,
 			LastCallAt: r.mcpLastCall,
 		},
-		TrendWindowSeconds:   int(TrendWindow / time.Second),
+		TrendAreas:           append([]TrendArea(nil), TrendAreas...),
+		TrendWindowOptions:   trendWindowSeconds(),
+		TrendWindowSeconds:   int(window / time.Second),
 		TrendIntervalSeconds: int(TrendInterval / time.Second),
 	}
 	for _, tool := range sortedKeys(r.mcpCalls) {
@@ -699,9 +754,30 @@ func (r *Registry) Snapshot() *RuntimeStats {
 		out.HTTP = append(out.HTTP, item)
 	}
 	if len(r.trend) > 0 {
-		// 拷贝一份，避免页面渲染期间采样器追加导致切片被并发改写
-		// [EN] Copy so the sampler can keep appending while the page renders.
-		out.Trend = append([]TrendPoint(nil), r.trend...)
+		// 拷贝窗口内采样点与值表，避免页面渲染期间采样器追加导致数据被并发改写
+		// [EN] Copy samples and value maps inside the window so the sampler can keep appending.
+		cutoff := time.Now().Add(-window)
+		for _, point := range r.trend {
+			if point.At.Before(cutoff) {
+				continue
+			}
+			values := make(map[string]float64, len(point.Values))
+			for area, p95 := range point.Values {
+				values[area] = p95
+			}
+			out.Trend = append(out.Trend, TrendPoint{At: point.At, Values: values})
+		}
+	}
+	return out
+}
+
+// trendWindowSeconds 把可选窗口换算成秒，随快照下发给控制台
+//
+// [EN] Converts selectable windows into seconds for the console snapshot.
+func trendWindowSeconds() []int {
+	out := make([]int, 0, len(trendWindows))
+	for _, window := range trendWindows {
+		out = append(out, int(window/time.Second))
 	}
 	return out
 }
