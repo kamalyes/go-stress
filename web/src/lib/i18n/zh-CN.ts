@@ -28,7 +28,7 @@ const zhCN: Record<string, string> = {
   'nav.environments': '环境配置',
   'nav.notify': '通知机器人',
   'nav.realtime': '实时总览',
-  'nav.observability': '运行时可观测',
+  'nav.observability': '可观测',
 
   'page.plansNew.title': '新建压测',
   'page.plansNew.subtitle': '统一向导：基本信息 → 场景 → 压力 → 环境与节点 → 触发与运行',

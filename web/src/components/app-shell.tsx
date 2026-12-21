@@ -112,6 +112,7 @@ function buildNavGroups(t: (key: string) => string): NavGroup[] {
         { to: '/knowledge', label: t('nav.knowledge'), icon: IconBook },
         { to: '/policies', label: t('nav.policies'), icon: IconShieldCheck },
         { to: '/agents', label: t('nav.agents'), icon: IconRobot },
+        { to: '/observability', label: t('nav.observability'), icon: IconGauge },
       ],
     },
     {
@@ -126,7 +127,6 @@ function buildNavGroups(t: (key: string) => string): NavGroup[] {
     {
       label: t('nav.group.monitor'),
       items: [
-        { to: '/observability', label: t('nav.observability'), icon: IconGauge },
         { href: '/realtime', label: t('nav.realtime'), icon: IconChartHistogram },
       ],
     },

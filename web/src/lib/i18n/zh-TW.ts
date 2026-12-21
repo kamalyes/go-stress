@@ -28,7 +28,7 @@ const zhTW: Record<string, string> = {
   'nav.environments': '環境設定',
   'nav.notify': '通知機器人',
   'nav.realtime': '即時總覽',
-  'nav.observability': '執行時可觀測',
+  'nav.observability': '可觀測',
 
   'page.plansNew.title': '新建壓測',
   'page.plansNew.subtitle': '統一精靈：基本資訊 → 場景 → 壓力 → 環境與節點 → 觸發與執行',
