@@ -1,533 +1,285 @@
-# 集群环境搭建手册
+# 集群搭建手册
 
-从零搭起一套可运行的 go-stress 分布式压测集群：本地多进程 → 裸机多机 → K8s 多副本高可用，并配齐各环节的 runtime 时序流程图
+本手册聚焦集群拓扑、运行时序、验收清单与 CSV 分片
+部署命令与清单配置统一收敛到 [Kubernetes 部署指南](../../DEPLOY.md)，这里只给索引与最小启动方式
 
-- 日常用法、Slave 选择策略、HTTP API 详见 [分布式压测](../architecture/distributed.md)
-- 本文聚焦**怎么搭**与**运行时到底发生了什么**
+相关文档：
 
-## 🗺️ 拓扑总览
+- 分布式角色、API、调度与鉴权：[分布式压测专题](../architecture/distributed.md)
+- 报告产物、指标与排障：[存储与报告](reports.md)
+- 日志与指标存储模式：[存储架构](../architecture/storage.md)
+
+## 架构拓扑
 
 ```mermaid
-graph TB
-    subgraph K8S["K8s 集群"]
-        subgraph MASTER["Master 主备（Lease 选主，同一时刻仅主副本服务）"]
-            M1[Master 副本 A<br/>gRPC 9090 / HTTP 8080]
-            M2[Master 副本 B<br/>待命]
-        end
-        LEASE[(K8s Lease<br/>go-stress-master)]
-        DEPLOY[Helm / Kustomize<br/>标准 Deployment]
-        subgraph SLAVES["Slave 节点池（Deployment）"]
-            S1[Slave 1<br/>gRPC 9091 / realtime 8088]
-            S2[Slave 2<br/>gRPC 9092 / realtime 8089]
-            S3[Slave 3<br/>gRPC 9093 / realtime 8090]
-        end
-        PROM[Prometheus<br/>抓取 /metrics]
-    end
-
-    USER[压测发起人] -->|HTTP 创建/启动任务| M1
-    M1 -.->|抢主/续约| LEASE
-    M2 -.->|待命重试| LEASE
-    DEPLOY -->|apply| M1 & M2
-    DEPLOY -->|副本数伸缩| S1 & S2 & S3
-    S1 & S2 & S3 -->|注册/心跳/上报| M1
-    S1 & S2 & S3 -->|HTTP 压测流量| TARGET[被压目标]
-    M1 -->|报告产物 + 指标| PROM
-
-    style M1 fill:#e1f5ff
-    style LEASE fill:#fff4e1
-    style DEPLOY fill:#e5fff2,stroke:#0fdc78,color:#004d26
+flowchart LR
+  User[浏览器 / curl] -->|HTTP 8080 / SSE| Svc[Service go-stress-master<br/>8080 / 9090]
+  User -.->|HTTP 8280 可选| Control[go-stress-control<br/>/distributed/ + SSE 代理]
+  Control -->|gRPC 9090| Svc
+  Svc --> Master[Master 主副本<br/>GO_STRESS_LEADER_ELECT=true]
+  Svc -.-> Standby[Master 备副本<br/>探针 8081 /livez /readyz]
+  Master -->|Master→Slave gRPC 派发| Slave[Slave 1..N<br/>gRPC 9090]
+  Slave -->|HTTP/gRPC 发压| Target[被测服务]
+  Slave -->|反向 gRPC 注册 / 心跳 / 统计| Svc
+  Master --> PVC[(PVC runs/)]
 ```
 
-裸机部署时去掉 K8s 相关部分：Master 单进程，Slave 分布在各台机器，地址直连不走 Service
+| 组件 | 副本 | 端口 | 说明 |
+| --- | --- | --- | --- |
+| Master | K8s 默认 2（1 主 1 备） | gRPC 9090、HTTP 8080、探针 8081 | 仅主副本运行业务；备副本只回 `/livez`，`/readyz` 返回 503 |
+| Slave | K8s 默认 3，按 CPU 扩缩 | gRPC 9090（节点间可用不同端口）、实时报告 8088 起 | 单进程同一时刻只执行一个任务；同机多实例用不同 `-grpc-port` |
+| Control 边缘 | 可选 | HTTP 8280 | 无状态代理，不碰 DB；当前 Helm 清单未包含，需要时用同一镜像单独部署 |
+| 观测 | 可选 | 抓取 8080 `/metrics` | [deploy/observability](../../deploy/observability) 提供 Prometheus 规则与 Grafana 看板 |
+| 产物卷 | 1 个 PVC | — | 默认 20Gi、`ReadWriteOnce`；多副本 Master 共享需注意卷模式 |
 
-## 🧪 方式一：本地一键脚本（最快）
+拓扑约束：
 
-仓库自带 PowerShell 脚本，一键拉起 1 个 Master + 3 个 Slave 的本机集群：
+- Slave 的 gRPC 端口必须能从 Master 反向访问；容器映射端口不是 9090 时，Slave 需设置 `GO_STRESS_SLAVE_ADVERTISE_PORT`
+- 跨机或 NAT 场景需显式 `GO_STRESS_SLAVE_IP`，否则默认自动探测私网 IP
+- Master 与 Slave 的 `GO_STRESS_CONN_KEY` 必须一致，否则下发连接型任务解密失败
+- 所有 Master 副本使用同一 Lease 名（`GO_STRESS_LEASE_NAME`，默认 `go-stress-master`）
 
-```powershell
-.\test-distributed.ps1
-```
+## 部署方式索引
 
-> 该脚本仅支持 WindowsmacOS / Linux 直接用下一节的 `docker compose up -d --scale slave=8`，效果相同且不占本地进程
+| 场景 | 方式 | 入口 | 说明 |
+| --- | --- | --- | --- |
+| 本机 Docker Compose | `docker-compose.yml` | [deploy/README.md](../../deploy/README.md)、[Kubernetes 部署指南](../../DEPLOY.md) | `GO_STRESS_IMAGE=ghcr.io/kamalyes/go-stress:local docker compose up -d --scale slave=8`，控制台 `http://localhost:8080/distributed/` |
+| 本机多进程脚本 | PowerShell | [test-distributed.ps1](../../test-distributed.ps1) | 1 Master（8080/9090）+ 3 Slave（9091~9093，实时 8088~8090）；被测服务可用 [testserver](../../internal/testutil/testserver) |
+| 裸机 / 多机二进制 | 二进制 + 可选脚本 | [Kubernetes 部署指南](../../DEPLOY.md)、[deploy/README.md](../../deploy/README.md) | `install.sh` 安装 Release 二进制；跨机接入用 `deploy/join-slave.sh`、`deploy/join-slaves.sh`、`deploy/local-slaves.sh` |
+| Kubernetes（推荐） | Helm | [Kubernetes 部署指南](../../DEPLOY.md)（清单在 [deploy/helm](../../deploy/helm)） | 主备 Master、HPA、PVC、RBAC、Secret、ServiceMonitor 全部在 chart 内 |
+| Kubernetes（Kustomize） | base + overlays | [Kubernetes 部署指南](../../DEPLOY.md)（清单在 [deploy/k8s/base](../../deploy/k8s/base)） | [local](../../deploy/k8s/overlays/local) 最小可跑；[prod](../../deploy/k8s/overlays/prod) 含 HPA 与 ServiceMonitor |
+| 压测节点池 CRD（可选） | `deploy/workerpool.yaml` | [deploy/README.md](../../deploy/README.md) | 用 WorkerPool 按需扩缩 Slave，非必需 |
 
-脚本行为：
+### 最小启动命令
 
-1. 清理旧进程、`go build`
-2. 启动 Master（gRPC `:9090`，HTTP 管理 `:8080`）
-3. 启动 3 个 Slave（gRPC `9091~9093`，实时报告 `8088~8090`，区域 `zone-a/b/c`）
-4. 自动打开浏览器 `http://localhost:8080`
-
-想改规模改脚本头部的变量即可：
-
-```powershell
-$SLAVE_COUNT = 3          # Slave 数量
-$SLAVE_BASE_PORT = 9091   # Slave gRPC 起始端口
-```
-
-验证：管理界面能看到 3 个状态为「空闲」（`idle`）的 Slave 即搭建成功；再起一个本地靶机跑一轮
-
-```powershell
-go run ./testserver        # 靶机 http://localhost:3000
-```
-
-然后在 `http://localhost:8080` 创建任务（配置里 `url` 指向 `http://localhost:3000/api/health`），点击启动，任务应被均分到 3 个 Slave 执行
-
-## 🖥️ 方式二：裸机多机手动部署
-
-### 1. 安装二进制（每台机器）
-
-推荐每台机器直接拉远程预编译产物，不用本地编译再 scp：
-
-```bash
-curl -fsSL https://github.com/kamalyes/go-stress/releases/latest/download/install.sh | sh
-go-stress version
-```
-
-内网无法访问外网时，再退回「本地构建 + scp」：
-
-```bash
-CGO_ENABLED=0 go build -o go-stress .
-scp go-stress user@slave-host:~/
-```
-
-Slave 机器不需要压测配置文件，配置由 Master 随任务下发
-
-### 2. 启动 Master（中心机房任选一台）
+裸机单 Master（日常本地验证）：
 
 ```bash
 go-stress -mode master -grpc-port 9090 -http-port 8080
 ```
 
-| 参数 | 说明 |
-|:-----|:-----|
-| `-grpc-port 9090` | Slave 注册/心跳/上报走这里 |
-| `-http-port 8080` | Web 管理界面与 REST API |
-
-### 3. 各机器启动 Slave
+Slave（每台机器一条，注意唯一端口与 ID）：
 
 ```bash
-# 每台 Slave 机器上
-go-stress -mode slave \
-  -master master-host:9090 \
-  -region beijing \
-  -slave-id slave-bj-01
+GO_STRESS_MODE=slave GO_STRESS_MASTER_ADDR=master-host:9090 \
+GO_STRESS_SLAVE_ID=slave-1 GO_STRESS_GRPC_PORT=9090 \
+GO_STRESS_SLAVE_IP=192.168.1.21 GO_STRESS_REALTIME_PORT=8088 \
+go-stress
 ```
 
-| 参数 | 说明 |
-|:-----|:-----|
-| `-master` | Master 地址，必填 |
-| `-region` | 区域标签，可按区域调度任务 |
-| `-slave-id` | 不填自动生成；**固定 ID 更推荐**——重连能顶掉 Master 上的旧条目 |
-| `-realtime-port` | 实时报告端口，不填自动在 8088~8187 中选 |
+同机快速演练（Windows / PowerShell）：
 
-生产建议：Slave 由 systemd 托管，`Restart=always` 让机器重启后自动归队
+```powershell
+.\test-distributed.ps1
+```
 
-### 4. 防火墙放行
-
-Master 机器开 `9090`/`8080`，Slave 机器开 Slave 的 gRPC 端口（Master 反向派发任务用）与实时报告端口
-
-## 🐳 方式三：容器化一键部署（两种清单，按需选）
-
-压测节点池用标准 Deployment 管理，**不依赖任何 operator**；仓库同时提供 Helm 与 Kustomize 两套清单，能力等价：
-
-| 方式 | 适合 | 自定义入口 | 前置工具 |
-|:-----|:-----|:-----------|:---------|
-| **Helm** | 需要参数化、多环境 values、CI 传参 | `values.yaml` + `--set` + `values.schema.json` 校验 | helm |
-| **Kustomize** | 不想装 helm、清单即真相 | overlay 的 `kustomization.yaml`（images / replicas / patch） | kubectl 内置 |
+测试靶机：
 
 ```bash
-# Helm：改副本、镜像、令牌都从 values 走，schema 会在渲染前校验类型
-helm upgrade --install stress ./deploy/helm \
-  --namespace stress --create-namespace \
-  --set image.tag=v1.0.0 \
-  --set slave.replicas=10 \
-  --set master.apiToken="$(openssl rand -hex 16)"
-
-# Helm 远程安装：Release 附件里带打包好的 chart，无需克隆仓库
-VERSION=v1.0.0
-helm upgrade --install stress \
-  "https://github.com/kamalyes/go-stress/releases/download/${VERSION}/go-stress-${VERSION#v}.tgz" \
-  --namespace stress --create-namespace \
-  --set slave.replicas=10
-
-# Kustomize：纯 YAML，无模板语法
-kubectl apply -k deploy/k8s/overlays/local
-
-# Kustomize 远程拉取：ref 指向不可变 tag，地址长期有效
-REF=v1.0.0
-kubectl apply -k "github.com/kamalyes/go-stress//deploy/k8s/overlays/local?ref=${REF}"
+go run ./internal/testutil/testserver
 ```
 
-只想在本机先跑一把，用 compose 最快，Slave 扩缩只改一个数字：
+更多参数（HPA、PVC、values 字段、Kustomize 镜像替换、多机 SSH 接入、容器端口映射）直接看 [Kubernetes 部署指南](../../DEPLOY.md) 与 [deploy/README.md](../../deploy/README.md)
 
-```bash
-docker compose -f docker-compose.yml up -d --scale slave=8
-```
+### 主机防火墙端口
 
-### 1. 构建并推送镜像
+| 端口 | 所在节点 | 方向 | 用途 |
+| --- | --- | --- | --- |
+| 9090 | Master | 入站 | Slave 注册/心跳/统计上报、control gRPC 代理 |
+| 8080 | Master | 入站（可选） | 控制台、管理 API、`/metrics` |
+| 8081 | Master | 集群内探针 | 选主探针 `/livez`、`/readyz` |
+| 9090 或 advertise 端口 | 每个 Slave | 来自 Master 的入站 | Master 反向连接派发任务、停止任务 |
+| 8088+ | Slave | 入站（可选） | 单任务实时报告页 |
+| 8280 | Control 边缘 | 入站（可选） | 控制台与 API 代理、SSE |
 
-```bash
-docker build -f deploy/Dockerfile -t ghcr.io/kamalyes/go-stress:local .
-docker push ghcr.io/kamalyes/go-stress:local
-```
+### Helm 默认值速览
 
-### 2. 访问与扩容
+完整字段契约见 [deploy/helm/values.yaml](../../deploy/helm/values.yaml) 与 `values.schema.json`，部署步骤见 [Kubernetes 部署指南](../../DEPLOY.md)
 
-```bash
-kubectl -n stress port-forward svc/go-stress-master 8080:8080
-# 浏览器打开 http://localhost:8080
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `master.replicas` | 2 | 主备副本，配合 `leaderElect: true` |
+| `master.probePort` | 8081 | 选主前独立探针端口 |
+| `master.apiToken` / `apiStrict` | 空 / false | 管理面鉴权参数，可用 `existingSecret` |
+| `master.persistence.size` / `retention` | 20Gi / 168h | PVC 与报告产物保留期 |
+| `slave.replicas` / `maxConcurrency` | 3 / 5 | 节点数与节点容量判定 |
+| `slave.abortOnMasterLost` | true | Master 失联超时后中止任务（代码默认 false，chart 打开） |
+| `service.httpPort` / `grpcPort` | 8080 / 9090 | Service 端口 |
+| `autoscaling` | 关闭，3~20，CPU 70% | 按 CPU 自动扩缩 Slave |
+| `metrics.serviceMonitor.enabled` | false | 开启后生成 ServiceMonitor |
 
-kubectl -n stress scale deploy/go-stress-slave --replicas=10
-```
+## 运行到时序
 
-Helm 方式打开 `autoscaling.enabled=true` 即按 CPU 70% 自动扩缩（3-20 副本）；Kustomize 的 `overlays/prod` 已带 HPA
+以下时序按当前实现整理，引用路径均为源码中的真实位置
 
-### 3. 报告与指标
-
-```bash
-# 报告产物：每个 run 一个目录，压完可直接分享
-#   http://localhost:8080/runs/<run_id>/index.html
-
-# Prometheus 指标（Master 的 /metrics）
-kubectl apply -f deploy/observability/prometheus-rules.yaml
-#   Grafana 导入 deploy/observability/grafana-dashboard.json
-```
-
-### 4. 管理令牌
-
-```bash
-# Helm 之外的第二种做法：自己建 Secret（键名必须是 api-token）
-kubectl -n stress create secret generic go-stress-api \
-  --from-literal=api-token="$(openssl rand -hex 16)"
-```
-
-清单/模板里 `GO_STRESS_API_TOKEN` 引用该 Secret 且 `optional: true`：未创建时鉴权关闭，创建后写操作自动要求令牌
-
-## ☸️ 方式四（可选）：WorkerPool operator 节点池
-
-已有 [go-kube-runtime](https://github.com/kamalyes/go-kube-runtime) 的集群可以用 CRD 声明式管理 Slave，收益是 `kubectl apply` 改 CR 即伸缩；没有该 operator 时用上面的 Helm / Kustomize 即可，能力不受影响
-
-```mermaid
-flowchart LR
-    A[安装 go-kube-runtime<br/>CRD + operator] --> B[应用 RBAC<br/>rbac-master.yaml]
-    B --> C[部署 Master Deployment<br/>双副本 + 选主开关]
-    C --> D[创建 Service<br/>暴露 9090/8080]
-    D --> E[应用 WorkerPool<br/>workerpool.yaml]
-    E --> F[kubectl scale 扩缩 Slave]
-```
-
-### 1. 安装 go-kube-runtime（一次性）
-
-提供 WorkerPool CRD 与 operator，兼容 k3s / K8s 任意 CNCF 发行版：
-
-```bash
-git clone https://github.com/kamalyes/go-kube-runtime && cd go-kube-runtime/operator
-NAMESPACE=stress \
-OPERATOR_IMAGE=ghcr.io/kamalyes/go-kube-runtime-operator:latest \
-WORKER_IMAGE=ghcr.io/kamalyes/go-stress:latest \
-  scripts/apply.sh
-```
-
-> 生产环境把 `WORKER_IMAGE` 的 `latest` 换成不可变的 `sha-<短哈希>`：`latest` 会被下次构建覆盖，出问题无法回滚到上一版标签规则见 [deploy/README.md](../../deploy/README.md#镜像标签与版本号)
-
-### 2. Master 选主 RBAC
-
-```bash
-export NAMESPACE=stress
-envsubst < deploy/rbac-master.yaml | kubectl apply -f -
-```
-
-权限收窄到 `go-stress-master` 这一个 Lease（`get/update/create`）；用 `GO_STRESS_LEASE_NAME` 覆盖 Lease 名时需同步改 `resourceNames`
-
-### 3. Master Deployment（双副本 + Service）
-
-示例清单（生产环境推荐经 [deploy-pipeline](https://github.com/kamalyes/deploy-pipeline) 渲染，见 [分布式模式的 CI 接入](../architecture/distributed.md#ci-接入deploy-pipeline)）：
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: go-stress-master
-  namespace: stress
-spec:
-  replicas: 2                      # 双副本，配合选主形成主备
-  selector:
-    matchLabels: { app: go-stress-master }
-  template:
-    metadata:
-      labels: { app: go-stress-master }
-    spec:
-      serviceAccountName: go-stress-master
-      containers:
-        - name: master
-          image: ghcr.io/kamalyes/go-stress:latest
-          env:
-            - name: GO_STRESS_MODE
-              value: master
-            - name: GO_STRESS_LEADER_ELECT   # 开启 Lease 选主
-              value: "true"
-          ports:
-            - { name: grpc,  containerPort: 9090 }
-            - { name: http,  containerPort: 8080 }
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: go-stress                   # Slave 经此注册，主备切换对 Slave 透明
-  namespace: stress
-spec:
-  selector: { app: go-stress-master }
-  ports:
-    - { name: grpc, port: 9090, targetPort: grpc }
-    - { name: http, port: 8080, targetPort: http }
-```
-
-两个副本都会启动，但只有抢到 Lease 的那个真正运行业务；备副本每 2s 重试抢主，主副本失联后**最长 15s（Lease 有效期）** 内完成切换
-
-### 4. Slave 节点池（WorkerPool CRD）
-
-```bash
-export NAMESPACE=stress WORKER_IMAGE=ghcr.io/kamalyes/go-stress:latest
-envsubst < deploy/workerpool.yaml | kubectl apply -f -
-```
-
-扩缩压测节点只是一条命令：
-
-```bash
-kubectl -n stress scale workerpool go-stress-slaves --replicas=10
-```
-
-关键环境变量（完整清单见 [分布式模式的容器化环境变量](../architecture/distributed.md#容器化环境变量)）：
-
-| 环境变量 | 建议值 | 说明 |
-|:---------|:-------|:-----|
-| `GO_STRESS_MASTER_ADDR` | `go-stress.stress.svc:9090` | 经 Service 注册，主备切换无需改配置 |
-| `GO_STRESS_ABORT_ON_MASTER_LOST` | `"true"` | Master 失联 15s 即中止当前任务，主备切换止损（见下文时序图 5） |
-| `GO_STRESS_WORKER_ID` | 从 `POD_NAME` 派生（默认） | 多 Master 副本的 Snowflake 任务 ID 不冲突 |
-
-### 5. 验证
-
-```bash
-# 应只有一个副本在监听（主副本），另一个待命
-kubectl -n stress logs deploy/go-stress-master --tail=20 | grep "Leader"
-
-# Slave 全部注册成功
-kubectl -n stress logs -l pool.kamalyes.io/name=go-stress-slaves --tail=20 | grep "Registered"
-```
-
-浏览器访问 `http://<任意可达地址>:8080`，看到 Slave 列表即完成
-
-## ⏱️ Runtime 时序流程图
-
-以下时序图与源码一一对应，标注了关键源文件
-
-### 1. Slave 注册与心跳
+### 1. 注册与心跳
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant S as Slave<br/>distributed/slave
-    participant M as Master<br/>distributed/master
-
-    Note over S,M: 启动阶段
-    S->>M: RegisterSlave(SlaveInfo: id/ip/端口/CPU/内存/region)
-    M-->>S: success + token + heartbeat_interval
-    S->>S: 启动 gRPC 服务（接收 Master 反向派发）
-
-    loop 每 5s（PeriodicTask）
-        S->>M: Heartbeat(状态/CPU/内存/当前任务ID)
-        alt Master 认识该 Slave
-            M-->>S: ok
-            S->>S: heartbeatFails 清零
-        else Master 不认识（重启/主备切换后）
-            M-->>S: rejected
-            S->>M: 重新 RegisterSlave
-            S->>S: 立即补报积压统计（Flush backlog）
-        else 网络失败
-            S->>S: heartbeatFails+1
-            Note over S: 连续 3 次（15s）且开启 AbortOnMasterLost<br/>→ 中止当前任务（见时序图 5）
-        end
-    end
+  participant S as Slave internal/distributed/slave/slave.go
+  participant M as Master internal/distributed/master/service.go + pool.go
+  S->>S: 创建 Slave，生成 SlaveID / 探测 IP
+  S->>M: RegisterSlave（id/ip/grpc_port/region/labels）
+  M->>M: SlavePool.Register，状态 IDLE，写入 LastHeartbeat
+  M-->>S: success + token + heartbeat_interval=5s
+  S->>S: 启动心跳（每 5s）、统计上报协程、gRPC 服务
+  loop 每 5s
+    S->>M: Heartbeat（CPU/内存/活跃任务数/状态）
+    M->>M: UpdateHeartbeat 清零失败计数 + 更新运行态
+    M-->>S: OK
+  end
+  S->>S: 启动任务时 gRPC 开始对外提供任务派发与停止
 ```
 
-### 2. 任务分发与执行
+### 2. 任务启动、分片与统计上报
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant U as 用户
-    participant M as Master
-    participant Q as TaskQueue<br/>distributed/master/queue.go
-    participant S1 as Slave A
-    participant S2 as Slave B
-
-    U->>M: POST /api/v1/tasks（配置 JSON）
-    M->>Q: Submit(task) → 状态 pending
-    U->>M: POST /tasks/{id}/start（可选指定 slave_ids / region）
-    M->>Q: 校验 pending → AssignSlaves → MoveToRunning
-
-    Note over M: 分片（splitter）：<br/>并发数/Slave 数，均摊到选定 Slave
-    par 并发派发（syncx.Parallel）
-        M->>S1: ExecuteTask(TaskConfig)
-        S1-->>M: accepted
-    and
-        M->>S2: ExecuteTask(TaskConfig)
-        S2-->>M: accepted
-    end
-
-    par 各自独立执行
-        S1->>S1: 解析配置、重建变量解析器<br/>executor.RunTask（内存模式、不落报告）
-    and
-        S2->>S2: 同上
-    end
-
-    S1-->>M: ReportTaskCompletion(success)
-    M->>Q: MoveToComplete
-    S2-->>M: ReportTaskCompletion(success)
-    M->>Q: MoveToComplete
+  participant U as 用户 / 控制台
+  participant M as Master master.go + queue.go + splitter.go
+  participant S1 as Slave A
+  participant S2 as Slave B
+  participant T as 被测服务
+  U->>M: POST /api/v1/tasks（创建，状态 pending）
+  U->>M: POST /api/v1/tasks/{id}/start
+  M->>M: 计算 required=max(workers/workers-per-slave,min-slave-count)
+  M->>M: 过滤健康节点 + LeastLoadedSelector 选取
+  M->>M: EqualSplitter 均分生成子任务（余数给前面的节点）
+  M->>S1: ExecuteTask(workerCount=A)
+  M->>S2: ExecuteTask(workerCount=B)
+  S1->>T: 用 WorkerCount=A 覆盖并发后发压
+  S2->>T: 用 WorkerCount=B 覆盖并发后发压
+  loop 每 1s 上报，Master 按 5s 窗口聚合
+    S1->>M: ReportStats（累计指标 + 完整延迟分位 + API 统计）
+    S2->>M: ReportStats
+  end
+  S1-->>M: ReportTaskCompletion(success=true)
+  M->>M: 首个完成通知推进 completed，其余重复通知忽略
+  M->>M: 延迟 8s 生成 runs/{task_id}/ 报告产物（internal/core/run/run.go）
 ```
 
-要点：
-
-- Slave 的任务 context 与 Slave 生命周期 context 严格分离，`Stop` 不会误杀、任务取消也不会带崩进程（`slave.go` 的 `taskMu` 注释）
-- 被停止/中止的任务跳过完成上报，只刷数据——避免在新主上产生"孤儿完成"告警
-
-### 3. 统计上报与断线补报
+### 3. 统计断线补报
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant E as Executor 热路径
-    participant B as StatsBuffer<br/>distributed/slave/stats_buffer.go
-    participant M as Master
-
-    E->>B: Add(RequestResult)（缓冲满 1000 条立即 Flush）
-    loop 每 1s（PeriodicTask）
-        B->>B: 聚合本秒：总量/成功率/P50~P99/状态码
-        B->>M: ReportStats 流式发送 StatsData
-        alt 发送成功
-            B->>M: 紧接着补报 backlog 中的历史批次（FIFO）
-        else 发送失败（Master 故障/切换窗口）
-            B->>B: 批次进 backlog（上限 1024，超限丢最旧并告警）
-            Note over B: 旧上报流作废，<br/>下次 Flush 重建流到（可能已切换的）新 Master
-        end
-    end
-    M->>M: StatsCollector → DataAggregator 按 taskID 归档
+  participant S as Slave stats_buffer.go
+  participant M as Master service.go
+  S->>M: ReportStats 窗口批次
+  M-->>S: 失败（Master 故障 / 主备切换 / 网络抖动）
+  S->>S: 批次进入 backlog（FIFO，上限 1024，溢出丢最旧并告警）
+  S->>M: 心跳继续，Master 恢复后重新注册
+  S->>M: flushBacklog 按序重放
+  S->>S: 日志 Stats backlog resent to master
+  S->>M: 恢复正常按秒上报
 ```
 
-补报触发点有两个：每次成功发送后捎带补报；重连/重注册成功后立即主动补报一次（不等下一个周期）断线期间的数据因此**不丢**，只是迟到
-
-### 4. Slave 挂掉的处理闭环
+### 4. 节点故障与任务降级
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant H as SlavePool 健康检查<br/>distributed/master/health.go
-    participant M as Master
-    participant F as 失败闭环<br/>distributed/master/failover.go
-    participant Q as TaskQueue
-    participant Other as 其余 Slave
-
-    loop 每 5s
-        H->>H: 检查所有 Slave 的 LastHeartbeat
-        Note over H: 超时 15s 记失败 1 次<br/>连续 3 次未恢复 → 标记不健康
-    end
-
-    H->>F: OnSlaveFailure 回调（Slave 进入故障/下线态）
-    loop 遍历该 Slave 参与的运行中任务
-        F->>F: 统计任务其余分配 Slave 是否存活
-        alt 全部 Slave 都故障
-            F->>Q: MoveToFailed(原因)<br/>否则任务永远卡在 Running
-        else 仍有存活
-            F->>F: 任务降级继续<br/>剩余 Slave 的上报继续驱动状态机
-        end
-        F->>H: RemoveTask 清掉故障 Slave 上的任务记录
-    end
-    Note over M,Other: 不做任务级重调度：Worker 已按分片在跑，<br/>重放会造成请求重复发送；需要时由上层重新提交新任务
+  participant S as Slave
+  participant H as Master health.go + pool.go
+  participant F as Master failover.go
+  participant Q as Master queue.go
+  S--)H: 心跳中断
+  loop 每 5s 检查，超过 heartbeat-timeout 15s 计一次失败
+    H->>H: failureCount+1
+  end
+  H->>H: 连续 3 次失败（约 30s）标记 ERROR
+  H->>F: notifySlaveFailure(slaveID)
+  F->>Q: 检查该节点上运行中任务
+  alt 已分配节点全部失败
+    F->>Q: MoveToFailed（任务 failed）
+  else 仍有健康节点
+    F->>Q: 降级保留，任务继续运行（不自动重调度）
+  end
 ```
 
-### 5. Master 主备切换（K8s Lease 选主）
+### 5. Master 主备切换
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant K as K8s API Server<br/>coordination.k8s.io/v1
-    participant A as Master 副本 A（主）
-    participant B as Master 副本 B（备）
-    participant S as Slave
-
-    Note over A: 启动时双副本竞争同一 Lease（go-stress-master）
-    A->>K: GET Lease → 已过期/不存在 → Create/抢占（409 则败者等待）
-    A-->>A: 当选，开始运行业务
-    loop 每 5s 续约
-        A->>K: Update Lease.renewTime（resourceVersion 乐观并发）
-    end
-    B->>K: 每 2s GET → 他人持有且未过期 → 继续待命
-
-    Note over A: 💥 副本 A 崩溃（进程/OOM/节点故障）
-    Note over K: renewTime 停止更新
-    B->>K: GET → 距上次续约 > 15s（Lease 过期）→ 抢占成功
-    B-->>B: 当选，启动 gRPC/HTTP，开始服务
-
-    Note over S: 视角切换（对 Slave 透明，地址始终是 Service）
-    S--xA: 心跳失败（旧主已停）
-    S->>S: 连续 3 次失败（15s）<br/>AbortOnMasterLost=true → 中止当前任务
-    S->>B: 心跳被拒 → 重新 RegisterSlave
-    B-->>S: success
-    S->>B: 立即补报断线期间积压的统计批次
-    Note over B: 新主对陌生 taskID 的完成上报宽容确认<br/>（queue.go 的 ErrTaskNotFoundInRunning 哨兵），<br/>统计照常按 taskID 归档，报告不丢切换窗口的数据
+  participant K as K8s Lease
+  participant A as Master 主副本
+  participant B as Master 备副本
+  participant S as Slave
+  Note over A,B: GO_STRESS_LEADER_ELECT=true，Lease 15s，续约 5s，重试 2s
+  B->>K: 抢主失败，等待（探针 /livez 200，/readyz 503）
+  A->>K: 持续续约（连续失败上限 2 次）
+  A--xA: 进程退出 / 续约失败
+  K-->>B: Lease 过期（最长 15s）
+  B->>K: 抢主成功
+  B->>B: 启动 gRPC + HTTP 业务，/readyz 200
+  Note over B: 新 Master 内存态为空，旧任务与实时聚合不继承
+  S->>B: 重新注册，心跳恢复
+  opt GO_STRESS_ABORT_ON_MASTER_LOST=true
+    S->>S: 心跳失败超阈值，中止当前任务
+  end
 ```
 
-选主时序约定（`go-kube-runtime/leaderelection.go`）：
+切换后的数据边界：
 
-| 参数 | 值 | 说明 |
-|:-----|:---|:-----|
-| Lease 有效期 | 15s | 过期后备副本可抢占 |
-| 续约间隔 | 5s | 有效期的 1/3，瞬时失败仍有补续窗口 |
-| 抢主重试 | 2s | 备副本待命轮询间隔 |
-| 连续续约失败上限 | 2 次 | 10s < 15s，仍在有效期内，判定可靠 |
+| 数据 | 切主后 |
+| --- | --- |
+| 任务队列、节点池、实时聚合 | 新 Master 内存为空，旧任务查询不到 |
+| 报告产物 | 留在 PVC / 共享磁盘，可在 `/runs/<run_id>/` 与 `/api/v1/runs` 查询（PG 模式） |
+| 控制台资产与凭证 | PG 或共享卷中保留 |
+| 运行中的 Slave 任务 | 默认继续跑成孤儿任务；开启 `abortOnMasterLost` 后失联超时即中止 |
 
-失去主身份（续约连续失败/被抢占）时旧主**进程退出**，由 K8s 重新拉起并重新竞争——不在原地重试，因为旧副本的内存态（任务队列/连接池）已不可信
+## 多节点共享 CSV 数据
 
-### 6. 数据一致性模型（多主多副本）
+分布式 CSV 按「每片取不重叠的行」切分，分片参数由每个 Slave 自己读取
 
-| 数据 | 位置 | 主备切换时 |
-|:-----|:-----|:-----------|
-| 任务状态（pending/running/终态） | Master 内存 | **不迁移**：旧任务在新主无状态记录（无法查询/控制），任务视角以重新发起为准 |
-| 实时统计 | Slave 缓冲 + backlog → Master 聚合器 | **不丢**：断线批次缓存在 Slave（上限 1024 批），重连后 FIFO 补报，聚合器按 taskID 自动建档 |
-| 压测执行 | Slave Executor | 开启 `GO_STRESS_ABORT_ON_MASTER_LOST` 后跟随 Master 存亡：失联 15s 中止，等新主重新调度（止损，避免孤儿任务裸跑） |
+| 配置项 | 环境变量 | 说明 |
+| --- | --- | --- |
+| `csv_data.shard_index` | `GO_STRESS_CSV_SHARD_INDEX` | 本实例取第几片，从 0 开始 |
+| `csv_data.shard_count` | `GO_STRESS_CSV_SHARD_COUNT` | 切成几片，0 与 1 都表示不切 |
 
-一句话概括：**控制面（任务状态）可丢、数据面（统计）不丢、执行面（任务）可控**当前版本有意保持控制面无状态以换取部署简单；若业务上不能接受任务状态丢失，需自行扩展 Master（把任务状态接入外部存储），现不内置此能力
+规则：
 
-## 📊 多节点共享 CSV 数据
+- 环境变量优先于配置文件；`shard_index` 必须在 `[0, shard_count)`，越界、非整数或分片数大于数据行数均在加载时直接报错
+- 取数按 `行号 = shard_index + k * shard_count` 跨步读取，各片数据天然不重叠
+- `recycle: true`（默认）时在**本片**数据内回绕，不会串到别片
+- 当前实现**不会**在 Master 分片时自动改写 `shard_index`，必须由每个 Slave 进程通过环境变量或配置显式注入，否则多个 Slave 会从第 0 行重复取数
+- 同一份 CSV 文件需存在于每个 Slave，路径建议使用相同挂载路径；K8s 下用 StatefulSet 序号或按副本注入环境变量，Deployment 本身没有稳定序号
 
-凭证表、参数表这类 CSV 在所有 Slave 上必须同路径、同内容；再让每个节点从不同片开始取数，
-避免多个 Slave 同时压同一个账号：
+示例（3 个 Slave 共用同一份配置与 CSV）：
 
 ```bash
-# 第 i 个 Slave（i 从 0 开始，N 为 Slave 总数）
-GO_STRESS_CSV_SHARD_INDEX=$i GO_STRESS_CSV_SHARD_COUNT=$N go-stress -mode slave ...
+# Slave 0
+GO_STRESS_CSV_SHARD_COUNT=3 GO_STRESS_CSV_SHARD_INDEX=0 go-stress -mode slave -master master:9090
+# Slave 1
+GO_STRESS_CSV_SHARD_COUNT=3 GO_STRESS_CSV_SHARD_INDEX=1 go-stress -mode slave -master master:9090
+# Slave 2
+GO_STRESS_CSV_SHARD_COUNT=3 GO_STRESS_CSV_SHARD_INDEX=2 go-stress -mode slave -master master:9090
 ```
 
-- 第 i 片取第 `i, i+N, i+2N…` 行，各片不重叠，合起来正好是整份数据
-- 也可以在配置里写 `csv_data.shard_index` / `shard_count`，环境变量优先级更高
-- 不设或设为 `0/1` 时退化为单机行为，配置原件不用改
-- 分片数多于数据行数时启动即报错，不会出现某些节点静默空跑
+CSV 配置字段与变量规则见 [配置文件详解](../guides/config.md)
 
-## ✅ 验收清单
+## 验收清单
 
-| # | 检查项 | 通过标准 |
-|:-:|:-------|:---------|
-| 1 | Slave 注册 | 管理界面看到全部 Slave 且状态为「空闲」（`idle`） |
-| 2 | 任务分发 | 启动任务后每个选定 Slave 日志出现 `Executing task`，并发均摊 |
-| 3 | 统计上报 | 任务详情/实时报告有数据，QPS ≈ 各 Slave 之和 |
-| 4 | Slave 宕机闭环 | `kill` 一个运行中的 Slave，约 30s 内 Master 日志出现 `Slave marked as unhealthy`（15s 心跳超时 + 连续 3 次 5s 检查）；单 Slave 任务转 failed，多 Slave 任务降级继续 |
-| 5 | 断线补报 | 重启该 Slave，日志出现 `Stats backlog resent`，总请求数无缺口 |
-| 6 | 主备切换（K8s） | `kubectl delete pod` 主副本，15s 内备副本日志出现 `当选 Leader`；Slave 重新注册；补报批次到达新主 |
-| 7 | 任务止损 | 主备切换期间旧任务被 Slave 侧中止（`aborting current task`），无孤儿任务继续发压 |
+| 项 | 操作 | 预期 |
+| --- | --- | --- |
+| 节点注册 | `GET /api/v1/slaves` | 所有 Slave 为 `IDLE`，心跳时延秒级；`/healthz` 200 |
+| 探针与选主 | K8s 查看两个 Master Pod | 主副本 `/readyz` 200、备副本 503；两者 `/livez` 200；备副本日志出现 `🎉 当选 Leader，开始运行业务` 后转为业务服务 |
+| 任务与分片 | 创建并启动并发 300 的任务（默认 `workers-per-slave=100`） | 分配到 3 个 Slave，各下发 `WorkerCount=100` 并覆盖原配置并发；`GET /api/v1/tasks/{id}` 状态流转 `pending → running → completed` |
+| 少节点兜底 | 并发 50 启动 | 仅 1 个 Slave 执行，`required=max(0,1)=1` |
+| 节点故障 | 压测中停掉一个 Slave（多节点任务） | 约 30s 后该节点 `ERROR`，日志 `Slave marked as unhealthy`；任务降级继续；单节点任务则 `failed` |
+| 驱逐与恢复 | `drain` 节点后再启动任务 | 新任务不再分配到该节点；`restore` 后可重新被调度 |
+| 统计补报 | 断开 Slave→Master 网络数秒后恢复 | 日志 `Queued for resend` 与 `Stats backlog resent to master`；任务总量不丢；积压超过 1024 批出现 `backlog overflow` 告警 |
+| Master 切换 | 删除主副本 Pod | 备副本约 15~20s 内当选；新任务可正常调度；旧任务只保留在报告产物/Run 记录；确认 `abortOnMasterLost` 行为符合预期 |
+| 报告产物 | 任务结束后查看 `/runs/<run_id>/` | 存在 `index.html`、`report.json`、`manifest.json`；配置 thresholds 时有 `junit.xml` 与 `report.md`/`report.docx` |
+| 报告对比 | `GET /api/v1/report-compare?run_ids=<a>&run_ids=<b>` | 返回对比结果与 Markdown，至少 2 个 run |
+| 鉴权 | 配置 `GO_STRESS_API_TOKEN` 后访问 | 未带令牌写操作 401；`/healthz`、`/runs/*` 匿名可读；审计接口可查到拒绝记录 |
+| 持久化 | 配置 `GO_STRESS_DATABASE_URL`，重启 Master | 运行历史仍在；产物目录与 PG 记录一致 |
+| CSV 分片 | 3 个 Slave 分别注入 0/1/2 | 各片行数符合 `ceil((total-index)/shard_count)`，请求参数无重复、无遗漏 |
+| 清理 | 等保留期或手动构造过期产物 | 每 30 分钟清理一次，超过 `GO_STRESS_REPORT_RETENTION` 的产物与聚合数据被删除 |
 
 ## 相关文档
 
-- [分布式压测](../architecture/distributed.md) — 用法、API、Web 界面
-- [命令行参考](../guides/cli.md) — 全部参数
-- [go-kube-runtime](https://github.com/kamalyes/go-kube-runtime) — 选主与 WorkerPool operator
+- [Kubernetes 部署指南](../../DEPLOY.md)
+- [分布式压测专题](../architecture/distributed.md)
+- [存储与报告](reports.md)
+- [配置与变量](../guides/config.md)
+- [命令行参数](../guides/cli.md)
+- [部署脚本说明](../../deploy/README.md)

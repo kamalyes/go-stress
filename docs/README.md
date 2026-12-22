@@ -1,6 +1,6 @@
 # go-stress 文档索引
 
-文档按用途分四类：**架构与设计**、**使用手册**、**运维与部署**、**结构图**改代码时同步改对应文档；所有图只用 Mermaid 写在 Markdown 里，不另存图片
+文档按用途分四类：**架构与设计**、**使用手册**、**运维与部署**、**结构图**；改代码时同步改对应文档，所有图只用 Mermaid 写在 Markdown 里，不另存图片
 
 ## 架构与设计
 
@@ -8,16 +8,17 @@
 
 | 文档 | 内容 |
 |---|---|
-| [整体架构](architecture/overview.md) | 四种运行模式、系统上下文、模块分层、一次压测的数据流与关键边界 |
+| [整体架构](architecture/overview.md) | `cli` / `file` / `master` / `slave` / `control` / `chat` 六种运行模式、系统上下文、模块分层、一次压测的数据流与关键边界 |
 | [AI 助手模块架构](architecture/assistant.md) | 助手的分层与文件职责、请求生命周期、上下文组装、SSE 协议、会话/记忆/技能、失败边界、扩展点 |
 | [工具循环与子 agent](architecture/assistant-agents.md) | `task` 协议、四个内置角色、Runner 并发与超时、两种派发方式、过程回传、并发保序、排错 |
 | [MCP](architecture/mcp.md) | 工具清单、HTTP/stdio 启动方式、安全边界；助手与 MCP 共用同一套工具 |
-| [分布式模式](architecture/distributed.md) | Master/Slave 职责、节点选择、报告与对比、鉴权、容器化部署 |
+| [分布式模式](architecture/distributed.md) | Master/Slave 职责、任务 API、节点调度、鉴权与数据一致性、控制台能力 |
 | [存储适配器](architecture/storage.md) | memory / sqlite / badger 的取舍与切换 |
 | [pkg 对外 SDK 边界](architecture/pkg-sdk.md) | 公开 API 包清单、内部实现范围与依赖约束 |
 | [链路追踪](architecture/tracing.md) | 每请求 trace-id、与被压服务日志对齐、响应头回捞 |
-| [脚本引擎实现](../scripting/README.md) | 引擎接口与注册表、四个引擎实现、中断机制、模板函数桥、扩展新引擎 |
+| [脚本引擎实现](../pkg/scripting/README.md) | 引擎接口与注册表、四个引擎实现、中断机制、模板函数桥、扩展新引擎 |
 | [Go 脚本中断方案](architecture/scripting-go-abort.md) | 问题根因、方案取舍、检查点与 Goexit 设计、阻塞原语拒绝、测试验收 |
+| [接口定义](swagger/control.swagger.yaml) | 控制面与业务接口的 OpenAPI 定义，另见 [business.swagger.yaml](swagger/business.swagger.yaml) |
 
 ## 使用手册
 
@@ -29,7 +30,7 @@
 | [命令行参考](guides/cli.md) | 全部参数、默认值、常用组合 |
 | [配置文件](guides/config.md) | YAML / JSON 全部字段与取值 |
 | [负载形态](guides/load-profile.md) | 定速、思考时间、渐进启动、CSV 数据驱动 |
-| [Lua 脚本](guides/scripting.md) | 脚本钩子：Lua / JS / Go / Python 插件、内置函数、沙箱与超时 |
+| [脚本钩子](guides/scripting.md) | Go / JS / Lua 引擎与 Python 外部运行器、内置函数、沙箱与超时 |
 | [变量函数](guides/variables.md) | 80 个内置模板函数 |
 | [JMeter 互转](guides/jmeter.md) | `.jmx` 与配置双向转换、元素映射、有损项 |
 | [流量录制](guides/recording.md) | 代理配置、CA 信任、Docker 场景注意、录制失效排查 |
@@ -43,7 +44,8 @@
 
 | 文档 | 内容 |
 |---|---|
-| [集群搭建](operations/cluster-setup.md) | 本机 / 裸机 / K8s 三种搭法、运行时序、验收清单 |
+| [Kubernetes 部署指南](../DEPLOY.md) | Helm / Kustomize 部署、生产 values、令牌与密钥、可观测、故障排查 |
+| [集群搭建](operations/cluster-setup.md) | 拓扑、部署方式索引（Compose / 多进程 / 裸机 / Helm / Kustomize / WorkerPool）、运行时序、验收清单与 CSV 分片 |
 | [存储与报告](operations/reports.md) | 报告产物、JUnit 门禁、指标口径、Prometheus / Grafana |
 
 ## 结构图

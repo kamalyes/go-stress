@@ -1,6 +1,6 @@
 # 助手结构图
 
-助手（`assistant/`）的所有过程图都放在这一篇，正文说明见 [助手模块架构](../architecture/assistant.md) 与 [工具循环与子 agent](../architecture/assistant-agents.md)图源只用 Mermaid，改代码时同步改图，不另存图片
+助手（`internal/assistant/`）的所有过程图都放在这一篇，正文说明见 [助手模块架构](../architecture/assistant.md) 与 [工具循环与子 agent](../architecture/assistant-agents.md)，图源只用 Mermaid，改代码时同步改图，不另存图片
 
 ## 1. 模块分层
 
@@ -10,35 +10,36 @@
 flowchart TB
     subgraph Clients["调用方"]
         Web["Web 控制台<br/>web/src/pages/assistant"]
-        CLI["终端 chat<br/>chat/"]
+        CLI["终端 chat / TUI<br/>internal/chat · internal/terminal"]
         MCPClient["MCP 客户端<br/>Claude Desktop / IDE"]
     end
 
-    subgraph API["接口层 · assistant/*_api.go"]
-        ChatAPI["HandleChat<br/>POST /assistant/chat（SSE）"]
-        SessionAPI["sessions_api<br/>列表 / 详情 / 改名 / 删除"]
-        MemoryAPI["memory_api<br/>记忆增删查 + 自动提炼"]
-        SettingsAPI["settings_api<br/>模型配置读写"]
-        ApprovalAPI["approval<br/>授权裁决"]
-        ToolAPI["tools_api<br/>停止单条工具"]
+    subgraph API["接口层 · internal/assistant/*_api.go"]
+        ChatAPI["HandleChat<br/>POST /api/v1/assistant/chat（SSE）"]
+        SessionAPI["sessions_api<br/>列表 / 详情 / 改名 / 删除 / 回放 / 导出"]
+        MemoryAPI["memory_api / knowledge_api<br/>记忆与知识库"]
+        SettingsAPI["settings_api / model_catalog_api<br/>模型配置与目录"]
+        ApprovalAPI["approval / approval_policy<br/>授权与策略"]
+        ToolAPI["tools_api / tools_catalog_api<br/>工具取消与目录"]
         BrowserAPI["browser_api<br/>实时画面 4 个接口"]
         AgentsAPI["agents_api<br/>角色清单 + task 派发"]
         ContextAPI["context_api<br/>输入框 @ 候选"]
     end
 
     subgraph Orchestration["编排层"]
-        RunSession["runSession<br/>工具循环"]
-        Direct["runDirect<br/>只读意图直出"]
+        RunSession["runSession<br/>工具循环 / 后台 run"]
+        Direct["route / direct_stream<br/>只读意图直出"]
         Runner["agent.Runner<br/>子 agent 执行器"]
         Prompt["prompt.go<br/>系统提示词"]
+        Goal["goal / heal / difficulty / tool_router<br/>目标闸门 / 自愈 / 路由"]
     end
 
     subgraph Infra["能力层"]
-        LLM["assistant/llm<br/>OpenAI 兼容 + 多模态"]
-        Tools["mcp.Server<br/>工具注册与执行"]
-        Sessions["assistant/session<br/>会话落盘"]
-        Memory["assistant/memory<br/>向量 + 关键词召回"]
-        Skills["assistant/skill<br/>内置 + YAML 技能"]
+        LLM["internal/assistant/llm<br/>OpenAI 兼容 + 多模态"]
+        Tools["internal/mcp<br/>工具注册与执行"]
+        Sessions["internal/assistant/session<br/>会话落盘"]
+        Memory["internal/assistant/memory<br/>向量 + 关键词召回"]
+        Skills["internal/assistant/skill<br/>内置 + YAML 技能"]
         Settings["store.go<br/>llm.json"]
     end
 
@@ -77,15 +78,15 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    assistant["assistant<br/>接口 + 编排"]
-    agent["assistant/agent<br/>角色 + Runner"]
-    llm["assistant/llm"]
-    session["assistant/session"]
-    memory["assistant/memory"]
-    skill["assistant/skill"]
-    mcp["mcp<br/>Server"]
-    core["mcp/core<br/>Registry / 工具协议"]
-    chat["chat"]
+    assistant["internal/assistant<br/>接口 + 编排"]
+    agent["internal/assistant/agent<br/>角色 + Runner"]
+    llm["internal/assistant/llm"]
+    session["internal/assistant/session"]
+    memory["internal/assistant/memory"]
+    skill["internal/assistant/skill"]
+    mcp["internal/mcp<br/>Server"]
+    core["internal/mcp/core<br/>Registry / 工具协议"]
+    chat["internal/chat"]
 
     assistant --> agent
     assistant --> llm
@@ -113,7 +114,7 @@ sequenceDiagram
     participant T as mcp.Server
     participant P as session.Store
 
-    B->>H: POST /assistant/chat {messages, session_id, skill, role}
+    B->>H: POST /api/v1/assistant/chat {messages, session_id, skill, role}
     H->>H: 解析请求体 / normalizeTurns / 校验模型已配置
     H->>P: prepareSession：按 session_id 取历史并合并提问
     H-->>B: event: session（侧边栏立刻出现会话）
@@ -139,7 +140,7 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Parse: POST /assistant/chat
+    [*] --> Parse: POST /api/v1/assistant/chat
     Parse --> Rejected: 未配置模型 / 消息为空
     Rejected --> [*]: 503 / 400
 
@@ -211,7 +212,7 @@ sequenceDiagram
     M->>T: 调用需要外网的工具
     T->>S: approveTool(请求)
     S-->>U: event: approval（域名 / 原因 / 超时）
-    U->>S: POST /assistant/approvals/{id}
+    U->>S: POST /api/v1/assistant/approvals/{id}
     S-->>U: event: approval_result（允许本会话 / 永久放行 / 拒绝）
     S-->>T: 裁决结果
     T-->>M: 工具结果或拒绝原因

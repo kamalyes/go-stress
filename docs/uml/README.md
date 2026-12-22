@@ -5,13 +5,13 @@
 | 图 | 所在文档 | 内容 |
 |---|---|---|
 | 模块分层 | [助手结构图](assistant.md#1-模块分层) | 调用方、接口层、编排层、能力层的边界 |
-| 包依赖 | [助手结构图](assistant.md#2-包依赖) | `assistant` → `agent` / `llm` / `mcp` 的单向依赖 |
+| 包依赖 | [助手结构图](assistant.md#2-包依赖) | `internal/assistant` → `internal/assistant/agent` / `internal/assistant/llm` / `internal/mcp` 的单向依赖 |
 | Web 会话时序 | [助手结构图](assistant.md#3-web-一轮会话时序) | 从 POST 到 `done` 再到落盘的完整往返 |
 | 工具循环状态机 | [助手结构图](assistant.md#4-工具循环状态机) | 直出、正常、触顶、报错四条出口 |
 | 子 agent 并行时序 | [助手结构图](assistant.md#5-子-agent-并行时序) | 同一轮两个 `task` 并发与事件归属 |
 | 授权挂起时序 | [助手结构图](assistant.md#6-授权挂起时序) | 工具等待用户裁决与超时 |
 | 前端组件与事件流 | [助手结构图](assistant.md#7-前端组件与事件流) | SSE → `applyEvent` → 卡片渲染 |
-| 运行时序 | [集群搭建](../operations/cluster-setup.md) | Master/Slave 启动与选主 |
+| 运行时序 | [集群搭建](../operations/cluster-setup.md) | Master/Slave 部署、K8s Lease 选主与扩缩容时序 |
 | 系统上下文 | [整体架构](../architecture/overview.md#2-系统上下文) | 控制面、执行面、存储与模型的关系 |
 | 压测数据流 | [整体架构](../architecture/overview.md#4-一次压测的数据流) | 配置下发、发压、上报、报告的时序 |
 

@@ -16,7 +16,7 @@ Master 启动时通过 `-record-port`（默认 `8899`）拉起代理，HTTPS 由
 
 ## 前置条件
 
-1. Master 的录制代理可用：`GET /api/v1/record/status` 返回 `available: true`
+1. Master 的录制代理可用：`GET /api/v1/record/status` 返回 `status.available: true`
 2. 浏览器能访问 Master 主机：Docker 部署时 `8899` 必须已映射到宿主机
 3. 浏览器信任录制代理的根证书（首次使用装一次，CA 更换后需重装）
 
@@ -26,10 +26,10 @@ Master 启动时通过 `-record-port`（默认 `8899`）拉起代理，HTTPS 由
 
 ```bash
 curl -s http://127.0.0.1:8080/api/v1/record/status
-# {"available":true,"enabled":false,"addr":"[::]:8899",...}
+# {"status":{"available":true,"enabled":false,"addr":"[::]:8899","entries":0,...}}
 ```
 
-`addr` 是容器内的监听地址，**浏览器里要填 `127.0.0.1:8899`**，不要直接粘贴 `[::]:8899`
+`status.addr` 是服务端监听地址，**浏览器里要填 `127.0.0.1:8899`**，不要直接粘贴 `[::]:8899`
 
 Docker 部署需要保证端口映射存在：
 
@@ -114,7 +114,7 @@ networksetup -setsecurewebproxystate "Ethernet" off
 # 期望返回 200/403 等真实状态码；返回 502 说明代理上游有问题
 curl -x http://127.0.0.1:8899 -o /dev/null -w "%{http_code}\n" https://api.github.com/zen
 
-# 录制状态里的 entries 应随之增加
+# 录制状态里的 status.entries 应随之增加
 curl -s http://127.0.0.1:8080/api/v1/record/status
 ```
 
@@ -122,12 +122,12 @@ curl -s http://127.0.0.1:8080/api/v1/record/status
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 开关已开，`entries` 一直 0 | 浏览器没走代理 | 用上面的浏览器级代理方式；`scutil --proxy` 查看系统代理是否生效 |
+| 开关已开，`status.entries` 一直 0 | 浏览器没走代理 | 用上面的浏览器级代理方式；`scutil --proxy` 查看系统代理是否生效 |
 | 经代理访问 HTTPS 返回 502 `x509: certificate signed by unknown authority` | macOS 系统代理指向了录制代理，Docker Desktop 跟随系统代理，容器出站回环到录制代理自身 | 关闭系统代理，只给浏览器配代理；必要时重启 Docker Desktop 让其代理配置复位 |
 | 代理正常但目标站点打不开，提示证书错误 | CA 没装或装的不是当前 CA | 重新下载并信任；对比 `sha256` 指纹 |
 | 录制不到 localhost / 127.0.0.1 的站点 | Chrome 对回环地址有隐式代理绕过 | 换局域网 IP 或域名访问；确实要录回环时加 `--proxy-bypass-list="<-loopback>"` |
 | 页面能打开，但列表里没有 HTML/JS/图片 | 静态资源按设计过滤 | 属于预期，只记录接口类响应 |
-| 状态接口 `available: false` | 端口被占用、未映射，或容器内 CA 目录不可写 | 查看 Master 日志；Docker 下确认 `/var/lib/go-stress/record-ca` 属主为运行用户 |
+| 状态接口 `status.available: false` | 端口被占用、未映射，或容器内 CA 目录不可写 | 查看 Master 日志；Docker 下确认 `/var/lib/go-stress/record-ca` 属主为运行用户 |
 | 宿主机 8899 连不上 | 端口映射缺失，或容器内只监听了 `127.0.0.1` | 确认映射存在，并用 `-record-bind 0.0.0.0` 启动 |
 | HTTPS 录制后回放失败 | 客户端不信任录制 CA | 压测机同样安装该 CA，或在配置里允许跳过证书校验 |
 

@@ -1,8 +1,8 @@
 # 命令行参数参考
 
-共 63 个参数，下表按用途分组，逐项对应 `main.go` 中的 flag 定义
+全局共 **75 个**参数（含 tui/watch/notify 参数），按用途分组；`snapshot` 与 `eval` 使用独立参数解析，不占全局数量
 
-> 所有默认值均取自源码，`-` 表示默认为空
+> 默认值均取自源码，`-` 表示默认为空
 
 ## 🧭 子命令
 
@@ -11,17 +11,22 @@
 | `go-stress plan` | 预检 | 解析配置、校验目标连通性、估算节点数，**不发压** |
 | `go-stress capacity` | 容量自测 | 对进程内回环服务打一轮，测出本机单进程吞吐 |
 | `go-stress chat` / `go-stress ai` | AI 会话 | 终端式 AI 助手，等价于 `-mode chat` |
-| `go-stress variables` | 变量帮助 | 列出全部内置变量函数 |
-| `go-stress examples` | 示例 | 常用命令示例 |
 | `go-stress snapshot` | 配置快照 | 配置目录的保存、对比与回滚（`save` / `list` / `diff` / `restore`） |
-| `go-stress version` | 版本 | 输出构建版本与修订号 |
+| `go-stress eval` | 助手评测 | `list` / `run` / `compare` 三个动作 |
+| `go-stress tui` | 终端监控 | 连接 Master，查看节点/任务/队列实时状态 |
+| `go-stress watch` | 事件监听 | 订阅 Master SSE 事件流 |
+| `go-stress models` | 模型目录 | 打印 Master 的模型目录与角色路由（`GET /api/v1/assistant/model-catalog`） |
+| `go-stress notify` | 通知中心 | 查看通知（`-notify-read-all` 先全部标记已读） |
 | `go-stress help` | 帮助 | 精简用法说明（裸跑且未配置模型时也会显示） |
+| `go-stress variables` / `vars` | 变量帮助 | 列出全部内置变量函数 |
+| `go-stress examples` / `demo` | 示例 | 常用命令示例 |
+| `go-stress version` | 版本 | 输出构建版本；`-v` / `--version` 当前会被 flag 解析拦截，请用 `version` |
 
-`plan` 与 `capacity` 复用下表的 flag：
+`plan` 与 `capacity` 复用下表的全局 flag；子命令名需写在最前面：
 
 ```bash
 # 预检：配置能否跑、目标通不通、需要几个 Slave
-go-stress plan -config testserver/examples/test-detail.yaml
+go-stress plan -config internal/testutil/testserver/examples/test-detail.yaml
 
 # 容量自测：50 并发打 3 秒，再按目标 QPS 反推节点数
 go-stress capacity -c 50 -duration 3s -qps 100000
@@ -29,28 +34,43 @@ go-stress capacity -c 50 -duration 3s -qps 100000
 
 `plan` 发现配置错误或目标不可达时以退出码 1 结束；`capacity` 只做本机测量，不访问外部目标
 
+### eval 子命令参数
+
+`go-stress eval [list|run|compare]` 使用独立参数集：
+
+| 参数 | 类型 | 默认值 | 说明 |
+|:-----|:-----|:-------|:-----|
+| `-dir` | string | `~/.go-stress/evals` | 评测结果目录 |
+| `-model` | string | 读 `GO_STRESS_LLM_MODEL` | 模型名 |
+| `-base-url` | string | 读 `GO_STRESS_LLM_BASE_URL` | 模型端点 |
+| `-api-key` | string | 读 `GO_STRESS_LLM_API_KEY` | 模型密钥 |
+| `-category` | string | - | 只跑指定分类或场景 ID |
+| `-out` | string | - | 对比/评测报告写入路径 |
+| `-baseline` | string | - | 基线评测 ID，`latest` 表示最近一次 |
+| `-candidate` | string | - | 候选评测 ID（`compare` 用） |
+| `-prompt-version` | string | 场景指纹 | 提示词版本标识 |
+| `-timeout` | duration | `90s` | 单场景超时 |
+
 ## 📋 配置来源
 
-一次运行只会采用一个配置来源，优先级自上而下：
+一次运行只采用一个配置来源，优先级为 `-jmx` > `-config` > `-curl` > `-har` > 命令行参数：
 
 | 参数 | 类型 | 默认值 | 说明 |
 |:-----|:-----|:-------|:-----|
 | `-jmx` | string | - | JMeter 脚本路径（.jmx），见 [JMeter 互转](jmeter.md) |
-| `-har` | string | - | 浏览器 HAR 录制文件，按录制顺序回放并自动推断步骤间变量 |
-| `-curl` | string | - | curl 命令文件路径 |
 | `-config` | string | - | 配置文件路径（yaml/json），见 [配置文件](config.md) |
+| `-curl` | string | - | curl 命令文件路径 |
+| `-har` | string | - | 浏览器 HAR 录制文件，按录制顺序回放并自动推断步骤间变量 |
 | `-env` | string | - | 选中的环境名，覆盖配置文件里的 `environment`，见 [环境层](config.md#环境层environments) |
 | 命令行参数 | - | - | 以上都未给出时，由 `-url` 等参数直接构建 |
 
-`-c` / `-n` / `-timeout` / `-storage` **只在命令行显式写出时**才覆盖文件里的同名配置
-
-这四个参数都有非零默认值（`1` / `1` / `30s` / `memory`），无法靠「值是否为零」区分「用户要求并发 1」和「用户没提并发」，因此改用 `flag.Visit` 判断是否被显式指定 — 否则脚本里写的并发 50 会被默认值 1 静默改掉
+`-c` / `-n` / `-timeout` / `-duration` / `-storage` / `-realtime-port` **只在命令行显式写出时**才覆盖文件里的同名配置（`flag.Visit` 判断是否显式指定，避免默认值静默盖掉 YAML）
 
 ## 🎯 请求参数
 
 | 参数 | 类型 | 默认值 | 说明 |
 |:-----|:-----|:-------|:-----|
-| `-protocol` | string | `http` | 协议：`http` / `grpc` / `websocket` |
+| `-protocol` | string | `http` | 协议：`http` / `grpc` / `websocket` / `kafka` / `redis` |
 | `-url` | string | - | 目标 URL |
 | `-method` | string | `GET` | 请求方法 |
 | `-H` | string | - | 请求头，可重复多次，形如 `-H "Content-Type: application/json"` |
@@ -96,24 +116,17 @@ gRPC 的 TLS 配置只能在配置文件里给出，见 [配置文件 · gRPC](c
 | 参数 | 类型 | 默认值 | 说明 |
 |:-----|:-----|:-------|:-----|
 | `-no-trace-header` | bool | `false` | 不注入 `traceparent` 与 `X-Request-Id` 请求头 |
-| `-request-id-header` | string | `X-Request-Id` | 请求 ID 头名，填 `-` 表示不带 |
-| `-trace-capture` | string | 见下 | 从响应头回捞追踪 ID 的字段，逗号分隔，填 `-` 表示不捞 |
+| `-request-id-header` | string | 空（生效 `X-Request-Id`） | 请求 ID 头名，填 `-` 表示不带 |
+| `-trace-capture` | string | 空（生效内置列表） | 从响应头回捞追踪 ID 的字段，逗号分隔，填 `-` 表示不捞 |
 
-默认每个请求都带 W3C `traceparent` 与 `X-Request-Id`（两者同值），使压测结果能与被压服务的日志对齐
-
-同时默认会从响应头里把服务端自己生成的追踪 ID 捞回来，**匹配不区分大小写**，按序取第一个命中：
-
-```
-X-Trace-Id → X-Request-Id → X-Correlation-Id → Trace-Id → Request-Id
-→ X-Amzn-Trace-Id → X-Cloud-Trace-Context → X-B3-TraceId → traceparent
-```
+默认每个请求都带 W3C `traceparent` 与 `X-Request-Id`（两者同值），并从响应头按 `X-Trace-Id → X-Request-Id → X-Correlation-Id → Trace-Id → Request-Id → X-Amzn-Trace-Id → X-Cloud-Trace-Context → X-B3-TraceId → traceparent` 顺序取第一个命中（不区分大小写）
 
 ```bash
 # 只捞自家那两个字段，顺序即优先级
 go-stress -url https://api.example.com -trace-capture "x-biz-trace,x-trace-id"
 ```
 
-捞到的值写入结果的 `server_trace_id` 与 `server_trace_header`，HTML 报告的 API 条目里点开状态码即可逐条看到，完整说明见 [链路追踪](../architecture/tracing.md)
+捞到的值写入结果的 `server_trace_id` 与 `server_trace_header`，完整说明见 [链路追踪](../architecture/tracing.md)
 
 ## 🗃️ 配置快照
 
@@ -135,9 +148,9 @@ go-stress snapshot restore <id> -prune -yes                 # 额外删除快照
 | `-prune` | `false` | `restore` 时删除快照中不存在的文件 |
 | `-yes` | `false` | 跳过确认提示 |
 
-`restore` 之前会自动为当前状态再打一份快照，所以回滚本身也能回滚；超过 4MB 的文件会跳过并在输出中列出。
+`restore` 前会自动为当前状态再打一份快照，因此回滚本身也能回滚；超过 4MB 的文件、`secrets.json` 与 `.git`/`runs`/`snapshots` 等产物目录会跳过并在输出中列出
 
-分布式控制台的用例库复用同一套快照：每次写操作（新建 / 编辑 / 导入 / 回滚）前自动留档，保留最近 20 份，页面右上角「快照」可查看 diff 并整库回滚。
+分布式控制台的用例库复用同一套快照：每次写操作前自动留档，保留最近 20 份，页面右上角「快照」可查看 diff 并整库回滚
 
 ## 💾 存储与报告
 
@@ -154,7 +167,7 @@ go-stress snapshot restore <id> -prune -yes                 # 额外删除快照
 
 ### 结果投递
 
-海量压测只靠本地报告不够：内存与磁盘都受单机限制`-out` 把「每秒窗口 + 按策略抽样的明细」投递到 Kafka，下游可落 ClickHouse 做明细查询与跨 run 分析
+海量压测只靠本地报告不够：内存与磁盘都受单机限制；`-out` 把「每秒窗口 + 按策略抽样的明细」投递到 Kafka，下游可落 ClickHouse 做明细查询与跨 run 分析
 
 ```bash
 # 只投失败明细（默认策略，量可控）
@@ -200,15 +213,16 @@ go-stress -config bench.yaml -no-wait -baseline runs/prev/report.json
 | `-jmx` | string | - | JMeter 脚本路径 |
 | `-jmx-dump` | string | - | 把脚本转换为 go-stress 原生 YAML 写入该路径，**只转换不压测** |
 | `-jmx-export` | string | - | 把当前配置导出为 JMeter 脚本写入该路径，**只转换不压测** |
-| `-jmx-allow-lossy` | bool | `false` | 即使存在会改变施加负载的元素也继续转换（两个方向都适用） |
+| `-jmx-allow-lossy` | bool | `false` | 导入 `.jmx` 时即使存在会改变施加负载的元素也继续转换（仅导入方向） |
 
 导入时默认遇到会改变负载模型的元素（限速定时器、逻辑控制器、脚本处理器等）即报错退出并逐条列明原因
 
-导出时的配置来源与压测完全一致：
+导出时的配置来源与压测完全一致（`-jmx` > `-config` > `-curl` > `-har` > 命令行参数）：
 
 ```bash
 go-stress -config plan.yaml -jmx-export plan.jmx   # 从 YAML
 go-stress -curl req.txt     -jmx-export plan.jmx   # 从 curl
+go-stress -har rec.har      -jmx-export plan.jmx   # 从 HAR
 go-stress -url https://x -c 50 -n 100 -jmx-export plan.jmx   # 从命令行参数
 ```
 
@@ -218,7 +232,7 @@ go-stress -url https://x -c 50 -n 100 -jmx-export plan.jmx   # 从命令行参�
 
 | 参数 | 类型 | 默认值 | 说明 |
 |:-----|:-----|:-------|:-----|
-| `-mode` | string | `standalone` | 运行模式：`standalone` / `master` / `slave` / `chat`；`chat` 也可直接 `go-stress chat` |
+| `-mode` | string | `cli` | 运行模式：`cli`（单机）/ `file` / `master` / `slave` / `control` / `chat`；`chat` 也可直接 `go-stress chat` |
 | `-master` | string | - | Master 地址，Slave 模式必需，形如 `localhost:9090` |
 | `-slave-id` | string | - | Slave 节点 ID，留空则自动生成 |
 | `-slave-ip` | string | - | 注册到 Master 的 IP；NAT / 多网卡 / 跨机接入时显式指定，留空自动探测私网 IP |
@@ -275,14 +289,36 @@ Master 自带的 Web 助手使用同一套工具，模型配置见 [ASSISTANT](a
 
 | 参数 | 类型 | 默认值 | 说明 |
 |:-----|:-----|:-------|:-----|
-| `-log-level` | string | `info` | 日志级别：`debug` / `info` / `warn` / `error` |
+| `-log-level` | string | `debug`（flag 零值） | 日志级别：`debug` / `info` / `warn` / `error` |
 | `-log-file` | string | - | 日志文件路径，给出后按 100MB 滚动、保留 5 个历史文件 |
 | `-verbose` | bool | `false` | 等价于 `-log-level debug` 并打开调用者信息 |
 | `-quiet` | bool | `false` | 等价于 `-log-level error` |
 
-优先级：`-verbose` > `-quiet` > `-log-level`
+优先级：`-verbose` > `-quiet` > `-log-level`；着色按输出目标自动判定（`NO_COLOR`、`TERM=dumb`、非终端时关闭）
 
-着色按输出目标自动判定：`NO_COLOR` 非空、`TERM=dumb`、输出不是终端时自动关闭，重定向到文件不会混入 ANSI 转义序列
+## 🖥️ 终端监控与通知
+
+`tui` / `watch` / `models` / `notify` 复用下列参数，默认访问 `http://127.0.0.1:8080`；令牌也可用 `GO_STRESS_API_TOKEN` 注入：
+
+| 参数 | 类型 | 默认值 | 说明 |
+|:-----|:-----|:-------|:-----|
+| `-tui-url` | string | `http://127.0.0.1:8080` | Master 控制台地址（`tui` / `models` / `notify`） |
+| `-tui-token` | string | -（读 `GO_STRESS_API_TOKEN`） | 访问令牌 |
+| `-tui-interval` | duration | `2s` | TUI 刷新间隔 |
+| `-watch-url` | string | `http://127.0.0.1:8080` | Master 控制台地址（`watch`） |
+| `-watch-token` | string | -（读 `GO_STRESS_API_TOKEN`） | 访问令牌 |
+| `-watch-scope` | string | - | 事件范围（如 `report` / `all`） |
+| `-watch-task` | string | - | 只订阅指定任务事件 |
+| `-watch-slave` | string | - | 只订阅指定节点事件 |
+| `-watch-since` | string | - | 从指定事件序号续传（`Last-Event-ID`） |
+| `-notify-read-all` | bool | `false` | 查看通知前先将全部通知标记为已读 |
+
+```bash
+go-stress tui -tui-url http://master:8080
+go-stress watch -watch-url http://master:8080 -watch-scope report
+go-stress models -tui-url http://master:8080
+go-stress notify -notify-read-all
+```
 
 ## 🧠 AI 会话
 

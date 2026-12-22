@@ -45,10 +45,10 @@ go-stress version
 
 ```bash
 curl -fsSL https://github.com/kamalyes/go-stress/releases/latest/download/install.sh | INSTALL_DIR=~/bin sh
-curl -fsSL https://github.com/kamalyes/go-stress/releases/latest/download/install.sh | VERSION=v1.0.1 sh
+curl -fsSL https://github.com/kamalyes/go-stress/releases/latest/download/install.sh | VERSION=v2.0.2 sh
 ```
 
-Windows：从 [Releases](https://github.com/kamalyes/go-stress/releases) 下载 `go-stress-windows-amd64.exe`，或已有 Go 时 `go install github.com/kamalyes/go-stress@latest`
+Windows：从 [Releases](https://github.com/kamalyes/go-stress/releases) 下载 `go-stress-windows-amd64.exe`，或已有 Go 时 `go install github.com/kamalyes/go-stress/cmd/go-stress@latest`
 
 ### 方式 B：Docker（不改本机环境，适合团队共用一套）
 
@@ -77,7 +77,7 @@ docker compose up -d --scale slave=8
 ```bash
 git clone https://github.com/kamalyes/go-stress.git
 cd go-stress
-go build -o go-stress .
+go build -o go-stress ./cmd/go-stress   # 或 make build-web，产物在 bin/go-stress
 ```
 
 预编译二进制覆盖 linux / darwin / windows / freebsd / openbsd / netbsd 与多种架构，见 Releases
@@ -127,7 +127,7 @@ go-stress -url https://httpbin.org/post -method POST \
 ```
 stress-report/<时间戳>/
 ├── index.html      # 打开这个看图表
-├── index.json      # 原始指标与明细
+├── report.json     # 原始指标与明细
 ├── report.css / report.js / report_actions.js
 └── junit.xml       # 只有配置了 thresholds 才有
 ```
@@ -186,12 +186,11 @@ curl -fsSL https://github.com/kamalyes/go-stress/releases/latest/download/exampl
 ```bash
 git clone --depth 1 https://github.com/kamalyes/go-stress.git
 cd go-stress
-go run ./testserver                       # 终端 1，监听 :3000
-go-stress -config testserver/examples/websocket-quick.yaml -no-wait   # 终端 2
+go run ./internal/testutil/testserver                                      # 终端 1，监听 :3000
+go run ./cmd/go-stress -config internal/testutil/testserver/examples/websocket-quick.yaml -no-wait   # 终端 2
 ```
 
-`testserver/` 下按角色分层：`examples/` 是所有可直接跑的配置（HTTP、WebSocket、验证器、curl 导入，
-以及登录 / 下单 / 完整商城链路等业务场景），`mock/shop/` 是配套的模拟商城
+测试资产在 `internal/testutil/testserver/`：`examples/` 是可直接运行的配置（HTTP、WebSocket、验证器、curl 导入与商城链路），`data/` 是 CSV 样本，`fixtures/` 是单测夹具，`mock/shop/` 是模拟商城（`go run ./internal/testutil/testserver/mock/shop`，默认 `:3901`）
 
 ---
 
@@ -220,15 +219,17 @@ docker compose up -d --scale slave=20
 生产集群用 Kustomize 或 Helm，两者都基于标准 Deployment，不依赖 operator：
 
 ```bash
-# Kustomize（kubectl 内置）
-kubectl apply -k deploy/k8s/overlays/prod
+# Kustomize（kubectl 内置，远程 overlay）
+kubectl apply -k "github.com/kamalyes/go-stress//deploy/k8s/overlays/prod?ref=v2.0.2"
 
-# Helm（自定义 values）
-helm upgrade --install stress ./deploy/helm -n stress --create-namespace \
-  --set image.tag=v1.0.0 --set slave.replicas=10
+# Helm（远程 chart，自定义 values）
+CHART_URL="https://github.com/kamalyes/go-stress/releases/download/v2.0.2/go-stress-2.0.2.tgz"
+helm upgrade --install stress "$CHART_URL" -n stress --create-namespace \
+  --set fullnameOverride=go-stress \
+  --set image.tag=v2.0.2 --set slave.replicas=10
 ```
 
-完整部署、主备切换、节点选择见 [分布式模式](../architecture/distributed.md) 与 [集群搭建](../operations/cluster-setup.md)
+完整部署、主备切换、节点选择见 [Kubernetes 部署指南](../../DEPLOY.md)、[分布式模式](../architecture/distributed.md) 与 [集群搭建](../operations/cluster-setup.md)
 
 ---
 
@@ -274,7 +275,7 @@ helm upgrade --install stress ./deploy/helm -n stress --create-namespace \
 2. **固定到达率优先**：容量规划与 SLO 验证用 `-qps` / `stages`；只有模拟真实用户时才用「并发 + 思考时间」
 3. **数据要打散**：同一账号打一万次，缓存、唯一索引、限流全会把结果带偏，用 `csv_data`
 4. **达标线写进配置**：`thresholds` + 退出码 99，性能回归才能被流水线拦住
-5. **压测机与被测机分离**：压测机 CPU / 网卡先打满时，测到的是自己看 `/metrics` 的 `expected_qps` 与实际 `qps` 缺口
+5. **压测机与被测机分离**：压测机 CPU / 网卡先打满时，测到的是自己，看 `/metrics` 的 `go_stress_run_expected_qps` 与 `go_stress_run_qps` 缺口
 6. **大流量记得投递明细**：单机几十万请求以上，用 `-out kafka://...` 把窗口与失败明细送到 Kafka，跑完仍可查任意请求
 7. **分布式先小后大**：先用 1~2 个 Slave 验证脚本，再按目标 QPS 扩节点，避免一上来就全量打
 
@@ -285,7 +286,7 @@ helm upgrade --install stress ./deploy/helm -n stress --create-namespace \
 - [配置继承与快照](config.md) — 公共基线抽取、`extends` 合并规则、`go-stress snapshot` 留档与回滚
 - [用例库与凭证库](../architecture/distributed.md) — 控制台上传用例、提交历史与 diff、凭证集中配置
 - [压测最佳实践](playbook.md) — 容量换算、场景矩阵、SLO、Kafka/ClickHouse 明细（推荐先读）
-- [命令行参考](cli.md) — 63 个参数与常用组合
+- [命令行参考](cli.md) — 75 个参数与常用组合
 - [配置文件](config.md) — 全部字段、达标线、分阶段负载
 - [负载形态](load-profile.md) — 开环/闭环、思考时间、CSV 数据驱动
 - [存储与报告](../operations/reports.md) — 报告产物、指标口径、Prometheus

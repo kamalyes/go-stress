@@ -22,7 +22,7 @@ go-stress plan -config smoke.yaml      # 先预检，不发压
 go-stress -config smoke.yaml -no-wait
 ```
 
-**实际校验只强制目标**：`url`，或多接口的 `host` + `apis[].path``concurrency` / `requests` 不写时取默认值 `1`；`requests` 与 `duration` 二选一，同时给出时以 `duration` 为准其余字段全部可省略
+**最小必填项**：`url`，或多接口的 `host` + `apis[].path`；`concurrency` / `requests` 默认 `1`；`requests` 与 `duration` 二选一，同时给出时以 `duration` 为准；其余字段均可省略
 
 建议顺序：最小配置跑通 → 加 `thresholds` 固化达标线 → 再加 CSV、依赖链、阶段负载一次加太多，出问题时很难判断是哪一项导致的
 
@@ -214,7 +214,7 @@ advanced:
     - { duration: 30s, target_qps: 2000, mode: step }
 ```
 
-> `run_mode` 是运行时写入的内部字段（用于报告展示 standalone / master / slave），不需要手工配置
+> `run_mode` 是运行时写入的内部字段（用于报告展示 `cli` / `file` / `master` / `slave` / `control` / `chat`），不需要手工配置
 
 ## 存储模式
 
@@ -228,7 +228,7 @@ storage: sqlite              # memory（默认）| sqlite | badger
 
 ### 内存明细的保留上限
 
-`memory` 模式默认保留最近 **100000 条**明细，超限时丢弃最旧的一半，并在日志里提示一次；聚合指标（QPS、成功率、延迟分位）来自独立计数器，不受裁剪影响明细里的请求/响应体默认截断到 **256KB**（`Size` 仍记录真实体积）两个上限都可用环境变量调整：
+`memory` 模式默认保留最近 **100000 条**明细，超限时丢弃最旧的一半并提示一次；聚合指标来自独立计数器，不受裁剪影响；明细里的请求/响应体默认截断到 **256KB**（`Size` 仍记录真实体积）两个上限可用环境变量调整：
 
 ```bash
 GO_STRESS_MAX_DETAILS=200000    # 明细条数上限，0 表示不限制
@@ -304,7 +304,7 @@ grpc:
 
 `cert_file` 与 `key_file` 需同时给出才会加载客户端证书
 
-消息类型在运行时动态解析：开反射时从服务端取，未开反射时用 `proto_file` 在本地编译，两条路径都产出同样的描述符，因此**不需要 protoc 生成代码**。一元方法与流式方法共用同一套编解码：
+消息类型在运行时动态解析：开反射时从服务端取，未开反射时用 `proto_file` 在本地编译，两条路径都产出同样的描述符，因此**不需要 protoc 生成代码**；一元方法与流式方法共用同一套编解码
 
 - **流式方向自动识别**：方法在 proto 里是 `stream` 入参/出参时自动走流式，配置里不必声明方向
 - **响应结构**：流式响应统一回写成 JSON 数组（元素按到达顺序），空流返回 `[]`；响应头里带 `x-grpc-messages` 表示保留的消息条数
@@ -502,6 +502,89 @@ advanced:
 
 > 字段名是 `max_retries` 不是 `max_retry` — 配置文件开启了未知字段检查，写错会在启动时直接报错
 
+## 混沌注入（chaos）
+
+按「每条请求独立掷骰」注入延迟与失败，验证下游服务的容错与降级：
+
+```yaml
+chaos:
+  enabled: true
+  latency: 200ms          # 请求前固定延迟
+  jitter: 50ms            # 在 ±jitter 范围内均匀抖动
+  error_rate: 0.05        # 注入错误响应的概率：返回 500 与注入文案并记为错误
+  drop_rate: 0.01         # 注入连接中断的概率，以传输错误计入
+  error_message: "chaos injected by go-stress"
+```
+
+| 字段 | 默认 | 说明 |
+|:-----|:-----|:-----|
+| `enabled` | `false` | 总开关；开启但未配置任何注入项时不生效 |
+| `latency` | `0` | 请求前基准延迟，不能为负 |
+| `jitter` | `0` | 均匀抖动幅度，实际延迟落在 `latency ± jitter`，不能为负 |
+| `error_rate` | `0` | 错误响应概率，取值 `0-1`；命中时返回状态码 500 与 `error_message` |
+| `drop_rate` | `0` | 连接中断概率，取值 `0-1`，不产生响应直接按传输错误计 |
+| `error_message` | 内置文案 | 注入错误的提示文案 |
+
+## 出口治理（egress）
+
+控制 HTTP 压测出口：代理池轮询或随机选择，可选 SSH 跳板记录：
+
+```yaml
+egress:
+  mode: proxy                       # direct（默认）| proxy
+  proxies:
+    - http://127.0.0.1:8888
+    - socks5://127.0.0.1:1080
+  strategy: round_robin             # round_robin（默认）| random
+  ssh_jump:                         # 可选，仅校验 host / user 并记录
+    host: jump.example.com
+    port: 22
+    user: ops
+    key_path: ~/.ssh/id_ed25519
+  require_receipt: false
+```
+
+| 字段 | 默认 | 说明 |
+|:-----|:-----|:-----|
+| `mode` | `direct` | `direct` 直连 / `proxy` 走代理池；`proxy` 时至少配置一个代理 |
+| `proxies` | - | 代理地址，支持 `http` / `https` / `socks5` / `socks5h` |
+| `strategy` | `round_robin` | 代理选择策略：`round_robin` / `random` |
+| `ssh_jump` | - | `host`、`user` 必填；`port`、`key_path` 可选；真正建隧道由外部 SSH 完成 |
+| `require_receipt` | `false` | 要求出口回执的标记字段，当前只保存与校验策略 |
+
+- 当前仅在 HTTP 协议下生效（`pkg/protocol/http.go`）；每次经代理发出的请求会记录出口回执，控制台可通过 `/api/v1/egress/receipts` 查看最近记录
+- 控制台可对策略做校验与代理连通性测试（`/api/v1/egress/validate`、`/api/v1/egress/test`）
+
+## 积木流程扩展（flow）
+
+`flow` 是控制台积木画布与 YAML 共用的扩展段：请求节点仍写在 `apis`，`flow` 只补充画布需要的控制块、动作块、显式边与节点元信息，通常由控制台生成：
+
+```yaml
+flow:
+  layout: apis              # apis（默认）| single
+  nodes:
+    - id: wait_1
+      type: WAIT            # WAIT / SCRIPT / EXTRACT / ASSERT / SET_VARIABLE / LOOP / BRANCH / PARALLEL / ONCE / SUBFLOW / CHAOS_INJECT
+      wait:
+        duration: 200ms
+  edges:
+    - from: health
+      to: wait_1
+      condition: ""         # 可选，边条件
+  request_meta:
+    health:
+      id: health
+      retry: 1
+      timeout: 2s
+      enabled: true
+```
+
+- `nodes[]` 支持 `WAIT`、`SCRIPT`、`EXTRACT`、`ASSERT`、`SET_VARIABLE`、`LOOP`、`BRANCH`、`PARALLEL`、`ONCE`、`SUBFLOW`、`CHAOS_INJECT`
+- `edges[]` 表示显式依赖（`to` 依赖 `from`），仅在边带条件或无法由 `depends_on` 推导时出现
+- `request_meta` 以接口名为键，承载 `id`、`retry`、`timeout`、`enabled` 等 `APIConfig` 无法表达的元信息
+- `internal/core/flow` 负责 YAML/JSON 与流程 IR 的双向解析、校验与编译；控制台积木流程服务通过 `FlowCompile` 把流程编译为普通 `config.Config` 后再执行或导出，单步试跑仅支持 HTTP 请求节点
+- 不带 `flow` 段的旧 YAML 仍按 `apis` 线性布局解析为流程；用例迁移与画布编辑都复用同一套 IR
+
 ## 思考时间
 
 ```yaml
@@ -530,7 +613,7 @@ csv_data:
 
 列名即变量名，用 `{{.列名}}` 引用，完整说明见 [负载形态](load-profile.md)
 
-`bind_row` 与 `rotate_rows` 用来表达「一组参数代表一个虚拟用户」的场景：绑定后该并发始终复用同一行，不再逐轮消耗新行；而序列入口 API（依赖链上第一个 API）失败通常说明这一行参数本身不可用，此时按 `rotate_rows` 换下一行重跑整条序列，比让后续 API 全部被连带跳过更有意义。两者默认关闭，此时行为与 JMeter 的 CSVDataSet 完全一致
+`bind_row` 与 `rotate_rows` 用来表达「一组参数代表一个虚拟用户」的场景：绑定后该并发始终复用同一行，不再逐轮消耗新行；而序列入口 API（依赖链上第一个 API）失败通常说明这一行参数本身不可用，此时按 `rotate_rows` 换下一行重跑整条序列，比让后续 API 全部被连带跳过更有意义；两者默认关闭，此时行为与 JMeter 的 CSVDataSet 完全一致
 
 多个 Slave 共用同一份数据文件时，按实例切分，避免每台都从第一行取同一行参数：
 
@@ -541,7 +624,7 @@ csv_data:
   shard_count: 3   # 切成几片；0 与 1 都表示不切
 ```
 
-也可以用环境变量 `GO_STRESS_CSV_SHARD_INDEX` / `GO_STRESS_CSV_SHARD_COUNT` 覆盖（环境变量优先），适合容器里按 Pod 序号注入。分片数超过数据行数会在加载时直接报错，而不是让部分 Slave 静默拿到空数据。
+也可以用环境变量 `GO_STRESS_CSV_SHARD_INDEX` / `GO_STRESS_CSV_SHARD_COUNT` 覆盖（环境变量优先），适合容器里按 Pod 序号注入；分片数超过数据行数会在加载时直接报错，而不是让部分 Slave 静默拿到空数据
 
 ## 验证配置
 
@@ -675,219 +758,71 @@ apis:
         expect: 200
 ```
 
+其余可用字段：
+
+| 字段 | 说明 |
+|:-----|:-----|
+| `host` | 单接口覆盖公共 `host`；`url` 优先级高于 `host + path` |
+| `tags` | Swagger 标签，导入接口定义时用于自动归类目录 |
+| `topic` / `key` | Kafka 单接口覆盖目标 Topic 与分区键模板 |
+| `command` / `args` | Redis 单接口命令与追加参数 |
+| `think_time` | 本接口执行后的思考时间，覆盖全局配置 |
+| `pre_processors` / `post_processors` | 本接口专属前/后置处理器，与顶层配置叠加执行 |
+| `script` | 本接口专属脚本钩子，按字段覆盖顶层 `script` |
+| `ref` / `ref_version` | 接口定义引用标记：来自哪个定义及生成时的定义版本，用例列表据此提示定义更新 |
+| `once` | 仅一次控制器：整轮压测中该接口只执行一次（如登录造数） |
+| `condition` | 条件执行：模板渲染后为真才执行，空串、`false`、`0`、`no`、`off`、`null` 视为不执行 |
+
 ## 数据提取器
 
 支持从HTTP请求和响应中提取数据、应用转换，并存储为变量供后续使用
 
-### 基础提取
+### 基础字段
 
-#### 从响应提取（默认）
+| 字段 | 默认 | 说明 |
+|:-----|:-----|:-----|
+| `name` | 必填 | 写入变量表的变量名 |
+| `source` | `response` | `response` / `request`（request 只读请求，不回退到响应） |
+| `type` | `JSONPATH` | `JSONPATH` / `REGEX` / `BOUNDARY` / `HEADER` / `EXPRESSION` |
+| `jsonpath` | - | `JSONPATH` 表达式，如 `$.data.token` |
+| `regex` | - | `REGEX` 正则，取第一个捕获组 |
+| `left_boundary` / `right_boundary` | - | `BOUNDARY` 字面边界，空表示从正文开头/取到结尾 |
+| `match_number` | `0` | `REGEX`/`BOUNDARY` 第 N 次匹配，省略或 `0` 取第 1 次 |
+| `header` | - | `HEADER` 头名，忽略大小写 |
+| `expression` | - | `EXPRESSION` 模板，如 `{{.first_name}} {{.last_name}}` |
+| `transforms` | - | 转换管道，见下表 |
+| `default` | - | 提取失败时的默认值 |
 
-```yaml
-extractors:
-  - name: token
-    source: response  # response(默认) | request
-    type: JSONPATH    # JSONPATH(默认) | REGEX | BOUNDARY | HEADER | EXPRESSION
-    jsonpath: $.data.token
-    default: ""
-```
-
-#### 从请求提取
-
-```yaml
-extractors:
-  - name: session_id
-    source: request
-    type: JSONPATH
-    jsonpath: $.session_id
-```
-
-### 提取器类型
-
-#### JSONPath 提取
-
-```yaml
-extractors:
-  - name: user_id
-    type: JSONPATH
-    jsonpath: "$.data.id"
-    default: "0"
-  
-  # 从请求提取
-  - name: request_session
-    source: request
-    type: JSONPATH
-    jsonpath: "$.session_id"
-```
-
-#### 正则表达式提取
-
-```yaml
-extractors:
-  - name: session_id
-    type: REGEX
-    regex: 'session=([a-f0-9]+)'
-    source: response  # 可从request或response提取
-    match_number: 2   # 第 2 次匹配的第一个捕获组；省略或 0 表示第 1 次
-```
-
-#### 左右边界提取
-
-按字面字符串定位边界，不需要转义正则特殊字符；支持跨行正文
-
-```yaml
-extractors:
-  - name: token
-    type: BOUNDARY
-    left_boundary: '<token>'
-    right_boundary: '</token>'
-    match_number: 2
-    source: response
-    default: NOT_FOUND
-```
-
-正文 `<token>first</token><token>second</token>` 会提取出 `second`
-`source` 可以选 request 或 response；左边界为空表示从正文开头取，右边界为空表示取到正文结尾，两者为空时取整段正文
-任一边界为空时只有一组结果，指定第 2 次及以后会按提取失败处理，使用已配置的 default
-`REGEX` / `BOUNDARY` 的 match_number 省略或为 0 时取第 1 次，正整数指定第 N 次，负数不支持
-提取结果仍可通过 transforms 转换，并通过 `{{.接口名.变量名}}` 供依赖接口引用
-
-#### 响应头提取
-
-```yaml
-extractors:
-  - name: csrf_token
-    type: HEADER
-    header: X-CSRF-Token
-    source: response
-  
-  # 从请求头提取
-  - name: auth_token
-    source: request
-    type: HEADER
-    header: Authorization
-```
-
-Header 名称忽略大小写，如 `x-request-id` 与 `X-Request-ID` 等价
-source 为 request 时只读取请求；请求不存在不会回退到响应中取值
-
-#### 表达式提取（组合变量）
-
-```yaml
-extractors:
-  - name: full_name
-    type: EXPRESSION
-    expression: "{{.first_name}} {{.last_name}}"
-```
+- 提取结果通过 `{{.接口名.变量名}}` 供后续依赖接口引用
+- `REGEX` / `BOUNDARY` 仅支持正整数 `match_number`；边界为空时只有一组结果，指定第 2 次及以后按提取失败处理
+- Header 名称忽略大小写；`source: request` 时请求不存在不会回退到响应
 
 ### 数据转换
 
-提取后可应用转换管道处理数据：
-
-#### 字符串转换
+`transforms` 按声明顺序执行，支持 `function` 与 `template` 两种写法：
 
 ```yaml
 extractors:
-  # 单个转换
-  - name: username
-    jsonpath: $.username
-    transforms:
-      - function: trim      # 去除空格
-  
-  # 链式转换
   - name: email
     jsonpath: $.email
     transforms:
       - function: trim
-      - function: lower     # 转小写
-  
-  # 转大写
-  - name: status
-    jsonpath: $.status
-    transforms:
-      - function: upper
-```
-
-#### 加密和编码
-
-```yaml
-extractors:
-  # MD5加密
-  - name: password_hash
-    jsonpath: $.password
-    transforms:
+      - function: lower
       - function: md5
-  
-  # SHA256
-  - name: secure_hash
-    jsonpath: $.data
-    transforms:
-      - function: sha256
-  
-  # Base64编码
-  - name: encoded_data
-    jsonpath: $.raw_data
-    transforms:
-      - function: base64
-```
-
-#### 模板转换
-
-```yaml
-extractors:
-  # 简单模板
   - name: formatted_id
     jsonpath: $.id
     transforms:
-      - template: "USER_{{.value}}"
-  
-  # 带参数的模板
-  - name: prefixed_name
-    jsonpath: $.name
-    transforms:
-      - template: "{{.arg0}}_{{.value}}_{{.arg1}}"
-        args: ["PREFIX", "SUFFIX"]
-```
-
-#### 复杂转换链
-
-```yaml
-extractors:
-  - name: processed_email
-    jsonpath: $.user.email
-    transforms:
-      - function: trim       # 1. 去空格
-      - function: lower      # 2. 转小写
-      - function: md5        # 3. MD5加密
+      - template: "{{.arg0}}_{{.value}}"
+        args: ["USER"]
 ```
 
 ### 支持的转换函数
 
-#### 字符串处理
-
-- `upper` - 转大写
-- `lower` - 转小写
-- `trim` - 去除空格
-- `title` - 首字母大写
-- `trimPrefix` - 去除前缀
-- `trimSuffix` - 去除后缀
-- `replace` - 替换字符串
-- `reverse` - 反转字符串
-
-#### 加密哈希
-
-- `md5` - MD5哈希
-- `sha1` - SHA1哈希
-- `sha256` - SHA256哈希
-
-#### 编码解码
-
-- `base64` - Base64编码
-- `base64Decode` - Base64解码
-- `urlEncode` - URL编码
-- `urlDecode` - URL解码
-- `hexEncode` - 十六进制编码
-- `hexDecode` - 十六进制解码
+| 分类 | 函数 |
+|:-----|:-----|
+| 字符串 | `upper` `lower` `trim` `title` `trimPrefix` `trimSuffix` `replace` `reverse` |
+| 哈希 | `md5` `sha1` `sha256` |
+| 编解码 | `base64` `base64Decode` `urlEncode` `urlDecode` `hexEncode` `hexDecode` |
 
 ### 完整示例
 
@@ -896,34 +831,14 @@ apis:
   - name: login
     path: /api/login
     method: POST
-    body: |
-      {
-        "username": "{{.username}}",
-        "password": "{{.password}}"
-      }
-    
+    body: '{"username":"{{.username}}","password":"{{.password}}"}'
     extractors:
-      # 提取并转换用户名
-      - name: normalized_username
-        source: request
-        jsonpath: $.username
-        transforms:
-          - function: trim
-          - function: lower
-      
-      # 提取token
       - name: access_token
-        source: response
         jsonpath: $.data.token
-      
-      # 提取并加密session
       - name: session_hash
-        source: response
         jsonpath: $.data.session_id
         transforms:
           - function: md5
-      
-      # 组合多个字段
       - name: user_info
         type: EXPRESSION
         expression: "{{.user_id}}_{{.username}}"
@@ -1077,10 +992,10 @@ script:
 script:
   engine: go
   timeout: 200ms
-  file: ../../scripts/ac-sign.go   # 相对本 YAML 的目录
+  file: sign.go   # 相对本 YAML 的目录，按实际文件名替换
 ```
 
-- `file` 在加载阶段读成 `request` 源码；`response_file` 同理
+- `file` 在加载阶段读成 `request` 源码；`response_file` 与 `on_tick_file` 同理，路径都相对配置文件所在目录解析
 - 走 `extends` 继承时，每一层都在合并前按**各自文件所在目录**读成源码，`file` 原值保留，报告与预览里仍能看出来源文件
 - 同时写了 `request` 时以内联为准，方便临时覆盖公共脚本
 - 文件不存在、为空或路径写错都在启动阶段报错，`go-stress plan` 预检同样会失败
@@ -1121,7 +1036,7 @@ hook:
 
 #### 准备阶段：setup
 
-写路径压测的前置条件往往是「先有一批对象」：没有前置数据，主压测跑出来的 404 与性能无关。
+写路径压测的前置条件往往是「先有一批对象」：没有前置数据，主压测跑出来的 404 与性能无关
 `setup` 把这件事写成配置，与 `hook` 正好一头一尾：
 
 ```yaml
@@ -1218,125 +1133,22 @@ apis:
 - 统计与压测结论分开：`report.script_ticks` / `report.script_tick_failures` 记录执行与失败次数，控制台仅在有值时多打一行「后台保活」
 - 与 `token` 可以同时开：保活负责提前换新，`token` 仍是兜底；`tick` / `on_tick` 只允许写在顶层 `script` 下
 
-各引擎的写法与 `http` 能力见 **[脚本钩子](scripting.md#后台保活ontick)**
+各引擎的写法与 `http` 能力见 **[脚本钩子](scripting.md#后台保活on_tick)**
 
 ## 完整示例
 
-### 示例 1：基础 HTTP 压测
+仓库内置了可直接运行的配置示例，按场景取用后只改地址即可：
 
-```yaml
-protocol: http
-concurrency: 100
-requests: 10000
-timeout: 10s
-
-url: https://api.example.com/api
-method: GET
-
-http:
-  http2: true
-  keepalive: true
-
-advanced:
-  ramp_up: 30s
-  realtime_port: 8088
-```
-
-### 示例 2：带验证的 POST 请求
-
-```yaml
-protocol: http
-concurrency: 50
-requests: 5000
-timeout: 15s
-
-url: https://api.example.com/users
-method: POST
-headers:
-  Content-Type: application/json
-body: |
-  {
-    "username": "user_{{randomString 8}}",
-    "email": "{{randomEmail}}",
-    "timestamp": {{unix}}
-  }
-
-# 顶层 verify 只接受单条规则；需要多条规则时写到 apis[].verify
-verify:
-  type: status_code
-  expect: 201
-
-advanced:
-  enable_breaker: true
-  max_failures: 100
-  enable_retry: true
-  max_retries: 3
-```
-
-### 示例 3：完整业务流程
-
-```yaml
-protocol: http
-concurrency: 50
-requests: 1000
-host: https://api.example.com
-
-headers:
-  User-Agent: go-stress/1.0
-
-apis:
-  - name: login
-    path: /auth/login
-    method: POST
-    body: '{"username":"test","password":"123456"}'
-    extractors:
-      - name: access_token
-        type: jsonpath
-        jsonpath: "$.data.access_token"
-      - name: user_id
-        type: jsonpath
-        jsonpath: "$.data.user_id"
-    verify:
-      - type: status_code
-        expect: 200
-      - type: jsonpath
-        jsonpath: "$.code"
-        operator: eq
-        expect: 0
-
-  - name: get_user_info
-    path: /users/{{user_id}}
-    method: GET
-    depends_on: [login]
-    headers:
-      Authorization: "Bearer {{access_token}}"
-    verify:
-      - type: status_code
-        expect: 200
-
-  - name: update_user
-    path: /users/{{user_id}}
-    method: PUT
-    depends_on: [get_user_info]
-    headers:
-      Authorization: "Bearer {{access_token}}"
-    body: |
-      {
-        "nickname": "User_{{randomString 6}}",
-        "updated_at": "{{date \"2006-01-02 15:04:05\"}}"
-      }
-
-advanced:
-  enable_breaker: true
-  max_failures: 50
-  enable_retry: true
-  max_retries: 3
-  ramp_up: 30s
-  realtime_port: 8088
-```
+| 场景 | 示例位置 |
+|:-----|:---------|
+| 多接口、验证器、依赖链 | `apis` + `depends_on` + `extractors`（见上文） |
+| 本地登录 / 下单 / 商城链路 | [examples/](../../internal/testutil/testserver/examples) 中的 `local-login*.yaml`、`order*.yaml`、`shop-chain-full.yaml` |
+| Kafka / Redis / WebSocket | 同目录的 `kafka-*.yaml`、`redis-*.yaml`、`websocket-*.yaml` |
+| curl 导入 | `example.curl.txt` |
 
 ## 相关文档
 
 - [命令行参考](cli.md) - 命令行参数
 - [变量和参数化](variables.md) - 80 个模板函数详解
+- [示例配置](../../internal/testutil/testserver/examples) - 仓库自带可直接运行的 YAML/JSON 示例目录
 - [快速开始](getting-started.md) - 基础使用

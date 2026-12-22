@@ -146,7 +146,7 @@ go-stress -config soak.yaml -no-wait -report-prefix soak
 docker compose up -d --scale slave=20
 ```
 
-每一步都保留报告目录与 `manifest.json`；没有留档的压测，等于没做
+每一步都保留报告目录（单机与分布式均包含 `report.json`，分布式额外有 `manifest.json`）；没有留档的压测，等于没做
 
 ---
 
@@ -167,7 +167,7 @@ docker compose up -d --scale slave=20
 | 指标 | 在哪看 | 阈值 |
 |:-----|:-------|:-----|
 | CPU / 内存 / 网卡 | 主机监控 | < 70% |
-| 期望 vs 实际 QPS | `/metrics` 的 `expected_qps` / `qps` | 缺口 < 5% |
+| 期望 vs 实际 QPS | `/metrics` 的 `go_stress_run_expected_qps` / `go_stress_run_qps` | 缺口 < 5% |
 | 投递丢弃 | Master `/metrics` 的 `go_stress_output_dropped_total` | 持续增长说明下游或队列不够 |
 
 **生成器先饱和时，测到的是压测机，不是被测系统** 看到 P99 飙升但服务端 CPU 很低，先怀疑这里
@@ -198,7 +198,7 @@ docker compose up -d --scale slave=20
 | 刷新/鉴权 P99 | < 50ms | 客户端报告 |
 | 错误率 | < 0.1% | 客户端报告 |
 | 生成器 CPU | < 70% | 主机监控 |
-| 期望/实际 QPS | > 95% | `/metrics` |
+| 期望/实际 QPS | > 95% | `/metrics` 的 `go_stress_run_expected_qps` / `go_stress_run_qps` |
 | 投递丢弃 | 0（或可解释） | `/metrics` |
 
 ---
@@ -225,7 +225,7 @@ docker compose up -d --scale slave=20
 
 ### 7.3 生成器饱和的三个信号
 
-1. `expected_qps / achieved_qps` 持续小于 0.95；
+1. `go_stress_run_expected_qps` / `go_stress_run_qps` 持续小于 0.95；
 2. 压测机 CPU > 85% 或网卡打满；
 3. 客户端延迟与并发线性上升，但服务端 QPS 不涨
 
@@ -402,7 +402,7 @@ thresholds:
 报告产物：
 
 ```
-stress-report/<时间戳>/     # 单机：index.html + index.json + junit.xml
+stress-report/<时间戳>/     # 单机：index.html + report.json + junit.xml
 runs/<run_id>/              # 分布式：index.html + report.json + manifest.json + junit.xml
 ```
 
@@ -437,7 +437,7 @@ runs/<run_id>/              # 分布式：index.html + report.json + manifest.js
 
 **发压中**
 
-- [ ] `expected_qps` 与 `qps` 缺口 < 5%
+- [ ] `go_stress_run_expected_qps` 与 `go_stress_run_qps` 缺口 < 5%
 - [ ] 压测机 CPU < 70%
 - [ ] 错误率与状态码分布正常
 - [ ] 服务端与中间件指标同步观察

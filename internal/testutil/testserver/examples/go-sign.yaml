@@ -19,7 +19,7 @@ script:
     import (
         "strconv"
 
-        rt "github.com/kamalyes/go-stress/scripting"
+        rt "github.com/kamalyes/go-stress/pkg/scripting"
     )
 
     func Request(c *rt.GoContext) error {

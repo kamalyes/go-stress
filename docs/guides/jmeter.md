@@ -13,9 +13,9 @@ go-stress -jmx plan.jmx -jmx-dump plan.yaml
 go-stress -config plan.yaml -jmx-export plan.jmx
 ```
 
-三个参数**都只转换不压测** — 转换是一次性的迁移动作，与真正发压混在一条命令里容易误触
+`-jmx-dump`（导出 YAML）与 `-jmx-export`（导出 JMX）**只转换不压测**；`-jmx` 才会真正发压，`-jmx-allow-lossy` 仅放宽导入限制
 
-`-jmx-export` 的配置来源与压测时完全一致（`-config` / `-curl` / `-jmx` / 命令行参数），这样「导出的脚本」与「真正会发的压力」出自同一份配置，不会各走各的
+`-jmx-export` 的配置来源与压测完全一致：`-jmx` > `-config` > `-curl` > `-har` > 命令行参数，保证「导出的脚本」与「真正会发的压力」同源
 
 ## ⚠️ 先读这一节
 
@@ -51,7 +51,7 @@ go-stress -jmx plan.jmx -jmx-allow-lossy
 
 **导入只还原「测试意图」，不等于能复现 JMeter 的压测结果** — 两者的连接复用、线程模型、断言开销都不同，同一份脚本两边跑出的 QPS 本来就不该一样，拿它做跨工具对比会得出错误结论
 
-**命令行参数可覆盖脚本** — `-c` / `-n` / `-timeout` 在显式写出时覆盖脚本中的对应值，便于用同一份脚本调整压力
+**命令行参数可覆盖脚本** — `-c` / `-n` / `-timeout` / `-duration` 等在显式写出时覆盖脚本中的对应值，便于用同一份脚本调整压力
 
 ## ✅ 已支持的元素
 
@@ -143,7 +143,7 @@ JMeter 的匹配方式是位掩码（`MATCH=1 CONTAINS=2 NOT=4 EQUALS=8 SUBSTRIN
 JMeter 的 0 表示随机匹配，负数表示提取全部，二者与原生配置的默认值语义不同；导入遇到这些值、动态序号、非响应正文提取源或非主样本作用域时记 WARN 并跳过该提取器
 边界包含动态变量或函数时同样会提示并跳过；静态边界和默认值的首尾空白、换行原样保留
 导出会写明正整数匹配序号；原生 request 来源没有等价的响应后置处理器，会提示并跳过；transforms 管道无法复现时提示导出只保留原始提取
-新增边界字段与示例见[配置参考](config.md#左右边界提取)，匹配语义参考 [JMeter Boundary Extractor](https://jmeter.apache.org/usermanual/component_reference.html#Boundary_Extractor)
+新增边界字段与示例见[配置参考](config.md#数据提取器)，匹配语义参考 [JMeter Boundary Extractor](https://jmeter.apache.org/usermanual/component_reference.html#Boundary_Extractor)
 
 ### 变量与参数化
 
@@ -352,7 +352,7 @@ diff r2.jmx r3.jmx   # 无差异
 | 12 | 裸主机地址被擅自补上尾随斜杠 |
 | 64 | **错误信息把人引向错误的方向** —— 采样器被控制器挡住时一律回「没有启用的 HTTP 采样器」，字面没错，但使用者会以为文件损坏;现在会指名是哪些容器 |
 
-每一项都有对应的回归用例（见 `config/jmeter_roundtrip_test.go` 末尾），fixture 是 `testserver/fixtures/nested.jmx` —— 一份浓缩了嵌套容器、计划层请求头、CRLF 报文、路径变量与裸主机地址的脚本
+每一项都有对应的回归用例（见 `internal/config/jmeter_roundtrip_test.go` 末尾），fixture 是 `internal/testutil/testserver/fixtures/nested.jmx` —— 一份浓缩了嵌套容器、计划层请求头、CRLF 报文、路径变量与裸主机地址的脚本
 
 > 语料本身没有入库：10MB 第三方脚本有各自的许可，且会让仓库体积失控
 

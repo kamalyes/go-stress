@@ -91,6 +91,7 @@ script:
 - **首轮同步**：压测开跑前就会先执行一次，因此开头不会出现一片 401
 - **失败退避**：连续失败按 2 的幂退避（最多 8 个间隔），恢复后立刻回到正常间隔
 - **只认顶层**：写在 `apis[i].script` 下会在加载阶段报错，不会被静默忽略
+- **可引用文件**：`on_tick_file` 与 `file` 规则一致，按配置文件所在目录读取脚本体
 - **不计入压测结论**：`report.script_ticks` / `report.script_tick_failures` 单独记执行与失败次数
 
 保活脚本里可用的网络能力只有一个 `http`：
@@ -149,7 +150,7 @@ package script
 import (
     "fmt"
 
-    rt "github.com/kamalyes/go-stress/scripting"
+    rt "github.com/kamalyes/go-stress/pkg/scripting"
 )
 
 func Request(c *rt.GoContext) error {
@@ -185,7 +186,7 @@ script:
   engine: exec
   timeout: 200ms
   exec:
-    command: ["python3", "scripting/execscript/python/runner.py"]
+    command: ["python3", "pkg/scripting/execscript/python/runner.py"]
     env:
       APP_SECRET: "${APP_SECRET}"
   request: |
@@ -197,7 +198,7 @@ script:
     vars["code"] = str(resp["status"])
 ```
 
-仓库自带 `scripting/execscript/python/runner.py`（仅用标准库），直接可用；也可以换成自己实现的 runner
+仓库自带 `pkg/scripting/execscript/python/runner.py`（仅用标准库），直接可用；也可以换成自己实现的 runner
 
 协议（stdin/stdout 每行一个 JSON）：
 
@@ -221,16 +222,16 @@ script:
 | 时间/序列 | `now` `unix` `unixTime` `unixNano` `timestamp` `date` `dateAdd` `dateFormat` `seq` |
 | 随机 | `randomInt` `randomFloat` `randomString` `randomAlpha` `randomNumber` `randomUUID` `uuid` `randomBool` `randomEmail` `randomPhone` `randomIP` `randomMAC` `randomName` `randomCity` `randomCountry` `randomColor` `randomHexColor` `randomDate` `randomTime` `randomDateTime` `randomPrice` `randomIDCard` `randomUserAgent` |
 | 字符串 | `upper` `lower` `title` `trim` `trimPrefix` `trimSuffix` `substr` `replace` `split` `join` `contains` `hasPrefix` `hasSuffix` `repeat` `reverse` |
-| 哈希/编码 | `md5` `sha1` `sha256` `base64` `base64Decode` `urlEncode` `urlDecode` `hexEncode` `hexDecode` |
+| 哈希/编码 | `md5` `sha1` `sha256` `base64` `base64Decode` `urlEncode` `urlDecode` `hexEncode` `hexDecode` `hmacSHA256Base64` `rsaOAEPEncrypt` |
 | 数学 | `add` `sub` `mul` `div` `mod` `max` `min` `abs` `pow` `sqrt` `ceil` `floor` `round` |
 | 环境/条件 | `env` `hostname` `localIP` `ternary` `default` `toString` `toInt` `toFloat` |
 
-脚本专用补充（模板没有）：`log` / `print`（写日志）、`hmacSHA256(key, data)`、`jsonPath(body, path)`
+脚本专用补充：`log` / `print`（写日志）、`hmacSHA256(key, data)`、`jsonPath(body, path)`（模板侧不注册，Go 模板自带 `print`）
 
 命名规则：
 
 - Lua / JS / exec：函数名与模板完全一致，如 `randomInt(1, 100)`、`dateFormat(now(), "2006-01-02")`
-- Go：导出名遵循 Go 规范，`randomInt` → `rt.RandomInt`、`md5` → `rt.MD5`、`localIP` → `rt.LocalIP`，映射见 `scripting/golang/goexport.go`
+- Go：导出名遵循 Go 规范，`randomInt` → `rt.RandomInt`、`md5` → `rt.MD5`、`localIP` → `rt.LocalIP`，映射见 `pkg/scripting/golang/goexport.go`
 - 时间参数：Lua / JS / exec 用 `now()` 返回的 RFC3339 字符串；Go 直接传 `time.Time`
 - 模板以后新增函数，四个引擎自动获得同名能力，不需要改脚本引擎代码
 
@@ -252,19 +253,19 @@ script:
 
 ## 完整示例
 
-可直接对仓库自带的 testserver 跑：
+可直接对仓库自带的测试服务跑（Lua / JS 示例开箱可用）：
 
 ```bash
-go run ./testserver                     # 另开一个终端
-GOWORK=off go run . -config testserver/examples/lua-sign.yaml
-GOWORK=off go run . -config testserver/examples/js-sign.yaml
-GOWORK=off go run . -config testserver/examples/go-sign.yaml
-GOWORK=off go run . -config testserver/examples/python-sign.yaml
+go run ./internal/testutil/testserver     # 另开一个终端，监听 :3000
+go run ./cmd/go-stress -config internal/testutil/testserver/examples/lua-sign.yaml
+go run ./cmd/go-stress -config internal/testutil/testserver/examples/js-sign.yaml
 ```
+
+Go 与 Python 示例同样位于 `internal/testutil/testserver/examples/{go,python}-sign.yaml`，使用前需把其中的 import / runner 路径改成上文当前路径 `pkg/scripting/...`
 
 ## 相关文档
 
-- [脚本引擎实现](../scripting/README.md)：接口契约、四个引擎内部实现、中断机制、扩展新语言
+- [脚本引擎实现](../../pkg/scripting/README.md)：接口契约、四个引擎内部实现、中断机制、扩展新语言
 - [变量函数](variables.md)：模板函数清单（脚本共用同一套）
 - [配置文件](config.md#前后置处理器与数据源)：SQL / Redis / Kafka 处理器
 - [负载形态](load-profile.md)：定速、思考时间、CSV 数据驱动

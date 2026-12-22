@@ -112,7 +112,7 @@ func init() { scripting.Register(Engine{}) }
 `scripting/all/all.go` 以副作用导入把四个内置引擎装进注册表，`executor` 只需导入这一个包：
 
 ```go
-import _ "github.com/kamalyes/go-stress/scripting/all"
+import _ "github.com/kamalyes/go-stress/pkg/scripting/all"
 ```
 
 配置到执行的链路：
@@ -235,7 +235,7 @@ package script
 import (
 	"strconv"
 
-	rt "github.com/kamalyes/go-stress/scripting"
+	rt "github.com/kamalyes/go-stress/pkg/scripting"
 )
 
 func Request(c *rt.GoContext) error {

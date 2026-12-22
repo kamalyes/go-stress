@@ -81,17 +81,18 @@ go-stress -mode chat
 |:-----|:-----|
 | `/help` | 命令列表 |
 | `/tools` | 当前可用工具 |
+| `/model [名]` / `/models` | 列出并切换模型 |
+| `/agent [名]` / `/agents` | 切换子 agent 角色；`/agent off` 回到主线 |
+| `/plan` / `/task` / `/node` / `/notify` | 查看 Master 上的计划、任务、节点与通知（读取 `GO_STRESS_MASTER_URL`） |
 | `/config` | 模型配置与来源 |
 | `/last` | 上一条工具结果全文（YAML、指标 JSON） |
-| `/memory` | 最近自动记住的内容 |
-| `/remember <内容>` | 手动写入一条长期记忆（与 Web 输入框的 `/remember` 同一份存储） |
-| `/skills` | 列出可用技能（内置 + 自定义，与 Web 斜杠面板同源） |
-| `/skill <名>` | 手动启用技能；`/skill off` 关闭；也可直接 `/技能名 [提问]` |
-| `/sessions` / `/open <n>` / `/rm <n>` | 会话历史切换、续聊与删除（与 Web 会话落盘同一个目录） |
-| `/window` | 切到真实浏览器窗口，能直接看到它点哪、输什么 |
-| `/headless` | 切回无头模式 |
+| `/memory` / `/remember <内容>` | 查看自动记住的内容 / 手动写入长期记忆（与 Web 同一份存储） |
+| `/skills` / `/skill <名>` | 列出技能 / 启用技能（`/skill off` 关闭，也可直接 `/技能名 [提问]`） |
+| `/sessions` / `/open <n>` / `/rm <n>` | 会话标签栏切换、续聊与删除（与 Web 会话落盘同一个目录） |
+| `/ecosystem <词>` / `/eco` | 检索 MCP Registry 与各 AI 客户端的技能 |
+| `/window` / `/headless` | 切真实浏览器窗口 / 切回无头模式 |
 | `/new` | 清空上下文 |
-| `/exit` / `exit` / `quit` | 退出 |
+| `/exit` / `/quit` | 退出 |
 
 - 配置与 Web 面板 / MCP 完全共用：环境变量或 `~/.go-stress/llm.json`，CLI 不用单独配
 - 能力与 Web 助手一致：工具集、系统提示词、技能注册表、长期记忆、会话存储全部共用同一份
@@ -295,17 +296,18 @@ export GO_STRESS_BROWSER_ALLOW="127.0.0.1,*.internal.example.com"
 
 ### `POST /api/v1/assistant/chat`
 
-请求体带完整历史（服务端无状态）：
+请求体带 `messages`，续聊时传 `session_id`；服务端以会话落盘为准合并历史，支持 `mode=retry|edit`：
 
 ```json
 {
+  "session_id": "可选，续聊时传入",
   "messages": [
-    { "role": "user", "content": "帮我压一下 https://httpbin.org/get" },
-    { "role": "assistant", "content": "先确认并发与时长…" },
-    { "role": "user", "content": "50 并发跑 10 秒" }
+    { "role": "user", "content": "帮我压一下 https://httpbin.org/get" }
   ]
 }
 ```
+
+完整字段与历史合并规则见 [助手模块架构](../architecture/assistant.md)
 
 响应是 SSE（`text/event-stream`），`event:` 与 `data:` JSON 各带一份类型：
 
@@ -326,7 +328,7 @@ export GO_STRESS_BROWSER_ALLOW="127.0.0.1,*.internal.example.com"
 | `error` | `message` | 会话失败（含模型鉴权、超时、中断、触顶） |
 
 长任务期间每 15 秒发一次 `: ping` 注释帧保活完整字段与触发时机见
-[助手模块架构 · SSE 协议](../architecture/assistant.md#4-sse-协议)
+[助手模块架构 · SSE 协议](../architecture/assistant.md#5-sse-协议)
 
 ## 护栏
 

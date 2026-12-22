@@ -1,12 +1,12 @@
 # Go 脚本引擎中断机制修复方案
 
 > 状态：已实现并验证
-> 代码：`scripting/golang/{golang.go,instrument.go,symbols.go}`、`scripting/abort.go`
-> 关联：[脚本引擎实现](../../scripting/README.md#8-中断与超时)
+> 代码：`pkg/scripting/golang/{golang.go,instrument.go,symbols.go,goexport.go}`、`pkg/scripting/abort.go`
+> 关联：[脚本引擎实现](../../pkg/scripting/README.md#8-中断与超时)、[脚本钩子使用手册](../guides/scripting.md)
 
 ## 1. 问题
 
-Go 脚本由 yaegi 在 Go 协程里解释执行；yaegi 没有从外部终止解释执行的入口，于是下面三种写法会把压测进程拖进不可控状态：
+Go 脚本由 yaegi 在 Go 协程里解释执行；yaegi 没有从外部终止解释执行的入口，下面三种写法会把压测进程拖进不可控状态：
 
 | 脚本写法 | 现象 |
 |:--|:--|
@@ -19,8 +19,8 @@ Go 脚本由 yaegi 在 Go 协程里解释执行；yaegi 没有从外部终止解
 ## 2. 根因
 
 - Go 语言没有「从另一个协程杀死目标协程」的能力，`runtime.Goexit` 只能由协程**自己**调用
-- yaegi 的 `EvalWithContext` / `ExecuteWithContext` 超时后会调用内部 `stop()`，但它只在**通道操作**等少数节点检查 `done`，纯计算循环不会命中
-- 因此外部超时最多能让调用方返回，无法让解释器停止占用 CPU
+- yaegi 的 `EvalWithContext` / `ExecuteWithContext` 超时后调用内部 `stop()`，但只在**通道操作**等少数节点检查 `done`，纯计算循环不会命中
+- 因此外部超时最多让调用方返回，无法让解释器停止占用 CPU
 
 结论：**必须在脚本代码里制造退出点**，并且退出动作不能被脚本捕获
 
@@ -28,8 +28,8 @@ Go 脚本由 yaegi 在 Go 协程里解释执行；yaegi 没有从外部终止解
 
 | 目标 | 约束 |
 |:--|:--|
-| 死循环 / 无限递归必须在超时后立刻停止 | 不能引入 cgo |
-| 停止后协程必须回收，不能残留 | 不能为 Go 引擎默认起子进程 |
+| 死循环 / 无限递归在超时后立刻停止 | 不能引入 cgo |
+| 停止后协程回收，不能残留 | 不能为 Go 引擎默认起子进程 |
 | 脚本 `recover()` 不能吞掉中断 | 保持热路径微秒级开销 |
 | 阻塞等待不允许出现 | 兼容现有 `Engine` / `Session` 接口 |
 | 错误能在启动阶段暴露 | 与 Lua / JS / exec 的失败语义一致 |
@@ -59,7 +59,7 @@ flowchart LR
     C -->|有| D[启动失败<br/>不满足可中断约束]
     C -->|无| E[注入 CheckAbort]
     E --> F[每个 Worker 懒建解释器]
-    F --> G[Run: 请求/响应钩子]
+    F --> G[Run: 请求/响应/Tick 钩子]
     G --> H{超时或取消?}
     H -->|否| I[正常返回]
     H -->|是| J[AbortScript 置位信号]
@@ -71,7 +71,7 @@ flowchart LR
 
 ### 6.1 编译期：拒绝阻塞原语
 
-`instrument.go` 在注入检查点之前先做 AST 扫描，命中即返回错误，由 `Engine.Compile` 在启动阶段报出：
+`pkg/scripting/golang/instrument.go` 在注入检查点之前先做 AST 扫描，命中即返回错误，由 `Engine.Compile` 在启动阶段报出：
 
 | AST 节点 / 调用 | 拒绝原因 |
 |:--|:--|
@@ -90,7 +90,7 @@ Go 脚本 [script.request] 不满足可中断约束: 不允许 time.Sleep：脚�
 
 ### 6.2 编译期：注入检查点
 
-注入点共四类，覆盖「循环」与「递归」这两种失控形态：
+注入点共四类，覆盖「循环」与「递归」两种失控形态：
 
 - `*ast.FuncDecl`：普通函数入口
 - `*ast.FuncLit`：匿名函数入口
@@ -121,7 +121,7 @@ func Request(c *rt.GoContext) error {
 
 约束与注意：
 
-- 脚本必须**具名导入** `scripting` 包（钩子签名本来就需要 `*rt.GoContext`），`_` / `.` 导入会在启动时报错
+- 脚本必须**具名导入** `github.com/kamalyes/go-stress/pkg/scripting`（钩子签名本来就需要 `*rt.GoContext`），`_` / `.` 导入会在启动时报错
 - 注入后的源码用于求值，运行期报错行号可能相对原脚本偏移，排错以函数名与错误文本为准
 - 每次循环多一次 `sync.Map` 读 + 原子读，签名类脚本在微秒级
 
@@ -130,7 +130,7 @@ func Request(c *rt.GoContext) error {
 `scripting.AbortSignal` 是布尔信号，存放在全局 `sync.Map`：
 
 ```go
-// scripting/abort.go
+// pkg/scripting/abort.go
 type AbortSignal struct{ aborted atomic.Bool }
 
 func RegisterAbortSignal(key string) *AbortSignal
@@ -197,7 +197,7 @@ sequenceDiagram
 
 超时后该脚本的解释器状态不可信（可能停在任意帧），因此整份丢弃：
 
-- `drop` 删除 `runtimes` / `failures` 缓存
+- `drop` 删除该脚本的 `runtimes` / `failures` 缓存
 - 下一次执行重新建解释器、重新求值
 - 脚本持续超时意味着反复付解释成本，应优先修脚本而不是调大 `timeout`
 
@@ -221,7 +221,7 @@ sequenceDiagram
 
 ## 9. 测试与验收
 
-### 单测（`scripting/golang/golang_test.go`）
+### 单测（`pkg/scripting/golang/golang_test.go`）
 
 | 用例 | 断言 |
 |:--|:--|
@@ -231,11 +231,11 @@ sequenceDiagram
 | 中断后继续执行 | 同一 Session 下一个正常脚本成功 |
 | 有界循环 | 结果不变（`sum = 25`），检查点不影响语义 |
 | `time.Sleep` / 通道 / `select` / `go` / `time.Tick` | `Compile` 返回「不满足可中断约束」 |
-| `_` 导入 `scripting` 包 | 启动阶段报错 |
+| `_` 导入 `pkg/scripting` | 启动阶段报错 |
 
 ### 端到端
 
-- `testserver/examples/go-sign.yaml`：1000 请求成功率 100%
+- `internal/testutil/testserver/examples/go-sign.yaml`：Go 签名脚本示例；脚本需具名导入 `github.com/kamalyes/go-stress/pkg/scripting`
 - 带 `time.Sleep(1s)` 的脚本：启动阶段失败，进程不进入压测
 - 带 `for {}` 的脚本：每条请求按超时失败，进程正常结束
 
@@ -248,19 +248,14 @@ sequenceDiagram
 | 超时重建 | 每次超时重建解释器，持续超时会明显变慢（属错误配置） |
 | 阻塞拒绝 | 零运行时开销 |
 
-## 11. 后续可选增强
-
-- **禁用 `defer`/`panic`**：进一步压缩脚本能力，目前保留（普通 panic 转失败即可）
-- **子进程隔离**：与 exec 引擎同一路线，能彻底解决一切阻塞，但 Go 脚本会失去 `GoContext` 的零拷贝便利，且进程数等于并发，暂不作为默认
-- **检查点降频**：对已知的有界循环按 AST 估算迭代次数，减少热循环检查次数，目前没有必要
-
-## 12. 关联代码
+## 11. 关联代码
 
 | 文件 | 内容 |
 |:--|:--|
-| `scripting/abort.go` | `AbortSignal` 注册表、`CheckAbort`（Goexit） |
-| `scripting/golang/instrument.go` | 阻塞原语拒绝、检查点注入、import 别名解析 |
-| `scripting/golang/golang.go` | `Compile` 预检、Session 生命周期、`invoke` / `interrupt` |
-| `scripting/golang/symbols.go` | 导出 `CheckAbort` 与全部模板函数 |
-| `scripting/README.md` | 引擎实现总览 |
+| `pkg/scripting/abort.go` | `AbortSignal` 注册表、`CheckAbort`（Goexit） |
+| `pkg/scripting/golang/instrument.go` | 阻塞原语拒绝、检查点注入、import 别名解析 |
+| `pkg/scripting/golang/golang.go` | `Compile` 预检、Session 生命周期、`invoke` / `interrupt` |
+| `pkg/scripting/golang/symbols.go` | 导出 `CheckAbort` 与全部模板函数 |
+| `pkg/scripting/golang/goexport.go` | 模板函数名到 Go 导出名映射 |
+| `pkg/scripting/README.md` | 引擎实现总览 |
 | `docs/guides/scripting.md` | 使用方式与限制 |

@@ -16,7 +16,7 @@
 
 ## 🏗️ 架构
 
-一句话：**入口（CLI / Web / AI）→ 运行模式（单机 / Master / Slave）→ 压测引擎 → 协议客户端 → 统计存储 → 产物与观测**同一套引擎贯穿单机 CLI 与 K8s 集群，AI 助手、MCP、流量录制与浏览器操作都复用这条主链路
+一句话：**入口（CLI / Web / AI）→ 运行模式（单机 / Master / Slave / Control）→ 压测引擎 → 协议客户端 → 统计存储 → 产物与观测**同一套引擎贯穿单机 CLI 与 K8s 集群，AI 助手、MCP、流量录制与浏览器操作都复用这条主链路
 
 ### 总体分层
 
@@ -38,10 +38,11 @@ graph TB
         CTX["记忆 · 技能 · 子 agent"]
     end
 
-    subgraph MODE["③ 运行模式 bootstrap"]
+    subgraph MODE["③ 运行模式 internal/app"]
         SA["Standalone 单机"]
         MA["Master<br/>任务分片 · 结果聚合 · Lease 选主"]
         SL["Slave<br/>执行 · 上报"]
+        CT["Control 边缘<br/>HTTP/SSE 代理 · 无状态"]
     end
 
     subgraph ENGINE["④ 压测引擎 executor"]
@@ -83,6 +84,8 @@ graph TB
     CONF --> SA
     HAR --> SA
     WEB --> MA
+    WEB -.-> CT
+    CT -.->|代理 RPC / SSE| MA
     TUI --> ASSIST
     EXTAI -->|stdio / HTTP| TOOLS
     WEB --> ASSIST
@@ -175,7 +178,7 @@ sequenceDiagram
 - **负载形态**: 按请求数或按时长（`-duration`）、定速压测（`-qps`）、思考时间（constant / uniform / gaussian）、渐进启动
 - **数据驱动**: CSV 数据源，全局共享或每并发独立取数，支持回绕；`bind_row` 把一行绑定给同一并发，`rotate_rows` 在序列入口失败时换行重试
 - **参数化**: 80 个内置变量函数，覆盖随机值、时间戳、哈希、编解码、字符串处理
-- **脚本钩子**: 请求前按真实请求体做动态签名、响应后改写变量；内置 Lua / JS / Go 引擎，Python 等语言经外部进程插件接入（保持 CGO=0），内置函数与模板完全同集
+- **脚本钩子**: 请求前按真实请求体做动态签名、响应后改写变量；内置 Lua / JS / Go 引擎，Python 等语言经外部进程插件接入（保持 CGO=0）；脚本侧提供 79 个与模板同名的函数（不含 `var`）及 `log` / `hmacSHA256` / `jsonPath`
 - **依赖链**: API 之间声明 `depends_on`，自动按序执行并在上游失败时跳过下游
 - **响应提取**: JSONPath / 正则 / 左右边界 / 响应头 / 表达式；正则和边界支持第 N 次匹配，提取结果可用于后续请求
 - **响应验证**: 状态码、JSONPath、包含、正则、JSON Schema、响应时间、响应大小等 20 余种
@@ -192,6 +195,9 @@ sequenceDiagram
 - **引用与历史**: 用例详情直接看到被哪些计划的哪个阶段引用，以及按用例过滤的执行历史（状态、成功率、P95 与报告入口）
 - **压测计划**: 用例按阶段串成流水线，阶段内串行、阶段间可等待；支持手动与间隔触发、阶段级并发/时长/请求数覆盖、失败继续策略
 - **准备阶段**: `setup` 在主压测前按序跑一遍造数 / 预热链，提取结果写入共享变量供各并发复用，单独统计且不计入压测报告
+- **混沌注入**: `chaos` 按概率注入延迟、抖动、错误响应与连接中断，验证下游服务的容错与降级
+- **出口治理**: `egress` 支持 HTTP 代理池（轮询 / 随机，`http` / `https` / `socks5`）、SSH 跳板策略校验与出口回执查询
+- **积木编排**: 控制台积木画布与 YAML 共享流程 IR，支持 `WAIT` / `LOOP` / `BRANCH` / `PARALLEL` / `SUBFLOW` / `CHAOS_INJECT` 等控制块，提供校验、编译与单步试跑
 - **环境层**: `environments` 把 host、公共头、变量与凭证分层，同一份用例换 `-env` 即可跨环境，不必为每套部署复制配置
 - **凭证库**: 页面集中配置 `{{env "X"}}` 的取值，AES-GCM 加密落盘，试跑时由 Master 注入，Slave 无需环境变量
 - **结果即产物**: 分布式任务结束生成 `runs/<run_id>/`（HTML + JSON + JUnit + manifest），支持 Run 历史与两次对比
@@ -233,13 +239,13 @@ docker compose up -d --scale slave=8
 
 > 镜像由 GitHub Actions（`.github/workflows/docker.yml`）在合入 master 或打 tag 时构建并推送到 `ghcr.io/kamalyes/go-stress`；首次发布后需要在 GitHub Packages 里把包可见性设为 public，外部机器才能直接 `docker pull`
 >
-> 每次构建同时产出 `latest` 与不可变的 `sha-<短哈希>`；测试环境建议钉后者，`latest` 会被下次构建覆盖且无法回滚标签规则与更新命令见 [deploy/README.md](deploy/README.md#镜像标签与版本号)
+> 每次构建同时产出 `latest` 与不可变的 `sha-<短哈希>`；测试环境建议钉后者，`latest` 会被下次构建覆盖且无法回滚，标签规则与更新命令见 [deploy/README.md](deploy/README.md#镜像标签与版本号)
 
 ### 本地靶机（需要仓库）
 
 ```bash
 git clone --depth 1 https://github.com/kamalyes/go-stress.git && cd go-stress
-go run ./testserver        # 终端 1，HTTP + WebSocket 靶机
+go run ./internal/testutil/testserver        # 终端 1，HTTP + WebSocket 靶机
 ```
 
 另一个终端：
@@ -247,8 +253,8 @@ go run ./testserver        # 终端 1，HTTP + WebSocket 靶机
 ```bash
 go-stress -url http://localhost:3000/api/health -c 10 -n 100      # 最简
 go-stress -url http://localhost:3000/api/health -c 50 -qps 500 -duration 30s   # 定速
-go-stress -config testserver/examples/test-detail.yaml -no-wait            # YAML 场景
-go-stress -config testserver/examples/websocket-quick.yaml -no-wait        # WebSocket
+go-stress -config internal/testutil/testserver/examples/test-detail.yaml -no-wait            # YAML 场景
+go-stress -config internal/testutil/testserver/examples/websocket-quick.yaml -no-wait        # WebSocket
 go-stress capacity -c 50 -duration 3s -qps 100000                 # 容量自测
 ```
 
@@ -273,7 +279,7 @@ go-stress capacity -c 50 -duration 3s -qps 100000                 # 容量自测
 
 ```bash
 # 装指定版本
-curl -fsSL .../install.sh | VERSION=v1.0.1 sh
+curl -fsSL .../install.sh | VERSION=v2.0.2 sh
 
 # 装到指定目录（默认 /usr/local/bin，不可写时回落 ~/.local/bin）
 curl -fsSL .../install.sh | INSTALL_DIR=~/bin sh
@@ -284,13 +290,13 @@ curl -fsSL .../install.sh | INSTALL_DIR=~/bin sh
 **go install**
 
 ```bash
-go install github.com/kamalyes/go-stress@latest
+go install github.com/kamalyes/go-stress/cmd/go-stress@latest
 ```
 
 `@latest` 只认 semver 标签，发版后若遇 `unknown revision`，是公共代理缓存了旧的版本列表，指定确切版本或直连即可：
 
 ```bash
-GOPROXY=direct go install github.com/kamalyes/go-stress@v1.0.1
+GOPROXY=direct go install github.com/kamalyes/go-stress/cmd/go-stress@v2.0.2
 ```
 
 **源码构建**
@@ -298,7 +304,7 @@ GOPROXY=direct go install github.com/kamalyes/go-stress@v1.0.1
 ```bash
 git clone https://github.com/kamalyes/go-stress.git
 cd go-stress
-go build -o go-stress .
+go build -o go-stress ./cmd/go-stress
 ```
 
 控制台构建产物（`web/dist`）已随仓库提交，`go build` 直接内嵌，不需要安装 Node；只有改前端时才需要重建：
@@ -328,7 +334,7 @@ cd web && pnpm install && pnpm build
 | **定速压测** `-qps` | 不限速时压力随系统响应速度波动，容量规划与 SLO 验证必须固定到达率 | [负载形态](docs/guides/load-profile.md) |
 | **思考时间** `think_time` | 闭环负载贴近真实用户行为，与「全速打」的开环负载对同一服务相差一个数量级 | [负载形态](docs/guides/load-profile.md) |
 | **CSV 数据驱动** | 一万次请求都打同一账号，服务端的缓存、唯一索引、限流会把结果全面带偏 | [负载形态](docs/guides/load-profile.md) |
-| **脚本动态签名** `script` | 签名必须覆盖真实请求体与时间戳，静态变量替换拼不出来；Lua / JS / Go / Python 四引擎 | [脚本钩子](docs/guides/scripting.md) |
+| **脚本动态签名** `script` | 签名必须覆盖真实请求体与时间戳，静态变量替换拼不出来；Go / JS / Lua 引擎与 Python 外部运行器 | [脚本钩子](docs/guides/scripting.md) |
 | **JMeter 互转** `.jmx` | 存量脚本直接跑或转原生 YAML，也能把配置反向导出为 `.jmx`；两个方向都逐项列明有损项 | [JMeter 互转](docs/guides/jmeter.md) |
 | **分布式压测** | 单机打满网卡与 CPU 前，先到调度上限；跨机房按区域调度 Slave | [分布式模式](docs/architecture/distributed.md) |
 | **多阶段编排** | 冒烟 → 全量 → 收尾要按顺序跑，还要每天固定跑；阶段覆盖、失败策略与定时触发都写进计划 | [压测计划](docs/guides/plans.md) |
@@ -376,12 +382,14 @@ graph TB
 ```
 
 ```bash
-# 方式一：Helm —— values 自定义，values.schema.json 在渲染前校验类型
-helm upgrade --install stress ./deploy/helm -n stress --create-namespace \
-  --set image.tag=v1.0.0 --set slave.replicas=10
+# 方式一：Helm —— 远程 chart，values.schema.json 在渲染前校验类型
+CHART_URL="https://github.com/kamalyes/go-stress/releases/download/v2.0.2/go-stress-2.0.2.tgz"
+helm upgrade --install stress "$CHART_URL" -n stress --create-namespace \
+  --set fullnameOverride=go-stress \
+  --set image.tag=v2.0.2 --set slave.replicas=10
 
 # 方式二：Kustomize —— 纯 YAML，kubectl 内置，无需额外工具
-kubectl apply -k deploy/k8s/overlays/prod
+kubectl apply -k "github.com/kamalyes/go-stress//deploy/k8s/overlays/prod?ref=v2.0.2"
 
 # 方式三：本机 compose —— 最快，扩缩只改一个数字
 docker compose -f docker-compose.yml up -d --scale slave=8
@@ -389,7 +397,7 @@ docker compose -f docker-compose.yml up -d --scale slave=8
 
 已有 [go-kube-runtime](https://github.com/kamalyes/go-kube-runtime) 的集群可选用 WorkerPool CRD 管理 Slave（`deploy/workerpool.yaml`），没有该 operator 也不影响上面三条路径
 
-**完整手册**（operator 前置安装、容器化环境变量全表、CI 流水线接入）→ **[分布式模式](docs/architecture/distributed.md)**
+**完整手册**（Helm / Kustomize、生产 values、令牌与密钥、可观测、排障）→ **[Kubernetes 部署指南](DEPLOY.md)**
 
 ## 📚 文档导航
 
@@ -404,17 +412,17 @@ docker compose -f docker-compose.yml up -d --scale slave=8
 | [快速开始](docs/guides/getting-started.md) | 安装、第一个压测、读懂报告 |
 | [压测最佳实践](docs/guides/playbook.md) | 容量换算、场景矩阵、SLO、结果判读、Kafka/ClickHouse 明细 |
 | [压测计划](docs/guides/plans.md) | 用例按阶段编排、手动 / 间隔触发、阶段覆盖与失败策略 |
-| [命令行参考](docs/guides/cli.md) | 全部 63 个参数、默认值、常用组合 |
+| [命令行参考](docs/guides/cli.md) | 全部 75 个参数、默认值、常用组合 |
 | [配置文件](docs/guides/config.md) | YAML / JSON 全部字段与取值 |
 | [负载形态](docs/guides/load-profile.md) | 定速、思考时间、渐进启动、CSV 数据驱动 |
-| [Lua 脚本](docs/guides/scripting.md) | 请求/响应钩子：Lua / JS / Go / Python 插件、沙箱与超时 |
+| [脚本钩子](docs/guides/scripting.md) | 请求/响应钩子：Go / JS / Lua 引擎与 Python 外部运行器、沙箱与超时 |
 | [变量函数](docs/guides/variables.md) | 80 个内置函数：随机值、时间、加密、字符串 |
 | [JMeter 互转](docs/guides/jmeter.md) | `.jmx` 与配置双向转换、元素映射表、转换报告 |
 | [链路追踪](docs/architecture/tracing.md) | 每请求 trace-id、与被压服务日志对齐 |
 | [存储适配器](docs/architecture/storage.md) | memory / sqlite / badger 的取舍 |
 | [存储与报告](docs/operations/reports.md) | 报告产物、JUnit、指标口径、Prometheus/Grafana |
-| [分布式模式](docs/architecture/distributed.md) | Master/Slave、报告与对比、鉴权、K8s 部署 |
-| [集群搭建](docs/operations/cluster-setup.md) | 本机 / 裸机 / K8s 三种搭法、时序流程图、验收清单 |
+| [分布式模式](docs/architecture/distributed.md) | Master/Slave 职责、任务 API、节点调度、鉴权与数据一致性 |
+| [集群搭建](docs/operations/cluster-setup.md) | 拓扑、部署方式索引、运行时序、验收清单与 CSV 分片 |
 | [MCP](docs/architecture/mcp.md) | AI 客户端接入：工具清单、启动方式、安全边界 |
 | [AI 助手使用手册](docs/guides/assistant.md) | 控制台与终端会话、模型配置、常用命令 |
 
@@ -422,40 +430,33 @@ docker compose -f docker-compose.yml up -d --scale slave=8
 
 ```
 go-stress/
-├── main.go                 命令行入口与参数定义
-├── main_snapshot.go        配置快照子命令（save / list / diff / restore）
-├── plan.go                 预检（plan）与容量自测（capacity）子命令
-├── snapshot/               配置快照：内容寻址存档、逐行 diff、安全回滚
-├── bootstrap/              三种运行模式的启动器（standalone / master / slave）
-├── config/                 配置模型、YAML/JSON 加载、extends 继承、curl 与 .jmx 导入、变量解析
-├── executor/               压测引擎：编排、调度、Worker、限速、思考时间、CSV 取数
-├── scripting/              脚本引擎：Lua / JS / Go 内置引擎与 exec 外部进程插件
-├── protocol/               协议客户端：HTTP、gRPC（含反射）、WebSocket、Kafka、Redis
-├── verify/                 响应验证器注册表与内置实现
-├── statistics/             指标采集、延迟直方图、实时服务器、报告与指标出口
-├── storage/                存储适配器：memory / sqlite / badger
-├── output/                 结果投递适配器：Kafka 窗口与明细
-├── distributed/            Master/Slave 的 gRPC 服务、任务队列、节点池、Run 产物
-├── recorder/               流量录制代理：本地 CA、HTTPS 解密、导出 HAR
-├── mcp/                    MCP 服务：工具注册、HTTP / stdio 传输
-│   └── browser/            浏览器模块：CDP 驱动、实时推流、操作光标、域名授权
-├── assistant/              AI 助手：模型配置、会话编排、SSE 接口
-│   ├── agent/              子 agent：角色注册表、并发执行器、过程回调
-│   ├── llm/                模型客户端：流式、工具调用、多模态
-│   ├── session/ memory/    会话落盘、长期记忆（向量 + 关键词）
-│   └── skill/              内置与 YAML 技能
-├── chat/                   终端 AI 会话（Claude Code 风格 REPL）
-├── notify/                 压测结束通知（钉钉 / 企业微信机器人）
-├── web/                    控制台前端（Vite + React + TS）与内嵌产物 web/dist
-├── deploy/                 Dockerfile / compose / Helm / Kustomize / 可观测清单
-├── logger/                 日志封装（基于 go-logger）
-├── types/                  跨包共享的类型定义
-├── testserver/             本地可跑的测试与演示资产（详见 testserver/README.md）
-│   ├── examples/           可直接跑的配置：WebSocket、验证器、依赖链、curl、业务场景
-│   ├── data/               CSV 数据驱动样本
-│   ├── fixtures/           config 包单测夹具（.jmx / CSV / 别名表）
-│   └── mock/shop/          模拟商城服务（:3901）
-└── docs/                   全部文档
+├── cmd/                        CLI 入口
+│   ├── go-stress/              main / plan / tui / eval / remote_cli / main_snapshot
+│   ├── go-stress-control/      HTTP/SSE 边缘控制台入口
+│   └── go-stress-tui/          精简终端入口
+├── apis/                       protobuf 生成代码（console / control / stress）
+├── pkg/                        公共库与对外 SDK
+│   ├── executor/               压测引擎：编排、调度、Worker、限速、思考时间、CSV 取数
+│   ├── protocol/               协议客户端：HTTP、gRPC（含反射）、WebSocket、Kafka、Redis
+│   ├── scripting/              脚本引擎：Go / JS / Lua 内置引擎与 exec 外部进程
+│   ├── verify/ statistics/     响应验证、指标采集与报告
+│   ├── storage/ output/        存储适配器与结果投递
+│   ├── snapshot/ types/        配置快照、跨包共享类型
+│   └── logger/ pbmo/ persist/  日志、模型映射、持久化
+├── internal/
+│   ├── app/                    运行模式装配（server / worker / control）
+│   ├── config/                 配置模型、YAML/JSON、extends、curl/.jmx/HAR 导入、变量解析
+│   ├── core/                   plan / run / testcase / flow / notify / egress 等核心域
+│   ├── distributed/            Master / Slave / Control / common
+│   ├── assistant/              AI 助手：agent / llm / session / memory / skill / eval 等
+│   ├── chat/ terminal/         终端 AI 会话与 TUI
+│   ├── mcp/                    MCP 服务：stress / fsx / discovery / ops / browser
+│   ├── server/ repository/     控制面路由、服务与数据层
+│   ├── infra/                  数据库、录制、通知、观测、Redis、Kafka
+│   └── testutil/testserver/    本地靶机与示例资产（详见 testserver/README.md）
+├── web/                        控制台前端（Vite + React + TS）与内嵌产物 web/dist
+├── deploy/                     Dockerfile / compose / Helm / Kustomize / 可观测清单
+└── docs/                       全部文档（索引 docs/README.md）
 ```
 
 ## 🤝 贡献
