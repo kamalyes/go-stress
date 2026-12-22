@@ -67,7 +67,6 @@ const zhCN: Record<string, string> = {
   'page.cases.subtitle': '压测配置集中保存在 Master：上传 zip、导入 Git、编辑预检后直接试跑',
   'page.har.title': 'HAR 导入',
   'page.har.subtitle': '重排录制请求、确认步骤间变量注入，再生成任务配置',
-  'page.swagger.title': 'Swagger 导入',
   'page.swagger.subtitle': '解析接口清单、选接口排顺序、确认变量，再生成任务配置',
   'page.jmx.title': 'JMeter 导入',
   'page.jmx.subtitle': '上传 .jmx 转成配置，转换报告逐条列出没能原样搬过来的元素',

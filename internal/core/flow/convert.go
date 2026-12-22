@@ -646,6 +646,110 @@ func wsToConfig(c *consolepb.FlowWebSocketConfig) *config.WebSocketConfig {
 	}
 }
 
+func kafkaFromConfig(c *config.KafkaConfig) *consolepb.FlowKafkaConfig {
+	if c == nil {
+		return nil
+	}
+	return &consolepb.FlowKafkaConfig{
+		Brokers:            append([]string(nil), c.Brokers...),
+		DialHosts:          copyStringMap(c.DialHosts),
+		ClientId:           c.ClientID,
+		Tls:                tlsFromConfig(c.TLS),
+		SaslMechanism:      c.SASLMechanism,
+		Username:           c.Username,
+		Password:           c.Password,
+		Topic:              c.Topic,
+		Key:                c.Key,
+		Codec:              c.Codec,
+		ProtoFile:          c.ProtoFile,
+		MessageType:        c.MessageType,
+		Compression:        c.Compression,
+		Acks:               c.Acks,
+		Idempotent:         copyBoolPtr(c.Idempotent),
+		Linger:             durOrNil(c.Linger),
+		BatchBytes:         c.BatchBytes,
+		MaxBufferedRecords: int32(c.MaxBufferedRecords),
+		Partitioner:        c.Partitioner,
+		HotKeyRatio:        c.HotKeyRatio,
+		HotKeys:            append([]string(nil), c.HotKeys...),
+		AllowedTopics:      append([]string(nil), c.AllowedTopics...),
+		DryRun:             c.DryRun,
+	}
+}
+
+func kafkaToConfig(c *consolepb.FlowKafkaConfig) *config.KafkaConfig {
+	if c == nil {
+		return nil
+	}
+	return &config.KafkaConfig{
+		Brokers:            append([]string(nil), c.GetBrokers()...),
+		DialHosts:          copyStringMap(c.GetDialHosts()),
+		ClientID:           c.GetClientId(),
+		TLS:                tlsToConfig(c.GetTls()),
+		SASLMechanism:      c.GetSaslMechanism(),
+		Username:           c.GetUsername(),
+		Password:           c.GetPassword(),
+		Topic:              c.GetTopic(),
+		Key:                c.GetKey(),
+		Codec:              c.GetCodec(),
+		ProtoFile:          c.GetProtoFile(),
+		MessageType:        c.GetMessageType(),
+		Compression:        c.GetCompression(),
+		Acks:               c.GetAcks(),
+		Idempotent:         copyBoolPtr(c.Idempotent),
+		Linger:             durOf(c.GetLinger()),
+		BatchBytes:         c.GetBatchBytes(),
+		MaxBufferedRecords: int(c.GetMaxBufferedRecords()),
+		Partitioner:        c.GetPartitioner(),
+		HotKeyRatio:        c.GetHotKeyRatio(),
+		HotKeys:            append([]string(nil), c.GetHotKeys()...),
+		AllowedTopics:      append([]string(nil), c.GetAllowedTopics()...),
+		DryRun:             c.GetDryRun(),
+	}
+}
+
+func redisFromConfig(c *config.RedisConfig) *consolepb.FlowRedisConfig {
+	if c == nil {
+		return nil
+	}
+	return &consolepb.FlowRedisConfig{
+		Addr:         c.Addr,
+		Username:     c.Username,
+		Password:     c.Password,
+		Db:           int32(c.DB),
+		ClientName:   c.ClientName,
+		Tls:          tlsFromConfig(c.TLS),
+		PoolSize:     int32(c.PoolSize),
+		MinIdleConns: int32(c.MinIdleConns),
+		DialTimeout:  durOrNil(c.DialTimeout),
+		ReadTimeout:  durOrNil(c.ReadTimeout),
+		WriteTimeout: durOrNil(c.WriteTimeout),
+		MaxRetries:   int32(c.MaxRetries),
+		DryRun:       c.DryRun,
+	}
+}
+
+func redisToConfig(c *consolepb.FlowRedisConfig) *config.RedisConfig {
+	if c == nil {
+		return nil
+	}
+	return &config.RedisConfig{
+		Addr:         c.GetAddr(),
+		Username:     c.GetUsername(),
+		Password:     c.GetPassword(),
+		DB:           int(c.GetDb()),
+		ClientName:   c.GetClientName(),
+		TLS:          tlsToConfig(c.GetTls()),
+		PoolSize:     int(c.GetPoolSize()),
+		MinIdleConns: int(c.GetMinIdleConns()),
+		DialTimeout:  durOf(c.GetDialTimeout()),
+		ReadTimeout:  durOf(c.GetReadTimeout()),
+		WriteTimeout: durOf(c.GetWriteTimeout()),
+		MaxRetries:   int(c.GetMaxRetries()),
+		DryRun:       c.GetDryRun(),
+	}
+}
+
 func chaosFromConfig(c *config.ChaosConfig) *consolepb.FlowChaosConfig {
 	if c == nil {
 		return nil
@@ -697,6 +801,7 @@ func advancedFromConfig(c *config.AdvancedConfig) *consolepb.FlowAdvancedConfig 
 		out.Stages = append(out.Stages, &consolepb.FlowStage{
 			Duration:  durOrNil(stage.Duration),
 			TargetQps: stage.TargetQPS,
+			Mode:      stage.Mode,
 		})
 	}
 	return out
@@ -725,6 +830,7 @@ func advancedToConfig(c *consolepb.FlowAdvancedConfig) *config.AdvancedConfig {
 		out.Stages = append(out.Stages, config.Stage{
 			Duration:  durOf(stage.GetDuration()),
 			TargetQPS: stage.GetTargetQps(),
+			Mode:      stage.GetMode(),
 		})
 	}
 	return out
@@ -1003,6 +1109,10 @@ func requestFromAPI(api config.APIConfig) *consolepb.FlowRequestConfig {
 		Ref:            api.Ref,
 		RefVersion:     int32(api.RefVersion),
 		Once:           api.Once,
+		Topic:          api.Topic,
+		Key:            api.Key,
+		Command:        api.Command,
+		Args:           append([]string(nil), api.Args...),
 	}
 }
 
@@ -1032,6 +1142,10 @@ func requestToAPI(name string, req *consolepb.FlowRequestConfig, condition strin
 	api.Ref = req.GetRef()
 	api.RefVersion = int(req.GetRefVersion())
 	api.Once = req.GetOnce()
+	api.Topic = req.GetTopic()
+	api.Key = req.GetKey()
+	api.Command = req.GetCommand()
+	api.Args = append([]string(nil), req.GetArgs()...)
 	return api
 }
 
@@ -1126,6 +1240,12 @@ func settingsFromConfig(cfg *config.Config, presence parsePresence) *consolepb.F
 		Http:           httpFromConfig(cfg.HTTP, presence),
 		Grpc:           grpcFromConfig(cfg.GRPC),
 		Websocket:      wsFromConfig(cfg.WebSocket),
+		Kafka:          kafkaFromConfig(cfg.Kafka),
+		Redis:          redisFromConfig(cfg.Redis),
+		Topic:          cfg.Topic,
+		Key:            cfg.Key,
+		Command:        cfg.Command,
+		Args:           append([]string(nil), cfg.Args...),
 		Advanced:       advancedFromConfig(cfg.Advanced),
 		Chaos:          chaosFromConfig(cfg.Chaos),
 		Storage:        string(cfg.Storage),
@@ -1174,6 +1294,12 @@ func settingsToConfig(s *consolepb.FlowSettings) *config.Config {
 	cfg.HTTP = httpToConfig(s.GetHttp())
 	cfg.GRPC = grpcToConfig(s.GetGrpc())
 	cfg.WebSocket = wsToConfig(s.GetWebsocket())
+	cfg.Kafka = kafkaToConfig(s.GetKafka())
+	cfg.Redis = redisToConfig(s.GetRedis())
+	cfg.Topic = s.GetTopic()
+	cfg.Key = s.GetKey()
+	cfg.Command = s.GetCommand()
+	cfg.Args = append([]string(nil), s.GetArgs()...)
 	cfg.Advanced = advancedToConfig(s.GetAdvanced())
 	cfg.Chaos = chaosToConfig(s.GetChaos())
 	if s.GetVerify() != nil {
@@ -1204,7 +1330,9 @@ func settingsToConfig(s *consolepb.FlowSettings) *config.Config {
 func isRequestType(t consolepb.FlowNodeType) bool {
 	return t == consolepb.FlowNodeType_FLOW_NODE_TYPE_HTTP_REQUEST ||
 		t == consolepb.FlowNodeType_FLOW_NODE_TYPE_GRPC_REQUEST ||
-		t == consolepb.FlowNodeType_FLOW_NODE_TYPE_WS_SESSION
+		t == consolepb.FlowNodeType_FLOW_NODE_TYPE_WS_SESSION ||
+		t == consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST ||
+		t == consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND
 }
 
 // nodeTypeForProtocol 按协议选择请求节点类型
@@ -1214,15 +1342,21 @@ func nodeTypeForProtocol(protocol string) consolepb.FlowNodeType {
 		return consolepb.FlowNodeType_FLOW_NODE_TYPE_GRPC_REQUEST
 	case "websocket", "ws":
 		return consolepb.FlowNodeType_FLOW_NODE_TYPE_WS_SESSION
+	case "kafka":
+		return consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST
+	case "redis":
+		return consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND
 	default:
 		return consolepb.FlowNodeType_FLOW_NODE_TYPE_HTTP_REQUEST
 	}
 }
 
 var shortNodeTypes = map[consolepb.FlowNodeType]string{
-	consolepb.FlowNodeType_FLOW_NODE_TYPE_HTTP_REQUEST: "HTTP_REQUEST",
-	consolepb.FlowNodeType_FLOW_NODE_TYPE_GRPC_REQUEST: "GRPC_REQUEST",
-	consolepb.FlowNodeType_FLOW_NODE_TYPE_WS_SESSION:   "WS_SESSION",
+	consolepb.FlowNodeType_FLOW_NODE_TYPE_HTTP_REQUEST:  "HTTP_REQUEST",
+	consolepb.FlowNodeType_FLOW_NODE_TYPE_GRPC_REQUEST:  "GRPC_REQUEST",
+	consolepb.FlowNodeType_FLOW_NODE_TYPE_WS_SESSION:    "WS_SESSION",
+	consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST: "KAFKA_REQUEST",
+	consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND: "REDIS_COMMAND",
 	consolepb.FlowNodeType_FLOW_NODE_TYPE_WAIT:         "WAIT",
 	consolepb.FlowNodeType_FLOW_NODE_TYPE_SCRIPT:       "SCRIPT",
 	consolepb.FlowNodeType_FLOW_NODE_TYPE_EXTRACT:      "EXTRACT",

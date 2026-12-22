@@ -67,7 +67,6 @@ const en: Record<string, string> = {
   'page.cases.subtitle': 'Load test configs stored in Master: upload zip, import Git, edit, validate and smoke run',
   'page.har.title': 'HAR Import',
   'page.har.subtitle': 'Reorder recorded requests, confirm variable injection between steps and generate a task config',
-  'page.swagger.title': 'Swagger Import',
   'page.swagger.subtitle': 'Parse API list, pick and order endpoints, confirm variables and generate a task config',
   'page.jmx.title': 'JMeter Import',
   'page.jmx.subtitle': 'Upload .jmx and convert it into a config with a report of unsupported elements',

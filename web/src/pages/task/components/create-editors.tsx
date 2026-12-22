@@ -6,6 +6,7 @@ import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
 import type { DataSource, GRPCProbeResult } from '@/lib/api'
+import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
 export function Section({
   title,
@@ -177,11 +178,13 @@ export function ProcessorEditor({
   setProcessors,
   connections,
   variables,
+  customFunctions = [],
 }: {
   processors: ProcessorDraft[]
   setProcessors: Dispatch<SetStateAction<ProcessorDraft[]>>
   connections: ConnectionDraft[]
   variables: string[]
+  customFunctions?: CustomFunctionDoc[]
 }) {
   const update = (id: string, patch: Partial<ProcessorDraft>) => {
     setProcessors(prev => prev.map(item => (item.id === id ? { ...item, ...patch } : item)))
@@ -278,7 +281,7 @@ export function ProcessorEditor({
                         <TemplateTextarea
                           rows={3}
                           value={processor.query}
-                          variables={variables}
+                          variables={variables} customFunctions={customFunctions}
                           placeholder="SELECT id, name FROM users WHERE id = {{randomInt 1 1000}} LIMIT 1"
                           onChange={value => update(processor.id, { query: value })}
                         />
@@ -324,7 +327,7 @@ export function ProcessorEditor({
                         <TemplateTextarea
                           rows={3}
                           value={processor.args}
-                          variables={variables}
+                          variables={variables} customFunctions={customFunctions}
                           placeholder={'user:{{.user_id}}\n60\n{{.response_body}}'}
                           onChange={value => update(processor.id, { args: value })}
                         />
@@ -347,7 +350,7 @@ export function ProcessorEditor({
                       <Field label="Topic" required>
                         <TemplateInput
                           value={processor.topic}
-                          variables={variables}
+                          variables={variables} customFunctions={customFunctions}
                           placeholder="order-events"
                           onChange={value => update(processor.id, { topic: value })}
                         />
@@ -357,7 +360,7 @@ export function ProcessorEditor({
                           <Field label="消息 Key">
                             <TemplateInput
                               value={processor.key}
-                              variables={variables}
+                              variables={variables} customFunctions={customFunctions}
                               placeholder="{{.order_id}}"
                               onChange={value => update(processor.id, { key: value })}
                             />
@@ -366,7 +369,7 @@ export function ProcessorEditor({
                             <TemplateTextarea
                               rows={3}
                               value={processor.value}
-                              variables={variables}
+                              variables={variables} customFunctions={customFunctions}
                               placeholder='{"id":"{{.order_id}}","body":"{{.response_body}}"}'
                               onChange={value => update(processor.id, { value })}
                             />

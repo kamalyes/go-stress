@@ -497,6 +497,13 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	// 🔥 重新创建变量解析器（分布式模式下序列化后需要重建）
 	cfg.VarResolver = config.NewVariableResolver()
 
+	// 自定义函数先于静态变量注册：变量值里也可以调用自定义函数
+	if len(cfg.Functions) > 0 {
+		if err := cfg.VarResolver.SetFunctions(cfg.Functions); err != nil {
+			return fmt.Errorf("自定义函数配置错误: %w", err)
+		}
+	}
+
 	// 🔥 将配置中的静态变量添加到解析器中
 	cfg.VarResolver.SetVariables(cfg.Variables)
 

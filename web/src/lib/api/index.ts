@@ -28,6 +28,7 @@ export type {
 } from './flows'
 export { dataSourceApi } from './datasources'
 export { importApi } from './imports'
+export type { FunctionDebugInput, FunctionDebugResult } from './imports'
 export { recordApi } from './records'
 
 export type { Folder, FolderListResponse, FolderInput, SecretMeta, SecretListResponse, Slave, ConsoleSlave } from './client'
@@ -116,6 +117,15 @@ export type {
   SwaggerParamInfo,
   SwaggerBuildInput,
   SwaggerBuildResult,
+  PostmanAnalysis,
+  PostmanRequestInfo,
+  PostmanParamInfo,
+  PostmanBodyMode,
+  PostmanBuildInput,
+  PostmanBuildResult,
+  PostmanImportResult,
+  ExportSpecInput,
+  ExportSpecResult,
   RecordEntryView,
   RecordEntryDetail,
   RecordStatus,

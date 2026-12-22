@@ -16,14 +16,15 @@ import {
   IconRefresh,
   IconSend,
   IconTerminal2,
-  IconWand,
   IconWorld,
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { useConfirm } from '@/components/confirm'
 import { ImportMenu } from '@/components/import-menu'
 import { Panel, PanelHead, SearchInput } from '@/components/ui'
-import { errorText, type CaseItem, type Folder } from '@/lib/api'
+import { api, errorText, type CaseItem, type Folder } from '@/lib/api'
+import { downloadTextFile } from '@/lib/download'
+import { toast } from 'sonner'
 import { folderScopeIds } from '@/lib/folder-tree'
 import { CaseEditor, type CaseTab } from './case-editor'
 import { CaseHistory } from './case-history'
@@ -37,6 +38,7 @@ import { CaseSnapshotDialog } from './case-snapshots'
 import {
   FromRunDialog,
   GitImportDialog,
+  PostmanImportDialog,
   RunCaseDialog,
   SecretPromptDialog,
   SwaggerImportDialog,
@@ -68,6 +70,10 @@ export function CaseLibraryPage() {
   const [fromRunOpen, setFromRunOpen] = useState(false)
   // Swagger / OpenAPI 导入：文件、文档地址与定时同步都在这一个弹窗里
   const [swaggerOpen, setSwaggerOpen] = useState(false)
+  // Postman Collection 导入
+  const [postmanOpen, setPostmanOpen] = useState(false)
+  // 当前用例导出中
+  const [exporting, setExporting] = useState(false)
   // Swagger 定时同步管理：列表、立即同步、新建与删除
   const [scheduleOpen, setScheduleOpen] = useState(false)
   // 新建用例弹窗：空白起步或直接从接口定义生成
@@ -102,6 +108,22 @@ export function CaseLibraryPage() {
     setSearchParams({}, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeCaseId, setSearchParams])
+
+  // 支持从快捷入口带 import=swagger 直接打开统一的 Swagger / OpenAPI 导入弹窗
+  const routeImport = searchParams.get('import') ?? ''
+  useEffect(() => {
+    if (routeImport !== 'swagger' && routeImport !== 'postman') return
+    if (routeImport === 'swagger') setSwaggerOpen(true)
+    if (routeImport === 'postman') setPostmanOpen(true)
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev)
+        next.delete('import')
+        return next
+      },
+      { replace: true },
+    )
+  }, [routeImport, setSearchParams])
 
   const selected = lib.selected
 
@@ -210,6 +232,28 @@ export function CaseLibraryPage() {
         },
       },
     )
+  }
+
+  const handleExport = async (item: CaseItem, format: 'postman' | 'openapi') => {
+    setExporting(true)
+    try {
+      const result =
+        format === 'postman'
+          ? await api.exportPostman({ case_id: item.id, title: item.name })
+          : await api.exportOpenAPI({ case_id: item.id, title: item.name, format: 'yaml' })
+      downloadTextFile(
+        result.filename || `${item.name}.${format === 'postman' ? 'postman_collection.json' : 'openapi.yaml'}`,
+        result.content ?? '',
+        format === 'postman' ? 'application/json' : 'application/yaml',
+      )
+      toast.success(`已导出 ${result.api_count ?? 0} 个接口`, {
+        description: format === 'postman' ? 'Postman Collection v2.1' : 'OpenAPI 3 YAML',
+      })
+    } catch (error) {
+      toast.error('导出失败', { description: errorText(error) })
+    } finally {
+      setExporting(false)
+    }
   }
 
   const handleDeleteFolder = async (folder: Folder) => {
@@ -351,10 +395,18 @@ export function CaseLibraryPage() {
                       {
                         key: 'swagger',
                         label: 'Swagger / OpenAPI 导入用例',
-                        description: '上传文件或填文档地址，把接口清单生成一份新用例，可开启定时同步',
+                        description: '上传文件或填地址，解析勾选接口、排顺序、改变量后生成用例，可开启定时同步',
                         icon: IconSend,
                         tone: 'info',
                         action: () => setSwaggerOpen(true),
+                      },
+                      {
+                        key: 'postman',
+                        label: 'Postman Collection 导入用例',
+                        description: '上传集合 JSON 或填地址，按文件夹归类生成一份新用例',
+                        icon: IconSend,
+                        tone: 'info',
+                        action: () => setPostmanOpen(true),
                       },
                       {
                         key: 'from-run',
@@ -389,13 +441,6 @@ export function CaseLibraryPage() {
                         description: '本地代理录制真实请求，HTTPS 可经 CA 解密',
                         icon: IconActivity,
                         action: () => navigate('/record'),
-                      },
-                      {
-                        key: 'swagger-wizard',
-                        label: 'Swagger 生成任务向导',
-                        description: '解析文档、勾选接口排顺序，直接生成可执行配置',
-                        icon: IconWand,
-                        action: () => navigate('/swagger'),
                       },
                     ],
                   },
@@ -487,6 +532,9 @@ export function CaseLibraryPage() {
               setRunOpen(true)
             }}
             onDelete={() => void handleDelete(selected)}
+            onExportPostman={() => void handleExport(selected, 'postman')}
+            onExportOpenAPI={() => void handleExport(selected, 'openapi')}
+            exporting={exporting}
             onClose={() => void closeDrawer()}
             onConfigureSecrets={setSecretKeys}
             validating={lib.validate.isPending}
@@ -546,6 +594,21 @@ export function CaseLibraryPage() {
         pending={lib.fromRun.isPending}
         onClose={() => setFromRunOpen(false)}
         onSubmit={taskId => lib.fromRun.mutate(taskId, { onSuccess: () => setFromRunOpen(false) })}
+      />
+      <PostmanImportDialog
+        open={postmanOpen}
+        purpose="case"
+        folders={lib.folders}
+        pending={lib.importPostman.isPending}
+        onClose={() => setPostmanOpen(false)}
+        onSubmit={input =>
+          lib.importPostman.mutate(input, {
+            onSuccess: result => {
+              setPostmanOpen(false)
+              if (result.case) openCase(result.case.id)
+            },
+          })
+        }
       />
       <SwaggerImportDialog
         open={swaggerOpen}

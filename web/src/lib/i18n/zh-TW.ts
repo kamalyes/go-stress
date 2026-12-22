@@ -67,7 +67,6 @@ const zhTW: Record<string, string> = {
   'page.cases.subtitle': '壓測設定集中保存在 Master：上傳 zip、匯入 Git、編輯預檢後直接試跑',
   'page.har.title': 'HAR 匯入',
   'page.har.subtitle': '重排錄製請求、確認步驟間變數注入，再生成任務設定',
-  'page.swagger.title': 'Swagger 匯入',
   'page.swagger.subtitle': '解析介面清單、選介面排順序、確認變數，再生成任務設定',
   'page.jmx.title': 'JMeter 匯入',
   'page.jmx.subtitle': '上傳 .jmx 轉成設定，轉換報告逐條列出沒能原樣搬過來的元素',

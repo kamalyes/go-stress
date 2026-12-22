@@ -27,7 +27,7 @@ import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
 import { IconCopy, IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react'
 import type { V1Flow, V1FlowEdge, V1FlowIssue, V1FlowNode, V1FlowNodeType } from '@/lib/api/business'
-import { metaOf, nodeSummary } from './node-catalog'
+import { metaOf, nodeSummary, requestOf } from './node-catalog'
 import { NODE_WIDTH, type Point } from './flow-utils'
 
 type FlowNodeData = {
@@ -63,8 +63,9 @@ function FlowNodeCard({ data, selected }: NodeProps<FlowRfNode>) {
   if (node.timeout) badges.push({ label: `超时 ${node.timeout}` })
   if (node.condition?.trim()) badges.push({ label: '条件' })
   if (node.think_time?.delay) badges.push({ label: `思考 ${node.think_time.delay}` })
-  if (node.http?.repeat && node.http.repeat > 1) badges.push({ label: `重复 ${node.http.repeat}` })
-  if (node.http?.once) badges.push({ label: '仅一次' })
+  const request = requestOf(node)
+  if (request?.repeat && request.repeat > 1) badges.push({ label: `重复 ${request.repeat}` })
+  if (request?.once) badges.push({ label: '仅一次' })
   if (disabled) badges.push({ label: '已禁用', tone: 'is-muted' })
   if (issueCount > 0) badges.push({ label: `${issueCount} 个问题`, tone: 'is-bad' })
 

@@ -2087,6 +2087,229 @@ body {
     word-break: break-all;
 }
 
+/* ============ 自定义函数：编辑器与控制台（LeetCode 风格） ============ */
+.lc-code-shell {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: color-mix(in oklab, var(--muted) 45%, var(--background));
+}
+
+.lc-code-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--muted) 70%, var(--background));
+    color: var(--muted-foreground);
+    font-size: 11px;
+}
+
+.lc-code {
+    display: block;
+    width: 100%;
+    min-height: 130px;
+    padding: 10px 12px;
+    border: none;
+    outline: none;
+    resize: vertical;
+    background: transparent;
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.65;
+    tab-size: 2;
+}
+
+.lc-code::placeholder {
+    color: var(--subtle-foreground);
+}
+
+.lc-console {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+}
+
+.lc-console-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--muted) 65%, var(--background));
+}
+
+.lc-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    height: 38px;
+}
+
+.lc-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.lc-tab:hover {
+    color: var(--foreground);
+}
+
+.lc-tab.is-active {
+    color: var(--foreground);
+    font-weight: 600;
+}
+
+.lc-tab.is-active::after {
+    position: absolute;
+    right: 8px;
+    bottom: 0;
+    left: 8px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--primary);
+    content: '';
+}
+
+.lc-tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+}
+
+.lc-tab-dot.ok {
+    background: var(--success);
+}
+
+.lc-tab-dot.fail {
+    background: var(--danger);
+}
+
+.lc-run {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.lc-run:hover {
+    filter: brightness(1.06);
+}
+
+.lc-run:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.lc-console-body {
+    min-height: 92px;
+    max-height: 280px;
+    padding: 12px;
+    overflow: auto;
+}
+
+.lc-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lc-input-row {
+    display: grid;
+    grid-template-columns: minmax(64px, 130px) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.lc-arg-name {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lc-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    outline: none;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.lc-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+.lc-note {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+}
+
+.lc-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.lc-status.ok {
+    color: var(--success);
+}
+
+.lc-status.fail {
+    color: var(--danger);
+}
+
+.lc-output {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--muted) 65%, var(--background));
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.lc-output-error {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
 .fn-var-hint {
     display: flex;
     flex-direction: column;

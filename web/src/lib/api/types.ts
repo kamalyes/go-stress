@@ -47,6 +47,7 @@ import type {
   V1HarStep,
   V1HarVariableCandidate,
   V1HarVariableChoice,
+  V1ExportSpecResponse,
   V1ImportCasesResult,
   V1JmeterDrop,
   V1JmeterImportResponse,
@@ -58,6 +59,11 @@ import type {
   V1ListPlansResponse,
   V1Plan,
   V1PlanRunBrief,
+  V1PostmanAnalysis,
+  V1PostmanBuildResponse,
+  V1PostmanImportResponse,
+  V1PostmanParamInfo,
+  V1PostmanRequestInfo,
   V1PlanStage,
   V1PlanTrigger,
   V1RecordEntryView,
@@ -306,6 +312,39 @@ export type SwaggerBuildInput = {
   order: number[]
   variables?: Record<string, unknown>
 }
+export type PostmanBodyMode = 'none' | 'raw' | 'urlencoded' | 'formdata' | 'graphql' | 'file' | ''
+export type PostmanParamInfo = Full<Omit<V1PostmanParamInfo, 'in'> & { in?: string }>
+export type PostmanRequestInfo = Full<
+  Omit<V1PostmanRequestInfo, 'body_mode' | 'headers' | 'query'> & {
+    body_mode?: PostmanBodyMode
+    headers?: PostmanParamInfo[] | null
+    query?: PostmanParamInfo[] | null
+  }
+>
+export type PostmanAnalysis = Full<
+  Omit<V1PostmanAnalysis, 'requests' | 'variables'> & {
+    requests?: PostmanRequestInfo[] | null
+    variables?: Record<string, unknown> | null
+  }
+>
+export type PostmanBuildResult = Full<V1PostmanBuildResponse>
+export type PostmanBuildInput = {
+  source: string
+  base_url?: string
+  order: number[]
+  variables?: Record<string, unknown>
+  filter?: string
+}
+export type PostmanImportResult = Full<V1PostmanImportResponse>
+export type ExportSpecInput = {
+  case_id?: string
+  definition_ids?: string[]
+  title?: string
+  version?: string
+  base_url?: string
+  format?: string
+}
+export type ExportSpecResult = Full<V1ExportSpecResponse>
 
 export type RecordEntryView = Full<V1RecordEntryView>
 export type RecordStatus = Full<

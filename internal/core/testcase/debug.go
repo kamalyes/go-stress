@@ -167,7 +167,16 @@ func executeCaseDebug(ctx context.Context, api *config.APIConfig, cfg *config.Co
 		result.ProcessorsRun = true
 
 		procVars = debugVariables(cfg)
-		replacer = executor.NewVariableReplacer(config.NewVariableResolver(), procVars, logger.NewEmptyLogger())
+		resolver := cfg.VarResolver
+		if resolver == nil {
+			resolver = config.NewVariableResolver()
+			if err := resolver.SetFunctions(cfg.Functions); err != nil {
+				result.Error = err.Error()
+				return result
+			}
+			resolver.SetVariables(cfg.Variables)
+		}
+		replacer = executor.NewVariableReplacer(resolver, procVars, logger.NewEmptyLogger())
 
 		if err := procRunner.Run(ctx, config.ProcessorPhasePre, api, procVars, replacer); err != nil {
 			// 与压测一致：前置按 stop 策略失败时请求根本不发，结果里给出原因
@@ -265,6 +274,7 @@ func executeCaseDebug(ctx context.Context, api *config.APIConfig, cfg *config.Co
 
 	result.Status = int32(resp.StatusCode)
 	result.Headers = flattenHeaders(resp.Header)
+	result.SetCookies = append([]string(nil), resp.Header.Values("Set-Cookie")...)
 
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, caseDebugMaxBody+1))
 	result.BodyBytes = clampInt32(int64(len(raw)))

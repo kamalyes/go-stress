@@ -321,6 +321,44 @@ export function useCaseLibrary() {
     onError: error => toast.error('导入失败', { description: errorText(error) }),
   })
 
+  const importPostman = useMutation({
+    mutationFn: (input: {
+      file?: File
+      source?: string
+      base_url?: string
+      filter?: string
+      name?: string
+      folder_id?: string
+      order?: number[]
+      variables?: Record<string, string>
+      target?: 'case' | 'definition'
+      mode?: 'overwrite' | 'skip'
+    }) =>
+      api.importCasePostman({
+        ...input,
+        folder_id: input.folder_id || folderSelection || undefined,
+      }),
+    onSuccess: result => {
+      if (result.case) {
+        toast.success(`已导入 ${result.api_count} 个请求`, {
+          description: `用例「${result.case.name}」`,
+        })
+      } else {
+        toast.success(`已导入 ${result.api_count} 个接口定义`, {
+          description: `新增 ${result.created ?? 0} 个，更新 ${result.updated ?? 0} 个`,
+        })
+      }
+      invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['folders'] })
+      void queryClient.invalidateQueries({ queryKey: ['api-defs'] })
+      if (result.case) {
+        setSelectedId(result.case.id)
+        if (result.folder_id) setFolderSelection(result.folder_id)
+      }
+    },
+    onError: error => toast.error('导入 Postman Collection 失败', { description: errorText(error) }),
+  })
+
   // 目录：新建 / 改名 / 删除都走目录接口，用例只保存 folder_id
   const createFolder = useMutation({
     mutationFn: (input: { parentId: string; name: string }) =>
@@ -385,6 +423,7 @@ export function useCaseLibrary() {
     importZip,
     importGit,
     importSwagger,
+    importPostman,
     fromRun,
     refresh: () => {
       void casesQuery.refetch()

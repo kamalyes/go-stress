@@ -149,6 +149,14 @@ func (l *Loader) processConfig(config *Config) (*Config, error) {
 
 	// 设置变量解析器
 	//
+	// 每次加载都用全新解析器：避免上一次加载的自定义函数残留在同一个 Loader 上；
+	// 自定义函数必须先于 SetVariables 注册，变量值里才能调用它们
+	l.varResolver = NewVariableResolver()
+	if len(config.Functions) > 0 {
+		if err := l.varResolver.SetFunctions(config.Functions); err != nil {
+			return nil, fmt.Errorf("自定义函数配置错误: %w", err)
+		}
+	}
 	// SetVariables 会在 resolver 内部展开变量值里的模板（{{env "TOKEN"}} 等），
 	// config.Variables 本身保持原样：任务配置要序列化下发，展开后的密钥不能进 ConfigData
 	l.varResolver.SetVariables(config.Variables)

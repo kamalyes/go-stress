@@ -12,6 +12,20 @@ import { api, errorText, type FunctionDoc } from '@/lib/api'
 
 export type TemplateFunction = FunctionDoc
 
+/** 配置里自定义的函数（与后端 config.CustomFunctionConfig 对齐） */
+export interface CustomFunctionDoc {
+  name: string
+  params?: string[]
+  template?: string
+  description?: string
+}
+
+/** 自定义函数的默认调用片段：有参数时用参数名占位 */
+export function customFunctionSnippet(item: CustomFunctionDoc): string {
+  const params = item.params ?? []
+  return params.length > 0 ? `${item.name} ${params.join(' ')}` : item.name
+}
+
 export interface FunctionCatalogState {
   status: 'loading' | 'ready' | 'error'
   /** 全部内置函数：scope=template 的给模板与补全用，scope=script 的只在脚本里 */

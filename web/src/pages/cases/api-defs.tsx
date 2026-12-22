@@ -12,6 +12,7 @@ import {
   IconArrowRight,
   IconCheck,
   IconChevronDown,
+  IconDownload,
   IconLink,
   IconPlus,
   IconRefresh,
@@ -35,6 +36,7 @@ import { KVTable } from '@/components/kv-table'
 import { DiffView } from '@/components/diff-view'
 import { VerifyRulesEditor } from '@/components/verify-rules'
 import { folderScopeIds } from '@/lib/folder-tree'
+import { downloadTextFile } from '@/lib/download'
 import {
   ExtractorsEditor,
   ProcessorsEditor,
@@ -43,7 +45,12 @@ import {
 } from './scenario/flow-fields'
 import { CaseModal } from './case-modal'
 import { CaseTree } from './case-tree'
-import { SwaggerImportDialog, type SwaggerImportInput } from './case-dialogs'
+import {
+  PostmanImportDialog,
+  SwaggerImportDialog,
+  type PostmanImportInput,
+  type SwaggerImportInput,
+} from './case-dialogs'
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
 
@@ -187,6 +194,8 @@ export function APIDefsView({
   const [caseDef, setCaseDef] = useState<APIDefinition | null>(null)
   const [deleteDef, setDeleteDef] = useState<APIDefinition | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  const [postmanOpen, setPostmanOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   // 多选：勾一批定义一次生成一份用例，省得一行一行点「生成用例」
   const [selected, setSelected] = useState<string[]>([])
 
@@ -294,6 +303,46 @@ export function APIDefsView({
     onError: error => toast.error('导入接口定义失败', { description: errorText(error) }),
   })
 
+  const importPostman = useMutation({
+    mutationFn: (input: PostmanImportInput) =>
+      api.importCasePostman({ ...input, target: 'definition' }),
+    onSuccess: result => {
+      toast.success(`已导入 ${result.api_count} 个接口定义`, {
+        description: `新增 ${result.created ?? 0} 个，更新 ${result.updated ?? 0} 个 · 集合文件夹目录已自动创建合并`,
+      })
+      if (result.folder_id) setFolderSelection(result.folder_id)
+      setPostmanOpen(false)
+      invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['folders'] })
+    },
+    onError: error => toast.error('导入 Postman 接口定义失败', { description: errorText(error) }),
+  })
+
+  const handleExport = async (format: 'postman' | 'openapi') => {
+    setExporting(true)
+    try {
+      const input = {
+        definition_ids: selected.length > 0 ? selected : undefined,
+      }
+      const result =
+        format === 'postman'
+          ? await api.exportPostman(input)
+          : await api.exportOpenAPI({ ...input, format: 'yaml' })
+      downloadTextFile(
+        result.filename || `api-definitions.${format === 'postman' ? 'postman_collection.json' : 'openapi.yaml'}`,
+        result.content ?? '',
+        format === 'postman' ? 'application/json' : 'application/yaml',
+      )
+      toast.success(`已导出 ${result.api_count ?? 0} 个接口定义`, {
+        description: format === 'postman' ? 'Postman Collection v2.1' : 'OpenAPI 3 YAML',
+      })
+    } catch (error) {
+      toast.error('导出失败', { description: errorText(error) })
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const removeDef = useMutation({
     mutationFn: (id: string) => api.deleteAPIDef(id),
     onSuccess: () => {
@@ -364,6 +413,27 @@ export function APIDefsView({
         </button>
         <button type="button" className="btn btn-sm" onClick={() => setImportOpen(true)}>
           <IconSend size={15} stroke={1.8} /> Swagger / OpenAPI 导入
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => setPostmanOpen(true)}>
+          <IconSend size={15} stroke={1.8} /> Postman 导入
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={exporting}
+          title={selected.length > 0 ? `导出选中的 ${selected.length} 条接口` : '导出全部接口定义'}
+          onClick={() => void handleExport('postman')}
+        >
+          <IconDownload size={15} stroke={1.8} /> 导出 Postman
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={exporting}
+          title={selected.length > 0 ? `导出选中的 ${selected.length} 条接口` : '导出全部接口定义'}
+          onClick={() => void handleExport('openapi')}
+        >
+          <IconDownload size={15} stroke={1.8} /> 导出 OpenAPI 3
         </button>
         {selected.length > 0 ? (
           <button
@@ -595,6 +665,15 @@ export function APIDefsView({
         pending={importSwagger.isPending}
         onClose={() => setImportOpen(false)}
         onSubmit={input => importSwagger.mutate(input)}
+      />
+
+      <PostmanImportDialog
+        open={postmanOpen}
+        purpose="definition"
+        folders={folders}
+        pending={importPostman.isPending}
+        onClose={() => setPostmanOpen(false)}
+        onSubmit={input => importPostman.mutate(input)}
       />
 
       <DefReferencesDialog def={refsDef} onClose={() => setRefsDef(null)} />

@@ -335,6 +335,12 @@ export function CaseScenarioView({
 
   const handleDeleteNode = useCallback(
     (id: string) => {
+      if (flow?.layout === 'single' && (flow.nodes ?? []).length <= 1) {
+        toast.warning('单接口布局至少保留一个请求节点', {
+          description: '需要多步骤编排时请在 YAML 视图改为 apis 结构',
+        })
+        return
+      }
       setFlow(current => {
         if (!current) return current
         return withSyncedDeps({
@@ -355,12 +361,18 @@ export function CaseScenarioView({
       setInspectorOpen(false)
       setDirty(true)
     },
-    [caseId, setDirty],
+    [caseId, flow, setDirty],
   )
 
   const handleDuplicateNode = useCallback(
     (id: string) => {
       if (!flow) return
+      if (flow.layout === 'single') {
+        toast.warning('单接口布局只允许一个请求节点', {
+          description: '需要多步骤编排时请在 YAML 视图改为 apis 结构',
+        })
+        return
+      }
       const source = (flow.nodes ?? []).find(node => node.id === id)
       if (!source) return
       const taken = new Set<string>()
@@ -594,6 +606,20 @@ export function CaseScenarioView({
     toast.success('已恢复到已保存版本')
   }
 
+  const switchCase = async (nextId: string) => {
+    if (nextId === caseId) return
+    if (dirtyRef.current) {
+      const ok = await confirm({
+        title: '放弃未保存的画布修改？',
+        message: '切换用例会丢弃当前画布上未保存的修改；先保存版本再切换更安全',
+        confirmText: '放弃并切换',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    setCaseId(nextId)
+  }
+
   const switchView = async (next: 'canvas' | 'yaml') => {
     if (next === view) return
     if (next === 'yaml' && dirty) {
@@ -717,7 +743,7 @@ export function CaseScenarioView({
             className="input h-8 max-w-[240px]"
             value={caseId}
             title="选择要编排的用例"
-            onChange={event => setCaseId(event.target.value)}
+            onChange={event => void switchCase(event.target.value)}
           >
             {cases.map(item => (
               <option key={item.id} value={item.id}>

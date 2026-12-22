@@ -171,7 +171,7 @@ func New(deps Deps) *Service {
 			Logger:    deps.Logger,
 			Assistant: deps.Assistant,
 		}),
-		importService: imports.New(imports.Settings{Logger: deps.Logger}),
+		importService: imports.New(imports.Settings{Logger: deps.Logger, Cases: deps.Cases, ApiDefs: deps.ApiDefs}),
 		flowService: flowservice.New(flowservice.Settings{
 			Store:   deps.Cases,
 			Secrets: deps.Secrets,

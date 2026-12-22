@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
+  customFunctionSnippet,
   functionTemplate,
   templateFunctions,
   useFunctionCatalog,
+  type CustomFunctionDoc,
   type TemplateFunction,
 } from '@/lib/template-functions'
 
@@ -84,6 +86,7 @@ function buildSuggestions(
   variables: string[],
   functions: TemplateFunction[],
   kind: TriggerState['kind'],
+  customFunctions: CustomFunctionDoc[] = [],
 ): Suggestion[] {
   const key = query.toLowerCase()
   const onlyVariables = key.startsWith('.')
@@ -108,7 +111,24 @@ function buildSuggestions(
     })
   }
 
+  const customPart: Suggestion[] = []
   if (!onlyVariables) {
+    for (const item of customFunctions) {
+      const summary = item.description || '自定义函数'
+      const matched =
+        kind === 'bare'
+          ? item.name.toLowerCase().startsWith(key)
+          : !key || item.name.toLowerCase().includes(key) || summary.includes(query)
+      if (!matched) continue
+      customPart.push({
+        id: `custom:${item.name}`,
+        kind: 'function',
+        insert: customFunctionSnippet(item),
+        label: item.name,
+        detail: summary,
+        group: '自定义函数',
+      })
+    }
     for (const item of functions) {
       const matched =
         kind === 'bare'
@@ -126,7 +146,7 @@ function buildSuggestions(
     }
   }
 
-  return [...variablePart, ...functionPart].slice(0, MAX_SUGGESTIONS)
+  return [...variablePart, ...customPart, ...functionPart].slice(0, MAX_SUGGESTIONS)
 }
 
 interface TemplateFieldProps {
@@ -143,6 +163,8 @@ interface TemplateFieldProps {
   /** 在输入框下方显示常用函数快捷条（点击即插入） */
   quickInsert?: boolean
   autoFocus?: boolean
+  /** 配置里自定义的函数：参与联想词与快捷条 */
+  customFunctions?: CustomFunctionDoc[]
 }
 
 function TemplateField({
@@ -157,6 +179,7 @@ function TemplateField({
   className,
   quickInsert = false,
   autoFocus = false,
+  customFunctions = [],
 }: TemplateFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -172,8 +195,11 @@ function TemplateField({
   const functions = useMemo(() => templateFunctions(catalog), [catalog])
 
   const suggestions = useMemo(
-    () => (trigger ? buildSuggestions(trigger.query, variables, functions, trigger.kind) : []),
-    [trigger, variables, functions],
+    () =>
+      trigger
+        ? buildSuggestions(trigger.query, variables, functions, trigger.kind, customFunctions)
+        : [],
+    [trigger, variables, functions, customFunctions],
   )
   const open = trigger !== null && suggestions.length > 0
 
@@ -374,21 +400,42 @@ function TemplateField({
         </div>
       ) : null}
 
-      {quickFunctions.length > 0 ? (
+      {quickFunctions.length > 0 || (quickInsert && customFunctions.length > 0) ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-subtle">常用函数</span>
-          {quickFunctions.map(item => (
-            <button
-              key={item.name}
-              type="button"
-              title={`${functionTemplate(item)} · ${item.summary}`}
-              className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-fg transition hover:bg-primary/10 hover:text-primary"
-              onMouseDown={event => event.preventDefault()}
-              onClick={() => insertQuick(item.snippet)}
-            >
-              {QUICK_FUNCTION_LABELS[item.name] ?? item.name}
-            </button>
-          ))}
+          {quickFunctions.length > 0 ? (
+            <>
+              <span className="text-[11px] text-subtle">常用函数</span>
+              {quickFunctions.map(item => (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={`${functionTemplate(item)} · ${item.summary}`}
+                  className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-fg transition hover:bg-primary/10 hover:text-primary"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => insertQuick(item.snippet)}
+                >
+                  {QUICK_FUNCTION_LABELS[item.name] ?? item.name}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {quickInsert && customFunctions.length > 0 ? (
+            <>
+              <span className="text-[11px] text-subtle">自定义</span>
+              {customFunctions.map(item => (
+                <button
+                  key={item.name}
+                  type="button"
+                  title={`{{${customFunctionSnippet(item)}}} · ${item.description || '自定义函数'}`}
+                  className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary transition hover:bg-primary/15"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => insertQuick(customFunctionSnippet(item))}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </>
+          ) : null}
           <span className="text-[11px] text-subtle">输入 {'{{'} 或函数名可联想，Tab 补全</span>
         </div>
       ) : null}

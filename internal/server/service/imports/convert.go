@@ -362,6 +362,84 @@ func anyToValue(value any) *structpb.Value {
 	return pbValue
 }
 
+// postmanAnalysisToPB Postman 解析结果转协议
+//
+// [EN] Converts a Postman analysis result into proto.
+func postmanAnalysisToPB(analysis *config.PostmanAnalysis) *consolepb.PostmanAnalysis {
+	if analysis == nil {
+		return &consolepb.PostmanAnalysis{}
+	}
+	requests := make([]*consolepb.PostmanRequestInfo, 0, len(analysis.Requests))
+	for _, request := range analysis.Requests {
+		headers := make([]*consolepb.PostmanParamInfo, 0, len(request.Headers))
+		for _, param := range request.Headers {
+			headers = append(headers, postmanParamInfoToPB(param))
+		}
+		query := make([]*consolepb.PostmanParamInfo, 0, len(request.Query))
+		for _, param := range request.Query {
+			query = append(query, postmanParamInfoToPB(param))
+		}
+		requests = append(requests, &consolepb.PostmanRequestInfo{
+			Index:    int32(request.Index),
+			Name:     request.Name,
+			Folder:   request.Folder,
+			Method:   request.Method,
+			Url:      request.URL,
+			Path:     request.Path,
+			Summary:  request.Summary,
+			Headers:  headers,
+			Query:    query,
+			HasBody:  request.HasBody,
+			BodyMode: postmanBodyModeToPB(request.BodyMode),
+		})
+	}
+	return &consolepb.PostmanAnalysis{
+		Title:       analysis.Title,
+		Description: analysis.Description,
+		BaseUrl:     analysis.BaseURL,
+		Requests:    requests,
+		Variables:   stringMapToStruct(analysis.Variables),
+		Skipped:     append([]string(nil), analysis.Skipped...),
+		Warnings:    append([]string(nil), analysis.Warnings...),
+	}
+}
+
+// postmanParamInfoToPB Postman 参数摘要转协议
+//
+// [EN] Converts a Postman parameter summary into proto.
+func postmanParamInfoToPB(param config.PostmanParamInfo) *consolepb.PostmanParamInfo {
+	return &consolepb.PostmanParamInfo{
+		Name:     param.Name,
+		In:       swaggerParamLocationToPB(param.In),
+		Required: param.Required,
+		Type:     param.Type,
+		Example:  anyToValue(param.Example),
+		Default:  anyToValue(param.Default),
+	}
+}
+
+// postmanBodyModeToPB Postman 请求体模式字面量转枚举
+//
+// [EN] Maps the Postman body mode literal onto its proto enum.
+func postmanBodyModeToPB(mode string) consolepb.PostmanBodyMode {
+	switch mode {
+	case "raw":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_RAW
+	case "urlencoded":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_URLENCODED
+	case "formdata":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_FORM_DATA
+	case "graphql":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_GRAPHQL
+	case "file":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_FILE
+	case "none":
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_NONE
+	default:
+		return consolepb.PostmanBodyMode_POSTMAN_BODY_MODE_UNSPECIFIED
+	}
+}
+
 // stringMapToStruct 字符串键映射转 proto 结构；空映射返回 nil
 //
 // [EN] Converts a string-keyed map into a proto struct; empty maps become nil.

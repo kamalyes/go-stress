@@ -961,6 +961,10 @@ definitions:
         type: number
         format: double
         title: P50（毫秒） | EN P50 latency (milliseconds)
+      p90_ms:
+        type: number
+        format: double
+        title: P90（毫秒） | EN P90 latency (milliseconds)
       p95_ms:
         type: number
         format: double
@@ -989,6 +993,10 @@ definitions:
         type: number
         format: double
         title: 成功率（分母不含跳过） | EN Success rate excluding skips
+      latency_histogram:
+        $ref: '#/definitions/v1SparseLatencyHistogram'
+        title: 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty
+          buckets only)
     title: |-
       统计数据 | EN Statistics Data
       从节点上报的压测任务实时统计数据 | EN Real-time statistics data of stress test task reported by slave node
@@ -2143,8 +2151,33 @@ definitions:
           type: object
           $ref: '#/definitions/v1APIStatsData'
         title: 按 API 聚合 | EN per-api statistics
+      latency_buckets:
+        type: array
+        items:
+          type: string
+          format: uint64
+        title: 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency
+          histogram bucket counts (layout matches statistics.LatencyHistogram)
     title: SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report
       window
+  v1SparseLatencyHistogram:
+    type: object
+    properties:
+      indices:
+        type: array
+        items:
+          type: integer
+          format: int64
+        title: 桶下标 | EN Bucket indices
+      counts:
+        type: array
+        items:
+          type: string
+          format: uint64
+        title: 对应桶计数 | EN Bucket counts
+    title: |-
+      SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
+      [EN] Sparse latency histogram carrying only non-empty buckets; layout matches pkg/statistics.LatencyHistogram
   v1StartTaskResponse:
     type: object
     properties:

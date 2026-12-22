@@ -5,6 +5,8 @@
 import { BaseAPI, type RequestArgs } from '../base';
 
 import type {
+  V1ExportSpecRequest,
+  V1ExportSpecResponse,
   V1FunctionCatalogResponse,
   V1GrpcProbeRequest,
   V1GrpcProbeResponse,
@@ -14,6 +16,11 @@ import type {
   V1HarBuildResponse,
   V1JmeterImportRequest,
   V1JmeterImportResponse,
+  V1PostmanAnalysis,
+  V1PostmanAnalyzeRequest,
+  V1PostmanBuildRequest,
+  V1PostmanBuildResponse,
+  V1PostmanImportWizardRequest,
   V1SwaggerAnalysis,
   V1SwaggerAnalyzeRequest,
   V1SwaggerBuildRequest,
@@ -22,6 +29,48 @@ import type {
 } from '../models/v1/common';
 
 export class ImportServiceApi extends BaseAPI {
+  /**
+   * @summary 导出 OpenAPI 3 文档
+   * [EN] Exports a case or API definitions as an OpenAPI 3 document
+   * @param params.body [EN] Request to export a case or API definitions as Postman / OpenAPI 3.
+   * @param options Override http request option.
+   */
+  async exportOpenAPI(
+    params: { body: V1ExportSpecRequest },
+    options: RequestArgs = {},
+  ): Promise<V1ExportSpecResponse> {
+    const response = await this.request<V1ExportSpecResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/export/openapi`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 导出 Postman Collection
+   * [EN] Exports a case or API definitions as a Postman collection
+   * @param params.body [EN] Request to export a case or API definitions as Postman / OpenAPI 3.
+   * @param options Override http request option.
+   */
+  async exportPostman(
+    params: { body: V1ExportSpecRequest },
+    options: RequestArgs = {},
+  ): Promise<V1ExportSpecResponse> {
+    const response = await this.request<V1ExportSpecResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/export/postman`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
   /**
    * @summary 内置函数手册
    * [EN] Returns the built-in function catalog
@@ -117,6 +166,69 @@ export class ImportServiceApi extends BaseAPI {
       ...options,
       method: 'POST',
       url: `/api/v1/jmeter/import`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 解析 Postman Collection
+   * [EN] Analyzes a Postman collection
+   * @param params.body [EN] Request to analyze a Postman collection.
+   * @param options Override http request option.
+   */
+  async postmanAnalyze(
+    params: { body: V1PostmanAnalyzeRequest },
+    options: RequestArgs = {},
+  ): Promise<V1PostmanAnalysis> {
+    const response = await this.request<V1PostmanAnalysis>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/postman/analyze`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 生成 Postman 配置
+   * [EN] Builds a configuration from a Postman collection
+   * @param params.body [EN] Request to build a configuration from a Postman collection.
+   * @param options Override http request option.
+   */
+  async postmanBuild(
+    params: { body: V1PostmanBuildRequest },
+    options: RequestArgs = {},
+  ): Promise<V1PostmanBuildResponse> {
+    const response = await this.request<V1PostmanBuildResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/postman/build`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 导入 Postman Collection
+   * [EN] Imports a Postman collection directly
+   * @param params.body [EN] Request to import a Postman collection directly in the toolbox.
+   * @param options Override http request option.
+   */
+  async postmanImport(
+    params: { body: V1PostmanImportWizardRequest },
+    options: RequestArgs = {},
+  ): Promise<V1PostmanBuildResponse> {
+    const response = await this.request<V1PostmanBuildResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/postman/import`,
       params: {},
       headers: { ...(options.headers ?? {}), ...{} },
       data: params.body,

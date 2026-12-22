@@ -64,6 +64,7 @@ export class ReportServiceApi extends BaseAPI {
    * - REPORT_EXPORT_FORMAT_MD: Markdown | [EN] Markdown
    * - REPORT_EXPORT_FORMAT_DOCX: docx | [EN] docx
    * - REPORT_EXPORT_FORMAT_BOTH: 同时导出并返回下载地址 | [EN] export both and return URLs
+   * - REPORT_EXPORT_FORMAT_PDF: PDF | [EN] PDF
    * @param params.lang 报告语言 | [EN] report language
    *
    * - REPORT_LANGUAGE_UNSPECIFIED: 未设置，默认 zh-CN | [EN] unset, defaults to zh-CN

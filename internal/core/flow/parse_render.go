@@ -100,7 +100,8 @@ func flowFromConfig(cfg *config.Config, presence parsePresence) (*consolepb.Flow
 	layout := "apis"
 	if cfg.Flow != nil && cfg.Flow.Layout != "" {
 		layout = cfg.Flow.Layout
-	} else if len(cfg.APIs) == 0 && (cfg.URL != "" || cfg.Host != "" || cfg.Method != "" || cfg.Body != "") {
+	} else if len(cfg.APIs) == 0 && (cfg.URL != "" || cfg.Host != "" || cfg.Method != "" || cfg.Body != "" ||
+		cfg.Topic != "" || cfg.Key != "" || cfg.Command != "" || len(cfg.Args) > 0) {
 		layout = "single"
 	}
 	flow.Layout = layout
@@ -127,6 +128,10 @@ func flowFromConfig(cfg *config.Config, presence parsePresence) (*consolepb.Flow
 			Method:  cfg.Method,
 			Headers: copyStringMap(cfg.Headers),
 			Body:    cfg.Body,
+			Topic:   cfg.Topic,
+			Key:     cfg.Key,
+			Command: cfg.Command,
+			Args:    append([]string(nil), cfg.Args...),
 		}
 		node := requestNodeFromReq(id, "", cfg, req, meta)
 		flow.Nodes = append(flow.Nodes, node)
@@ -308,6 +313,10 @@ func applyRequestNodeConfig(node *consolepb.FlowNode, req *consolepb.FlowRequest
 			ws.PingTimeout = durOrNil(cfg.WebSocket.PingTimeout)
 		}
 		node.Config = &consolepb.FlowNode_Ws{Ws: ws}
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST:
+		node.Config = &consolepb.FlowNode_Kafka{Kafka: req}
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND:
+		node.Config = &consolepb.FlowNode_Redis{Redis: req}
 	default:
 		node.Config = &consolepb.FlowNode_Http{Http: req}
 	}
@@ -433,6 +442,10 @@ func renderFlow(flow *consolepb.Flow, forceFlow bool) ([]byte, error) {
 			cfg.Method = req.GetMethod()
 			cfg.Headers = copyStringMap(req.GetHeaders())
 			cfg.Body = req.GetBody()
+			cfg.Topic = req.GetTopic()
+			cfg.Key = req.GetKey()
+			cfg.Command = req.GetCommand()
+			cfg.Args = append([]string(nil), req.GetArgs()...)
 			if meta := flowNodeMetaWithID(node, "default"); !metaIsEmpty(meta) {
 				if doc.RequestMeta == nil {
 					doc.RequestMeta = map[string]config.FlowNodeMeta{}
@@ -643,7 +656,7 @@ func validateSingleNode(node *consolepb.FlowNode, req *consolepb.FlowRequestConf
 		len(req.GetPreProcessors()) > 0 || len(req.GetPostProcessors()) > 0 ||
 		req.GetScript() != nil || req.GetRef() != "" || req.GetRefVersion() != 0 || req.GetOnce() ||
 		node.GetCondition() != "" || node.GetThinkTime() != nil {
-		return fmt.Errorf("single 布局的请求节点只支持 host/url/method/headers/body")
+		return fmt.Errorf("single 布局的请求节点只支持 host/url/method/headers/body 与协议目标字段")
 	}
 	return nil
 }
@@ -668,13 +681,25 @@ func requestConfigOfTypedNode(node *consolepb.FlowNode) (*consolepb.FlowRequestC
 			return nil, fmt.Errorf("WebSocket 节点 %s 缺少 ws 配置", node.GetId())
 		}
 		return cfg.Ws.Request, nil
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST:
+		cfg, ok := node.GetConfig().(*consolepb.FlowNode_Kafka)
+		if !ok || cfg.Kafka == nil {
+			return nil, fmt.Errorf("Kafka 节点 %s 缺少 kafka 配置", node.GetId())
+		}
+		return cfg.Kafka, nil
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND:
+		cfg, ok := node.GetConfig().(*consolepb.FlowNode_Redis)
+		if !ok || cfg.Redis == nil {
+			return nil, fmt.Errorf("Redis 节点 %s 缺少 redis 配置", node.GetId())
+		}
+		return cfg.Redis, nil
 	default:
 		return nil, fmt.Errorf("节点 %s 不是请求节点", node.GetId())
 	}
 }
 
 func fillProtocolConfigFromNodes(cfg *config.Config, requestNodes []*consolepb.FlowNode) {
-	hasGrpc, hasWS := false, false
+	hasGrpc, hasWS, hasKafka, hasRedis := false, false, false, false
 	for _, node := range requestNodes {
 		switch node.GetType() {
 		case consolepb.FlowNodeType_FLOW_NODE_TYPE_GRPC_REQUEST:
@@ -701,6 +726,10 @@ func fillProtocolConfigFromNodes(cfg *config.Config, requestNodes []*consolepb.F
 					PingTimeout:  durOf(ws.GetPingTimeout()),
 				}
 			}
+		case consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST:
+			hasKafka = true
+		case consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND:
+			hasRedis = true
 		}
 	}
 	if cfg.Protocol == "" {
@@ -709,6 +738,10 @@ func fillProtocolConfigFromNodes(cfg *config.Config, requestNodes []*consolepb.F
 			cfg.Protocol = config.ProtocolGRPC
 		case hasWS:
 			cfg.Protocol = config.ProtocolWebSocket
+		case hasKafka:
+			cfg.Protocol = config.ProtocolKafka
+		case hasRedis:
+			cfg.Protocol = config.ProtocolRedis
 		}
 	}
 }

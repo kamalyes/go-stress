@@ -11,6 +11,7 @@ import {
   type V1CreateCaseRequest,
   type V1CreateSwaggerScheduleRequest,
   type V1ImportCasesGitRequest,
+  type V1ImportCasesPostmanRequest,
   type V1ImportCasesSwaggerRequest,
   type V1ImportCasesZipRequest,
 } from './business'
@@ -102,6 +103,8 @@ export const caseApi = {
     folder_id?: string
     tags?: string[]
     interval_minutes?: number
+    order?: number[]
+    variables?: Record<string, string>
     target?: 'case' | 'definition'
     mode?: 'overwrite' | 'skip'
   }): Promise<T.SwaggerImportResult> => {
@@ -110,6 +113,25 @@ export const caseApi = {
       file: input.file ? await fileToBase64(input.file) : undefined,
     }
     return caseService.importCasesSwagger({ body }) as Promise<T.SwaggerImportResult>
+  },
+  importCasePostman: async (input: {
+    file?: File
+    source?: string
+    base_url?: string
+    filter?: string
+    name?: string
+    folder_id?: string
+    tags?: string[]
+    order?: number[]
+    variables?: Record<string, string>
+    target?: 'case' | 'definition'
+    mode?: 'overwrite' | 'skip'
+  }): Promise<T.PostmanImportResult> => {
+    const body: V1ImportCasesPostmanRequest = {
+      ...input,
+      file: input.file ? await fileToBase64(input.file) : undefined,
+    }
+    return caseService.importCasesPostman({ body }) as Promise<T.PostmanImportResult>
   },
   listSwaggerSchedules: () =>
     caseService.listSwaggerSchedules() as Promise<{ schedules: T.SwaggerSchedule[] | null }>,

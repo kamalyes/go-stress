@@ -32,6 +32,7 @@ import { formatTimeAgo, truncate } from '@/lib/format'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { EmptyState, Field, Panel, PanelHead, StatusBadge } from '@/components/ui'
 import { FunctionPalette } from '@/components/function-palette'
+import { CustomFunctionEditor } from '@/components/custom-function-editor'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import {
   DEFAULT_FORM,
@@ -39,12 +40,15 @@ import {
   METHODS,
   YAML_DUMP_OPTIONS,
   buildConfig,
+  checkFunctions,
   checkVariables,
   splitList,
+  type CustomFunctionRow,
   type FormState,
   type HeaderRow,
   type VariableRow,
 } from '@/pages/task/hooks/create-task-config'
+import type { CustomFunctionDoc } from '@/lib/template-functions'
 
 type TemplateId = 'http-get' | 'http-post' | 'websocket' | 'grpc' | 'kafka' | 'redis'
 
@@ -246,6 +250,7 @@ export function QuickStartPage() {
   const [form, setForm] = useState<FormState>(() => ({ ...DEFAULT_FORM, ...templates[0].defaults }))
   const [headersText, setHeadersText] = useState(templates[0].headers ?? '')
   const [variables, setVariables] = useState<VariableRow[]>([])
+  const [customFunctions, setCustomFunctions] = useState<CustomFunctionRow[]>([])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [pressureId, setPressureId] = useState('smoke')
   const [concurrency, setConcurrency] = useState('1')
@@ -285,6 +290,18 @@ export function QuickStartPage() {
       'response_status',
     ],
     [variables],
+  )
+  const customFunctionDocs = useMemo<CustomFunctionDoc[]>(
+    () =>
+      customFunctions
+        .filter(row => row.key.trim())
+        .map(row => ({
+          name: row.key.trim(),
+          params: splitList(row.params),
+          template: row.template,
+          description: row.description.trim(),
+        })),
+    [customFunctions],
   )
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -374,6 +391,8 @@ export function QuickStartPage() {
     if (!Number.isFinite(timeoutValue) || timeoutValue < 1) return { error: '超时时间需为大于 0 的秒数' }
     const variableProblem = checkVariables(variables)
     if (variableProblem) return { error: variableProblem }
+    const functionProblem = checkFunctions(customFunctions)
+    if (functionProblem) return { error: functionProblem }
 
     const next: FormState = {
       ...form,
@@ -440,7 +459,18 @@ export function QuickStartPage() {
       headers = parsedHeaders.headers
     }
 
-    const config = buildConfig(next, headers, [], [], [], [], [], DEFAULT_SCRIPT, variables)
+    const config = buildConfig(
+      next,
+      headers,
+      [],
+      [],
+      [],
+      [],
+      [],
+      DEFAULT_SCRIPT,
+      variables,
+      customFunctions,
+    )
     if (environment) config.environment = environment
     return { config, summary }
   }
@@ -605,7 +635,7 @@ export function QuickStartPage() {
                     <TemplateInput
                       className="input w-full font-mono text-xs"
                       value={form.url}
-                      variables={variableNames}
+                      variables={variableNames} customFunctions={customFunctionDocs}
                       placeholder="https://api.example.com/orders"
                       autoFocus
                       onChange={value => updateForm('url', value)}
@@ -624,7 +654,7 @@ export function QuickStartPage() {
               <TemplateInput
                 className="input w-full font-mono text-xs"
                 value={form.url}
-                variables={variableNames}
+                variables={variableNames} customFunctions={customFunctionDocs}
                 placeholder="wss://api.example.com/ws"
                 autoFocus
                 onChange={value => updateForm('url', value)}
@@ -638,7 +668,7 @@ export function QuickStartPage() {
                     <TemplateInput
                       className="input w-full font-mono text-xs"
                       value={form.url}
-                      variables={variableNames}
+                      variables={variableNames} customFunctions={customFunctionDocs}
                       placeholder="127.0.0.1:50051"
                       autoFocus
                       onChange={value => updateForm('url', value)}
@@ -760,7 +790,7 @@ export function QuickStartPage() {
                     className="input min-h-20 w-full font-mono text-xs"
                     rows={3}
                     value={form.redisArgs}
-                    variables={variableNames}
+                    variables={variableNames} customFunctions={customFunctionDocs}
                     quickInsert
                     placeholder={'key\nvalue'}
                     onChange={value => updateForm('redisArgs', value)}
@@ -775,7 +805,7 @@ export function QuickStartPage() {
                   className="input min-h-24 w-full font-mono text-xs"
                   rows={4}
                   value={form.body}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   quickInsert
                   placeholder='{"name":"demo"}'
                   onChange={value => updateForm('body', value)}
@@ -858,7 +888,7 @@ export function QuickStartPage() {
                 <IconRocket size={14} stroke={1.7} className="text-subtle" />
                 更多选项
                 <span className="text-[11px] font-normal text-subtle">
-                  {isRedis ? '变量、超时、执行环境' : '变量、请求头、超时、执行环境'}
+                  {isRedis ? '变量、函数、超时、执行环境' : '变量、函数、请求头、超时、执行环境'}
                 </span>
               </span>
               {advancedOpen ? (
@@ -892,7 +922,7 @@ export function QuickStartPage() {
                         <TemplateInput
                           className="input mono w-full"
                           value={row.value}
-                          variables={variableNames}
+                          variables={variableNames} customFunctions={customFunctionDocs}
                           placeholder="值，如 {{randomUUID}} 或固定值"
                           onChange={value =>
                             setVariables(prev =>
@@ -944,6 +974,21 @@ export function QuickStartPage() {
                     </div>
                   </div>
                 </Field>
+                <Field
+                  label="自定义函数"
+                  hint="支持模板表达式与 JS / Lua / Go / Python 脚本；写好后像内置函数一样直接调用 {{函数名 参数}}，并可在线调试"
+                  className="md:col-span-2"
+                >
+                  <CustomFunctionEditor
+                    functions={customFunctions}
+                    setFunctions={setCustomFunctions}
+                    variables={variableNames}
+                    customFunctionDocs={customFunctionDocs}
+                    debugVariables={Object.fromEntries(
+                      variables.filter(row => row.key.trim()).map(row => [row.key.trim(), row.value]),
+                    )}
+                  />
+                </Field>
                 {!isRedis ? (
                   <Field
                     label={isGrpc ? 'Metadata（Key: Value）' : '自定义请求头（Key: Value）'}
@@ -954,7 +999,7 @@ export function QuickStartPage() {
                       className="input min-h-20 w-full font-mono text-xs"
                       rows={3}
                       value={headersText}
-                      variables={variableNames}
+                      variables={variableNames} customFunctions={customFunctionDocs}
                       quickInsert
                       placeholder={'Authorization: Bearer {{env "TOKEN"}}\nX-Trace-Id: {{uuid}}'}
                       onChange={setHeadersText}
@@ -1087,7 +1132,11 @@ export function QuickStartPage() {
             <QuickLink to="/plans/new" title="新建压测计划" desc="多阶段编排、定时触发、环境与节点选择" />
             <QuickLink to="/cases" title="用例库" desc="沉淀接口用例，压测计划里直接复用" />
             <QuickLink to="/har" title="从 HAR 导入" desc="浏览器录制请求，一键生成配置" />
-            <QuickLink to="/swagger" title="从 Swagger 导入" desc="选择接口自动生成压测配置" />
+            <QuickLink
+              to="/cases?import=swagger"
+              title="从 Swagger / OpenAPI 导入"
+              desc="解析接口清单、勾选排序后生成用例"
+            />
             <QuickLink
               to="/nodes"
               title="执行节点"
@@ -1104,7 +1153,7 @@ export function QuickStartPage() {
       <FunctionPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        variables={variableNames}
+        variables={variableNames} customFunctions={customFunctionDocs}
       />
     </div>
   )

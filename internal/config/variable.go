@@ -30,6 +30,10 @@ type VariableResolver struct {
 	variables map[string]any
 	sequence  *syncx.Uint64 // 使用 syncx.Uint64
 	funcMap   template.FuncMap
+	// customFunctions 配置里定义的自定义函数（函数名 → 定义）
+	customFunctions map[string]CustomFunctionConfig
+	// customTemplates 自定义函数体已解析模板，按函数名缓存
+	customTemplates map[string]*template.Template
 
 	// tmplCache 已解析模板缓存
 	//

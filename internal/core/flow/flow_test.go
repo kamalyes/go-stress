@@ -82,9 +82,6 @@ func TestParseRenderExistingCaseYAML(t *testing.T) {
 				t.Fatalf("读取用例失败: %v", err)
 			}
 			originalCfg := parseRawConfig(t, data)
-			if originalCfg.Protocol == config.ProtocolKafka || originalCfg.Protocol == config.ProtocolRedis {
-				t.Skip("流程编排暂不支持 kafka/redis 协议节点，配置以 YAML 方式运行")
-			}
 			flow, err := Parse(data)
 			if err != nil {
 				t.Fatalf("Parse 失败: %v", err)
@@ -820,22 +817,90 @@ func TestCompileNode(t *testing.T) {
 	}
 }
 
-// TestMigrateLegacySkipsUnsupportedProtocols Kafka/Redis 配置无法无损进入积木 IR，迁移必须原样保留
-func TestMigrateLegacySkipsUnsupportedProtocols(t *testing.T) {
-	cases := map[string]string{
-		"kafka": `protocol: kafka
+// TestKafkaRedisProtocolNodes Kafka/Redis 用例还原成对应协议积木并可无损往返与编译
+func TestKafkaRedisProtocolNodes(t *testing.T) {
+	cases := []struct {
+		name     string
+		content  string
+		wantType consolepb.FlowNodeType
+		check    func(t *testing.T, flow *consolepb.Flow, cfg *config.Config)
+	}{
+		{
+			name: "kafka_single",
+			content: `protocol: kafka
+concurrency: 2
+duration: 5s
+topic: stream.facts.direct
+key: "a-{{randomInt 1 10}}"
+body: '{"x":1}'
+kafka:
+  brokers: ["127.0.0.1:9092"]
+  acks: all
+  idempotent: true
+`,
+			wantType: consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST,
+			check: func(t *testing.T, flow *consolepb.Flow, cfg *config.Config) {
+				if cfg.Protocol != config.ProtocolKafka {
+					t.Fatalf("协议应为 kafka，实际 %s", cfg.Protocol)
+				}
+				if cfg.Kafka == nil || len(cfg.Kafka.Brokers) != 1 || cfg.Kafka.Brokers[0] != "127.0.0.1:9092" {
+					t.Fatalf("Kafka 连接配置丢失: %+v", cfg.Kafka)
+				}
+				if cfg.Topic != "stream.facts.direct" {
+					t.Fatalf("顶层 topic 丢失: %q", cfg.Topic)
+				}
+				if len(cfg.APIs) != 1 || cfg.APIs[0].Topic != "stream.facts.direct" || cfg.APIs[0].Key == "" {
+					t.Fatalf("Kafka 请求节点字段丢失: %+v", cfg.APIs)
+				}
+			},
+		},
+		{
+			name: "kafka_apis",
+			content: `protocol: kafka
 concurrency: 2
 duration: 5s
 kafka:
   brokers: ["127.0.0.1:9092"]
-  topic: stream.facts.direct
 apis:
   - name: direct_message
     topic: stream.facts.direct
     key: "a"
     body: '{"x":1}'
 `,
-		"redis": `protocol: redis
+			wantType: consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST,
+			check: func(t *testing.T, flow *consolepb.Flow, cfg *config.Config) {
+				if len(cfg.APIs) != 1 || cfg.APIs[0].Topic != "stream.facts.direct" || cfg.APIs[0].Key != "a" {
+					t.Fatalf("Kafka API 字段丢失: %+v", cfg.APIs)
+				}
+			},
+		},
+		{
+			name: "redis_single",
+			content: `protocol: redis
+concurrency: 2
+duration: 5s
+command: "SET k v EX 60"
+args: ["extra"]
+redis:
+  addr: 127.0.0.1:6379
+  pool_size: 200
+`,
+			wantType: consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND,
+			check: func(t *testing.T, flow *consolepb.Flow, cfg *config.Config) {
+				if cfg.Protocol != config.ProtocolRedis {
+					t.Fatalf("协议应为 redis，实际 %s", cfg.Protocol)
+				}
+				if cfg.Redis == nil || cfg.Redis.Addr != "127.0.0.1:6379" || cfg.Redis.PoolSize != 200 {
+					t.Fatalf("Redis 连接配置丢失: %+v", cfg.Redis)
+				}
+				if len(cfg.APIs) != 1 || cfg.APIs[0].Command != "SET k v EX 60" || len(cfg.APIs[0].Args) != 1 {
+					t.Fatalf("Redis 命令字段丢失: %+v", cfg.APIs)
+				}
+			},
+		},
+		{
+			name: "redis_apis",
+			content: `protocol: redis
 concurrency: 2
 requests: 1
 redis:
@@ -843,20 +908,71 @@ redis:
 apis:
   - name: set_key
     command: SET k v
+    args: ["x"]
 `,
+			wantType: consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND,
+			check: func(t *testing.T, flow *consolepb.Flow, cfg *config.Config) {
+				if len(cfg.APIs) != 1 || cfg.APIs[0].Command != "SET k v" || len(cfg.APIs[0].Args) != 1 {
+					t.Fatalf("Redis API 字段丢失: %+v", cfg.APIs)
+				}
+			},
+		},
 	}
-	for name, content := range cases {
-		t.Run(name, func(t *testing.T) {
-			migrated, changed, err := MigrateLegacy([]byte(content))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			originalCfg := parseRawConfig(t, []byte(tc.content))
+			flow, err := Parse([]byte(tc.content))
 			if err != nil {
-				t.Fatalf("迁移不应报错: %v", err)
+				t.Fatalf("Parse 失败: %v", err)
 			}
-			if changed {
-				t.Fatalf("不支持的协议不应被迁移:\n%s", migrated)
+			if len(flow.GetNodes()) != 1 || flow.GetNodes()[0].GetType() != tc.wantType {
+				t.Fatalf("节点类型不符: %+v", flow.GetNodes())
 			}
-			if string(migrated) != content {
-				t.Fatalf("迁移应原样返回配置")
+			rendered := mustRender(t, flow)
+			assertConfigEqual(t, originalCfg, parseRawConfig(t, rendered), rendered)
+			flow2, err := Parse(rendered)
+			if err != nil {
+				t.Fatalf("二次 Parse 失败: %v", err)
 			}
+			if !proto.Equal(flow, flow2) {
+				t.Fatalf("往返后 Flow 不一致\nflow1=%v\nflow2=%v", flow, flow2)
+			}
+			cfg, err := Compile(flow)
+			if err != nil {
+				t.Fatalf("Compile 失败: %v", err)
+			}
+			tc.check(t, flow, cfg)
 		})
+	}
+}
+
+// TestMigrateLegacyKafkaRedis Kafka/Redis 用例迁移后语义不变且幂等
+func TestMigrateLegacyKafkaRedis(t *testing.T) {
+	content := `protocol: kafka
+concurrency: 2
+duration: 5s
+topic: stream.facts.direct
+key: "a"
+body: '{"x":1}'
+kafka:
+  brokers: ["127.0.0.1:9092"]
+`
+	before, err := Parse([]byte(content))
+	if err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	migrated, changed, err := MigrateLegacy([]byte(content))
+	if err != nil || !changed {
+		t.Fatalf("Kafka 用例应被迁移: changed=%v err=%v", changed, err)
+	}
+	after, err := Parse(migrated)
+	if err != nil {
+		t.Fatalf("迁移结果解析失败: %v", err)
+	}
+	if !proto.Equal(before, after) {
+		t.Fatalf("迁移前后流程 IR 不一致\nbefore=%v\nafter=%v\n%s", before, after, migrated)
+	}
+	if _, changed, err := MigrateLegacy(migrated); err != nil || changed {
+		t.Fatalf("已迁移用例不应重复迁移: changed=%v err=%v", changed, err)
 	}
 }

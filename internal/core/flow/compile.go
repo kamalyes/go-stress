@@ -383,6 +383,14 @@ func applyNodeProtocolDefaults(cfg *config.Config, node *consolepb.FlowNode) {
 		if cfg.Protocol == "" {
 			cfg.Protocol = config.ProtocolWebSocket
 		}
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_KAFKA_REQUEST:
+		if cfg.Protocol == "" {
+			cfg.Protocol = config.ProtocolKafka
+		}
+	case consolepb.FlowNodeType_FLOW_NODE_TYPE_REDIS_COMMAND:
+		if cfg.Protocol == "" {
+			cfg.Protocol = config.ProtocolRedis
+		}
 	}
 }
 

@@ -17,6 +17,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconClipboard,
+  IconCode,
   IconDeviceFloppy,
   IconLayoutColumns,
   IconLayoutRows,
@@ -50,6 +51,7 @@ import {
   parseCurl,
   prettyBody,
   restPlaceholders,
+  splitUrlQuery,
   statusClass,
   type AuthType,
   type BodyType,
@@ -61,6 +63,8 @@ import {
 } from './hooks/debug-request'
 import { useCasePreview, useFolders } from './hooks/use-case-debug'
 import {
+  CodeSnippetDrawer,
+  CookieList,
   ExtractorList,
   FieldLabel,
   FormTable,
@@ -117,6 +121,8 @@ export function CaseDebugPage() {
   // cURL 导入面板
   const [curlOpen, setCurlOpen] = useState(false)
   const [curlText, setCurlText] = useState('')
+  // 代码片段抽屉
+  const [codeOpen, setCodeOpen] = useState(false)
   // 前置/后置处理器：默认不执行，打开后按压测同口径真实连库/发消息
   const [runProcessors, setRunProcessors] = useState(false)
   // 脚本钩子：lua / js / go / exec，同样默认关闭
@@ -137,8 +143,10 @@ export function CaseDebugPage() {
     if (!activeApi) {
       if (apis.length === 0 && previewQuery.isSuccess) {
         // 单接口用例没有 apis 段：预检拿到的 target 就是顶层地址，直接填进地址栏
+        const { base, rows } = splitUrlQuery(previewQuery.data.validation.target ?? '')
         setMethod('GET')
-        setUrl(previewQuery.data.validation.target ?? '')
+        setUrl(base)
+        setQueryRows(rows.length > 0 ? rows : [{ ...EMPTY_ROW }])
         setHeaderRows([{ ...EMPTY_ROW }])
         setBodyType('json')
         setBodyText('')
@@ -149,7 +157,10 @@ export function CaseDebugPage() {
     }
     const headers = Object.entries(activeApi.headers ?? {}).map(([key, value]) => ({ key, value }))
     setMethod((activeApi.method || 'GET').toUpperCase())
-    setUrl(activeApi.url)
+    // 地址里的 ?a=b 拆到 Query 表格，符合 Postman / Apifox 的使用习惯，编辑参数更直观
+    const { base, rows } = splitUrlQuery(activeApi.url)
+    setUrl(base)
+    setQueryRows(rows.length > 0 ? rows : [{ ...EMPTY_ROW }])
     setHeaderRows(headers.length > 0 ? headers : [{ ...EMPTY_ROW }])
     const contentType = Object.entries(activeApi.headers ?? {}).find(
       ([key]) => key.toLowerCase() === 'content-type',
@@ -164,10 +175,17 @@ export function CaseDebugPage() {
       setBodyType('raw')
     }
     setBodyText(activeApi.body ?? '')
-    setQueryRows([{ ...EMPTY_ROW }])
     setRestValues({})
     setResult(null)
   }, [activeApi, apis.length, previewQuery.isSuccess])
+
+  /** 地址栏粘贴带 ? 的完整 URL 后，失焦时自动拆成基础地址 + Query 行 */
+  const normalizeUrlQuery = () => {
+    if (!url.includes('?')) return
+    const { base, rows } = splitUrlQuery(url)
+    setUrl(base)
+    if (rows.length > 0) setQueryRows(rows)
+  }
 
   const restNames = useMemo(() => restPlaceholders(url), [url])
 
@@ -322,7 +340,9 @@ export function CaseDebugPage() {
       return
     }
     setMethod(parsed.method)
-    setUrl(parsed.url)
+    const { base, rows } = splitUrlQuery(parsed.url)
+    setUrl(base)
+    setQueryRows(rows.length > 0 ? rows : [{ ...EMPTY_ROW }])
     if (parsed.headers.length > 0) setHeaderRows(parsed.headers)
     if (parsed.body) {
       const trimmed = parsed.body.trim()
@@ -338,7 +358,7 @@ export function CaseDebugPage() {
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[600px] flex-col">
       <PanelHead
         title="接口调试"
-        subtitle={`${caseName} · ${apis.length || 1} 个接口 · ${flowNodes.length} 个积木节点 · 服务端直连 / 浏览器直连`}
+        subtitle={`${caseName} · ${apis.length || 1} 个接口 · ${flowNodes.length} 个积木节点 · 服务端直连`}
         actions={
           <>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/cases')}>
@@ -435,6 +455,7 @@ export function CaseDebugPage() {
                 className="input h-8 min-w-[220px] flex-1 font-mono text-xs"
                 value={url}
                 onChange={event => setUrl(event.target.value)}
+                onBlur={normalizeUrlQuery}
                 placeholder="https://example.com/api/users"
               />
               <button
@@ -444,6 +465,15 @@ export function CaseDebugPage() {
                 onClick={() => setCurlOpen(open => !open)}
               >
                 <IconClipboard size={14} stroke={1.8} /> 导入 cURL
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm shrink-0"
+                title="把当前请求生成 cURL / Go / Python / JavaScript / Java / PHP 代码"
+                disabled={!url.trim()}
+                onClick={() => setCodeOpen(true)}
+              >
+                <IconCode size={14} stroke={1.8} /> 生成代码
               </button>
               <Select
                 className="input h-8 w-[132px] shrink-0"
@@ -616,7 +646,12 @@ export function CaseDebugPage() {
                     valuePlaceholder="参数值"
                     showEncode
                   />
-                  <p className="text-[11px] text-subtle">编码关闭后原样拼接；开启时按 URL 规则转义</p>
+                  <p className="text-[11px] text-subtle">
+                    编码关闭后原样拼接；开启时按 URL 规则转义，{'{{变量}}'} 占位符保持原样交给服务端渲染
+                  </p>
+                  <p className="break-all rounded-[6px] border border-dashed border-border px-2 py-1.5 font-mono text-[11px] text-muted-fg">
+                    最终地址：{buildURL(url, restValues, queryRows) || '—'}
+                  </p>
                 </div>
               ) : requestTab === 'rest' ? (
                 restNames.length === 0 ? (
@@ -884,9 +919,26 @@ export function CaseDebugPage() {
                   <pre className="whitespace-pre-wrap break-all">{result.error}</pre>
                 </div>
               ) : resultTab === 'body' ? (
-                <ResponseBodyView body={result.body} />
+                <ResponseBodyView
+                  body={result.body}
+                  contentType={Object.entries(result.headers ?? {}).find(
+                    ([key]) => key.toLowerCase() === 'content-type',
+                  )?.[1]}
+                />
               ) : resultTab === 'headers' ? (
                 <HeaderTable headers={result.headers} />
+              ) : resultTab === 'cookies' ? (
+                <CookieList
+                  cookies={result.set_cookies}
+                  onUseCookie={header => {
+                    setHeaderRows(rows => {
+                      const next = rows.filter(row => row.key.trim().toLowerCase() !== 'cookie')
+                      return [...next, { key: 'Cookie', value: header, encode: true }]
+                    })
+                    setRequestTab('headers')
+                    toast.success('已写入请求头 Cookie', { description: '切到「请求头」页签确认，下一次发送自动携带' })
+                  }}
+                />
               ) : resultTab === 'request' ? (
                 <div className="flex flex-col gap-2">
                   <p className="font-mono text-[11px] text-muted-fg">
@@ -963,6 +1015,26 @@ export function CaseDebugPage() {
         pending={saveCase.isPending}
         onClose={() => setSaveOpen(false)}
         onSubmit={options => saveCase.mutate(options)}
+      />
+
+      <CodeSnippetDrawer
+        open={codeOpen}
+        request={
+          codeOpen
+            ? {
+                method,
+                url: buildURL(url, restValues, queryRows),
+                headers: composeHeaders(),
+                body:
+                  bodyType === 'none'
+                    ? undefined
+                    : bodyType === 'form-data' || bodyType === 'x-www-form-urlencoded'
+                      ? composeFormBody(formRows)
+                      : bodyText,
+              }
+            : null
+        }
+        onClose={() => setCodeOpen(false)}
       />
     </Panel>
   )

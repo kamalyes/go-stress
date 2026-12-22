@@ -178,9 +178,9 @@ func apiConfigToDefInput(api config.APIConfig, baseURL, module string) apidef.AP
 	if path == "" {
 		path = strings.TrimSpace(api.Path)
 	}
-	host := strings.TrimSpace(baseURL)
+	host := strings.TrimSpace(api.Host)
 	if host == "" {
-		host = strings.TrimSpace(api.Host)
+		host = strings.TrimSpace(baseURL)
 	}
 	// 路径本身是完整 URL 时不再另存基础地址，避免拼接出两段域名
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {

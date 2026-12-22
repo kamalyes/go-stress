@@ -51,13 +51,31 @@ func (s *Store) ImportSwagger(req *consolepb.ImportCasesSwaggerRequest, defs *ap
 	if strings.Contains(source, "://") {
 		sourceURL = source
 	}
-	parsed, err := config.ImportSwagger(data, config.SwaggerImportOptions{
+	order := make([]int, 0, len(req.GetOrder()))
+	for _, index := range req.GetOrder() {
+		order = append(order, int(index))
+	}
+	buildOptions := config.SwaggerBuildOptions{
 		BaseURL:   strings.TrimSpace(req.GetBaseUrl()),
 		Filter:    strings.TrimSpace(req.GetFilter()),
+		Order:     order,
 		SourceURL: sourceURL,
-	})
+	}
+	if variables := req.GetVariables(); variables != nil {
+		buildOptions.Variables = variables.AsMap()
+	}
+	// 与 Swagger 向导共用 BuildSwaggerConfig：勾选接口、顺序与变量覆盖走同一套逻辑
+	analysis, cfg, err := config.BuildSwaggerConfig(data, buildOptions)
 	if err != nil {
 		return nil, fmt.Errorf("解析接口文档失败: %w", err)
+	}
+	parsed := &config.SwaggerImportResult{
+		Title:    analysis.Title,
+		Version:  analysis.Version,
+		BaseURL:  analysis.BaseURL,
+		APICount: len(cfg.APIs),
+		Skipped:  analysis.Skipped,
+		Config:   cfg,
 	}
 	if parsed.APICount == 0 {
 		return nil, fmt.Errorf("文档里没有可导入的接口")

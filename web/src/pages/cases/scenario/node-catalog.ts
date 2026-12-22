@@ -32,6 +32,8 @@ export const NODE_TYPE = {
   HTTP_REQUEST: V1FlowNodeType.FLOW_NODE_TYPE_HTTP_REQUEST,
   GRPC_REQUEST: V1FlowNodeType.FLOW_NODE_TYPE_GRPC_REQUEST,
   WS_SESSION: V1FlowNodeType.FLOW_NODE_TYPE_WS_SESSION,
+  KAFKA_REQUEST: V1FlowNodeType.FLOW_NODE_TYPE_KAFKA_REQUEST,
+  REDIS_COMMAND: V1FlowNodeType.FLOW_NODE_TYPE_REDIS_COMMAND,
   WAIT: V1FlowNodeType.FLOW_NODE_TYPE_WAIT,
   SCRIPT: V1FlowNodeType.FLOW_NODE_TYPE_SCRIPT,
   EXTRACT: V1FlowNodeType.FLOW_NODE_TYPE_EXTRACT,
@@ -43,14 +45,6 @@ export const NODE_TYPE = {
   ONCE: V1FlowNodeType.FLOW_NODE_TYPE_ONCE,
   SUBFLOW: V1FlowNodeType.FLOW_NODE_TYPE_SUBFLOW,
   CHAOS_INJECT: V1FlowNodeType.FLOW_NODE_TYPE_CHAOS_INJECT,
-} as const
-
-// 后端 FlowNodeType 没有 Kafka/Redis 节点类型：这两个只用于任务详情把配置投影成积木的只读展示，
-// 不会出现在编排面板里，也不会写回 Flow IR
-// [EN] Read-only projection-only node types for Kafka/Redis; not editable and never written back to Flow IR.
-export const VIRTUAL_NODE_TYPE = {
-  KAFKA_REQUEST: 'KAFKA_REQUEST',
-  REDIS_COMMAND: 'REDIS_COMMAND',
 } as const
 
 export type PaletteGroup = '请求' | '控制流' | '数据' | '脚本' | '故障' | '复用'
@@ -69,8 +63,6 @@ export interface NodeTypeMeta {
   tone: string
   /** 是否为请求类节点（可单步试跑、保存后落 apis） */
   request: boolean
-  /** 仅用于只读投影的虚拟节点，不进编排面板 */
-  virtual?: boolean
   /** 生成默认节点配置（id/name 由调用方填充） */
   create: () => Omit<V1FlowNode, 'id' | 'name'>
 }
@@ -104,6 +96,28 @@ function defaultNodeConfig(type: V1FlowNodeType): Omit<V1FlowNode, 'id' | 'name'
         type,
         ws: {
           request: { url: '', headers: {}, body: '' },
+        },
+      }
+    case NODE_TYPE.KAFKA_REQUEST:
+      return {
+        type,
+        kafka: {
+          topic: '',
+          key: '',
+          body: '',
+          headers: {},
+          verify: [],
+          extractors: [],
+        },
+      }
+    case NODE_TYPE.REDIS_COMMAND:
+      return {
+        type,
+        redis: {
+          command: '',
+          args: [],
+          verify: [],
+          extractors: [],
         },
       }
     case NODE_TYPE.WAIT:
@@ -192,6 +206,28 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
     tone: 'bg-cyan-500 text-cyan-600',
     request: true,
     create: () => defaultNodeConfig(NODE_TYPE.WS_SESSION),
+  },
+  [NODE_TYPE.KAFKA_REQUEST]: {
+    type: NODE_TYPE.KAFKA_REQUEST,
+    label: 'Kafka 消息',
+    short: 'KAFKA_REQUEST',
+    group: '请求',
+    description: '按 Kafka 协议发送消息到 topic，支持分区键模板与消息体渲染',
+    icon: IconSend,
+    tone: 'bg-sky-500 text-sky-600',
+    request: true,
+    create: () => defaultNodeConfig(NODE_TYPE.KAFKA_REQUEST),
+  },
+  [NODE_TYPE.REDIS_COMMAND]: {
+    type: NODE_TYPE.REDIS_COMMAND,
+    label: 'Redis 命令',
+    short: 'REDIS_COMMAND',
+    group: '请求',
+    description: '按 Redis 协议执行命令，支持追加参数与变量渲染',
+    icon: IconDatabase,
+    tone: 'bg-red-500 text-red-600',
+    request: true,
+    create: () => defaultNodeConfig(NODE_TYPE.REDIS_COMMAND),
   },
   [NODE_TYPE.LOOP]: {
     type: NODE_TYPE.LOOP,
@@ -314,30 +350,6 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
     request: false,
     create: () => defaultNodeConfig(NODE_TYPE.SUBFLOW),
   },
-  [VIRTUAL_NODE_TYPE.KAFKA_REQUEST]: {
-    type: VIRTUAL_NODE_TYPE.KAFKA_REQUEST as unknown as V1FlowNodeType,
-    short: VIRTUAL_NODE_TYPE.KAFKA_REQUEST,
-    label: 'Kafka 消息',
-    group: '请求',
-    description: '按 Kafka 协议发送消息（任务配置只读投影）',
-    icon: IconSend,
-    tone: 'bg-sky-500 text-sky-600',
-    request: true,
-    virtual: true,
-    create: () => ({ type: NODE_TYPE.HTTP_REQUEST }),
-  },
-  [VIRTUAL_NODE_TYPE.REDIS_COMMAND]: {
-    type: VIRTUAL_NODE_TYPE.REDIS_COMMAND as unknown as V1FlowNodeType,
-    short: VIRTUAL_NODE_TYPE.REDIS_COMMAND,
-    label: 'Redis 命令',
-    group: '请求',
-    description: '按 Redis 协议执行命令（任务配置只读投影）',
-    icon: IconDatabase,
-    tone: 'bg-red-500 text-red-600',
-    request: true,
-    virtual: true,
-    create: () => ({ type: NODE_TYPE.HTTP_REQUEST }),
-  },
 }
 
 export const NODE_META_LIST: NodeTypeMeta[] = Object.values(NODE_META)
@@ -360,11 +372,29 @@ export function shortType(type: string | undefined): string {
   return (type ?? '').replace('FLOW_NODE_TYPE_', '') || 'UNKNOWN'
 }
 
+/** 取请求类节点的请求配置（不同协议挂在各自字段下） */
+export function requestOf(node: V1FlowNode): V1FlowNode['http'] | undefined {
+  switch (node.type) {
+    case NODE_TYPE.HTTP_REQUEST:
+      return node.http
+    case NODE_TYPE.GRPC_REQUEST:
+      return node.grpc?.request
+    case NODE_TYPE.WS_SESSION:
+      return node.ws?.request
+    case NODE_TYPE.KAFKA_REQUEST:
+      return node.kafka
+    case NODE_TYPE.REDIS_COMMAND:
+      return node.redis
+    default:
+      return undefined
+  }
+}
+
 /** 左侧面板分组结果 */
 export function groupedCatalog(): Array<{ group: PaletteGroup; items: NodeTypeMeta[] }> {
   return GROUP_ORDER.map(group => ({
     group,
-    items: NODE_META_LIST.filter(item => item.group === group && !item.virtual),
+    items: NODE_META_LIST.filter(item => item.group === group),
   })).filter(section => section.items.length > 0)
 }
 
@@ -372,6 +402,8 @@ const ID_PREFIX: Record<string, string> = {
   [NODE_TYPE.HTTP_REQUEST]: 'api',
   [NODE_TYPE.GRPC_REQUEST]: 'grpc',
   [NODE_TYPE.WS_SESSION]: 'ws',
+  [NODE_TYPE.KAFKA_REQUEST]: 'kafka',
+  [NODE_TYPE.REDIS_COMMAND]: 'redis',
   [NODE_TYPE.WAIT]: 'wait',
   [NODE_TYPE.SCRIPT]: 'script',
   [NODE_TYPE.EXTRACT]: 'extract',
@@ -414,15 +446,6 @@ export function createNode(type: V1FlowNodeType, nodes: V1FlowNode[]): V1FlowNod
 
 /** 节点卡片与面板用的一行摘要 */
 export function nodeSummary(node: V1FlowNode): string {
-  const rawType = String(node.type ?? '')
-  if (rawType === VIRTUAL_NODE_TYPE.KAFKA_REQUEST) {
-    const topic = node.http?.url || '未配置 Topic'
-    const key = node.http?.path ? ` · key ${node.http.path}` : ''
-    return `KAFKA ${topic}${key}`
-  }
-  if (rawType === VIRTUAL_NODE_TYPE.REDIS_COMMAND) {
-    return node.http?.url ? `REDIS ${node.http.url}` : '未配置 Redis 命令'
-  }
   switch (node.type) {
     case NODE_TYPE.HTTP_REQUEST: {
       const http = node.http
@@ -446,6 +469,19 @@ export function nodeSummary(node: V1FlowNode): string {
       const url = request.url || request.path || request.host || '未配置地址'
       return request.body ? `${url} · ${request.body.slice(0, 24)}` : url
     }
+    case NODE_TYPE.KAFKA_REQUEST: {
+      const kafka = node.kafka
+      if (!kafka) return '未配置 Kafka 消息'
+      const topic = kafka.topic || '未配置 Topic'
+      const key = kafka.key ? ` · key ${kafka.key}` : ''
+      return `KAFKA ${topic}${key}`
+    }
+    case NODE_TYPE.REDIS_COMMAND: {
+      const redis = node.redis
+      if (!redis) return '未配置 Redis 命令'
+      const parts = [redis.command ?? '', ...(redis.args ?? [])].filter(Boolean)
+      return parts.length > 0 ? `REDIS ${parts.join(' ')}` : '未配置 Redis 命令'
+    }
     case NODE_TYPE.WAIT:
       return node.wait?.duration ? `等待 ${node.wait.duration}` : '等待时长未设置'
     case NODE_TYPE.SCRIPT: {
@@ -462,17 +498,18 @@ export function nodeSummary(node: V1FlowNode): string {
     case NODE_TYPE.EXTRACT: {
       const ex = node.extract
       if (!ex) return '未配置提取器'
+      const kind = (ex.type || 'jsonpath').toLowerCase()
       const expr =
-        ex.type === 'REGEX'
+        kind === 'regex'
           ? ex.regex
-          : ex.type === 'HEADER'
+          : kind === 'header'
             ? ex.header
-            : ex.type === 'EXPRESSION'
+            : kind === 'expression'
               ? ex.expression
-              : ex.type === 'BOUNDARY'
+              : kind === 'boundary'
                 ? `${ex.left_boundary ?? ''}…${ex.right_boundary ?? ''}`
                 : ex.jsonpath
-      return `${ex.name || '变量'} ← ${ex.type || 'JSONPATH'} ${expr || ''}`.trim()
+      return `${ex.name || '变量'} ← ${kind.toUpperCase()} ${expr || ''}`.trim()
     }
     case NODE_TYPE.ASSERT: {
       const count = node.assert?.rules?.length ?? 0

@@ -47,6 +47,10 @@ export interface V1APIStatsData {
    */
   failed?: string;
   /**
+   * 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty buckets only)
+   */
+  latency_histogram?: V1SparseLatencyHistogram;
+  /**
    * 最大耗时（毫秒） | EN Maximum latency (milliseconds)
    */
   max_ms?: number;
@@ -1254,6 +1258,10 @@ export interface V1SlaveStats {
    */
   failed_requests?: string;
   /**
+   * 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
+   */
+  latency_buckets?: Array<string>;
+  /**
    * 最大耗时 | EN maximum latency
    */
   max_latency?: number;
@@ -1309,6 +1317,21 @@ export interface V1SlaveStats {
    * 总请求数 | EN total requests
    */
   total_requests?: string;
+}
+
+/**
+ * SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
+ * [EN] Sparse latency histogram carrying only non-empty buckets; layout matches pkg/statistics.LatencyHistogram
+ */
+export interface V1SparseLatencyHistogram {
+  /**
+   * 对应桶计数 | EN Bucket counts
+   */
+  counts?: Array<string>;
+  /**
+   * 桶下标 | EN Bucket indices
+   */
+  indices?: Array<number>;
 }
 
 /**

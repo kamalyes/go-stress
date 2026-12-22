@@ -14,7 +14,6 @@ import yaml from 'js-yaml'
 import type { V1Flow, V1FlowEdge, V1FlowNode, V1FlowNodeType } from '@/lib/api/business'
 import { V1FlowNodeType as NodeTypeEnum } from '@/lib/api/business'
 import { FlowChain } from '@/pages/cases/scenario/flow-chain'
-import { VIRTUAL_NODE_TYPE } from '@/pages/cases/scenario/node-catalog'
 
 function shortToNodeType(raw: unknown): V1FlowNodeType {
   const key = String(raw ?? '').replace(/^FLOW_NODE_TYPE_/, '').toUpperCase()
@@ -112,13 +111,12 @@ function buildNode(
       ''
     return {
       ...base,
-      type: VIRTUAL_NODE_TYPE.KAFKA_REQUEST as unknown as V1FlowNodeType,
-      http: {
+      type: NodeTypeEnum.FLOW_NODE_TYPE_KAFKA_REQUEST,
+      kafka: {
         ...request,
-        method: 'KAFKA',
-        url: topic,
-        path: key || undefined,
-      } as V1FlowNode['http'],
+        topic,
+        key,
+      } as V1FlowNode['kafka'],
     } as V1FlowNode
   }
 
@@ -134,12 +132,12 @@ function buildNode(
         : []
     return {
       ...base,
-      type: VIRTUAL_NODE_TYPE.REDIS_COMMAND as unknown as V1FlowNodeType,
-      http: {
+      type: NodeTypeEnum.FLOW_NODE_TYPE_REDIS_COMMAND,
+      redis: {
         ...request,
-        method: 'REDIS',
-        url: [command, ...args].filter(Boolean).join(' '),
-      } as V1FlowNode['http'],
+        command,
+        args,
+      } as V1FlowNode['redis'],
     } as V1FlowNode
   }
 

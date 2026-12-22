@@ -26,6 +26,7 @@ import { CronField } from '@/components/cron-field'
 import { DataSourcePicker } from '@/components/datasource-picker'
 import { Drawer } from '@/components/drawer'
 import { FunctionPalette } from '@/components/function-palette'
+import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Field, Panel, PanelHead } from '@/components/ui'
 import { PlanExecutionFields } from '@/pages/plans/plan-execution-fields'
 import { StageCard } from '@/pages/plans/plan-dialog'
@@ -50,6 +51,7 @@ import {
   FormState,
   HeaderRow,
   VariableRow,
+  CustomFunctionRow,
   VerifyRule,
   Extractor,
   ConnectionDraft,
@@ -75,6 +77,7 @@ import {
   buildProcessors,
   checkProcessors,
   checkVariables,
+  checkFunctions,
   buildConfig,
   buildScript,
   parseEnvLines,
@@ -158,6 +161,7 @@ export function CreateTaskPage() {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM)
   const [headers, setHeaders] = useState<HeaderRow[]>([{ key: 'Content-Type', value: 'application/json' }])
   const [variables, setVariables] = useState<VariableRow[]>([])
+  const [customFunctions, setCustomFunctions] = useState<CustomFunctionRow[]>([])
   const [verify, setVerify] = useState<VerifyRule[]>([])
   const [extractors, setExtractors] = useState<Extractor[]>([])
   const [connections, setConnections] = useState<ConnectionDraft[]>([])
@@ -244,9 +248,45 @@ export function CreateTaskPage() {
     return [...names]
   }, [variables, extractors, preProcessors, postProcessors])
 
+  const customFunctionDocs = useMemo<CustomFunctionDoc[]>(
+    () =>
+      customFunctions
+        .filter(row => row.key.trim())
+        .map(row => ({
+          name: row.key.trim(),
+          params: splitList(row.params),
+          template: row.template,
+          description: row.description.trim(),
+        })),
+    [customFunctions],
+  )
+
   const formConfig = useMemo(
-    () => buildConfig(form, headers, verify, extractors, connections, preProcessors, postProcessors, script, variables),
-    [form, headers, verify, extractors, connections, preProcessors, postProcessors, script, variables],
+    () =>
+      buildConfig(
+        form,
+        headers,
+        verify,
+        extractors,
+        connections,
+        preProcessors,
+        postProcessors,
+        script,
+        variables,
+        customFunctions,
+      ),
+    [
+      form,
+      headers,
+      verify,
+      extractors,
+      connections,
+      preProcessors,
+      postProcessors,
+      script,
+      variables,
+      customFunctions,
+    ],
   )
 
   const importFromForm = () => {
@@ -407,6 +447,8 @@ export function CreateTaskPage() {
       }
       const variableProblem = checkVariables(variables)
       if (variableProblem) return { error: variableProblem }
+      const functionProblem = checkFunctions(customFunctions)
+      if (functionProblem) return { error: functionProblem }
       const problem = checkProcessors(connections, [...preProcessors, ...postProcessors])
       if (problem) return { error: problem }
       const scriptProblem = checkScript(script)
@@ -662,11 +704,11 @@ export function CreateTaskPage() {
                   <button
                     type="button"
                     className="btn btn-sm btn-ghost"
-                    onClick={() => navigate('/swagger')}
-                    title="从 Swagger 2.0 / OpenAPI 3 文档按向导选择接口并生成配置"
+                    onClick={() => navigate('/cases?import=swagger')}
+                    title="在用例库统一入口导入 Swagger 2.0 / OpenAPI 3 文档，解析勾选接口后生成用例"
                   >
                     <IconFileImport size={15} stroke={1.7} />
-                    从 Swagger 导入
+                    从 Swagger / OpenAPI 导入
                   </button>
                   <div className="segmented">
                     <button
@@ -874,6 +916,9 @@ export function CreateTaskPage() {
                   setHeaders={setHeaders}
                   variables={variables}
                   setVariables={setVariables}
+                  customFunctions={customFunctions}
+                  setCustomFunctions={setCustomFunctions}
+                  customFunctionDocs={customFunctionDocs}
                   verify={verify}
                   setVerify={setVerify}
                   extractors={extractors}
@@ -1380,7 +1425,12 @@ export function CreateTaskPage() {
         ) : null}
       </Drawer>
 
-      <FunctionPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} variables={variableNames} />
+      <FunctionPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        variables={variableNames}
+        customFunctions={customFunctionDocs}
+      />
       <PressurePresetDialog
         open={presetDialogOpen}
         presets={pressurePresets}

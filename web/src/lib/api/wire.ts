@@ -193,6 +193,15 @@ export const WIRE_SWAGGER_PARAM_LOCATION = makeWireEnum('SWAGGER_PARAM_LOCATION'
   ['BODY', 'body'],
 ])
 
+export const WIRE_POSTMAN_BODY_MODE = makeWireEnum('POSTMAN_BODY_MODE', [
+  ['NONE', 'none'],
+  ['RAW', 'raw'],
+  ['URLENCODED', 'urlencoded'],
+  ['FORM_DATA', 'formdata'],
+  ['GRAPHQL', 'graphql'],
+  ['FILE', 'file'],
+])
+
 export const WIRE_NOTIFY_KIND = makeWireEnum('NOTIFY_KIND', [
   ['DINGTALK', 'dingtalk'],
   ['WECOM', 'wecom'],

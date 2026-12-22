@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconFileCode, IconHistory, IconRefresh, IconTrash, IconUpload, IconX } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { toast } from 'sonner'
-import { api, errorText, type CaseItem, type Folder } from '@/lib/api'
+import { api, errorText, type CaseItem, type Folder, type PostmanAnalysis, type SwaggerAnalysis } from '@/lib/api'
 import { Drawer } from '@/components/drawer'
 import { formatTimeAgo } from '@/lib/format'
 import type { CaseRunOptions } from './case-shared'
@@ -465,6 +465,8 @@ export type SwaggerImportInput = {
   name?: string
   folder_id?: string
   interval_minutes?: number
+  order?: number[]
+  variables?: Record<string, string>
   target?: 'case' | 'definition'
   mode?: 'overwrite' | 'skip'
 }
@@ -501,6 +503,10 @@ export function SwaggerImportDialog({
   const [filter, setFilter] = useState('')
   const [scheduled, setScheduled] = useState(false)
   const [intervalMinutes, setIntervalMinutes] = useState('60')
+  const [analysis, setAnalysis] = useState<SwaggerAnalysis | null>(null)
+  const [order, setOrder] = useState<number[]>([])
+  const [variables, setVariables] = useState<Record<string, string>>({})
+  const [analyzing, setAnalyzing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const isDefinition = purpose === 'definition'
@@ -518,6 +524,10 @@ export function SwaggerImportDialog({
     setFilter('')
     setScheduled(false)
     setIntervalMinutes('60')
+    setAnalysis(null)
+    setOrder([])
+    setVariables({})
+    setAnalyzing(false)
   }, [open])
 
   const pickFile = (picked: File | null) => {
@@ -525,6 +535,61 @@ export function SwaggerImportDialog({
     if (picked && !name) {
       setName(picked.name.replace(/\.(json|ya?ml)$/i, ''))
     }
+    setAnalysis(null)
+    setOrder([])
+  }
+
+  const operations = analysis?.operations ?? []
+  const selectedSet = new Set(order)
+
+  /** 解析文档：拉取接口清单，允许像向导一样勾选并排序要导入的接口 */
+  const analyzeDocument = async () => {
+    setAnalyzing(true)
+    try {
+      let content = source.trim()
+      if (mode === 'file') {
+        if (!file) {
+          toast.error('请先选择文档文件')
+          return
+        }
+        content = await file.text()
+      }
+      if (!content) {
+        toast.error('请填写文档地址或粘贴文档内容')
+        return
+      }
+      const result = await api.analyzeSwagger({ source: content, base_url: baseUrl.trim() || undefined, filter: filter.trim() || undefined })
+      const ops = result.operations ?? []
+      if (ops.length === 0) {
+        toast.error('文档里没有可导入的接口')
+        return
+      }
+      setAnalysis(result)
+      setOrder(ops.map(item => item.index))
+      setVariables(
+        Object.fromEntries(Object.entries(result.variables ?? {}).map(([key, value]) => [key, String(value ?? '')])),
+      )
+      if (!baseUrl.trim() && result.base_url) setBaseUrl(result.base_url)
+      toast.success(`已解析 ${ops.length} 个接口，可勾选并调整导入顺序`)
+    } catch (error) {
+      toast.error('解析文档失败', { description: errorText(error) })
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const toggleOperation = (index: number) => {
+    setOrder(prev => (prev.includes(index) ? prev.filter(item => item !== index) : [...prev, index]))
+  }
+
+  const moveOperation = (position: number, delta: number) => {
+    setOrder(prev => {
+      const target = position + delta
+      if (target < 0 || target >= prev.length) return prev
+      const next = [...prev]
+      ;[next[position], next[target]] = [next[target], next[position]]
+      return next
+    })
   }
 
   const intervalValue = Number(intervalMinutes)
@@ -535,7 +600,7 @@ export function SwaggerImportDialog({
       open={open}
       width={760}
       title={isDefinition ? '导入 Swagger / OpenAPI 接口定义' : '导入 Swagger / OpenAPI 用例'}
-      subtitle="按文档名称与 Swagger 标签自动创建并合并目录"
+      subtitle="解析接口清单、勾选并排序后生成用例/定义；也支持不解析直接全量导入"
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
@@ -545,7 +610,7 @@ export function SwaggerImportDialog({
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            disabled={!ready || pending}
+            disabled={!ready || pending || (analysis ? order.length === 0 : false)}
             onClick={() =>
               onSubmit({
                 file: mode === 'file' ? (file ?? undefined) : undefined,
@@ -558,6 +623,8 @@ export function SwaggerImportDialog({
                   !isDefinition && mode === 'url' && scheduled && intervalValue >= 5
                     ? intervalValue
                     : undefined,
+                order: analysis ? order : undefined,
+                variables: analysis ? variables : undefined,
                 target: purpose,
                 mode: isDefinition ? defMode : undefined,
               })
@@ -715,7 +782,119 @@ export function SwaggerImportDialog({
               />
             </label>
           </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!ready || analyzing}
+              onClick={() => void analyzeDocument()}
+            >
+              {analyzing ? '解析中…' : analysis ? '重新解析接口' : '解析并选择接口（可选）'}
+            </button>
+            <span className="hint">
+              {analysis
+                ? `已解析 ${operations.length} 个接口，已选 ${order.length} 个；不选则按下方设置全量导入`
+                : '不解析则直接按文档全部接口导入；解析后可勾选接口、调整顺序与变量默认值'}
+            </span>
+          </div>
         </section>
+
+        {analysis ? (
+          <section className="swagger-dialog-section">
+            <div className="swagger-dialog-section-head">
+              <span className="swagger-dialog-section-title">
+                接口选择（{order.length}/{operations.length}）
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => setOrder(operations.map(item => item.index))}
+                >
+                  全选
+                </button>
+                <button type="button" className="btn btn-xs" onClick={() => setOrder([])}>
+                  清空
+                </button>
+              </div>
+            </div>
+            <ol className="flex max-h-56 flex-col gap-1 overflow-auto">
+              {order.map((index, position) => {
+                const operation = operations.find(item => item.index === index)
+                if (!operation) return null
+                return (
+                  <li key={index} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={() => toggleOperation(index)}
+                    />
+                    <span className="mono shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                      {operation.method}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" title={operation.path}>
+                      {operation.path}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-ghost"
+                      disabled={position === 0}
+                      onClick={() => moveOperation(position, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-ghost"
+                      disabled={position === order.length - 1}
+                      onClick={() => moveOperation(position, 1)}
+                    >
+                      ↓
+                    </button>
+                  </li>
+                )
+              })}
+              {operations
+                .filter(item => !selectedSet.has(item.index))
+                .map(operation => (
+                  <li
+                    key={operation.index}
+                    className="flex items-center gap-2 rounded-md border border-dashed border-border px-2 py-1 text-xs text-subtle"
+                  >
+                    <input type="checkbox" checked={false} onChange={() => toggleOperation(operation.index)} />
+                    <span className="mono shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                      {operation.method}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" title={operation.path}>
+                      {operation.path}
+                    </span>
+                  </li>
+                ))}
+            </ol>
+            {Object.keys(variables).length > 0 ? (
+              <div className="mt-3 flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-foreground">变量默认值</span>
+                <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-auto">
+                  {Object.entries(variables).map(([key, value]) => (
+                    <label key={key} className="flex items-center gap-1.5 text-xs">
+                      <span className="mono w-28 shrink-0 truncate" title={key}>
+                        {key}
+                      </span>
+                      <input
+                        className="input h-8"
+                        value={value}
+                        placeholder="变量值"
+                        onChange={event =>
+                          setVariables(prev => ({ ...prev, [key]: event.target.value }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {isDefinition ? (
           <section className="swagger-dialog-section">
@@ -784,6 +963,476 @@ export function SwaggerImportDialog({
                   分钟同步一次（最小 5 分钟）
                 </label>
               ) : null}
+            </div>
+          </section>
+        ) : null}
+      </div>
+    </Drawer>
+  )
+}
+
+export type PostmanImportInput = {
+  file?: File
+  source?: string
+  base_url?: string
+  filter?: string
+  name?: string
+  folder_id?: string
+  order?: number[]
+  variables?: Record<string, string>
+  target?: 'case' | 'definition'
+  mode?: 'overwrite' | 'skip'
+}
+
+/**
+ * Postman Collection 导入弹窗
+ *
+ * 与 Swagger 导入保持同一套交互：文件 / 地址两种来源，用例与接口定义复用同一个组件，
+ * 只是把「文档」文案换成「Collection」，并按 Postman 文件夹自动归类。
+ */
+export function PostmanImportDialog({
+  open,
+  purpose,
+  folders,
+  pending,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean
+  purpose: 'case' | 'definition'
+  folders: Folder[]
+  pending: boolean
+  onClose: () => void
+  onSubmit: (input: PostmanImportInput) => void
+}) {
+  const [mode, setMode] = useState<'file' | 'url'>('file')
+  const [defMode, setDefMode] = useState<'overwrite' | 'skip'>('overwrite')
+  const [file, setFile] = useState<File | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [source, setSource] = useState('')
+  const [name, setName] = useState('')
+  const [folderId, setFolderId] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [filter, setFilter] = useState('')
+  const [analysis, setAnalysis] = useState<PostmanAnalysis | null>(null)
+  const [order, setOrder] = useState<number[]>([])
+  const [variables, setVariables] = useState<Record<string, string>>({})
+  const [analyzing, setAnalyzing] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const isDefinition = purpose === 'definition'
+  const requests = analysis?.requests ?? []
+  const selectedSet = new Set(order)
+
+  useEffect(() => {
+    if (!open) return
+    setMode('file')
+    setDefMode('overwrite')
+    setFile(null)
+    setDragging(false)
+    setSource('')
+    setName('')
+    setFolderId('')
+    setBaseUrl('')
+    setFilter('')
+    setAnalysis(null)
+    setOrder([])
+    setVariables({})
+    setAnalyzing(false)
+  }, [open])
+
+  const pickFile = (picked: File | null) => {
+    setFile(picked)
+    if (picked && !name) {
+      setName(picked.name.replace(/\.(json)$/i, ''))
+    }
+    setAnalysis(null)
+    setOrder([])
+  }
+
+  const analyzeCollection = async () => {
+    setAnalyzing(true)
+    try {
+      let content = source.trim()
+      if (mode === 'file') {
+        if (!file) {
+          toast.error('请先选择 Collection 文件')
+          return
+        }
+        content = await file.text()
+      }
+      if (!content) {
+        toast.error('请填写集合地址或粘贴 Collection 内容')
+        return
+      }
+      const result = await api.analyzePostman({
+        source: content,
+        base_url: baseUrl.trim() || undefined,
+        filter: filter.trim() || undefined,
+      })
+      const list = result.requests ?? []
+      if (list.length === 0) {
+        toast.error('集合里没有可导入的请求')
+        return
+      }
+      setAnalysis(result)
+      setOrder(list.map(item => item.index ?? 0))
+      setVariables(
+        Object.fromEntries(Object.entries(result.variables ?? {}).map(([key, value]) => [key, String(value ?? '')])),
+      )
+      if (!baseUrl.trim() && result.base_url) setBaseUrl(result.base_url)
+      toast.success(`已解析 ${list.length} 个请求，可勾选并调整导入顺序`)
+    } catch (error) {
+      toast.error('解析 Collection 失败', { description: errorText(error) })
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const toggleRequest = (index: number) => {
+    setOrder(prev => (prev.includes(index) ? prev.filter(item => item !== index) : [...prev, index]))
+  }
+
+  const moveRequest = (position: number, delta: number) => {
+    setOrder(prev => {
+      const target = position + delta
+      if (target < 0 || target >= prev.length) return prev
+      const next = [...prev]
+      ;[next[position], next[target]] = [next[target], next[position]]
+      return next
+    })
+  }
+
+  const ready = mode === 'file' ? Boolean(file) : Boolean(source.trim())
+
+  return (
+    <Drawer
+      open={open}
+      width={760}
+      title={isDefinition ? '导入 Postman Collection 接口定义' : '导入 Postman Collection 用例'}
+      subtitle="解析请求清单、勾选并排序后导入；按集合文件夹路径自动创建并合并目录"
+      onClose={onClose}
+      footer={
+        <div className="ml-auto flex gap-2">
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={!ready || pending || (analysis ? order.length === 0 : false)}
+            onClick={() =>
+              onSubmit({
+                file: mode === 'file' ? (file ?? undefined) : undefined,
+                source: mode === 'url' ? source.trim() : undefined,
+                base_url: baseUrl.trim() || undefined,
+                filter: filter.trim() || undefined,
+                name: name.trim() || undefined,
+                folder_id: folderId || undefined,
+                order: analysis ? order : undefined,
+                variables: analysis ? variables : undefined,
+                target: purpose,
+                mode: isDefinition ? defMode : undefined,
+              })
+            }
+          >
+            {pending ? '导入中…' : isDefinition ? '开始导入定义' : '开始导入用例'}
+          </button>
+        </div>
+      }
+    >
+      <div className="swagger-dialog">
+        <p className="swagger-dialog-lead">
+          {isDefinition
+            ? '每个 Postman 请求生成一条接口定义；按集合文件夹路径自动创建并合并目录，同名定义按下方策略更新或跳过。'
+            : '每个 Postman 请求生成一个接口并按集合顺序组成一份用例；未选目录时会按集合名称自动创建并合并目录。'}
+        </p>
+
+        <section className="swagger-dialog-section">
+          <div className="swagger-dialog-section-head">
+            <span className="swagger-dialog-section-title">集合来源</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={clsx(mode === 'file' && 'is-active')}
+                onClick={() => setMode('file')}
+              >
+                上传文件
+              </button>
+              <button
+                type="button"
+                className={clsx(mode === 'url' && 'is-active')}
+                onClick={() => setMode('url')}
+              >
+                集合地址
+              </button>
+            </div>
+          </div>
+
+          {mode === 'file' ? (
+            <>
+              <input
+                ref={inputRef}
+                type="file"
+                accept=".json"
+                className="hidden"
+                onChange={event => pickFile(event.target.files?.[0] ?? null)}
+              />
+              {file ? (
+                <div className="swagger-file-chip">
+                  <span className="swagger-file-chip-icon">
+                    <IconFileCode size={18} stroke={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-medium text-foreground">{file.name}</span>
+                    <span className="block text-[11px] text-subtle">
+                      {(file.size / 1024).toFixed(1)} KB · 点击右侧更换
+                    </span>
+                  </span>
+                  <button type="button" className="btn btn-xs" onClick={() => inputRef.current?.click()}>
+                    更换
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-ghost"
+                    title="移除文件"
+                    onClick={() => pickFile(null)}
+                  >
+                    <IconX size={13} stroke={1.8} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={clsx('swagger-dropzone', dragging && 'is-dragging')}
+                  onClick={() => inputRef.current?.click()}
+                  onDragOver={event => {
+                    event.preventDefault()
+                    setDragging(true)
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={event => {
+                    event.preventDefault()
+                    setDragging(false)
+                    pickFile(event.dataTransfer.files?.[0] ?? null)
+                  }}
+                >
+                  <span className="swagger-dropzone-icon">
+                    <IconUpload size={20} stroke={1.7} />
+                  </span>
+                  <span className="text-xs font-medium text-foreground">点击选择，或将 Collection 拖到此处</span>
+                  <span className="text-[11px] text-subtle">支持 Postman Collection v2.0 / v2.1 的 JSON 文件</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <textarea
+                className="input min-h-[108px] font-mono text-[11px]"
+                value={source}
+                onChange={event => setSource(event.target.value)}
+                placeholder={'https://api.example.com/postman_collection.json\n也可以直接粘贴 Postman Collection 的 JSON 原文'}
+              />
+              <span className="text-[11px] text-subtle">填写集合 URL 或粘贴原文；内网地址需要 Master 能访问</span>
+            </div>
+          )}
+        </section>
+
+        <section className="swagger-dialog-section">
+          <div className="swagger-dialog-section-head">
+            <span className="swagger-dialog-section-title">基础设置</span>
+          </div>
+          <div className="swagger-field-grid">
+            <label className="swagger-field">
+              <span>{isDefinition ? '名称（可选）' : '用例名称（可选）'}</span>
+              <input
+                className="input h-9"
+                value={name}
+                onChange={event => setName(event.target.value)}
+                placeholder="默认取集合名称"
+              />
+            </label>
+            <label className="swagger-field">
+              <span>{isDefinition ? '导入目录（可选）' : '归属目录'}</span>
+              <Select
+                className="input h-9"
+                value={folderId}
+                onChange={event => setFolderId(event.target.value)}
+              >
+                <option value="">
+                  {isDefinition ? '根目录（自动创建集合/文件夹目录）' : '自动创建集合目录'}
+                </option>
+                {folders.map(folder => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.path || folder.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="swagger-field">
+              <span>基础地址（可选）</span>
+              <input
+                className="input h-9"
+                value={baseUrl}
+                onChange={event => setBaseUrl(event.target.value)}
+                placeholder="覆盖集合变量 baseUrl"
+              />
+            </label>
+            <label className="swagger-field">
+              <span>请求过滤（可选）</span>
+              <input
+                className="input h-9"
+                value={filter}
+                onChange={event => setFilter(event.target.value)}
+                placeholder="只导入包含该关键字的请求"
+              />
+            </label>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!ready || analyzing}
+              onClick={() => void analyzeCollection()}
+            >
+              {analyzing ? '解析中…' : analysis ? '重新解析请求' : '解析并选择请求（可选）'}
+            </button>
+            <span className="hint">
+              {analysis
+                ? `已解析 ${requests.length} 个请求，已选 ${order.length} 个；不选则按下方设置全量导入`
+                : '不解析则直接按集合全部请求导入；解析后可勾选请求、调整顺序与变量默认值'}
+            </span>
+          </div>
+        </section>
+
+        {analysis ? (
+          <section className="swagger-dialog-section">
+            <div className="swagger-dialog-section-head">
+              <span className="swagger-dialog-section-title">
+                请求选择（{order.length}/{requests.length}）
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => setOrder(requests.map(item => item.index ?? 0))}
+                >
+                  全选
+                </button>
+                <button type="button" className="btn btn-xs" onClick={() => setOrder([])}>
+                  清空
+                </button>
+              </div>
+            </div>
+            <ol className="flex max-h-56 flex-col gap-1 overflow-auto">
+              {order.map((index, position) => {
+                const request = requests.find(item => item.index === index)
+                if (!request) return null
+                return (
+                  <li key={index} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                    <input type="checkbox" checked onChange={() => toggleRequest(index)} />
+                    <span className="mono shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                      {request.method}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" title={request.path || request.url}>
+                      {request.name || request.path || request.url}
+                    </span>
+                    {request.folder ? (
+                      <span className="shrink-0 text-[11px] text-subtle">{request.folder}</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-ghost"
+                      disabled={position === 0}
+                      onClick={() => moveRequest(position, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-ghost"
+                      disabled={position === order.length - 1}
+                      onClick={() => moveRequest(position, 1)}
+                    >
+                      ↓
+                    </button>
+                  </li>
+                )
+              })}
+              {requests
+                .filter(item => !selectedSet.has(item.index ?? 0))
+                .map(request => (
+                  <li
+                    key={request.index}
+                    className="flex items-center gap-2 rounded-md border border-dashed border-border px-2 py-1 text-xs text-subtle"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={() => toggleRequest(request.index ?? 0)}
+                    />
+                    <span className="mono shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                      {request.method}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" title={request.path || request.url}>
+                      {request.name || request.path || request.url}
+                    </span>
+                  </li>
+                ))}
+            </ol>
+            {Object.keys(variables).length > 0 ? (
+              <div className="mt-3 flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-foreground">变量默认值</span>
+                <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-auto">
+                  {Object.entries(variables).map(([key, value]) => (
+                    <label key={key} className="flex items-center gap-1.5 text-xs">
+                      <span className="mono w-28 shrink-0 truncate" title={key}>
+                        {key}
+                      </span>
+                      <input
+                        className="input h-8"
+                        value={value}
+                        placeholder="变量值"
+                        onChange={event =>
+                          setVariables(prev => ({ ...prev, [key]: event.target.value }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {isDefinition ? (
+          <section className="swagger-dialog-section">
+            <div className="swagger-dialog-section-head">
+              <span className="swagger-dialog-section-title">同名定义处理</span>
+            </div>
+            <div className="swagger-choice-grid">
+              {[
+                {
+                  value: 'overwrite' as const,
+                  title: '覆盖已有定义',
+                  description: '同名定义版本号 +1，引用旧版本的用例会提示同步更新',
+                },
+                {
+                  value: 'skip' as const,
+                  title: '跳过已存在',
+                  description: '只新增集合里新增的请求，不改动已有定义',
+                },
+              ].map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={clsx('swagger-choice', defMode === option.value && 'is-active')}
+                  onClick={() => setDefMode(option.value)}
+                >
+                  <span className="swagger-choice-title">{option.title}</span>
+                  <span className="swagger-choice-desc">{option.description}</span>
+                </button>
+              ))}
             </div>
           </section>
         ) : null}

@@ -5,10 +5,11 @@ import {
   type V1HarAnalyzeResponse,
   type V1HarVariableChoice,
   type V1JmeterImportResponse,
+  type V1PostmanAnalysis,
   type V1SwaggerAnalysis,
 } from './business'
 import type * as T from './types'
-import { textToBase64 } from './transport'
+import { request, textToBase64 } from './transport'
 import {
   fromWire,
   toWire,
@@ -16,8 +17,27 @@ import {
   WIRE_HAR_LOCATION,
   WIRE_HAR_VALUE_SOURCE,
   WIRE_JMX_DROP_SEVERITY,
+  WIRE_POSTMAN_BODY_MODE,
   WIRE_SWAGGER_PARAM_LOCATION,
 } from './wire'
+
+export interface FunctionDebugInput {
+  lang?: string
+  template?: string
+  code?: string
+  params?: string[]
+  args?: Record<string, string>
+  timeout?: string
+  command?: string[]
+  variables?: Record<string, string>
+}
+
+export interface FunctionDebugResult {
+  ok: boolean
+  output: string
+  error?: string
+  elapsed_ms: number
+}
 
 function harFromWire(res: V1HarAnalyzeResponse): T.HARAnalysis {
   return {
@@ -80,6 +100,13 @@ export const importApi = {
   grpcProbe: (input: V1GrpcProbeRequest) =>
     importService.grpcProbe({ body: input }) as Promise<T.GRPCProbeResult>,
 
+  /** 试跑一个自定义函数（模板或脚本），不落库 */
+  debugFunction: (input: FunctionDebugInput) =>
+    request<FunctionDebugResult>('/api/v1/functions/debug', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
   analyzeSwagger: (input: { source: string; base_url?: string; filter?: string }) =>
     importService.swaggerAnalyze({ body: input }).then(
       (res: V1SwaggerAnalysis) =>
@@ -97,6 +124,38 @@ export const importApi = {
 
   buildSwagger: (input: T.SwaggerBuildInput) =>
     importService.swaggerBuild({ body: input }) as Promise<T.SwaggerBuildResult>,
+
+  analyzePostman: (input: { source: string; base_url?: string; filter?: string }) =>
+    importService.postmanAnalyze({ body: input }).then(
+      (res: V1PostmanAnalysis) =>
+        ({
+          ...res,
+          requests: res.requests?.map(request => ({
+            ...request,
+            body_mode: fromWire(WIRE_POSTMAN_BODY_MODE, request.body_mode) ?? request.body_mode,
+            headers: request.headers?.map(param => ({
+              ...param,
+              in: fromWire(WIRE_SWAGGER_PARAM_LOCATION, param.in) ?? param.in,
+            })),
+            query: request.query?.map(param => ({
+              ...param,
+              in: fromWire(WIRE_SWAGGER_PARAM_LOCATION, param.in) ?? param.in,
+            })),
+          })),
+        }) as T.PostmanAnalysis,
+    ),
+
+  buildPostman: (input: T.PostmanBuildInput) =>
+    importService.postmanBuild({ body: input }) as Promise<T.PostmanBuildResult>,
+
+  importPostman: (input: { source: string; base_url?: string; filter?: string }) =>
+    importService.postmanImport({ body: input }) as Promise<T.PostmanBuildResult>,
+
+  exportPostman: (input: T.ExportSpecInput) =>
+    importService.exportPostman({ body: input }) as Promise<T.ExportSpecResult>,
+
+  exportOpenAPI: (input: T.ExportSpecInput) =>
+    importService.exportOpenAPI({ body: input }) as Promise<T.ExportSpecResult>,
 }
 
 export type {
@@ -120,4 +179,13 @@ export type {
   SwaggerParamInfo,
   SwaggerBuildInput,
   SwaggerBuildResult,
+  PostmanAnalysis,
+  PostmanRequestInfo,
+  PostmanParamInfo,
+  PostmanBodyMode,
+  PostmanBuildInput,
+  PostmanBuildResult,
+  PostmanImportResult,
+  ExportSpecInput,
+  ExportSpecResult,
 } from './types'

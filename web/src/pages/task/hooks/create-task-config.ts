@@ -1,6 +1,7 @@
 import yaml from 'js-yaml'
 import type { DataSource, GRPCProbeResult } from '@/lib/api'
 import { Field, Panel, PanelHead } from '@/components/ui'
+import { getFunctionCatalog, templateFunctions } from '@/lib/template-functions'
 
 export type Mode = 'form' | 'config'
 export type VerifyType = 'STATUS_CODE' | 'JSONPATH' | 'CONTAINS'
@@ -75,6 +76,21 @@ export interface HeaderRow {
 export interface VariableRow {
   key: string
   value: string
+}
+
+/** 自定义函数草稿：支持模板表达式与 js/lua/go/python/exec 脚本，模板里直接 {{函数名 参数...}} 调用 */
+export interface CustomFunctionRow {
+  key: string
+  /** template | js | lua | go | python | exec */
+  lang: string
+  params: string
+  /** lang=template 时使用 */
+  template: string
+  /** lang 为脚本语言时使用，返回值写入 vars.__result */
+  code: string
+  /** lang=exec 时的启动命令（逗号分隔） */
+  command: string
+  description: string
 }
 
 export interface VerifyRule {
@@ -233,6 +249,15 @@ headers:
 # 变量与函数：{{.token}} 引用变量，{{randomInt 1 100}} 调用函数
 # variables:
 #   tenant: demo
+
+# 自定义函数：定义后模板里直接 {{函数名 参数...}} 调用，函数体用 {{.参数名}} 引用参数
+# functions:
+#   sign:
+#     params: [secret, data]
+#     template: '{{hmacSHA256Base64 .secret .data}}'
+#     description: 生成 HMAC-SHA256 签名
+#   requestId:
+#     template: '{{randomUUID}}'
 
 # 数据源连接：前后置处理器按名字引用，密码支持 \${ENV}
 # connections:
@@ -428,6 +453,86 @@ export function checkVariables(variables: VariableRow[]): string | null {
   return null
 }
 
+/** 自定义函数支持的语言 */
+export const CUSTOM_FUNCTION_LANGS = [
+  { value: 'template', label: '模板表达式（内置函数组合）' },
+  { value: 'js', label: 'JavaScript（goja）' },
+  { value: 'lua', label: 'Lua（gopher-lua）' },
+  { value: 'go', label: 'Go（yaegi）' },
+  { value: 'python', label: 'Python（python3 子进程）' },
+  { value: 'exec', label: '外部命令（exec）' },
+] as const
+
+const CUSTOM_FUNCTION_LANG_VALUES = new Set<string>(CUSTOM_FUNCTION_LANGS.map(item => item.value))
+
+/** 自定义函数校验：名字合法、不与内置函数重名、参数合法且不重复、函数体非空 */
+export function checkFunctions(functions: CustomFunctionRow[]): string | null {
+  const builtin = new Set(templateFunctions(getFunctionCatalog()).map(item => item.name))
+  const seen = new Set<string>()
+  const reservedParams = new Set(['Env', 'Variables', 'Seq', 'Time', '__result'])
+  for (const row of functions) {
+    const name = row.key.trim()
+    if (!name) continue
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      return `函数名「${name}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+    }
+    if (builtin.has(name)) return `函数名「${name}」与内置函数重名，请换一个名字`
+    if (seen.has(name)) return `函数名「${name}」重复`
+    seen.add(name)
+    const lang = (row.lang || 'template').trim()
+    if (!CUSTOM_FUNCTION_LANG_VALUES.has(lang)) {
+      return `自定义函数「${name}」的语言「${lang}」不支持`
+    }
+    if (lang === 'template') {
+      if (!row.template.trim()) return `自定义函数「${name}」缺少函数体模板`
+    } else {
+      if (!row.code.trim()) return `自定义函数「${name}」缺少脚本代码`
+      if (lang === 'exec' && splitList(row.command).length === 0) {
+        return `自定义函数「${name}」使用 exec 语言时必须填写启动命令`
+      }
+    }
+    const params = splitList(row.params)
+    const seenParams = new Set<string>()
+    for (const param of params) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param)) {
+        return `自定义函数「${name}」的参数名「${param}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+      }
+      if (reservedParams.has(param)) {
+        return `自定义函数「${name}」的参数名「${param}」是系统保留字段，请换一个名字`
+      }
+      if (seenParams.has(param)) return `自定义函数「${name}」的参数「${param}」重复`
+      seenParams.add(param)
+    }
+  }
+  return null
+}
+
+/** 自定义函数草稿转成后端 functions 段 */
+export function buildFunctions(functions: CustomFunctionRow[]): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const row of functions) {
+    const name = row.key.trim()
+    if (!name) continue
+    const lang = (row.lang || 'template').trim()
+    const item: Record<string, unknown> = {}
+    if (lang !== 'template') item.lang = lang
+    if (lang === 'template') {
+      item.template = row.template
+    } else {
+      item.code = row.code
+      if (lang === 'exec') {
+        const command = splitList(row.command)
+        if (command.length > 0) item.command = command
+      }
+    }
+    const params = splitList(row.params)
+    if (params.length > 0) item.params = params
+    if (row.description.trim()) item.description = row.description.trim()
+    result[name] = item
+  }
+  return result
+}
+
 /** 提交前做一遍与后端同口径的检查，避免来回一趟才发现少填 */
 export function checkProcessors(connections: ConnectionDraft[], processors: ProcessorDraft[]): string | null {
   const names = new Set(connections.map(item => item.name.trim()).filter(Boolean))
@@ -471,6 +576,7 @@ export function buildConfig(
   postProcessors: ProcessorDraft[],
   script: ScriptDraft,
   variables: VariableRow[] = [],
+  functions: CustomFunctionRow[] = [],
 ): Record<string, unknown> {
   const isGRPC = form.protocol === 'grpc'
   const isKafka = form.protocol === 'kafka'
@@ -644,6 +750,10 @@ export function buildConfig(
     variableConfig[name] = row.value
   }
   if (Object.keys(variableConfig).length > 0) config.variables = variableConfig
+
+  // 自定义函数：模板里可直接 {{函数名 参数...}} 调用
+  const functionConfig = buildFunctions(functions)
+  if (Object.keys(functionConfig).length > 0) config.functions = functionConfig
 
   const pre = buildProcessors(preProcessors)
   if (pre.length > 0) config.pre_processors = pre

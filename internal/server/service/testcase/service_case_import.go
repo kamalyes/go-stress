@@ -62,6 +62,20 @@ func (s *Service) ImportCasesSwagger(_ context.Context, req *consolepb.ImportCas
 	return out, nil
 }
 
+// ImportCasesPostman 从 Postman Collection 导入用例或接口定义
+//
+// [EN] Imports a Postman collection as cases or definitions.
+func (s *Service) ImportCasesPostman(_ context.Context, req *consolepb.ImportCasesPostmanRequest) (*consolepb.PostmanImportResponse, error) {
+	if s.store == nil {
+		return nil, bizerr.Unavailable.Err()
+	}
+	out, err := s.store.ImportPostman(req, s.defs())
+	if err != nil {
+		return nil, invalid(err)
+	}
+	return out, nil
+}
+
 // ListSwaggerSchedules 定时导入任务列表
 //
 // [EN] Lists Swagger import schedules.

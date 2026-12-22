@@ -13,13 +13,17 @@ package imports
 import (
 	"github.com/kamalyes/go-logger"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
+	"github.com/kamalyes/go-stress/internal/core/apidef"
+	coretestcase "github.com/kamalyes/go-stress/internal/core/testcase"
 )
 
 // Settings 导入工具箱服务构造参数
 //
 // [EN] Dependencies of the import toolbox service.
 type Settings struct {
-	Logger logger.ILogger
+	Logger  logger.ILogger
+	Cases   *coretestcase.Store
+	ApiDefs *apidef.APIDefStore
 }
 
 // Service 导入工具箱服务实现
@@ -28,7 +32,9 @@ type Settings struct {
 type Service struct {
 	consolepb.UnimplementedImportServiceServer
 
-	logger logger.ILogger
+	logger  logger.ILogger
+	cases   *coretestcase.Store
+	apiDefs *apidef.APIDefStore
 }
 
 // New 创建导入工具箱服务
@@ -39,5 +45,5 @@ func New(settings Settings) *Service {
 	if log == nil {
 		log = logger.NewEmptyLogger()
 	}
-	return &Service{logger: log}
+	return &Service{logger: log, cases: settings.Cases, apiDefs: settings.ApiDefs}
 }

@@ -11,7 +11,7 @@ export type RequestTab =
   | 'assert'
   | 'auth'
   | 'settings'
-export type ResultTab = 'body' | 'headers' | 'request' | 'console' | 'extract' | 'assert'
+export type ResultTab = 'body' | 'headers' | 'cookies' | 'request' | 'console' | 'extract' | 'assert'
 export type Layout = 'vertical' | 'horizontal'
 
 export const REQUEST_TABS: Array<{ value: RequestTab; label: string }> = [
@@ -30,6 +30,7 @@ export const REQUEST_TABS: Array<{ value: RequestTab; label: string }> = [
 export const RESULT_TABS: Array<{ value: ResultTab; label: string }> = [
   { value: 'body', label: '响应体' },
   { value: 'headers', label: '响应头' },
+  { value: 'cookies', label: 'Cookie' },
   { value: 'request', label: '实际请求' },
   { value: 'console', label: '控制台' },
   { value: 'extract', label: '提取' },
@@ -75,6 +76,14 @@ export function restPlaceholders(url: string): string[] {
   return [...names]
 }
 
+/** 编码但保留 {{变量}} 占位符：变量交给服务端渲染，不能先被转义成 %7B%7B */
+function encodePreservingVars(value: string): string {
+  return value
+    .split(/(\{\{[^{}]*\}\})/g)
+    .map(part => (/^\{\{[^{}]*\}\}$/.test(part) ? part : encodeURIComponent(part)))
+    .join('')
+}
+
 /** 把 REST 变量与 Query 参数拼进地址；非法地址原样返回，交给后端报错 */
 export function buildURL(url: string, rest: Record<string, string>, query: KVRow[]): string {
   let next = url.trim()
@@ -85,21 +94,54 @@ export function buildURL(url: string, rest: Record<string, string>, query: KVRow
       .replaceAll(`{{ ${name} }}`, value)
       .replaceAll(`{${name}}`, value)
   }
-  const params = new URLSearchParams()
-  const raw: string[] = []
+  const pairs: string[] = []
   for (const row of query) {
     const key = row.key.trim()
     if (!key) continue
     if (row.encode === false) {
-      raw.push(`${key}=${row.value}`)
+      pairs.push(`${key}=${row.value}`)
     } else {
-      params.append(key, row.value)
+      pairs.push(`${encodePreservingVars(key)}=${encodePreservingVars(row.value)}`)
     }
   }
-  const segments = [params.toString(), ...raw].filter(Boolean)
-  if (segments.length === 0) return next
-  const queryString = segments.join('&')
-  return next.includes('?') ? `${next}&${queryString}` : `${next}?${queryString}`
+  if (pairs.length === 0) return next
+  const queryString = pairs.join('&')
+  const hashAt = next.indexOf('#')
+  const hash = hashAt >= 0 ? next.slice(hashAt) : ''
+  const base = hashAt >= 0 ? next.slice(0, hashAt) : next
+  return base.includes('?') ? `${base}&${queryString}${hash}` : `${base}?${queryString}${hash}`
+}
+
+/** 把地址拆成基础地址与 Query 表格行：Postman / Apifox 的习惯，粘贴带参地址自动落到 Query 页签 */
+export function splitUrlQuery(raw: string): { base: string; rows: KVRow[] } {
+  const text = raw.trim()
+  const hashAt = text.indexOf('#')
+  const withoutHash = hashAt >= 0 ? text.slice(0, hashAt) : text
+  const hash = hashAt >= 0 ? text.slice(hashAt) : ''
+  const queryAt = withoutHash.indexOf('?')
+  if (queryAt < 0) return { base: raw, rows: [] }
+  const base = withoutHash.slice(0, queryAt) + hash
+  const rows: KVRow[] = []
+  for (const part of withoutHash.slice(queryAt + 1).split('&')) {
+    if (!part) continue
+    const eq = part.indexOf('=')
+    const rawKey = eq >= 0 ? part.slice(0, eq) : part
+    const rawValue = eq >= 0 ? part.slice(eq + 1) : ''
+    let key = rawKey
+    let value = rawValue
+    try {
+      key = decodeURIComponent(rawKey.replace(/\+/g, ' '))
+    } catch {
+      /* 保留原样 */
+    }
+    try {
+      value = decodeURIComponent(rawValue.replace(/\+/g, ' '))
+    } catch {
+      /* 保留原样 */
+    }
+    rows.push({ key, value, encode: true })
+  }
+  return { base, rows }
 }
 
 /** 表单行拼成请求体文本：urlencoded 拼接后可直接发送 */
@@ -246,6 +288,170 @@ export function basicHeader(user: string, pass: string): string {
     return `Basic ${btoa(raw)}`
   } catch {
     return `Basic ${btoa(unescape(encodeURIComponent(raw)))}`
+  }
+}
+
+/** 响应 Cookie：解析 Set-Cookie 原始头 */
+export interface ParsedCookie {
+  name: string
+  value: string
+  attributes: string
+}
+
+export function parseSetCookies(list?: string[] | null): ParsedCookie[] {
+  const out: ParsedCookie[] = []
+  for (const raw of list ?? []) {
+    const parts = raw
+      .split(';')
+      .map(item => item.trim())
+      .filter(Boolean)
+    if (parts.length === 0) continue
+    const eq = parts[0].indexOf('=')
+    if (eq <= 0) continue
+    out.push({
+      name: parts[0].slice(0, eq).trim(),
+      value: parts[0].slice(eq + 1),
+      attributes: parts.slice(1).join('; '),
+    })
+  }
+  return out
+}
+
+export function cookieHeaderFrom(cookies: ParsedCookie[]): string {
+  return cookies.map(item => `${item.name}=${item.value}`).join('; ')
+}
+
+/** 生成代码片段：对齐 Postman / Apifox 的「生成代码」 */
+export type CodeLang = 'curl' | 'go' | 'python' | 'javascript' | 'java' | 'php'
+
+export const CODE_LANGS: Array<{ value: CodeLang; label: string }> = [
+  { value: 'curl', label: 'cURL' },
+  { value: 'go', label: 'Go' },
+  { value: 'python', label: 'Python' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'java', label: 'Java' },
+  { value: 'php', label: 'PHP' },
+]
+
+export interface CodeRequest {
+  method: string
+  url: string
+  headers: Record<string, string>
+  body?: string
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+function headerLines(headers: Record<string, string>): Array<[string, string]> {
+  return Object.entries(headers).filter(([key]) => key.trim() !== '')
+}
+
+export function generateCode(lang: CodeLang, req: CodeRequest): string {
+  const method = (req.method || 'GET').toUpperCase()
+  const url = req.url || ''
+  const headers = headerLines(req.headers)
+  const body = req.body ?? ''
+  switch (lang) {
+    case 'curl': {
+      const lines = [`curl -X ${method} ${shellQuote(url)}`]
+      for (const [key, value] of headers) {
+        lines.push(`  -H ${shellQuote(`${key}: ${value}`)}`)
+      }
+      if (body) lines.push(`  --data-raw ${shellQuote(body)}`)
+      return lines.join(' \\\n')
+    }
+    case 'go': {
+      const imports = ['"fmt"', '"io"', '"net/http"']
+      if (body) imports.push('"strings"')
+      const bodyExpr = body ? `strings.NewReader(${JSON.stringify(body)})` : 'nil'
+      const headerSets = headers.map(([key, value]) => `\treq.Header.Set(${JSON.stringify(key)}, ${JSON.stringify(value)})`)
+      return [
+        'package main',
+        '',
+        'import (',
+        ...imports.map(item => `\t${item}`),
+        ')',
+        '',
+        'func main() {',
+        `\treq, err := http.NewRequest(${JSON.stringify(method)}, ${JSON.stringify(url)}, ${bodyExpr})`,
+        '\tif err != nil {',
+        '\t\tpanic(err)',
+        '\t}',
+        ...headerSets,
+        '\tresp, err := http.DefaultClient.Do(req)',
+        '\tif err != nil {',
+        '\t\tpanic(err)',
+        '\t}',
+        '\tdefer resp.Body.Close()',
+        '\tdata, _ := io.ReadAll(resp.Body)',
+        '\tfmt.Println(resp.Status)',
+        '\tfmt.Println(string(data))',
+        '}',
+      ].join('\n')
+    }
+    case 'python': {
+      const lines = ['import requests', '', `url = ${JSON.stringify(url)}`, 'headers = {']
+      for (const [key, value] of headers) {
+        lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(value)},`)
+      }
+      lines.push('}')
+      if (body) lines.push(`payload = ${JSON.stringify(body)}`, '', `response = requests.request(${JSON.stringify(method)}, url, headers=headers, data=payload)`)
+      else lines.push('', `response = requests.request(${JSON.stringify(method)}, url, headers=headers)`)
+      lines.push('print(response.status_code)', 'print(response.text)')
+      return lines.join('\n')
+    }
+    case 'javascript': {
+      const lines = [`const response = await fetch(${JSON.stringify(url)}, {`, `  method: ${JSON.stringify(method)},`, '  headers: {']
+      for (const [key, value] of headers) {
+        lines.push(`    ${JSON.stringify(key)}: ${JSON.stringify(value)},`)
+      }
+      lines.push('  },')
+      if (body) lines.push(`  body: ${JSON.stringify(body)},`)
+      lines.push('})', 'console.log(response.status, await response.text())')
+      return lines.join('\n')
+    }
+    case 'java': {
+      const lines = [
+        'OkHttpClient client = new OkHttpClient();',
+        'MediaType mediaType = MediaType.parse("application/json");',
+      ]
+      if (body) {
+        lines.push(`RequestBody body = RequestBody.create(${JSON.stringify(body)}, mediaType);`)
+        lines.push('Request request = new Request.Builder()')
+        lines.push(`    .url(${JSON.stringify(url)})`)
+        lines.push(`    .method(${JSON.stringify(method)}, body)`)
+      } else {
+        lines.push('Request request = new Request.Builder()')
+        lines.push(`    .url(${JSON.stringify(url)})`)
+        lines.push(`    .method(${JSON.stringify(method)}, null)`)
+      }
+      for (const [key, value] of headers) {
+        lines.push(`    .addHeader(${JSON.stringify(key)}, ${JSON.stringify(value)})`)
+      }
+      lines.push('    .build();', 'Response response = client.newCall(request).execute();', 'System.out.println(response.code());', 'System.out.println(response.body().string());')
+      return lines.join('\n')
+    }
+    case 'php': {
+      const lines = [
+        '<?php',
+        '$ch = curl_init();',
+        `curl_setopt($ch, CURLOPT_URL, ${shellQuote(url)});`,
+        'curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);',
+        `curl_setopt($ch, CURLOPT_CUSTOMREQUEST, ${shellQuote(method)});`,
+      ]
+      if (headers.length > 0) {
+        lines.push('curl_setopt($ch, CURLOPT_HTTPHEADER, [')
+        for (const [key, value] of headers) {
+          lines.push(`    ${shellQuote(`${key}: ${value}`)},`)
+        }
+        lines.push(']);')
+      }
+      if (body) lines.push(`curl_setopt($ch, CURLOPT_POSTFIELDS, ${shellQuote(body)});`)
+      lines.push('$response = curl_exec($ch);', 'echo curl_getinfo($ch, CURLINFO_HTTP_CODE), "\\n", $response;', 'curl_close($ch);')
+      return lines.join('\n')
+    }
   }
 }
 

@@ -31,6 +31,7 @@ import {
   ProcessorsEditor,
   RecordEditor,
   ScriptFields,
+  StringListEditor,
   ThinkTimeEditor,
   VariablesEditor,
   VerifyEditor,
@@ -60,13 +61,15 @@ function collectVariableNames(flow: V1Flow): string[] {
     if (variable?.name) names.add(variable.name)
   }
   for (const node of flow.nodes ?? []) {
-    for (const extractor of node?.http?.extractors ?? []) {
-      if (extractor?.name) names.add(extractor.name)
+    for (const request of [node?.http, node?.grpc?.request, node?.ws?.request, node?.kafka, node?.redis]) {
+      for (const extractor of request?.extractors ?? []) {
+        if (extractor?.name) names.add(extractor.name)
+      }
+      for (const processor of [...(request?.pre_processors ?? []), ...(request?.post_processors ?? [])]) {
+        if (processor?.output) names.add(processor.output)
+      }
     }
     if (node?.extract?.name) names.add(node.extract.name)
-    for (const processor of [...(node?.http?.pre_processors ?? []), ...(node?.http?.post_processors ?? [])]) {
-      if (processor?.output) names.add(processor.output)
-    }
   }
   return [...names]
 }
@@ -528,6 +531,162 @@ function NodeInspector({
           </>
         )
       }
+      case NODE_TYPE.KAFKA_REQUEST: {
+        const kafka: V1FlowRequestConfig = node.kafka ?? {}
+        const patchKafka = (part: Partial<V1FlowRequestConfig>) =>
+          Patch({ kafka: { ...kafka, ...part } })
+        return (
+          <>
+            <EditorSection title="Kafka 消息" hint="topic / key 留空时沿用全局 kafka.topic / kafka.key">
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Topic">
+                  <TemplateInput
+                    value={kafka.topic ?? ''}
+                    onChange={next => patchKafka({ topic: next })}
+                    placeholder="stream.facts.direct"
+                    variables={variables}
+                    mono
+                  />
+                </Field>
+                <Field label="分区键">
+                  <TemplateInput
+                    value={kafka.key ?? ''}
+                    onChange={next => patchKafka({ key: next })}
+                    placeholder="acct-{{randomInt 1 100}}"
+                    variables={variables}
+                    mono
+                  />
+                </Field>
+              </div>
+              <Field label="消息体（消息值）">
+                <TemplateTextarea
+                  value={kafka.body ?? ''}
+                  onChange={next => patchKafka({ body: next })}
+                  placeholder='{"id":"{{randomUUID}}"}'
+                  variables={variables}
+                  rows={4}
+                  mono
+                />
+              </Field>
+              <Field label="消息头">
+                <RecordEditor
+                  value={kafka.headers}
+                  onChange={headers => patchKafka({ headers })}
+                  keyPlaceholder="Header 名"
+                  valuePlaceholder="值，支持 {{.token}}"
+                  emptyHint="无消息头"
+                />
+              </Field>
+              <div className="grid grid-cols-3 gap-2">
+                <Field label="权重">
+                  <input
+                    className="input h-8"
+                    type="number"
+                    min={0}
+                    value={kafka.weight ?? 0}
+                    onChange={event => patchKafka({ weight: Number(event.target.value) || 0 })}
+                  />
+                </Field>
+                <Field label="重复次数">
+                  <input
+                    className="input h-8"
+                    type="number"
+                    min={0}
+                    value={kafka.repeat ?? 0}
+                    onChange={event => patchKafka({ repeat: Number(event.target.value) || 0 })}
+                  />
+                </Field>
+                <Field label="仅一次">
+                  <label className="flex h-8 items-center gap-2 text-xs text-muted-fg">
+                    <input
+                      type="checkbox"
+                      className="size-3.5 accent-[var(--primary)]"
+                      checked={kafka.once ?? false}
+                      onChange={event => patchKafka({ once: event.target.checked })}
+                    />
+                    每 VU 只跑一次
+                  </label>
+                </Field>
+              </div>
+            </EditorSection>
+            <EditorSection title="断言与提取器">
+              <ExtractorsEditor
+                extractors={kafka.extractors}
+                onChange={extractors => patchKafka({ extractors })}
+                variables={variables}
+              />
+              <VerifyEditor rules={kafka.verify} onChange={verify => patchKafka({ verify })} />
+            </EditorSection>
+          </>
+        )
+      }
+      case NODE_TYPE.REDIS_COMMAND: {
+        const redis: V1FlowRequestConfig = node.redis ?? {}
+        const patchRedis = (part: Partial<V1FlowRequestConfig>) =>
+          Patch({ redis: { ...redis, ...part } })
+        return (
+          <>
+            <EditorSection title="Redis 命令" hint="command 留空时沿用全局 command；args 逐项渲染，参数内空格不会被拆开">
+              <Field label="命令" required>
+                <TemplateInput
+                  value={redis.command ?? ''}
+                  onChange={next => patchRedis({ command: next })}
+                  placeholder="SET session:{{randomInt 1 1000}} value EX 60"
+                  variables={variables}
+                  mono
+                />
+              </Field>
+              <Field label="追加参数">
+                <StringListEditor
+                  items={redis.args}
+                  onChange={args => patchRedis({ args })}
+                  placeholder="参数值，支持 {{.变量}}"
+                  addLabel="添加参数"
+                />
+              </Field>
+              <div className="grid grid-cols-3 gap-2">
+                <Field label="权重">
+                  <input
+                    className="input h-8"
+                    type="number"
+                    min={0}
+                    value={redis.weight ?? 0}
+                    onChange={event => patchRedis({ weight: Number(event.target.value) || 0 })}
+                  />
+                </Field>
+                <Field label="重复次数">
+                  <input
+                    className="input h-8"
+                    type="number"
+                    min={0}
+                    value={redis.repeat ?? 0}
+                    onChange={event => patchRedis({ repeat: Number(event.target.value) || 0 })}
+                  />
+                </Field>
+                <Field label="仅一次">
+                  <label className="flex h-8 items-center gap-2 text-xs text-muted-fg">
+                    <input
+                      type="checkbox"
+                      className="size-3.5 accent-[var(--primary)]"
+                      checked={redis.once ?? false}
+                      onChange={event => patchRedis({ once: event.target.checked })}
+                    />
+                    每 VU 只跑一次
+                  </label>
+                </Field>
+              </div>
+            </EditorSection>
+            <EditorSection title="断言与提取器">
+              <ExtractorsEditor
+                extractors={redis.extractors}
+                onChange={extractors => patchRedis({ extractors })}
+                variables={variables}
+              />
+              <VerifyEditor rules={redis.verify} onChange={verify => patchRedis({ verify })} />
+            </EditorSection>
+          </>
+        )
+      }
       case NODE_TYPE.WAIT:
         return (
           <EditorSection title="等待" hint="编译为上游请求的思考时间；没有上游时落到全局 think_time">
@@ -791,7 +950,7 @@ function NodeInspector({
           hint={
             meta.request && node.type === NODE_TYPE.HTTP_REQUEST
               ? '发一次真实请求验证配置，不产生压测负载'
-              : '只有 HTTP 请求节点支持单步试跑；gRPC / WebSocket 请保存后整份用例试跑'
+              : '只有 HTTP 请求节点支持单步试跑；gRPC / WebSocket / Kafka / Redis 请保存后整份用例试跑'
           }
         >
           {node.type === NODE_TYPE.HTTP_REQUEST ? (

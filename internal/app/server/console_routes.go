@@ -223,6 +223,8 @@ func (hs *consoleServer) registerPageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/metrics", hs.handleMetrics)
 	// 运行时指标 JSON：控制台可观测页读取，与 Prometheus 文本共用同一份注册表
 	mux.HandleFunc("/api/v1/observability/runtime", hs.handleObservabilityRuntime)
+	// 自定义函数在线调试：填参数试跑模板/脚本，返回输出与报错
+	mux.HandleFunc("/api/v1/functions/debug", hs.handleFunctionDebug)
 
 	// 报告产物静态服务：/runs/<run_id>/index.html
 	mux.Handle("/runs/", hs.runFilesHandler())

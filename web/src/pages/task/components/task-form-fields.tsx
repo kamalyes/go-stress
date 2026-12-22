@@ -7,7 +7,9 @@ import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
-import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
+import { CustomFunctionEditor } from '@/components/custom-function-editor'
+import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, CustomFunctionRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
+import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Section, ConnectionEditor, ProcessorEditor, ScriptEditor } from './create-editors'
 export interface TaskFormFieldsProps {
   form: FormState
@@ -17,6 +19,10 @@ export interface TaskFormFieldsProps {
   /** 静态变量（常量）草稿 */
   variables: VariableRow[]
   setVariables: Dispatch<SetStateAction<VariableRow[]>>
+  /** 自定义函数草稿 */
+  customFunctions: CustomFunctionRow[]
+  setCustomFunctions: Dispatch<SetStateAction<CustomFunctionRow[]>>
+  customFunctionDocs: CustomFunctionDoc[]
   verify: VerifyRule[]
   setVerify: Dispatch<SetStateAction<VerifyRule[]>>
   extractors: Extractor[]
@@ -43,6 +49,9 @@ export function TaskFormFields({
   setHeaders,
   variables,
   setVariables,
+  customFunctions,
+  setCustomFunctions,
+  customFunctionDocs,
   verify,
   setVerify,
   extractors,
@@ -205,7 +214,7 @@ export function TaskFormFields({
               <Field label="gRPC 地址" required className="md:col-span-2" hint="host:port，如 127.0.0.1:50051">
                 <TemplateInput
                   value={form.url}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="127.0.0.1:50051"
                   onChange={value => updateForm('url', value)}
                 />
@@ -402,7 +411,7 @@ export function TaskFormFields({
               <Field label="Topic" required hint="apis[].topic 可覆盖">
                 <TemplateInput
                   value={form.kafkaTopic}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="stream.facts.direct"
                   onChange={value => updateForm('kafkaTopic', value)}
                 />
@@ -410,7 +419,7 @@ export function TaskFormFields({
               <Field label="分区键（Key）" hint="同 key 稳定落同一分区；支持 {{.变量}} 与 {{函数}}">
                 <TemplateInput
                   value={form.kafkaKey}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="{{.account_id}}|{{.chat_ref}}"
                   onChange={value => updateForm('kafkaKey', value)}
                 />
@@ -561,7 +570,7 @@ export function TaskFormFields({
               >
                 <TemplateInput
                   value={form.redisCommand}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="SET session:{{randomInt 1 100000}} {{randomUUID}} EX 60"
                   onChange={value => updateForm('redisCommand', value)}
                 />
@@ -574,7 +583,7 @@ export function TaskFormFields({
                 <TemplateTextarea
                   rows={2}
                   value={form.redisArgs}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="counter:{{randomInt 1 100}}"
                   onChange={value => updateForm('redisArgs', value)}
                 />
@@ -590,7 +599,7 @@ export function TaskFormFields({
               >
                 <TemplateInput
                   value={form.url}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="ws://127.0.0.1:8080/ws"
                   onChange={value => updateForm('url', value)}
                 />
@@ -614,7 +623,7 @@ export function TaskFormFields({
               <Field label="目标 URL" required className="md:col-span-2" hint="输入 {{ 可补全变量与函数">
                 <TemplateInput
                   value={form.url}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="https://api.example.com"
                   onChange={value => updateForm('url', value)}
                 />
@@ -622,7 +631,7 @@ export function TaskFormFields({
               <Field label="请求路径" className="md:col-span-2">
                 <TemplateInput
                   value={form.path}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="/api/v1/users/{{.user_id}}"
                   onChange={value => updateForm('path', value)}
                 />
@@ -743,7 +752,7 @@ export function TaskFormFields({
                 />
                 <TemplateInput
                   value={row.value}
-                  variables={variableNames}
+                  variables={variableNames} customFunctions={customFunctionDocs}
                   mono
                   placeholder="值，如 {{randomUUID}} 或固定值"
                   onChange={value =>
@@ -765,6 +774,21 @@ export function TaskFormFields({
             ))}
           </div>
         )}
+      </Section>
+
+      <Section
+        title="自定义函数"
+        note="支持模板表达式与 JS / Lua / Go / Python 脚本，写好后在任意输入框直接调用：{{函数名 参数}}"
+      >
+        <CustomFunctionEditor
+          functions={customFunctions}
+          setFunctions={setCustomFunctions}
+          variables={variableNames}
+          customFunctionDocs={customFunctionDocs}
+          debugVariables={Object.fromEntries(
+            variables.filter(row => row.key.trim()).map(row => [row.key.trim(), row.value]),
+          )}
+        />
       </Section>
 
       {isRedis ? null : (
@@ -808,7 +832,7 @@ export function TaskFormFields({
               />
               <TemplateInput
                 value={header.value}
-                variables={variableNames}
+                variables={variableNames} customFunctions={customFunctionDocs}
                 mono
                 placeholder={
                   isGRPC
@@ -870,7 +894,7 @@ export function TaskFormFields({
           <TemplateTextarea
             rows={5}
             value={form.body}
-            variables={variableNames}
+            variables={variableNames} customFunctions={customFunctionDocs}
             quickInsert
             placeholder='{"key": "{{.token}}"}'
             onChange={value => updateForm('body', value)}
@@ -961,7 +985,7 @@ export function TaskFormFields({
           processors={preProcessors}
           setProcessors={setPreProcessors}
           connections={connections}
-          variables={variableNames}
+          variables={variableNames} customFunctions={customFunctionDocs}
         />
       </Section>
 
@@ -970,7 +994,7 @@ export function TaskFormFields({
           processors={postProcessors}
           setProcessors={setPostProcessors}
           connections={connections}
-          variables={variableNames}
+          variables={variableNames} customFunctions={customFunctionDocs}
         />
       </Section>
 

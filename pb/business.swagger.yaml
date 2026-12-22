@@ -641,6 +641,30 @@ paths:
             $ref: '#/definitions/v1ImportCasesGitRequest'
       tags:
         - CaseService
+  /api/v1/cases/import-postman:
+    post:
+      summary: |-
+        从 Postman Collection 导入用例或接口定义
+        [EN] Imports a Postman collection as cases or definitions
+      operationId: CaseService_ImportCasesPostman
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1PostmanImportResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to import a Postman collection as a case or definitions.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1ImportCasesPostmanRequest'
+      tags:
+        - CaseService
   /api/v1/cases/import-swagger:
     post:
       summary: |-
@@ -1782,6 +1806,56 @@ paths:
             $ref: '#/definitions/v1EgressConfig'
       tags:
         - EgressService
+  /api/v1/export/openapi:
+    post:
+      summary: |-
+        导出 OpenAPI 3 文档
+        [EN] Exports a case or API definitions as an OpenAPI 3 document
+      operationId: ImportService_ExportOpenAPI
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ExportSpecResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to export a case or API definitions as Postman
+            / OpenAPI 3.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1ExportSpecRequest'
+      tags:
+        - ImportService
+  /api/v1/export/postman:
+    post:
+      summary: |-
+        导出 Postman Collection
+        [EN] Exports a case or API definitions as a Postman collection
+      operationId: ImportService_ExportPostman
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1ExportSpecResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to export a case or API definitions as Postman
+            / OpenAPI 3.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1ExportSpecRequest'
+      tags:
+        - ImportService
   /api/v1/flows/compile:
     post:
       summary: |-
@@ -2182,6 +2256,79 @@ paths:
             $ref: '#/definitions/PlanServiceStopPlanBody'
       tags:
         - PlanService
+  /api/v1/postman/analyze:
+    post:
+      summary: |-
+        解析 Postman Collection
+        [EN] Analyzes a Postman collection
+      operationId: ImportService_PostmanAnalyze
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1PostmanAnalysis'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to analyze a Postman collection.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1PostmanAnalyzeRequest'
+      tags:
+        - ImportService
+  /api/v1/postman/build:
+    post:
+      summary: |-
+        生成 Postman 配置
+        [EN] Builds a configuration from a Postman collection
+      operationId: ImportService_PostmanBuild
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1PostmanBuildResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to build a configuration from a Postman collection.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1PostmanBuildRequest'
+      tags:
+        - ImportService
+  /api/v1/postman/import:
+    post:
+      summary: |-
+        导入 Postman Collection
+        [EN] Imports a Postman collection directly
+      operationId: ImportService_PostmanImport
+      responses:
+        "200":
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/v1PostmanBuildResponse'
+        default:
+          description: An unexpected error response.
+          schema:
+            $ref: '#/definitions/rpcStatus'
+      parameters:
+        - name: body
+          description: '[EN] Request to import a Postman collection directly in the
+            toolbox.'
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/v1PostmanImportWizardRequest'
+      tags:
+        - ImportService
   /api/v1/record/ca:
     get:
       summary: |-
@@ -4426,6 +4573,11 @@ definitions:
       error:
         type: string
         title: 传输层错误 | [EN] transport error
+      set_cookies:
+        type: array
+        items:
+          type: string
+        title: 原始 Set-Cookie 头 | [EN] raw Set-Cookie headers
     title: 单接口调试结果
   v1CaseImportSkip:
     type: object
@@ -5766,6 +5918,53 @@ definitions:
         format: int32
     description: '[EN] Evidence level counts of a report.'
     title: 报告证据分级统计
+  v1ExportSpecRequest:
+    type: object
+    properties:
+      case_id:
+        type: string
+        title: 导出用例 ID（与 definition_ids 二选一） | [EN] case ID (or definition IDs)
+      definition_ids:
+        type: array
+        items:
+          type: string
+        title: 导出接口定义 ID 列表 | [EN] API definition IDs
+      title:
+        type: string
+        title: 文档标题 | [EN] document title
+      version:
+        type: string
+        title: 文档版本 | [EN] document version
+      base_url:
+        type: string
+        title: 覆盖文档基地址 | [EN] base URL override
+      format:
+        type: string
+        title: '导出格式：json / yaml | [EN] export format: json / yaml'
+    description: '[EN] Request to export a case or API definitions as Postman / OpenAPI
+      3.'
+    title: 导入导出规格请求
+  v1ExportSpecResponse:
+    type: object
+    properties:
+      content:
+        type: string
+        title: 导出的文档内容 | [EN] exported document content
+      filename:
+        type: string
+        title: 建议文件名 | [EN] suggested file name
+      format:
+        type: string
+        title: 实际格式 | [EN] actual format
+      api_count:
+        type: integer
+        format: int32
+        title: 导出的接口数 | [EN] exported API count
+      title:
+        type: string
+        title: 文档标题 | [EN] document title
+    description: '[EN] Response carrying the exported document.'
+    title: 导入导出规格响应
   v1Flow:
     type: object
     properties:
@@ -6336,6 +6535,91 @@ definitions:
         title: 问题描述 | [EN] issue description
     description: '[EN] One validation issue raised for a flow.'
     title: 流程校验问题
+  v1FlowKafkaConfig:
+    type: object
+    properties:
+      brokers:
+        type: array
+        items:
+          type: string
+        title: broker 列表 | [EN] broker list
+      dial_hosts:
+        type: object
+        additionalProperties:
+          type: string
+        title: advertised 地址 → 实际 dial 地址 | [EN] dial host overrides
+      client_id:
+        type: string
+        title: 客户端标识 | [EN] client ID
+      tls:
+        $ref: '#/definitions/v1FlowTLSConfig'
+        title: TLS 配置 | [EN] TLS settings
+      sasl_mechanism:
+        type: string
+        title: SASL 机制 | [EN] SASL mechanism
+      username:
+        type: string
+        title: SASL 用户名 | [EN] SASL username
+      password:
+        type: string
+        title: SASL 密码 | [EN] SASL password
+      topic:
+        type: string
+        title: 默认 topic | [EN] default topic
+      key:
+        type: string
+        title: 默认分区键模板 | [EN] default key template
+      codec:
+        type: string
+        title: 消息编码 | [EN] message codec
+      proto_file:
+        type: string
+        title: proto 文件 | [EN] proto file
+      message_type:
+        type: string
+        title: 消息类型 | [EN] message type
+      compression:
+        type: string
+        title: 压缩算法 | [EN] compression
+      acks:
+        type: string
+        title: 写入确认级别 | [EN] acks
+      idempotent:
+        type: boolean
+        title: 幂等生产者 | [EN] idempotent producer
+      linger:
+        type: string
+        title: 攒批等待时间 | [EN] linger
+      batch_bytes:
+        type: integer
+        format: int32
+        title: 单批字节上限 | [EN] batch bytes
+      max_buffered_records:
+        type: integer
+        format: int32
+        title: 在途消息上限 | [EN] max buffered records
+      partitioner:
+        type: string
+        title: 分区器 | [EN] partitioner
+      hot_key_ratio:
+        type: number
+        format: double
+        title: 热点倾斜比例 | [EN] hot key ratio
+      hot_keys:
+        type: array
+        items:
+          type: string
+        title: 热点键集合 | [EN] hot keys
+      allowed_topics:
+        type: array
+        items:
+          type: string
+        title: 允许的 topic 白名单 | [EN] allowed topics
+      dry_run:
+        type: boolean
+        title: 只校验不发送 | [EN] dry run
+    description: '[EN] Kafka protocol settings mirrored from config.KafkaConfig.'
+    title: Kafka 协议配置（生产者灌压）
   v1FlowLoopConfig:
     type: object
     properties:
@@ -6400,6 +6684,12 @@ definitions:
       chaos:
         $ref: '#/definitions/v1FlowChaosConfig'
         title: 混沌注入 | [EN] chaos injection
+      kafka:
+        $ref: '#/definitions/v1FlowRequestConfig'
+        title: Kafka 消息 | [EN] Kafka message
+      redis:
+        $ref: '#/definitions/v1FlowRequestConfig'
+        title: Redis 命令 | [EN] Redis command
       depends_on:
         type: array
         items:
@@ -6441,6 +6731,8 @@ definitions:
       - FLOW_NODE_TYPE_ONCE
       - FLOW_NODE_TYPE_SUBFLOW
       - FLOW_NODE_TYPE_CHAOS_INJECT
+      - FLOW_NODE_TYPE_KAFKA_REQUEST
+      - FLOW_NODE_TYPE_REDIS_COMMAND
     default: FLOW_NODE_TYPE_UNSPECIFIED
     description: |-
       [EN] Building-block node type; the first version already covers every control block (D6).
@@ -6460,6 +6752,8 @@ definitions:
        - FLOW_NODE_TYPE_ONCE: 仅一次块 | [EN] once block
        - FLOW_NODE_TYPE_SUBFLOW: 子流程 | [EN] subflow
        - FLOW_NODE_TYPE_CHAOS_INJECT: 混沌注入 | [EN] chaos injection
+       - FLOW_NODE_TYPE_KAFKA_REQUEST: Kafka 消息 | [EN] Kafka message
+       - FLOW_NODE_TYPE_REDIS_COMMAND: Redis 命令 | [EN] Redis command
     title: FlowNodeType 积木流程节点类型：第一版即覆盖全部控制块（D6）
   v1FlowNotifyConfig:
     type: object
@@ -6602,6 +6896,54 @@ definitions:
         title: Kafka 消费条数 | [EN] Kafka read count
     description: '[EN] Pre/post processor mirrored from config.ProcessorConfig.'
     title: 前置/后置处理器（与 config.ProcessorConfig 对应）
+  v1FlowRedisConfig:
+    type: object
+    properties:
+      addr:
+        type: string
+        title: host:port | [EN] host:port
+      username:
+        type: string
+        title: ACL 用户名 | [EN] ACL username
+      password:
+        type: string
+        title: 密码 | [EN] password
+      db:
+        type: integer
+        format: int32
+        title: 库序号 | [EN] database index
+      client_name:
+        type: string
+        title: 客户端名称 | [EN] client name
+      tls:
+        $ref: '#/definitions/v1FlowTLSConfig'
+        title: TLS 配置 | [EN] TLS settings
+      pool_size:
+        type: integer
+        format: int32
+        title: 连接池上限 | [EN] pool size
+      min_idle_conns:
+        type: integer
+        format: int32
+        title: 最小空闲连接 | [EN] min idle conns
+      dial_timeout:
+        type: string
+        title: 建连超时 | [EN] dial timeout
+      read_timeout:
+        type: string
+        title: 读超时 | [EN] read timeout
+      write_timeout:
+        type: string
+        title: 写超时 | [EN] write timeout
+      max_retries:
+        type: integer
+        format: int32
+        title: 重试次数 | [EN] max retries
+      dry_run:
+        type: boolean
+        title: 只校验不执行 | [EN] dry run
+    description: '[EN] Redis protocol settings mirrored from config.RedisConfig.'
+    title: Redis 协议配置（命令压测）
   v1FlowRequestConfig:
     type: object
     properties:
@@ -6670,6 +7012,20 @@ definitions:
       once:
         type: boolean
         title: 仅一次控制器 | [EN] once controller
+      topic:
+        type: string
+        title: Kafka 目标 topic | [EN] Kafka target topic
+      key:
+        type: string
+        title: Kafka 分区键模板 | [EN] Kafka partition key template
+      command:
+        type: string
+        title: Redis 命令 | [EN] Redis command
+      args:
+        type: array
+        items:
+          type: string
+        title: Redis 追加参数 | [EN] Redis extra args
     description: '[EN] Request settings mirrored from config.APIConfig fields other
       than name, deps, condition and think time.'
     title: 请求配置（与 config.APIConfig 中除名字、依赖、条件、思考时间外的字段对应）
@@ -6850,6 +7206,26 @@ definitions:
       setup:
         $ref: '#/definitions/v1FlowSetupConfig'
         title: 准备阶段 | [EN] setup phase
+      kafka:
+        $ref: '#/definitions/v1FlowKafkaConfig'
+        title: Kafka 配置 | [EN] Kafka settings
+      redis:
+        $ref: '#/definitions/v1FlowRedisConfig'
+        title: Redis 配置 | [EN] Redis settings
+      topic:
+        type: string
+        title: 公共 Kafka topic | [EN] common Kafka topic
+      key:
+        type: string
+        title: 公共 Kafka 分区键 | [EN] common Kafka key
+      command:
+        type: string
+        title: 公共 Redis 命令 | [EN] common Redis command
+      args:
+        type: array
+        items:
+          type: string
+        title: 公共 Redis 参数 | [EN] common Redis args
     description: '[EN] Flow-level benchmark settings mirroring config.Config excluding
       APIs and variables.'
     title: 流程级压测设置（与 config.Config 除 APIs/Variables 外的字段对应）
@@ -6884,6 +7260,9 @@ definitions:
         type: number
         format: double
         title: 目标 QPS | [EN] target QPS
+      mode:
+        type: string
+        title: 控速模式：linear / step | [EN] stage mode
     description: '[EN] One stage of staged load.'
     title: 分阶段负载中的一个阶段
   v1FlowSubflowConfig:
@@ -7651,6 +8030,52 @@ definitions:
         items:
           type: string
     title: Git 导入用例请求
+  v1ImportCasesPostmanRequest:
+    type: object
+    properties:
+      file:
+        type: string
+        format: byte
+        title: 上传的 Collection 内容（JSON 中按 base64 传输） | [EN] uploaded collection bytes
+          (base64 in JSON)
+      source:
+        type: string
+        title: Collection URL 或粘贴原文 | [EN] collection URL or pasted text
+      base_url:
+        type: string
+        title: 覆盖集合基地址 | [EN] base URL override
+      filter:
+        type: string
+        title: 请求关键字过滤 | [EN] request keyword filter
+      name:
+        type: string
+        title: 用例名或定义模块名 | [EN] case name or definition module
+      folder_id:
+        type: string
+        title: 用例归属目录 ID | [EN] target folder ID
+      tags:
+        type: array
+        items:
+          type: string
+        title: 用例标签 | [EN] case tags
+      target:
+        type: string
+        title: 导入落点：case / definition | [EN] import target
+      mode:
+        type: string
+        title: 定义层导入模式：overwrite / skip | [EN] definition import mode
+      order:
+        type: array
+        items:
+          type: integer
+          format: int32
+        title: 选中请求下标及执行顺序，留空导入全部 | [EN] selected request indexes in order; empty
+          imports all
+      variables:
+        type: object
+        title: 覆盖自动推断的变量默认值 | [EN] variable default overrides
+    description: '[EN] Request to import a Postman collection as a case or definitions.'
+    title: Postman 导入用例/定义请求
   v1ImportCasesResult:
     type: object
     properties:
@@ -7709,6 +8134,16 @@ definitions:
       mode:
         type: string
         title: 定义层导入模式：overwrite / skip | [EN] definition import mode
+      order:
+        type: array
+        items:
+          type: integer
+          format: int32
+        title: 选中接口下标及执行顺序，留空导入全部 | [EN] selected operation indexes in order; empty
+          imports all
+      variables:
+        type: object
+        title: 覆盖自动推断的变量默认值 | [EN] variable default overrides
     title: Swagger 导入请求
   v1ImportCasesZipRequest:
     type: object
@@ -8438,6 +8873,248 @@ definitions:
        - PLAN_TRIGGER_MODE_DAILY: 每天 | [EN] daily
        - PLAN_TRIGGER_MODE_WEEKLY: 每周 | [EN] weekly
     title: PlanTriggerMode 计划触发模式
+  v1PostmanAnalysis:
+    type: object
+    properties:
+      title:
+        type: string
+        title: 集合名称 | [EN] collection name
+      description:
+        type: string
+        title: 集合描述 | [EN] collection description
+      base_url:
+        type: string
+        title: 推导出的基地址 | [EN] derived base URL
+      requests:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1PostmanRequestInfo'
+        title: 请求清单 | [EN] requests
+      variables:
+        type: object
+        title: 自动推断的变量候选 | [EN] inferred variable candidates
+      skipped:
+        type: array
+        items:
+          type: string
+        title: 被跳过的请求说明 | [EN] skipped requests
+      warnings:
+        type: array
+        items:
+          type: string
+        title: 转换提示 | [EN] conversion warnings
+    description: '[EN] Analysis result of a Postman collection.'
+    title: Postman 解析结果
+  v1PostmanAnalyzeRequest:
+    type: object
+    properties:
+      source:
+        type: string
+        title: Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+      base_url:
+        type: string
+        title: 覆盖集合基地址 | [EN] base URL override
+      filter:
+        type: string
+        title: 请求关键字过滤 | [EN] request keyword filter
+    description: '[EN] Request to analyze a Postman collection.'
+    title: Postman 解析请求
+  v1PostmanBodyMode:
+    type: string
+    enum:
+      - POSTMAN_BODY_MODE_UNSPECIFIED
+      - POSTMAN_BODY_MODE_NONE
+      - POSTMAN_BODY_MODE_RAW
+      - POSTMAN_BODY_MODE_URLENCODED
+      - POSTMAN_BODY_MODE_FORM_DATA
+      - POSTMAN_BODY_MODE_GRAPHQL
+      - POSTMAN_BODY_MODE_FILE
+    default: POSTMAN_BODY_MODE_UNSPECIFIED
+    description: |-
+      [EN] Request body mode of a Postman request.
+
+       - POSTMAN_BODY_MODE_UNSPECIFIED: 未设置 | [EN] unset
+       - POSTMAN_BODY_MODE_NONE: 无请求体 | [EN] no body
+       - POSTMAN_BODY_MODE_RAW: 原始文本 | [EN] raw text
+       - POSTMAN_BODY_MODE_URLENCODED: x-www-form-urlencoded | [EN] urlencoded
+       - POSTMAN_BODY_MODE_FORM_DATA: form-data | [EN] form-data
+       - POSTMAN_BODY_MODE_GRAPHQL: GraphQL | [EN] GraphQL
+       - POSTMAN_BODY_MODE_FILE: 文件 | [EN] file
+    title: PostmanBodyMode Postman 请求体模式
+  v1PostmanBuildRequest:
+    type: object
+    properties:
+      source:
+        type: string
+        title: Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+      base_url:
+        type: string
+        title: 覆盖集合基地址 | [EN] base URL override
+      order:
+        type: array
+        items:
+          type: integer
+          format: int32
+        title: 选中的请求下标及执行顺序 | [EN] selected request indexes in order
+      variables:
+        type: object
+        title: 覆盖自动推断的变量默认值 | [EN] variable default overrides
+      filter:
+        type: string
+        title: 请求关键字过滤 | [EN] request keyword filter
+    description: '[EN] Request to build a configuration from a Postman collection.'
+    title: Postman 生成配置请求
+  v1PostmanBuildResponse:
+    type: object
+    properties:
+      title:
+        type: string
+        title: 集合名称 | [EN] collection name
+      base_url:
+        type: string
+        title: 推导出的基地址 | [EN] derived base URL
+      api_count:
+        type: integer
+        format: int32
+        title: 生成的接口数 | [EN] generated API count
+      skipped:
+        type: array
+        items:
+          type: string
+        title: 被跳过的请求说明 | [EN] skipped requests
+      warnings:
+        type: array
+        items:
+          type: string
+        title: 转换提示 | [EN] conversion warnings
+      yaml:
+        type: string
+        title: 生成的配置 YAML | [EN] generated YAML configuration
+    description: '[EN] Response with generated YAML configuration from a Postman collection.'
+    title: Postman 生成配置响应
+  v1PostmanImportResponse:
+    type: object
+    properties:
+      case:
+        $ref: '#/definitions/v1CaseItem'
+        title: 落点为用例时的生成结果 | [EN] created case when target is case
+      title:
+        type: string
+        title: 集合名称 | [EN] collection name
+      base_url:
+        type: string
+        title: 推导出的基地址 | [EN] derived base URL
+      api_count:
+        type: integer
+        format: int32
+        title: 导入的接口数 | [EN] imported API count
+      skipped:
+        type: array
+        items:
+          type: string
+        title: 被跳过的请求说明 | [EN] skipped requests
+      warnings:
+        type: array
+        items:
+          type: string
+        title: 转换提示 | [EN] conversion warnings
+      target:
+        type: string
+        title: definition 落点时回显 | [EN] echoed target
+      created:
+        type: integer
+        format: int32
+        title: 落点为定义时新增数 | [EN] created definitions
+      updated:
+        type: integer
+        format: int32
+        title: 落点为定义时更新数 | [EN] updated definitions
+      folder_id:
+        type: string
+        title: 自动创建或合并后的目录 ID | [EN] created or merged folder ID
+    description: '[EN] Response of importing a Postman collection.'
+    title: Postman 导入响应
+  v1PostmanImportWizardRequest:
+    type: object
+    properties:
+      source:
+        type: string
+        title: Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+      base_url:
+        type: string
+        title: 覆盖集合基地址 | [EN] base URL override
+      filter:
+        type: string
+        title: 请求关键字过滤 | [EN] request keyword filter
+    description: '[EN] Request to import a Postman collection directly in the toolbox.'
+    title: Postman 导入请求（工具箱直接生成配置）
+  v1PostmanParamInfo:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 参数名 | [EN] parameter name
+      in:
+        $ref: '#/definitions/v1SwaggerParamLocation'
+        title: 参数位置 | [EN] parameter location
+      required:
+        type: boolean
+        title: 是否必填 | [EN] whether required
+      type:
+        type: string
+        title: 参数类型 | [EN] parameter type
+      example:
+        title: 示例值 | [EN] example value
+      default:
+        title: 默认值 | [EN] default value
+    description: '[EN] Header or query parameter summary of a Postman request.'
+    title: Postman 请求参数摘要
+  v1PostmanRequestInfo:
+    type: object
+    properties:
+      index:
+        type: integer
+        format: int32
+        title: 请求在集合里的下标 | [EN] request index
+      name:
+        type: string
+        title: 请求名 | [EN] request name
+      folder:
+        type: string
+        title: 文件夹路径 | [EN] folder path
+      method:
+        type: string
+        title: HTTP 方法 | [EN] HTTP method
+      url:
+        type: string
+        title: 原始 URL | [EN] original URL
+      path:
+        type: string
+        title: 模板化后的路径 | [EN] templated path
+      summary:
+        type: string
+        title: 请求描述 | [EN] request description
+      headers:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1PostmanParamInfo'
+        title: 请求头摘要 | [EN] header summaries
+      query:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1PostmanParamInfo'
+        title: 查询参数摘要 | [EN] query summaries
+      has_body:
+        type: boolean
+        title: 是否有请求体 | [EN] whether it has a body
+      body_mode:
+        $ref: '#/definitions/v1PostmanBodyMode'
+        title: 请求体模式 | [EN] request body mode
+    description: '[EN] One importable request parsed from a Postman collection.'
+    title: Postman 可导入请求
   v1PreviewCaseSyncResponse:
     type: object
     properties:

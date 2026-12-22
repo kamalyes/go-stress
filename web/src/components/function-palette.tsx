@@ -5,6 +5,7 @@ import { Drawer } from '@/components/drawer'
 import { SearchInput } from '@/components/ui'
 import { insertIntoTemplateInput } from '@/components/template-input'
 import {
+  customFunctionSnippet,
   filterFunctions,
   functionTemplate,
   loadFunctionCatalog,
@@ -12,8 +13,23 @@ import {
   templateFunctions,
   useFunctionCatalog,
   variableTemplate,
+  type CustomFunctionDoc,
   type TemplateFunction,
 } from '@/lib/template-functions'
+
+interface PaletteFunction {
+  name: string
+  args: string
+  snippet: string
+  summary: string
+  group: string
+  scope: string
+  go_name: string
+}
+
+function paletteKey(item: PaletteFunction): string {
+  return `${item.group}:${item.name}`
+}
 
 /**
  * 函数助手：可搜索的模板函数表 + 参数填写面板
@@ -26,11 +42,14 @@ export function FunctionPalette({
   open,
   onClose,
   variables = [],
+  customFunctions = [],
 }: {
   open: boolean
   onClose: () => void
   /** 当前任务可用的变量名（静态变量 / 提取器 / 处理器输出），用于一键插入 */
   variables?: string[]
+  /** 配置里自定义的函数：与内置函数一样可填参数、一键插入 */
+  customFunctions?: CustomFunctionDoc[]
 }) {
   const [keyword, setKeyword] = useState('')
   const [selectedName, setSelectedName] = useState('')
@@ -47,6 +66,25 @@ export function FunctionPalette({
       }))
       .filter(section => section.items.length > 0)
   }, [keyword, functions, catalog.groups])
+
+  const customItems = useMemo<PaletteFunction[]>(() => {
+    const key = keyword.trim().toLowerCase()
+    return customFunctions
+      .filter(item => item.name.trim())
+      .map(item => ({
+        name: item.name.trim(),
+        args: (item.params ?? []).join(' '),
+        snippet: customFunctionSnippet(item),
+        summary: item.description?.trim() || '自定义函数',
+        group: '我的函数',
+        scope: 'template',
+        go_name: '',
+      }))
+      .filter(
+        item =>
+          !key || item.name.toLowerCase().includes(key) || item.summary.toLowerCase().includes(key),
+      )
+  }, [customFunctions, keyword])
 
   const copySnippet = async (text: string) => {
     try {
@@ -96,6 +134,11 @@ export function FunctionPalette({
           onChange={setKeyword}
           placeholder="搜索函数名或用途，如 随机 / 时间戳 / uuid"
         />
+        {customFunctions.length === 0 ? (
+          <p className="hint">
+            还没定义自定义函数：在「自定义函数」区块写好后，这里会自动出现，支持模板、JS、Lua、Go、Python 并可在编辑器里直接调试
+          </p>
+        ) : null}
 
         {catalog.status === 'error' ? (
           <div className="flex flex-col items-start gap-2">
@@ -108,19 +151,38 @@ export function FunctionPalette({
           <p className="hint">正在加载函数手册…</p>
         ) : (
           <div className="flex flex-col gap-4">
+            {customItems.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="fn-group-label">我的函数（自定义）</span>
+                {customItems.map(item => (
+                  <FunctionRow
+                    key={paletteKey(item)}
+                    item={item}
+                    active={selectedName === paletteKey(item)}
+                    onToggle={() =>
+                      setSelectedName(prev => (prev === paletteKey(item) ? '' : paletteKey(item)))
+                    }
+                    onInsert={text => void insertOrCopy(text)}
+                    onCopy={text => void copySnippet(text)}
+                  />
+                ))}
+              </div>
+            ) : null}
             {grouped.length === 0 ? (
-              <p className="hint">没有匹配的函数，换个关键字试试</p>
+              customItems.length === 0 ? (
+                <p className="hint">没有匹配的函数，换个关键字试试</p>
+              ) : null
             ) : (
               grouped.map(section => (
                 <div key={section.group} className="flex flex-col gap-1.5">
                   <span className="fn-group-label">{section.group}</span>
                   {section.items.map(item => (
                     <FunctionRow
-                      key={item.name}
+                      key={paletteKey(item)}
                       item={item}
-                      active={selectedName === item.name}
+                      active={selectedName === paletteKey(item)}
                       onToggle={() =>
-                        setSelectedName(prev => (prev === item.name ? '' : item.name))
+                        setSelectedName(prev => (prev === paletteKey(item) ? '' : paletteKey(item)))
                       }
                       onInsert={text => void insertOrCopy(text)}
                       onCopy={text => void copySnippet(text)}
@@ -196,7 +258,7 @@ function parseFunctionArgs(item: TemplateFunction): ArgField[] {
   return names.map((name, index) => ({ name, value: samples[index] ?? '' }))
 }
 
-function buildExpression(item: TemplateFunction, args: ArgField[]): string {
+function buildExpression(item: PaletteFunction, args: ArgField[]): string {
   const values = args.map(arg => arg.value.trim()).filter(Boolean)
   return values.length > 0 ? `{{${item.name} ${values.join(' ')}}}` : `{{${item.name}}}`
 }
@@ -209,7 +271,7 @@ function FunctionRow({
   onInsert,
   onCopy,
 }: {
-  item: TemplateFunction
+  item: PaletteFunction
   active: boolean
   onToggle: () => void
   onInsert: (text: string) => void

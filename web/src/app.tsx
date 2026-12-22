@@ -29,7 +29,6 @@ const SecretsPage = lazy(() => import('@/pages/secrets').then(m => ({ default: m
 const EnvironmentsPage = lazy(() => import('@/pages/environments').then(m => ({ default: m.EnvironmentsPage })))
 const HARImportPage = lazy(() => import('@/pages/task/har-import').then(m => ({ default: m.HARImportPage })))
 const JMXImportPage = lazy(() => import('@/pages/task/jmx-import').then(m => ({ default: m.JMXImportPage })))
-const SwaggerImportPage = lazy(() => import('@/pages/task/swagger-import').then(m => ({ default: m.SwaggerImportPage })))
 const DataSourcePage = lazy(() => import('@/pages/datasource').then(m => ({ default: m.DataSourcePage })))
 const NodeListPage = lazy(() => import('@/pages/node').then(m => ({ default: m.NodeListPage })))
 const NodeDetailPage = lazy(() => import('@/pages/node/detail').then(m => ({ default: m.NodeDetailPage })))
@@ -108,7 +107,6 @@ export default function App() {
                   <Route path="/plans/:planId" element={<PlanDetailPage />} />
                   <Route path="/har" element={<HARImportPage />} />
                   <Route path="/jmx" element={<JMXImportPage />} />
-                  <Route path="/swagger" element={<SwaggerImportPage />} />
                   <Route path="/record" element={<RecordPage />} />
                   <Route path="/datasource" element={<DataSourcePage />} />
                   <Route path="/secrets" element={<SecretsPage />} />

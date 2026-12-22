@@ -154,7 +154,6 @@ const PAGE_META: Array<{ test: RegExp; key: string }> = [
   { test: /^\/definitions$/, key: 'definitions' },
   { test: /^\/cases$/, key: 'cases' },
   { test: /^\/har$/, key: 'har' },
-  { test: /^\/swagger$/, key: 'swagger' },
   { test: /^\/jmx$/, key: 'jmx' },
   { test: /^\/record$/, key: 'record' },
   { test: /^\/runs$/, key: 'runs' },

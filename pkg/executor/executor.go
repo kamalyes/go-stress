@@ -25,7 +25,8 @@ import (
 	"github.com/kamalyes/go-stress/pkg/output"
 	_ "github.com/kamalyes/go-stress/pkg/output/all" // 注册内置输出适配器
 	"github.com/kamalyes/go-stress/pkg/protocol"
-	_ "github.com/kamalyes/go-stress/pkg/scripting/all" // 注册内置脚本引擎（lua/js/go/exec）
+	_ "github.com/kamalyes/go-stress/pkg/scripting/all"      // 注册内置脚本引擎（lua/js/go/exec）
+	_ "github.com/kamalyes/go-stress/pkg/scripting/function" // 注册脚本自定义函数运行时
 	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/kamalyes/go-stress/pkg/storage"
 	"github.com/kamalyes/go-toolbox/pkg/breaker"

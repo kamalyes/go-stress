@@ -10,7 +10,7 @@ import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconArrowRight } from '@tabler/icons-react'
 import type { V1Flow, V1FlowEdge, V1FlowNode } from '@/lib/api/business'
-import { metaOf, nodeSummary } from './node-catalog'
+import { metaOf, nodeSummary, requestOf } from './node-catalog'
 
 /** 按依赖拓扑排序节点：先排无依赖的，同层保持原顺序 */
 export function orderedFlowNodes(flow?: V1Flow | null): V1FlowNode[] {
@@ -119,8 +119,9 @@ function nodeBadges(node: V1FlowNode): Array<{ label: string; tone?: string }> {
   if (node.timeout) badges.push({ label: `超时 ${node.timeout}` })
   if (node.condition?.trim()) badges.push({ label: `条件 ${node.condition.trim()}` })
   if (node.think_time?.delay) badges.push({ label: `思考 ${node.think_time.delay}` })
-  if (node.http?.repeat && node.http.repeat > 1) badges.push({ label: `重复 ${node.http.repeat}` })
-  if (node.http?.once) badges.push({ label: '仅一次' })
+  const request = requestOf(node)
+  if (request?.repeat && request.repeat > 1) badges.push({ label: `重复 ${request.repeat}` })
+  if (request?.once) badges.push({ label: '仅一次' })
   if (node.enabled === false) badges.push({ label: '已禁用', tone: 'is-muted' })
   return badges
 }

@@ -177,6 +177,16 @@ function StagesEditor({
             placeholder="目标 QPS"
             onChange={event => patch(index, { target_qps: Number(event.target.value) || 0 })}
           />
+          <Select
+            className="input h-7 w-24 shrink-0"
+            value={stage.mode ?? ''}
+            title="控速模式：linear 线性 / step 阶梯"
+            onChange={event => patch(index, { mode: event.target.value || undefined })}
+          >
+            <option value="">linear</option>
+            <option value="linear">linear</option>
+            <option value="step">step</option>
+          </Select>
           <button
             type="button"
             className="btn btn-xs btn-ghost"
@@ -424,6 +434,13 @@ export function FlowSettingsDialog({
     setSettings(current => ({ ...current, advanced: { ...current.advanced, ...part } }))
   const advanced = settings.advanced ?? {}
   const csv = settings.csv_data ?? {}
+  const kafka = settings.kafka ?? {}
+  const redis = settings.redis ?? {}
+  const protocol = (settings.protocol || 'http').toLowerCase()
+  const patchKafka = (part: NonNullable<V1FlowSettings['kafka']>) =>
+    patchSettings({ kafka: { ...kafka, ...part } })
+  const patchRedis = (part: NonNullable<V1FlowSettings['redis']>) =>
+    patchSettings({ redis: { ...redis, ...part } })
   const patchCsv = (part: NonNullable<V1FlowSettings['csv_data']>) =>
     patchSettings({ csv_data: { ...csv, ...part } })
   const globalVerify = settings.verify
@@ -506,12 +523,14 @@ export function FlowSettingsDialog({
                 <Field label="协议">
                   <Select
                     className="input h-8"
-                    value={settings.protocol || 'http'}
+                    value={protocol}
                     onChange={event => patchSettings({ protocol: event.target.value })}
                   >
                     <option value="http">http</option>
                     <option value="grpc">grpc</option>
                     <option value="websocket">websocket</option>
+                    <option value="kafka">kafka</option>
+                    <option value="redis">redis</option>
                   </Select>
                 </Field>
                 <Field label="默认环境">
@@ -566,24 +585,166 @@ export function FlowSettingsDialog({
                   />
                 </Field>
               </div>
-              <Field label="公共 Host">
-                <TemplateInput
-                  value={settings.host ?? ''}
-                  onChange={next => patchSettings({ host: next })}
-                  placeholder="https://api.example.com"
-                  variables={variableNames}
-                  mono
-                />
-              </Field>
-              <Field label="顶层 URL" hint="单接口用例使用；apis 用例请留空">
-                <TemplateInput
-                  value={settings.url ?? ''}
-                  onChange={next => patchSettings({ url: next })}
-                  placeholder="顶层请求地址"
-                  variables={variableNames}
-                  mono
-                />
-              </Field>
+              {protocol === 'kafka' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="公共 Topic" hint="单接口用例使用；节点未填 topic 时继承">
+                      <TemplateInput
+                        value={settings.topic ?? ''}
+                        onChange={next => patchSettings({ topic: next || undefined })}
+                        placeholder="stream.facts.direct"
+                        variables={variableNames}
+                        mono
+                      />
+                    </Field>
+                    <Field label="公共分区键">
+                      <TemplateInput
+                        value={settings.key ?? ''}
+                        onChange={next => patchSettings({ key: next || undefined })}
+                        placeholder="acct-{{randomInt 1 100}}"
+                        variables={variableNames}
+                        mono
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Kafka Broker 列表" hint="broker 地址，如 127.0.0.1:9092">
+                    <StringListEditor
+                      items={kafka.brokers}
+                      onChange={brokers => patchKafka({ brokers })}
+                      placeholder="127.0.0.1:9092"
+                      addLabel="添加 Broker"
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="消息编码">
+                      <Select
+                        className="input h-8"
+                        value={kafka.codec || 'raw'}
+                        onChange={event => patchKafka({ codec: event.target.value })}
+                      >
+                        <option value="raw">raw</option>
+                        <option value="json">json</option>
+                        <option value="protobuf">protobuf</option>
+                      </Select>
+                    </Field>
+                    <Field label="写入确认">
+                      <Select
+                        className="input h-8"
+                        value={kafka.acks || 'all'}
+                        onChange={event => patchKafka({ acks: event.target.value })}
+                      >
+                        <option value="all">all</option>
+                        <option value="leader">leader</option>
+                        <option value="none">none</option>
+                      </Select>
+                    </Field>
+                    <Field label="压缩算法">
+                      <Select
+                        className="input h-8"
+                        value={kafka.compression || 'none'}
+                        onChange={event => patchKafka({ compression: event.target.value })}
+                      >
+                        <option value="none">none</option>
+                        <option value="gzip">gzip</option>
+                        <option value="snappy">snappy</option>
+                        <option value="lz4">lz4</option>
+                        <option value="zstd">zstd</option>
+                      </Select>
+                    </Field>
+                    <Field label="分区器">
+                      <Select
+                        className="input h-8"
+                        value={kafka.partitioner || 'hash'}
+                        onChange={event => patchKafka({ partitioner: event.target.value })}
+                      >
+                        <option value="hash">hash</option>
+                        <option value="round_robin">round_robin</option>
+                        <option value="least_bytes">least_bytes</option>
+                      </Select>
+                    </Field>
+                  </div>
+                </>
+              ) : protocol === 'redis' ? (
+                <>
+                  <Field label="公共命令" hint="单接口用例使用；节点未填 command 时继承">
+                    <TemplateInput
+                      value={settings.command ?? ''}
+                      onChange={next => patchSettings({ command: next || undefined })}
+                      placeholder="SET session:{{randomInt 1 1000}} value EX 60"
+                      variables={variableNames}
+                      mono
+                    />
+                  </Field>
+                  <Field label="公共追加参数">
+                    <StringListEditor
+                      items={settings.args}
+                      onChange={args => patchSettings({ args })}
+                      placeholder="参数值"
+                      addLabel="添加参数"
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Redis 地址">
+                      <TemplateInput
+                        value={redis.addr ?? ''}
+                        onChange={next => patchRedis({ addr: next })}
+                        placeholder="127.0.0.1:6379"
+                        variables={variableNames}
+                        mono
+                      />
+                    </Field>
+                    <Field label="密码">
+                      <TemplateInput
+                        value={redis.password ?? ''}
+                        onChange={next => patchRedis({ password: next })}
+                        placeholder="留空无密码"
+                        variables={variableNames}
+                        mono
+                      />
+                    </Field>
+                    <Field label="库序号">
+                      <input
+                        className="input h-8"
+                        type="number"
+                        min={0}
+                        value={redis.db ?? 0}
+                        onChange={event => patchRedis({ db: Number(event.target.value) || 0 })}
+                      />
+                    </Field>
+                    <Field label="连接池上限">
+                      <input
+                        className="input h-8"
+                        type="number"
+                        min={0}
+                        value={redis.pool_size ?? 0}
+                        placeholder="0 使用默认值"
+                        onChange={event => patchRedis({ pool_size: Number(event.target.value) || 0 })}
+                      />
+                    </Field>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Field label="公共 Host">
+                    <TemplateInput
+                      value={settings.host ?? ''}
+                      onChange={next => patchSettings({ host: next })}
+                      placeholder="https://api.example.com"
+                      variables={variableNames}
+                      mono
+                    />
+                  </Field>
+                  <Field label="顶层 URL" hint="单接口用例使用；apis 用例请留空">
+                    <TemplateInput
+                      value={settings.url ?? ''}
+                      onChange={next => patchSettings({ url: next })}
+                      placeholder="顶层请求地址"
+                      variables={variableNames}
+                      mono
+                    />
+                  </Field>
+                </>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Field label="运行模式">
                   <input

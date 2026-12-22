@@ -49,6 +49,8 @@ type Config struct {
 
 	// 变量配置
 	Variables map[string]any `json:"variables,omitempty" yaml:"variables,omitempty"` // 静态变量
+	// Functions 自定义模板函数：函数名 → 参数与函数体，模板里可直接 {{函数名 参数...}} 调用
+	Functions map[string]CustomFunctionConfig `json:"functions,omitempty" yaml:"functions,omitempty"`
 	// 动态变量解析器（运行时注入，不序列化）
 	VarResolver *VariableResolver `json:"-" yaml:"-"`
 

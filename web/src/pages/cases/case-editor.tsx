@@ -15,6 +15,7 @@ import {
   IconChevronRight,
   IconCircleCheck,
   IconDeviceFloppy,
+  IconDownload,
   IconPlayerPlay,
   IconTrash,
   IconX,
@@ -52,6 +53,9 @@ export function CaseEditor({
   onValidate,
   onRun,
   onDelete,
+  onExportPostman,
+  onExportOpenAPI,
+  exporting,
   onClose,
   onConfigureSecrets,
   validating,
@@ -82,6 +86,9 @@ export function CaseEditor({
   onValidate: () => void
   onRun: () => void
   onDelete: () => void
+  onExportPostman?: () => void
+  onExportOpenAPI?: () => void
+  exporting?: boolean
   onClose: () => void
   /** 预检发现缺失变量时，直接把名称带到凭证弹窗 */
   onConfigureSecrets: (keys: string[]) => void
@@ -186,6 +193,32 @@ export function CaseEditor({
               </button>
             </>
           )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={exporting || flowDirty || metadataDirty}
+            title={
+              flowDirty || metadataDirty
+                ? '还有未保存的修改，保存后再导出'
+                : '导出为 Postman Collection v2.1'
+            }
+            onClick={onExportPostman}
+          >
+            <IconDownload size={14} stroke={1.8} /> Postman
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={exporting || flowDirty || metadataDirty}
+            title={
+              flowDirty || metadataDirty
+                ? '还有未保存的修改，保存后再导出'
+                : '导出为 OpenAPI 3 YAML'
+            }
+            onClick={onExportOpenAPI}
+          >
+            <IconDownload size={14} stroke={1.8} /> OpenAPI
+          </button>
           <button type="button" className="btn btn-sm btn-ghost" title="删除用例" onClick={onDelete}>
             <IconTrash size={15} stroke={1.8} />
           </button>

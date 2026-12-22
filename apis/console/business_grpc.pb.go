@@ -477,6 +477,7 @@ const (
 	CaseService_RunCase_FullMethodName               = "/stress.v1.CaseService/RunCase"
 	CaseService_ImportCasesZip_FullMethodName        = "/stress.v1.CaseService/ImportCasesZip"
 	CaseService_ImportCasesSwagger_FullMethodName    = "/stress.v1.CaseService/ImportCasesSwagger"
+	CaseService_ImportCasesPostman_FullMethodName    = "/stress.v1.CaseService/ImportCasesPostman"
 	CaseService_ListSwaggerSchedules_FullMethodName  = "/stress.v1.CaseService/ListSwaggerSchedules"
 	CaseService_CreateSwaggerSchedule_FullMethodName = "/stress.v1.CaseService/CreateSwaggerSchedule"
 	CaseService_DeleteSwaggerSchedule_FullMethodName = "/stress.v1.CaseService/DeleteSwaggerSchedule"
@@ -581,6 +582,9 @@ type CaseServiceClient interface {
 	// 从 Swagger / OpenAPI 文档导入用例或接口定义
 	// [EN] Imports a Swagger/OpenAPI document as cases or definitions
 	ImportCasesSwagger(ctx context.Context, in *ImportCasesSwaggerRequest, opts ...grpc.CallOption) (*SwaggerImportResponse, error)
+	// 从 Postman Collection 导入用例或接口定义
+	// [EN] Imports a Postman collection as cases or definitions
+	ImportCasesPostman(ctx context.Context, in *ImportCasesPostmanRequest, opts ...grpc.CallOption) (*PostmanImportResponse, error)
 	// Swagger 定时导入任务列表
 	// [EN] Lists Swagger import schedules
 	ListSwaggerSchedules(ctx context.Context, in *ListSwaggerSchedulesRequest, opts ...grpc.CallOption) (*ListSwaggerSchedulesResponse, error)
@@ -887,6 +891,16 @@ func (c *caseServiceClient) ImportCasesSwagger(ctx context.Context, in *ImportCa
 	return out, nil
 }
 
+func (c *caseServiceClient) ImportCasesPostman(ctx context.Context, in *ImportCasesPostmanRequest, opts ...grpc.CallOption) (*PostmanImportResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PostmanImportResponse)
+	err := c.cc.Invoke(ctx, CaseService_ImportCasesPostman_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *caseServiceClient) ListSwaggerSchedules(ctx context.Context, in *ListSwaggerSchedulesRequest, opts ...grpc.CallOption) (*ListSwaggerSchedulesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListSwaggerSchedulesResponse)
@@ -1097,6 +1111,9 @@ type CaseServiceServer interface {
 	// 从 Swagger / OpenAPI 文档导入用例或接口定义
 	// [EN] Imports a Swagger/OpenAPI document as cases or definitions
 	ImportCasesSwagger(context.Context, *ImportCasesSwaggerRequest) (*SwaggerImportResponse, error)
+	// 从 Postman Collection 导入用例或接口定义
+	// [EN] Imports a Postman collection as cases or definitions
+	ImportCasesPostman(context.Context, *ImportCasesPostmanRequest) (*PostmanImportResponse, error)
 	// Swagger 定时导入任务列表
 	// [EN] Lists Swagger import schedules
 	ListSwaggerSchedules(context.Context, *ListSwaggerSchedulesRequest) (*ListSwaggerSchedulesResponse, error)
@@ -1220,6 +1237,9 @@ func (UnimplementedCaseServiceServer) ImportCasesZip(context.Context, *ImportCas
 }
 func (UnimplementedCaseServiceServer) ImportCasesSwagger(context.Context, *ImportCasesSwaggerRequest) (*SwaggerImportResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ImportCasesSwagger not implemented")
+}
+func (UnimplementedCaseServiceServer) ImportCasesPostman(context.Context, *ImportCasesPostmanRequest) (*PostmanImportResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ImportCasesPostman not implemented")
 }
 func (UnimplementedCaseServiceServer) ListSwaggerSchedules(context.Context, *ListSwaggerSchedulesRequest) (*ListSwaggerSchedulesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListSwaggerSchedules not implemented")
@@ -1746,6 +1766,24 @@ func _CaseService_ImportCasesSwagger_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CaseService_ImportCasesPostman_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ImportCasesPostmanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseServiceServer).ImportCasesPostman(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseService_ImportCasesPostman_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseServiceServer).ImportCasesPostman(ctx, req.(*ImportCasesPostmanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _CaseService_ListSwaggerSchedules_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListSwaggerSchedulesRequest)
 	if err := dec(in); err != nil {
@@ -2072,6 +2110,10 @@ var CaseService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ImportCasesSwagger",
 			Handler:    _CaseService_ImportCasesSwagger_Handler,
+		},
+		{
+			MethodName: "ImportCasesPostman",
+			Handler:    _CaseService_ImportCasesPostman_Handler,
 		},
 		{
 			MethodName: "ListSwaggerSchedules",
@@ -3611,6 +3653,11 @@ const (
 	ImportService_SwaggerAnalyze_FullMethodName     = "/stress.v1.ImportService/SwaggerAnalyze"
 	ImportService_SwaggerBuild_FullMethodName       = "/stress.v1.ImportService/SwaggerBuild"
 	ImportService_SwaggerImport_FullMethodName      = "/stress.v1.ImportService/SwaggerImport"
+	ImportService_PostmanAnalyze_FullMethodName     = "/stress.v1.ImportService/PostmanAnalyze"
+	ImportService_PostmanBuild_FullMethodName       = "/stress.v1.ImportService/PostmanBuild"
+	ImportService_PostmanImport_FullMethodName      = "/stress.v1.ImportService/PostmanImport"
+	ImportService_ExportPostman_FullMethodName      = "/stress.v1.ImportService/ExportPostman"
+	ImportService_ExportOpenAPI_FullMethodName      = "/stress.v1.ImportService/ExportOpenAPI"
 )
 
 // ImportServiceClient is the client API for ImportService service.
@@ -3645,6 +3692,21 @@ type ImportServiceClient interface {
 	// 导入 Swagger 文档
 	// [EN] Imports a Swagger document
 	SwaggerImport(ctx context.Context, in *SwaggerImportWizardRequest, opts ...grpc.CallOption) (*SwaggerBuildResponse, error)
+	// 解析 Postman Collection
+	// [EN] Analyzes a Postman collection
+	PostmanAnalyze(ctx context.Context, in *PostmanAnalyzeRequest, opts ...grpc.CallOption) (*PostmanAnalysis, error)
+	// 生成 Postman 配置
+	// [EN] Builds a configuration from a Postman collection
+	PostmanBuild(ctx context.Context, in *PostmanBuildRequest, opts ...grpc.CallOption) (*PostmanBuildResponse, error)
+	// 导入 Postman Collection
+	// [EN] Imports a Postman collection directly
+	PostmanImport(ctx context.Context, in *PostmanImportWizardRequest, opts ...grpc.CallOption) (*PostmanBuildResponse, error)
+	// 导出 Postman Collection
+	// [EN] Exports a case or API definitions as a Postman collection
+	ExportPostman(ctx context.Context, in *ExportSpecRequest, opts ...grpc.CallOption) (*ExportSpecResponse, error)
+	// 导出 OpenAPI 3 文档
+	// [EN] Exports a case or API definitions as an OpenAPI 3 document
+	ExportOpenAPI(ctx context.Context, in *ExportSpecRequest, opts ...grpc.CallOption) (*ExportSpecResponse, error)
 }
 
 type importServiceClient struct {
@@ -3735,6 +3797,56 @@ func (c *importServiceClient) SwaggerImport(ctx context.Context, in *SwaggerImpo
 	return out, nil
 }
 
+func (c *importServiceClient) PostmanAnalyze(ctx context.Context, in *PostmanAnalyzeRequest, opts ...grpc.CallOption) (*PostmanAnalysis, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PostmanAnalysis)
+	err := c.cc.Invoke(ctx, ImportService_PostmanAnalyze_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *importServiceClient) PostmanBuild(ctx context.Context, in *PostmanBuildRequest, opts ...grpc.CallOption) (*PostmanBuildResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PostmanBuildResponse)
+	err := c.cc.Invoke(ctx, ImportService_PostmanBuild_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *importServiceClient) PostmanImport(ctx context.Context, in *PostmanImportWizardRequest, opts ...grpc.CallOption) (*PostmanBuildResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PostmanBuildResponse)
+	err := c.cc.Invoke(ctx, ImportService_PostmanImport_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *importServiceClient) ExportPostman(ctx context.Context, in *ExportSpecRequest, opts ...grpc.CallOption) (*ExportSpecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExportSpecResponse)
+	err := c.cc.Invoke(ctx, ImportService_ExportPostman_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *importServiceClient) ExportOpenAPI(ctx context.Context, in *ExportSpecRequest, opts ...grpc.CallOption) (*ExportSpecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExportSpecResponse)
+	err := c.cc.Invoke(ctx, ImportService_ExportOpenAPI_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ImportServiceServer is the server API for ImportService service.
 // All implementations must embed UnimplementedImportServiceServer
 // for forward compatibility.
@@ -3767,6 +3879,21 @@ type ImportServiceServer interface {
 	// 导入 Swagger 文档
 	// [EN] Imports a Swagger document
 	SwaggerImport(context.Context, *SwaggerImportWizardRequest) (*SwaggerBuildResponse, error)
+	// 解析 Postman Collection
+	// [EN] Analyzes a Postman collection
+	PostmanAnalyze(context.Context, *PostmanAnalyzeRequest) (*PostmanAnalysis, error)
+	// 生成 Postman 配置
+	// [EN] Builds a configuration from a Postman collection
+	PostmanBuild(context.Context, *PostmanBuildRequest) (*PostmanBuildResponse, error)
+	// 导入 Postman Collection
+	// [EN] Imports a Postman collection directly
+	PostmanImport(context.Context, *PostmanImportWizardRequest) (*PostmanBuildResponse, error)
+	// 导出 Postman Collection
+	// [EN] Exports a case or API definitions as a Postman collection
+	ExportPostman(context.Context, *ExportSpecRequest) (*ExportSpecResponse, error)
+	// 导出 OpenAPI 3 文档
+	// [EN] Exports a case or API definitions as an OpenAPI 3 document
+	ExportOpenAPI(context.Context, *ExportSpecRequest) (*ExportSpecResponse, error)
 	mustEmbedUnimplementedImportServiceServer()
 }
 
@@ -3800,6 +3927,21 @@ func (UnimplementedImportServiceServer) SwaggerBuild(context.Context, *SwaggerBu
 }
 func (UnimplementedImportServiceServer) SwaggerImport(context.Context, *SwaggerImportWizardRequest) (*SwaggerBuildResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SwaggerImport not implemented")
+}
+func (UnimplementedImportServiceServer) PostmanAnalyze(context.Context, *PostmanAnalyzeRequest) (*PostmanAnalysis, error) {
+	return nil, status.Error(codes.Unimplemented, "method PostmanAnalyze not implemented")
+}
+func (UnimplementedImportServiceServer) PostmanBuild(context.Context, *PostmanBuildRequest) (*PostmanBuildResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PostmanBuild not implemented")
+}
+func (UnimplementedImportServiceServer) PostmanImport(context.Context, *PostmanImportWizardRequest) (*PostmanBuildResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PostmanImport not implemented")
+}
+func (UnimplementedImportServiceServer) ExportPostman(context.Context, *ExportSpecRequest) (*ExportSpecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportPostman not implemented")
+}
+func (UnimplementedImportServiceServer) ExportOpenAPI(context.Context, *ExportSpecRequest) (*ExportSpecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportOpenAPI not implemented")
 }
 func (UnimplementedImportServiceServer) mustEmbedUnimplementedImportServiceServer() {}
 func (UnimplementedImportServiceServer) testEmbeddedByValue()                       {}
@@ -3966,6 +4108,96 @@ func _ImportService_SwaggerImport_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ImportService_PostmanAnalyze_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PostmanAnalyzeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ImportServiceServer).PostmanAnalyze(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ImportService_PostmanAnalyze_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ImportServiceServer).PostmanAnalyze(ctx, req.(*PostmanAnalyzeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ImportService_PostmanBuild_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PostmanBuildRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ImportServiceServer).PostmanBuild(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ImportService_PostmanBuild_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ImportServiceServer).PostmanBuild(ctx, req.(*PostmanBuildRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ImportService_PostmanImport_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PostmanImportWizardRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ImportServiceServer).PostmanImport(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ImportService_PostmanImport_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ImportServiceServer).PostmanImport(ctx, req.(*PostmanImportWizardRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ImportService_ExportPostman_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportSpecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ImportServiceServer).ExportPostman(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ImportService_ExportPostman_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ImportServiceServer).ExportPostman(ctx, req.(*ExportSpecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ImportService_ExportOpenAPI_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportSpecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ImportServiceServer).ExportOpenAPI(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ImportService_ExportOpenAPI_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ImportServiceServer).ExportOpenAPI(ctx, req.(*ExportSpecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ImportService_ServiceDesc is the grpc.ServiceDesc for ImportService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -4004,6 +4236,26 @@ var ImportService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SwaggerImport",
 			Handler:    _ImportService_SwaggerImport_Handler,
+		},
+		{
+			MethodName: "PostmanAnalyze",
+			Handler:    _ImportService_PostmanAnalyze_Handler,
+		},
+		{
+			MethodName: "PostmanBuild",
+			Handler:    _ImportService_PostmanBuild_Handler,
+		},
+		{
+			MethodName: "PostmanImport",
+			Handler:    _ImportService_PostmanImport_Handler,
+		},
+		{
+			MethodName: "ExportPostman",
+			Handler:    _ImportService_ExportPostman_Handler,
+		},
+		{
+			MethodName: "ExportOpenAPI",
+			Handler:    _ImportService_ExportOpenAPI_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

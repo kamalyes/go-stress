@@ -1,12 +1,26 @@
 import { Select } from '@/components/select'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconAlertTriangle, IconBraces, IconChevronDown, IconChevronRight, IconClipboard, IconPlus, IconSend, IconTrash } from '@tabler/icons-react'
+import { IconAlertTriangle, IconBraces, IconChevronDown, IconChevronRight, IconClipboard, IconCopy, IconDownload, IconPlus, IconSearch, IconSend, IconTrash } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { toast } from 'sonner'
 import type { CaseDebugResult, CaseExtractorResult, CasePreviewExtractor, CasePreviewProcessor, Folder } from '@/lib/api'
 import { JsonTree } from '@/components/json-tree'
 import { Drawer } from '@/components/drawer'
-import { EMPTY_FORM_ROW, EMPTY_ROW, basicHeader, prettyBody, statusClass, type FormRow, type KVRow } from '../hooks/debug-request'
+import {
+  CODE_LANGS,
+  EMPTY_FORM_ROW,
+  EMPTY_ROW,
+  basicHeader,
+  cookieHeaderFrom,
+  generateCode,
+  parseSetCookies,
+  prettyBody,
+  statusClass,
+  type CodeLang,
+  type CodeRequest,
+  type FormRow,
+  type KVRow,
+} from '../hooks/debug-request'
 
 export function KVEditor({
   rows,
@@ -257,10 +271,75 @@ export function JsonNode({ value, name, depth }: { value: unknown; name: string;
   )
 }
 
-/** 响应体展示：原文与 JSON 树两种视角，树里点节点即可复制 JSONPath */
-export function ResponseBodyView({ body }: { body?: string }) {
-  const [mode, setMode] = useState<'raw' | 'tree'>('raw')
+/** YAML 标量格式化：生成可直接粘进用例的断言 / 提取器片段 */
+function yamlScalar(value: unknown): string {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}
+
+function extractorVarName(path: string): string {
+  const last = path.split(/[.[\]]/).filter(Boolean).pop() ?? 'value'
+  const cleaned = last.replace(/[^A-Za-z0-9_]/g, '_')
+  return /^\d/.test(cleaned) ? `v_${cleaned}` : cleaned || 'value'
+}
+
+function assertionSnippet(path: string, value: unknown): string {
+  return [
+    '- type: jsonpath',
+    `  jsonpath: ${path}`,
+    '  operator: eq',
+    `  expect: ${yamlScalar(value)}`,
+  ].join('\n')
+}
+
+function extractorSnippet(path: string): string {
+  return ['- name: ' + extractorVarName(path), '  type: jsonpath', `  jsonpath: ${path}`].join('\n')
+}
+
+/** 响应体搜索高亮：大小写不敏感，保留原始换行 */
+function highlightText(text: string, keyword: string): ReactNode {
+  if (!keyword) return text
+  const lower = text.toLowerCase()
+  const needle = keyword.toLowerCase()
+  const nodes: ReactNode[] = []
+  let cursor = 0
+  let index = lower.indexOf(needle)
+  let key = 0
+  while (index >= 0) {
+    if (index > cursor) nodes.push(text.slice(cursor, index))
+    nodes.push(
+      <mark key={key++} className="rounded px-0.5 text-inherit" style={{ background: 'var(--warning-soft)' }}>
+        {text.slice(index, index + keyword.length)}
+      </mark>,
+    )
+    cursor = index + keyword.length
+    index = lower.indexOf(needle, cursor)
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor))
+  return nodes
+}
+
+function countMatches(text: string, keyword: string): number {
+  if (!keyword) return 0
+  const lower = text.toLowerCase()
+  const needle = keyword.toLowerCase()
+  let count = 0
+  let index = lower.indexOf(needle)
+  while (index >= 0) {
+    count++
+    index = lower.indexOf(needle, index + needle.length)
+  }
+  return count
+}
+
+/** 响应体展示：原文 / JSON 树 / HTML 预览，支持搜索、复制、下载与从节点生成断言 / 提取器片段 */
+export function ResponseBodyView({ body, contentType }: { body?: string; contentType?: string }) {
+  const [mode, setMode] = useState<'raw' | 'tree' | 'preview'>('raw')
   const [picked, setPicked] = useState('')
+  const [pickedValue, setPickedValue] = useState<unknown>(undefined)
+  const [keyword, setKeyword] = useState('')
   const text = body ?? ''
 
   // 只有合法 JSON 才提供树视图：非 JSON 响应切过去只会看到解析失败的提示
@@ -274,8 +353,17 @@ export function ResponseBodyView({ body }: { body?: string }) {
     }
   }, [text])
 
-  const copyPath = async (path: string) => {
+  const isHTML = useMemo(
+    () => Boolean(contentType?.toLowerCase().includes('text/html')) || /^<!doctype html|<html[\s>]/i.test(text.trim()),
+    [contentType, text],
+  )
+
+  const pretty = useMemo(() => prettyBody(text), [text])
+  const matches = useMemo(() => countMatches(pretty, keyword.trim()), [pretty, keyword])
+
+  const copyPath = async (path: string, value: unknown) => {
     setPicked(path)
+    setPickedValue(value)
     try {
       await navigator.clipboard.writeText(path)
       toast.success(`已复制 ${path}`, { description: '可直接粘到断言或后置提取的 JSONPath' })
@@ -284,39 +372,265 @@ export function ResponseBodyView({ body }: { body?: string }) {
     }
   }
 
+  const copySnippet = async (label: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      toast.success(`已复制${label}`, { description: '可直接粘到用例 / 接口定义的 YAML 里' })
+    } catch {
+      toast.error('复制失败')
+    }
+  }
+
+  const copyBody = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('已复制响应体')
+    } catch {
+      toast.error('复制失败')
+    }
+  }
+
+  const downloadBody = () => {
+    const blob = new Blob([text], { type: contentType || 'text/plain;charset=utf-8' })
+    const href = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = href
+    anchor.download = isJSON ? 'response.json' : isHTML ? 'response.html' : 'response.txt'
+    anchor.click()
+    URL.revokeObjectURL(href)
+  }
+
   return (
     <div className="flex flex-col gap-2">
-      {isJSON ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="segmented w-fit">
-            <button
-              type="button"
-              className={clsx(mode === 'raw' && 'is-active')}
-              onClick={() => setMode('raw')}
-            >
-              原文
-            </button>
-            <button
-              type="button"
-              className={clsx(mode === 'tree' && 'is-active')}
-              onClick={() => setMode('tree')}
-            >
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="segmented w-fit">
+          <button type="button" className={clsx(mode === 'raw' && 'is-active')} onClick={() => setMode('raw')}>
+            原文
+          </button>
+          {isJSON ? (
+            <button type="button" className={clsx(mode === 'tree' && 'is-active')} onClick={() => setMode('tree')}>
               JSON 树
             </button>
-          </div>
-          {mode === 'tree' ? (
-            <span className="text-[11px] text-subtle">点任意节点复制它的 JSONPath</span>
+          ) : null}
+          {isHTML ? (
+            <button type="button" className={clsx(mode === 'preview' && 'is-active')} onClick={() => setMode('preview')}>
+              HTML 预览
+            </button>
           ) : null}
         </div>
+        {mode === 'raw' ? (
+          <div className="flex min-w-[160px] flex-1 items-center gap-1.5">
+            <div className="relative flex-1">
+              <IconSearch size={12} stroke={1.8} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
+              <input
+                className="input h-7 w-full pl-7 text-[11px]"
+                value={keyword}
+                onChange={event => setKeyword(event.target.value)}
+                placeholder="搜索响应体内容"
+              />
+            </div>
+            {keyword.trim() ? (
+              <span className="shrink-0 text-[11px] text-subtle">{matches > 0 ? `${matches} 处匹配` : '无匹配'}</span>
+            ) : null}
+          </div>
+        ) : mode === 'tree' ? (
+          <span className="text-[11px] text-subtle">点任意节点复制 JSONPath，并可直接生成断言 / 提取器片段</span>
+        ) : (
+          <span className="text-[11px] text-subtle">沙箱 iframe 渲染，不执行脚本、不加载外部资源</span>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <button type="button" className="btn btn-xs btn-ghost" title="复制响应体" onClick={() => void copyBody()}>
+            <IconCopy size={12} stroke={1.8} /> 复制
+          </button>
+          <button type="button" className="btn btn-xs btn-ghost" title="下载响应体" onClick={downloadBody}>
+            <IconDownload size={12} stroke={1.8} /> 下载
+          </button>
+        </div>
+      </div>
+
+      {isJSON && picked && mode === 'tree' ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-border bg-muted/40 px-2.5 py-1.5">
+          <span className="font-mono text-[11px] text-muted-fg">{picked}</span>
+          <button
+            type="button"
+            className="btn btn-xs"
+            title="生成 verify 断言片段"
+            onClick={() => void copySnippet('断言片段', assertionSnippet(picked, pickedValue))}
+          >
+            复制断言 YAML
+          </button>
+          <button
+            type="button"
+            className="btn btn-xs"
+            title="生成 extractors 提取器片段"
+            onClick={() => void copySnippet('提取器片段', extractorSnippet(picked))}
+          >
+            复制提取器 YAML
+          </button>
+        </div>
       ) : null}
+
       {isJSON && mode === 'tree' ? (
-        <JsonTree text={text} picked={picked} onPick={path => void copyPath(path)} maxHeight="46vh" />
+        <JsonTree
+          text={text}
+          picked={picked}
+          onPick={(path, value) => void copyPath(path, value)}
+          maxHeight="46vh"
+        />
+      ) : isHTML && mode === 'preview' ? (
+        <iframe
+          title="响应 HTML 预览"
+          sandbox=""
+          srcDoc={text}
+          className="h-[46vh] w-full rounded-[8px] border border-border bg-white"
+        />
       ) : (
         <pre className="whitespace-pre-wrap break-all rounded-[8px] border border-border bg-background p-2.5 font-mono text-[11px]">
-          {prettyBody(text)}
+          {mode === 'raw' && keyword.trim() ? highlightText(pretty, keyword.trim()) : pretty}
         </pre>
       )}
     </div>
+  )
+}
+
+/** 响应 Cookie：解析 Set-Cookie，可一键写入请求头供下一次调试携带 */
+export function CookieList({
+  cookies,
+  onUseCookie,
+}: {
+  cookies?: string[] | null
+  onUseCookie?: (header: string) => void
+}) {
+  const parsed = useMemo(() => parseSetCookies(cookies), [cookies])
+  if (parsed.length === 0) {
+    return <Hint text="本次响应没有 Set-Cookie；需要携带 Cookie 时可在请求头里手动添加 Cookie" />
+  }
+  const header = cookieHeaderFrom(parsed)
+  const copyHeader = async () => {
+    try {
+      await navigator.clipboard.writeText(header)
+      toast.success('已复制 Cookie 请求头')
+    } catch {
+      toast.error('复制失败')
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-subtle">共 {parsed.length} 个 Cookie</span>
+        <button type="button" className="btn btn-xs" onClick={() => void copyHeader()}>
+          <IconCopy size={12} stroke={1.8} /> 复制 Cookie 头
+        </button>
+        {onUseCookie ? (
+          <button type="button" className="btn btn-xs btn-primary" onClick={() => onUseCookie(header)}>
+            写入请求头
+          </button>
+        ) : null}
+      </div>
+      <div className="overflow-hidden rounded-[8px] border border-border">
+        <table className="gs-table">
+          <thead>
+            <tr>
+              <th style={{ width: '22%' }}>名称</th>
+              <th style={{ width: '32%' }}>值</th>
+              <th>属性</th>
+            </tr>
+          </thead>
+          <tbody>
+            {parsed.map(item => (
+              <tr key={item.name}>
+                <td className="font-mono text-[11px]">{item.name}</td>
+                <td className="break-all font-mono text-[11px] text-success">{item.value}</td>
+                <td className="cell-muted text-[11px]">{item.attributes || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** 代码片段抽屉：对齐 Postman / Apifox 的「生成代码」，支持多语言切换、复制与下载 */
+export function CodeSnippetDrawer({
+  open,
+  request,
+  onClose,
+}: {
+  open: boolean
+  request: CodeRequest | null
+  onClose: () => void
+}) {
+  const [lang, setLang] = useState<CodeLang>('curl')
+  const code = useMemo(() => (request ? generateCode(lang, request) : ''), [lang, request])
+  const label = CODE_LANGS.find(item => item.value === lang)?.label ?? lang
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(code)
+      toast.success(`已复制 ${label} 代码`)
+    } catch {
+      toast.error('复制失败')
+    }
+  }
+
+  const downloadCode = () => {
+    const ext: Record<CodeLang, string> = {
+      curl: 'sh',
+      go: 'go',
+      python: 'py',
+      javascript: 'js',
+      java: 'java',
+      php: 'php',
+    }
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' })
+    const href = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = href
+    anchor.download = `request.${ext[lang]}`
+    anchor.click()
+    URL.revokeObjectURL(href)
+  }
+
+  return (
+    <Drawer
+      open={open}
+      width={720}
+      title="生成代码"
+      subtitle="把当前调试请求转成可直接运行的代码片段，{{变量}} 会原样保留"
+      onClose={onClose}
+      footer={
+        <div className="ml-auto flex gap-2">
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            关闭
+          </button>
+          <button type="button" className="btn btn-sm" onClick={downloadCode}>
+            <IconDownload size={13} stroke={1.8} /> 下载
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => void copyCode()}>
+            <IconCopy size={13} stroke={1.8} /> 复制代码
+          </button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="segmented w-fit">
+          {CODE_LANGS.map(item => (
+            <button
+              key={item.value}
+              type="button"
+              className={clsx(lang === item.value && 'is-active')}
+              onClick={() => setLang(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <pre className="max-h-[58vh] overflow-auto rounded-[8px] border border-border bg-background p-3 font-mono text-[11px] leading-relaxed">
+          {code || '(没有可生成的请求)'}
+        </pre>
+      </div>
+    </Drawer>
   )
 }
 

@@ -45,6 +45,7 @@ import type {
   V1ImportCaseAssetsRequest,
   V1ImportCaseAssetsResponse,
   V1ImportCasesGitRequest,
+  V1ImportCasesPostmanRequest,
   V1ImportCasesResult,
   V1ImportCasesSwaggerRequest,
   V1ImportCasesZipRequest,
@@ -55,6 +56,7 @@ import type {
   V1ListCaseSnapshotsResponse,
   V1ListCasesResponse,
   V1ListSwaggerSchedulesResponse,
+  V1PostmanImportResponse,
   V1PreviewCaseSyncResponse,
   V1PriorityLevel,
   V1RestoreCaseSnapshotResponse,
@@ -693,6 +695,27 @@ export class CaseServiceApi extends BaseAPI {
       ...options,
       method: 'POST',
       url: `/api/v1/cases/import-git`,
+      params: {},
+      headers: { ...(options.headers ?? {}), ...{} },
+      data: params.body,
+    });
+    return response;
+  }
+
+  /**
+   * @summary 从 Postman Collection 导入用例或接口定义
+   * [EN] Imports a Postman collection as cases or definitions
+   * @param params.body [EN] Request to import a Postman collection as a case or definitions.
+   * @param options Override http request option.
+   */
+  async importCasesPostman(
+    params: { body: V1ImportCasesPostmanRequest },
+    options: RequestArgs = {},
+  ): Promise<V1PostmanImportResponse> {
+    const response = await this.request<V1PostmanImportResponse>({
+      ...options,
+      method: 'POST',
+      url: `/api/v1/cases/import-postman`,
       params: {},
       headers: { ...(options.headers ?? {}), ...{} },
       data: params.body,

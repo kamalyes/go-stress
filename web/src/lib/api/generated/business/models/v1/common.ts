@@ -671,6 +671,10 @@ export interface V1CaseDebugResult {
    */
   scripts_run?: boolean;
   /**
+   * 原始 Set-Cookie 头 | [EN] raw Set-Cookie headers
+   */
+  set_cookies?: Array<string>;
+  /**
    * HTTP 状态码 | [EN] HTTP status code
    */
   status?: number;
@@ -1918,6 +1922,62 @@ export interface V1EvidenceLevels {
 }
 
 /**
+ * [EN] Request to export a case or API definitions as Postman / OpenAPI 3.
+ */
+export interface V1ExportSpecRequest {
+  /**
+   * 覆盖文档基地址 | [EN] base URL override
+   */
+  base_url?: string;
+  /**
+   * 导出用例 ID（与 definition_ids 二选一） | [EN] case ID (or definition IDs)
+   */
+  case_id?: string;
+  /**
+   * 导出接口定义 ID 列表 | [EN] API definition IDs
+   */
+  definition_ids?: Array<string>;
+  /**
+   * 导出格式：json / yaml | [EN] export format: json / yaml
+   */
+  format?: string;
+  /**
+   * 文档标题 | [EN] document title
+   */
+  title?: string;
+  /**
+   * 文档版本 | [EN] document version
+   */
+  version?: string;
+}
+
+/**
+ * [EN] Response carrying the exported document.
+ */
+export interface V1ExportSpecResponse {
+  /**
+   * 导出的接口数 | [EN] exported API count
+   */
+  api_count?: number;
+  /**
+   * 导出的文档内容 | [EN] exported document content
+   */
+  content?: string;
+  /**
+   * 建议文件名 | [EN] suggested file name
+   */
+  filename?: string;
+  /**
+   * 实际格式 | [EN] actual format
+   */
+  format?: string;
+  /**
+   * 文档标题 | [EN] document title
+   */
+  title?: string;
+}
+
+/**
  * [EN] Flow IR: YAML cases and the canvas are two views over the same IR.
  */
 export interface V1Flow {
@@ -2574,6 +2634,104 @@ export interface V1FlowIssue {
 }
 
 /**
+ * [EN] Kafka protocol settings mirrored from config.KafkaConfig.
+ */
+export interface V1FlowKafkaConfig {
+  /**
+   * 写入确认级别 | [EN] acks
+   */
+  acks?: string;
+  /**
+   * 允许的 topic 白名单 | [EN] allowed topics
+   */
+  allowed_topics?: Array<string>;
+  /**
+   * 单批字节上限 | [EN] batch bytes
+   */
+  batch_bytes?: number;
+  /**
+   * broker 列表 | [EN] broker list
+   */
+  brokers?: Array<string>;
+  /**
+   * 客户端标识 | [EN] client ID
+   */
+  client_id?: string;
+  /**
+   * 消息编码 | [EN] message codec
+   */
+  codec?: string;
+  /**
+   * 压缩算法 | [EN] compression
+   */
+  compression?: string;
+  /**
+   * advertised 地址 → 实际 dial 地址 | [EN] dial host overrides
+   */
+  dial_hosts?: Record<string, string>;
+  /**
+   * 只校验不发送 | [EN] dry run
+   */
+  dry_run?: boolean;
+  /**
+   * 热点倾斜比例 | [EN] hot key ratio
+   */
+  hot_key_ratio?: number;
+  /**
+   * 热点键集合 | [EN] hot keys
+   */
+  hot_keys?: Array<string>;
+  /**
+   * 幂等生产者 | [EN] idempotent producer
+   */
+  idempotent?: boolean;
+  /**
+   * 默认分区键模板 | [EN] default key template
+   */
+  key?: string;
+  /**
+   * 攒批等待时间 | [EN] linger
+   */
+  linger?: string;
+  /**
+   * 在途消息上限 | [EN] max buffered records
+   */
+  max_buffered_records?: number;
+  /**
+   * 消息类型 | [EN] message type
+   */
+  message_type?: string;
+  /**
+   * 分区器 | [EN] partitioner
+   */
+  partitioner?: string;
+  /**
+   * SASL 密码 | [EN] SASL password
+   */
+  password?: string;
+  /**
+   * proto 文件 | [EN] proto file
+   */
+  proto_file?: string;
+  /**
+   * SASL 机制 | [EN] SASL mechanism
+   */
+  sasl_mechanism?: string;
+  /**
+   * TLS 配置 | [EN] TLS settings
+   */
+  tls?: V1FlowTLSConfig;
+  /**
+   * 默认 topic | [EN] default topic
+   */
+  topic?: string;
+  /**
+   * SASL 用户名 | [EN] SASL username
+   */
+  username?: string;
+}
+
+/**
  * [EN] Loop block configuration: downstream nodes inherit the repeat count.
  */
 export interface V1FlowLoopConfig {
@@ -2628,6 +2786,10 @@ export interface V1FlowNode {
    */
   id?: string;
   /**
+   * Kafka 消息 | [EN] Kafka message
+   */
+  kafka?: V1FlowRequestConfig;
+  /**
    * 循环块 | [EN] loop block
    */
   loop?: V1FlowLoopConfig;
@@ -2643,6 +2805,10 @@ export interface V1FlowNode {
    * 并行块 | [EN] parallel block
    */
   parallel?: V1FlowParallelConfig;
+  /**
+   * Redis 命令 | [EN] Redis command
+   */
+  redis?: V1FlowRequestConfig;
   /**
    * 重试次数 | [EN] retry count
    */
@@ -2699,6 +2865,8 @@ export interface V1FlowNode {
  * - FLOW_NODE_TYPE_ONCE: 仅一次块 | [EN] once block
  * - FLOW_NODE_TYPE_SUBFLOW: 子流程 | [EN] subflow
  * - FLOW_NODE_TYPE_CHAOS_INJECT: 混沌注入 | [EN] chaos injection
+ * - FLOW_NODE_TYPE_KAFKA_REQUEST: Kafka 消息 | [EN] Kafka message
+ * - FLOW_NODE_TYPE_REDIS_COMMAND: Redis 命令 | [EN] Redis command
  */
 export enum V1FlowNodeType {
   FLOW_NODE_TYPE_UNSPECIFIED = 'FLOW_NODE_TYPE_UNSPECIFIED',
@@ -2716,6 +2884,8 @@ export enum V1FlowNodeType {
   FLOW_NODE_TYPE_ONCE = 'FLOW_NODE_TYPE_ONCE',
   FLOW_NODE_TYPE_SUBFLOW = 'FLOW_NODE_TYPE_SUBFLOW',
   FLOW_NODE_TYPE_CHAOS_INJECT = 'FLOW_NODE_TYPE_CHAOS_INJECT',
+  FLOW_NODE_TYPE_KAFKA_REQUEST = 'FLOW_NODE_TYPE_KAFKA_REQUEST',
+  FLOW_NODE_TYPE_REDIS_COMMAND = 'FLOW_NODE_TYPE_REDIS_COMMAND',
 }
 
 /**
@@ -2888,13 +3058,79 @@ export interface V1FlowProcessorConfig {
 }
 
 /**
+ * [EN] Redis protocol settings mirrored from config.RedisConfig.
+ */
+export interface V1FlowRedisConfig {
+  /**
+   * host:port | [EN] host:port
+   */
+  addr?: string;
+  /**
+   * 客户端名称 | [EN] client name
+   */
+  client_name?: string;
+  /**
+   * 库序号 | [EN] database index
+   */
+  db?: number;
+  /**
+   * 建连超时 | [EN] dial timeout
+   */
+  dial_timeout?: string;
+  /**
+   * 只校验不执行 | [EN] dry run
+   */
+  dry_run?: boolean;
+  /**
+   * 重试次数 | [EN] max retries
+   */
+  max_retries?: number;
+  /**
+   * 最小空闲连接 | [EN] min idle conns
+   */
+  min_idle_conns?: number;
+  /**
+   * 密码 | [EN] password
+   */
+  password?: string;
+  /**
+   * 连接池上限 | [EN] pool size
+   */
+  pool_size?: number;
+  /**
+   * 读超时 | [EN] read timeout
+   */
+  read_timeout?: string;
+  /**
+   * TLS 配置 | [EN] TLS settings
+   */
+  tls?: V1FlowTLSConfig;
+  /**
+   * ACL 用户名 | [EN] ACL username
+   */
+  username?: string;
+  /**
+   * 写超时 | [EN] write timeout
+   */
+  write_timeout?: string;
+}
+
+/**
  * [EN] Request settings mirrored from config.APIConfig fields other than name, deps, condition and think time.
  */
 export interface V1FlowRequestConfig {
   /**
+   * Redis 追加参数 | [EN] Redis extra args
+   */
+  args?: Array<string>;
+  /**
    * 请求体 | [EN] body
    */
   body?: string;
+  /**
+   * Redis 命令 | [EN] Redis command
+   */
+  command?: string;
   /**
    * 响应提取器 | [EN] response extractors
    */
@@ -2907,6 +3143,10 @@ export interface V1FlowRequestConfig {
    * Host | [EN] host
    */
   host?: string;
+  /**
+   * Kafka 分区键模板 | [EN] Kafka partition key template
+   */
+  key?: string;
   /**
    * HTTP 方法 | [EN] HTTP method
    */
@@ -2943,6 +3183,10 @@ export interface V1FlowRequestConfig {
    * 脚本钩子 | [EN] script hooks
    */
   script?: V1FlowScriptConfig;
+  /**
+   * Kafka 目标 topic | [EN] Kafka target topic
+   */
+  topic?: string;
   /**
    * 完整 URL | [EN] full URL
    */
@@ -3030,6 +3274,10 @@ export interface V1FlowSettings {
    */
   advanced?: V1FlowAdvancedConfig;
   /**
+   * 公共 Redis 参数 | [EN] common Redis args
+   */
+  args?: Array<string>;
+  /**
    * 公共请求体 | [EN] common body
    */
   body?: string;
@@ -3037,6 +3285,10 @@ export interface V1FlowSettings {
    * 混沌注入 | [EN] chaos settings
    */
   chaos?: V1FlowChaosConfig;
+  /**
+   * 公共 Redis 命令 | [EN] common Redis command
+   */
+  command?: string;
   /**
    * 并发数 | [EN] concurrency
    */
@@ -3082,6 +3334,14 @@ export interface V1FlowSettings {
    */
   http?: V1FlowHTTPConfig;
   /**
+   * Kafka 配置 | [EN] Kafka settings
+   */
+  kafka?: V1FlowKafkaConfig;
+  /**
+   * 公共 Kafka 分区键 | [EN] common Kafka key
+   */
+  key?: string;
+  /**
    * 默认方法 | [EN] default method
    */
   method?: string;
@@ -3105,6 +3365,10 @@ export interface V1FlowSettings {
    * 协议类型 | [EN] protocol
    */
   protocol?: string;
+  /**
+   * Redis 配置 | [EN] Redis settings
+   */
+  redis?: V1FlowRedisConfig;
   /**
    * 每并发请求数 | [EN] requests per concurrency
    */
@@ -3141,6 +3405,10 @@ export interface V1FlowSettings {
    * 令牌续期 | [EN] token refresh
    */
   token?: V1FlowTokenConfig;
+  /**
+   * 公共 Kafka topic | [EN] common Kafka topic
+   */
+  topic?: string;
   /**
    * 完整 URL | [EN] full URL
    */
@@ -3195,6 +3463,10 @@ export interface V1FlowStage {
    * 阶段时长 | [EN] stage duration
    */
   duration?: string;
+  /**
+   * 控速模式：linear / step | [EN] stage mode
+   */
+  mode?: string;
   /**
    * 目标 QPS | [EN] target QPS
    */
@@ -4002,6 +4274,56 @@ export interface V1ImportCasesGitRequest {
 }
 
 /**
+ * [EN] Request to import a Postman collection as a case or definitions.
+ */
+export interface V1ImportCasesPostmanRequest {
+  /**
+   * 覆盖集合基地址 | [EN] base URL override
+   */
+  base_url?: string;
+  /**
+   * 上传的 Collection 内容（JSON 中按 base64 传输） | [EN] uploaded collection bytes (base64 in JSON)
+   */
+  file?: string;
+  /**
+   * 请求关键字过滤 | [EN] request keyword filter
+   */
+  filter?: string;
+  /**
+   * 用例归属目录 ID | [EN] target folder ID
+   */
+  folder_id?: string;
+  /**
+   * 定义层导入模式：overwrite / skip | [EN] definition import mode
+   */
+  mode?: string;
+  /**
+   * 用例名或定义模块名 | [EN] case name or definition module
+   */
+  name?: string;
+  /**
+   * 选中请求下标及执行顺序，留空导入全部 | [EN] selected request indexes in order; empty imports all
+   */
+  order?: Array<number>;
+  /**
+   * Collection URL 或粘贴原文 | [EN] collection URL or pasted text
+   */
+  source?: string;
+  /**
+   * 用例标签 | [EN] case tags
+   */
+  tags?: Array<string>;
+  /**
+   * 导入落点：case / definition | [EN] import target
+   */
+  target?: string;
+  /**
+   * 覆盖自动推断的变量默认值 | [EN] variable default overrides
+   */
+  variables?: Record<string, unknown>;
+}
+
+/**
  * 导入结果
  */
 export interface V1ImportCasesResult {
@@ -4044,6 +4366,10 @@ export interface V1ImportCasesSwaggerRequest {
    */
   name?: string;
   /**
+   * 选中接口下标及执行顺序，留空导入全部 | [EN] selected operation indexes in order; empty imports all
+   */
+  order?: Array<number>;
+  /**
    * 文档地址或粘贴原文 | [EN] document URL or pasted text
    */
   source?: string;
@@ -4055,6 +4381,10 @@ export interface V1ImportCasesSwaggerRequest {
    * 导入落点：case / definition | [EN] import target
    */
   target?: string;
+  /**
+   * 覆盖自动推断的变量默认值 | [EN] variable default overrides
+   */
+  variables?: Record<string, unknown>;
 }
 
 /**
@@ -4766,6 +5096,279 @@ export enum V1PlanTriggerMode {
 }
 
 /**
+ * [EN] Analysis result of a Postman collection.
+ */
+export interface V1PostmanAnalysis {
+  /**
+   * 推导出的基地址 | [EN] derived base URL
+   */
+  base_url?: string;
+  /**
+   * 集合描述 | [EN] collection description
+   */
+  description?: string;
+  /**
+   * 请求清单 | [EN] requests
+   */
+  requests?: Array<V1PostmanRequestInfo>;
+  /**
+   * 被跳过的请求说明 | [EN] skipped requests
+   */
+  skipped?: Array<string>;
+  /**
+   * 集合名称 | [EN] collection name
+   */
+  title?: string;
+  /**
+   * 自动推断的变量候选 | [EN] inferred variable candidates
+   */
+  variables?: Record<string, unknown>;
+  /**
+   * 转换提示 | [EN] conversion warnings
+   */
+  warnings?: Array<string>;
+}
+
+/**
+ * [EN] Request to analyze a Postman collection.
+ */
+export interface V1PostmanAnalyzeRequest {
+  /**
+   * 覆盖集合基地址 | [EN] base URL override
+   */
+  base_url?: string;
+  /**
+   * 请求关键字过滤 | [EN] request keyword filter
+   */
+  filter?: string;
+  /**
+   * Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+   */
+  source?: string;
+}
+
+/**
+ * [EN] Request body mode of a Postman request.
+ *
+ * - POSTMAN_BODY_MODE_UNSPECIFIED: 未设置 | [EN] unset
+ * - POSTMAN_BODY_MODE_NONE: 无请求体 | [EN] no body
+ * - POSTMAN_BODY_MODE_RAW: 原始文本 | [EN] raw text
+ * - POSTMAN_BODY_MODE_URLENCODED: x-www-form-urlencoded | [EN] urlencoded
+ * - POSTMAN_BODY_MODE_FORM_DATA: form-data | [EN] form-data
+ * - POSTMAN_BODY_MODE_GRAPHQL: GraphQL | [EN] GraphQL
+ * - POSTMAN_BODY_MODE_FILE: 文件 | [EN] file
+ */
+export enum V1PostmanBodyMode {
+  POSTMAN_BODY_MODE_UNSPECIFIED = 'POSTMAN_BODY_MODE_UNSPECIFIED',
+  POSTMAN_BODY_MODE_NONE = 'POSTMAN_BODY_MODE_NONE',
+  POSTMAN_BODY_MODE_RAW = 'POSTMAN_BODY_MODE_RAW',
+  POSTMAN_BODY_MODE_URLENCODED = 'POSTMAN_BODY_MODE_URLENCODED',
+  POSTMAN_BODY_MODE_FORM_DATA = 'POSTMAN_BODY_MODE_FORM_DATA',
+  POSTMAN_BODY_MODE_GRAPHQL = 'POSTMAN_BODY_MODE_GRAPHQL',
+  POSTMAN_BODY_MODE_FILE = 'POSTMAN_BODY_MODE_FILE',
+}
+
+/**
+ * [EN] Request to build a configuration from a Postman collection.
+ */
+export interface V1PostmanBuildRequest {
+  /**
+   * 覆盖集合基地址 | [EN] base URL override
+   */
+  base_url?: string;
+  /**
+   * 请求关键字过滤 | [EN] request keyword filter
+   */
+  filter?: string;
+  /**
+   * 选中的请求下标及执行顺序 | [EN] selected request indexes in order
+   */
+  order?: Array<number>;
+  /**
+   * Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+   */
+  source?: string;
+  /**
+   * 覆盖自动推断的变量默认值 | [EN] variable default overrides
+   */
+  variables?: Record<string, unknown>;
+}
+
+/**
+ * [EN] Response with generated YAML configuration from a Postman collection.
+ */
+export interface V1PostmanBuildResponse {
+  /**
+   * 生成的接口数 | [EN] generated API count
+   */
+  api_count?: number;
+  /**
+   * 推导出的基地址 | [EN] derived base URL
+   */
+  base_url?: string;
+  /**
+   * 被跳过的请求说明 | [EN] skipped requests
+   */
+  skipped?: Array<string>;
+  /**
+   * 集合名称 | [EN] collection name
+   */
+  title?: string;
+  /**
+   * 转换提示 | [EN] conversion warnings
+   */
+  warnings?: Array<string>;
+  /**
+   * 生成的配置 YAML | [EN] generated YAML configuration
+   */
+  yaml?: string;
+}
+
+/**
+ * [EN] Response of importing a Postman collection.
+ */
+export interface V1PostmanImportResponse {
+  /**
+   * 导入的接口数 | [EN] imported API count
+   */
+  api_count?: number;
+  /**
+   * 推导出的基地址 | [EN] derived base URL
+   */
+  base_url?: string;
+  /**
+   * 落点为用例时的生成结果 | [EN] created case when target is case
+   */
+  case?: V1CaseItem;
+  /**
+   * 落点为定义时新增数 | [EN] created definitions
+   */
+  created?: number;
+  /**
+   * 自动创建或合并后的目录 ID | [EN] created or merged folder ID
+   */
+  folder_id?: string;
+  /**
+   * 被跳过的请求说明 | [EN] skipped requests
+   */
+  skipped?: Array<string>;
+  /**
+   * definition 落点时回显 | [EN] echoed target
+   */
+  target?: string;
+  /**
+   * 集合名称 | [EN] collection name
+   */
+  title?: string;
+  /**
+   * 落点为定义时更新数 | [EN] updated definitions
+   */
+  updated?: number;
+  /**
+   * 转换提示 | [EN] conversion warnings
+   */
+  warnings?: Array<string>;
+}
+
+/**
+ * [EN] Request to import a Postman collection directly in the toolbox.
+ */
+export interface V1PostmanImportWizardRequest {
+  /**
+   * 覆盖集合基地址 | [EN] base URL override
+   */
+  base_url?: string;
+  /**
+   * 请求关键字过滤 | [EN] request keyword filter
+   */
+  filter?: string;
+  /**
+   * Collection URL 或 JSON 原文 | [EN] collection URL or raw JSON
+   */
+  source?: string;
+}
+
+/**
+ * [EN] Header or query parameter summary of a Postman request.
+ */
+export interface V1PostmanParamInfo {
+  /**
+   * 默认值 | [EN] default value
+   */
+  default?: unknown;
+  /**
+   * 示例值 | [EN] example value
+   */
+  example?: unknown;
+  /**
+   * 参数位置 | [EN] parameter location
+   */
+  in?: V1SwaggerParamLocation;
+  /**
+   * 参数名 | [EN] parameter name
+   */
+  name?: string;
+  /**
+   * 是否必填 | [EN] whether required
+   */
+  required?: boolean;
+  /**
+   * 参数类型 | [EN] parameter type
+   */
+  type?: string;
+}
+
+/**
+ * [EN] One importable request parsed from a Postman collection.
+ */
+export interface V1PostmanRequestInfo {
+  /**
+   * 请求体模式 | [EN] request body mode
+   */
+  body_mode?: V1PostmanBodyMode;
+  /**
+   * 文件夹路径 | [EN] folder path
+   */
+  folder?: string;
+  /**
+   * 是否有请求体 | [EN] whether it has a body
+   */
+  has_body?: boolean;
+  /**
+   * 请求头摘要 | [EN] header summaries
+   */
+  headers?: Array<V1PostmanParamInfo>;
+  /**
+   * 请求在集合里的下标 | [EN] request index
+   */
+  index?: number;
+  /**
+   * HTTP 方法 | [EN] HTTP method
+   */
+  method?: string;
+  /**
+   * 请求名 | [EN] request name
+   */
+  name?: string;
+  /**
+   * 模板化后的路径 | [EN] templated path
+   */
+  path?: string;
+  /**
+   * 查询参数摘要 | [EN] query summaries
+   */
+  query?: Array<V1PostmanParamInfo>;
+  /**
+   * 请求描述 | [EN] request description
+   */
+  summary?: string;
+  /**
+   * 原始 URL | [EN] original URL
+   */
+  url?: string;
+}
+
+/**
  * 用例内接口与定义差异预览响应
  */
 export interface V1PreviewCaseSyncResponse {
@@ -5029,12 +5632,14 @@ export interface V1ReportComparison {
  * - REPORT_EXPORT_FORMAT_MD: Markdown | [EN] Markdown
  * - REPORT_EXPORT_FORMAT_DOCX: docx | [EN] docx
  * - REPORT_EXPORT_FORMAT_BOTH: 同时导出并返回下载地址 | [EN] export both and return URLs
+ * - REPORT_EXPORT_FORMAT_PDF: PDF | [EN] PDF
  */
 export enum V1ReportExportFormat {
   REPORT_EXPORT_FORMAT_UNSPECIFIED = 'REPORT_EXPORT_FORMAT_UNSPECIFIED',
   REPORT_EXPORT_FORMAT_MD = 'REPORT_EXPORT_FORMAT_MD',
   REPORT_EXPORT_FORMAT_DOCX = 'REPORT_EXPORT_FORMAT_DOCX',
   REPORT_EXPORT_FORMAT_BOTH = 'REPORT_EXPORT_FORMAT_BOTH',
+  REPORT_EXPORT_FORMAT_PDF = 'REPORT_EXPORT_FORMAT_PDF',
 }
 
 /**

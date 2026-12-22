@@ -23,10 +23,44 @@ import (
 
 	"github.com/kamalyes/go-logger"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
+	"github.com/kamalyes/go-stress/internal/core/apidef"
 	coretestcase "github.com/kamalyes/go-stress/internal/core/testcase"
 	"github.com/kamalyes/go-stress/internal/infra/gateway"
+	"github.com/kamalyes/go-stress/internal/repository"
 	"github.com/kamalyes/go-stress/internal/server/service/swagger"
 )
+
+const testPostmanCollection = `{
+  "info": {
+    "name": "Demo Postman",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "https://api.demo.com/v1"},
+    {"key": "token", "value": "abc123"}
+  ],
+  "item": [
+    {
+      "name": "用户",
+      "item": [
+        {
+          "name": "查询用户",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{token}}"}],
+            "url": {
+              "raw": "{{baseUrl}}/users/:id?verbose=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", ":id"],
+              "query": [{"key": "verbose", "value": "1"}],
+              "variable": [{"key": "id", "value": "42"}]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}`
 
 const testSwaggerDoc = `{
   "openapi": "3.0.0",
@@ -126,6 +160,161 @@ func TestImportCasesSwaggerThroughGateway(t *testing.T) {
 	}
 	if result.APICount != 1 || result.Case.ID == "" || result.Case.Name != "Demo 用例" {
 		t.Fatalf("Swagger 导入结果异常: %s", rec.Body.String())
+	}
+}
+
+// TestImportCasesSwaggerOrderAndVariables 导入时可按勾选顺序与变量覆盖生成用例
+func TestImportCasesSwaggerOrderAndVariables(t *testing.T) {
+	store, handler := newTestCaseGateway(t)
+	doc := `{"openapi":"3.0.0","info":{"title":"Pick API","version":"1.0"},"servers":[{"url":"https://api.demo.com"}],"paths":{
+	  "/first/{id}":{"get":{"summary":"First","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","example":"1"}}]}},
+	  "/second":{"post":{"summary":"Second","parameters":[{"name":"q","in":"query","schema":{"type":"string","example":"tom"}}],"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string","example":"tom"}}}}}}}}
+	}}`
+	rec := doJSON(t, handler, http.MethodPost, "/api/v1/cases/import-swagger", map[string]any{
+		"source":    doc,
+		"name":      "只选第二个接口",
+		"order":     []int{1},
+		"variables": map[string]any{"q": "jerry"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Swagger 选择导入状态码 = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Case struct {
+			ID string `json:"id"`
+		} `json:"case"`
+		APICount int `json:"api_count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatalf("解析响应失败: %v", err)
+	}
+	if result.APICount != 1 || result.Case.ID == "" {
+		t.Fatalf("选择导入结果异常: %s", rec.Body.String())
+	}
+	content, err := store.Content(result.Case.ID)
+	if err != nil {
+		t.Fatalf("读取导入用例失败: %v", err)
+	}
+	if bytes.Contains([]byte(content), []byte("/first/")) || !bytes.Contains([]byte(content), []byte("/second")) {
+		t.Fatalf("未按 order 过滤接口: %s", content)
+	}
+	if !bytes.Contains([]byte(content), []byte("jerry")) {
+		t.Fatalf("变量覆盖未生效: %s", content)
+	}
+}
+
+// TestImportCasesPostmanThroughGateway Postman Collection 走 base64 导入成用例
+func TestImportCasesPostmanThroughGateway(t *testing.T) {
+	store, handler := newTestCaseGateway(t)
+	rec := doJSON(t, handler, http.MethodPost, "/api/v1/cases/import-postman", map[string]any{
+		"file": base64.StdEncoding.EncodeToString([]byte(testPostmanCollection)),
+		"name": "Postman 用例",
+		"tags": []string{"postman"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Postman 导入状态码 = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Case struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"case"`
+		APICount int      `json:"api_count"`
+		Warnings []string `json:"warnings"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatalf("解析 Postman 导入响应失败: %v", err)
+	}
+	if result.APICount != 1 || result.Case.ID == "" || result.Case.Name != "Postman 用例" {
+		t.Fatalf("Postman 导入结果异常: %s", rec.Body.String())
+	}
+	content, err := store.Content(result.Case.ID)
+	if err != nil {
+		t.Fatalf("读取导入用例失败: %v", err)
+	}
+	for _, want := range []string{"/users/{{.id}}", "Bearer {{.token}}", "verbose={{.verbose}}"} {
+		if !bytes.Contains([]byte(content), []byte(want)) {
+			t.Fatalf("导入用例缺少 %q: %s", want, content)
+		}
+	}
+}
+
+// TestImportCasesPostmanOrderAndVariables 导入 Postman 时可按勾选顺序与变量覆盖生成用例
+func TestImportCasesPostmanOrderAndVariables(t *testing.T) {
+	store, handler := newTestCaseGateway(t)
+	collection := `{"info":{"name":"Pick Postman","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+	  "variable":[{"key":"baseUrl","value":"https://api.demo.com"}],
+	  "item":[
+	    {"name":"First","request":{"method":"GET","url":{"raw":"{{baseUrl}}/first/:id","host":["{{baseUrl}}"],"path":["first",":id"],"variable":[{"key":"id","value":"1"}]}}},
+	    {"name":"Second","request":{"method":"GET","url":{"raw":"{{baseUrl}}/second?q=tom","host":["{{baseUrl}}"],"path":["second"],"query":[{"key":"q","value":"tom"}]}}}
+	  ]}`
+	rec := doJSON(t, handler, http.MethodPost, "/api/v1/cases/import-postman", map[string]any{
+		"file":      base64.StdEncoding.EncodeToString([]byte(collection)),
+		"name":      "只选第二个请求",
+		"order":     []int{1},
+		"variables": map[string]any{"q": "jerry"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Postman 选择导入状态码 = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Case struct {
+			ID string `json:"id"`
+		} `json:"case"`
+		APICount int `json:"api_count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatalf("解析响应失败: %v", err)
+	}
+	if result.APICount != 1 || result.Case.ID == "" {
+		t.Fatalf("Postman 选择导入结果异常: %s", rec.Body.String())
+	}
+	content, err := store.Content(result.Case.ID)
+	if err != nil {
+		t.Fatalf("读取导入用例失败: %v", err)
+	}
+	if bytes.Contains([]byte(content), []byte("/first/")) || !bytes.Contains([]byte(content), []byte("/second")) {
+		t.Fatalf("未按 order 过滤请求: %s", content)
+	}
+	if !bytes.Contains([]byte(content), []byte("jerry")) {
+		t.Fatalf("变量覆盖未生效: %s", content)
+	}
+}
+
+// TestImportPostmanDefinitionsThroughGateway Postman Collection 导入成接口定义
+func TestImportPostmanDefinitionsThroughGateway(t *testing.T) {
+	store := coretestcase.NewStore(t.TempDir(), logger.NewEmptyLogger())
+	defs := apidef.NewAPIDefStore(repository.NewFileDocument(""), logger.NewEmptyLogger())
+	handler := newGatewayWithSettings(t, Settings{Store: store, ApiDefs: defs})
+
+	rec := doJSON(t, handler, http.MethodPost, "/api/v1/cases/import-postman", map[string]any{
+		"file":   base64.StdEncoding.EncodeToString([]byte(testPostmanCollection)),
+		"target": "definition",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Postman 定义导入状态码 = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		Created  int    `json:"created"`
+		APICount int    `json:"api_count"`
+		Target   string `json:"target"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatalf("解析 Postman 定义导入响应失败: %v", err)
+	}
+	if result.APICount != 1 || result.Created != 1 || result.Target != "definition" {
+		t.Fatalf("Postman 定义导入结果异常: %s", rec.Body.String())
+	}
+	items := defs.List()
+	if len(items) != 1 {
+		t.Fatalf("接口定义数量异常: %d", len(items))
+	}
+	def := items[0]
+	if def.Name != "查询用户" || def.Path != "/users/{{.id}}?verbose={{.verbose}}" {
+		t.Fatalf("接口定义内容异常: %+v", def)
+	}
+	if def.Headers[0].Key != "Authorization" || def.Headers[0].Value != "Bearer {{.token}}" {
+		t.Fatalf("接口定义请求头异常: %+v", def.Headers)
 	}
 }
 
