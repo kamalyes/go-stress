@@ -20,6 +20,7 @@ import (
 	"github.com/kamalyes/go-logger"
 	pb "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/internal/distributed/common"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/kamalyes/go-toolbox/pkg/mathx"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
@@ -278,6 +279,7 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		StatusCodes:     statusCodes,
 		ErrorTypes:      stats.ErrorTypes,
 		ApiStats:        stats.ApiStats,
+		LatencyBuckets:  stats.LatencyBuckets,
 	}
 }
 
@@ -357,6 +359,10 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	}
 
 	latencies := make([]float64, 0, len(results))
+	// 窗口内延迟直方图：上报给 Master 后按桶累加，跨窗口/跨节点合并百分位才准确
+	// [EN] Per-window latency histogram: Master accumulates buckets across windows and slaves
+	// so merged percentiles stay statistically accurate instead of taking max values
+	latencyHist := statistics.NewLatencyHistogram()
 
 	for _, r := range results {
 		stats.TotalRequests++
@@ -373,6 +379,7 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 		// 亚毫秒的请求全部变成 0 —— 快接口的 MinLatency、P50 会恒为 0ms，
 		// 而 Slave 自己的 Collector 报的是浮点毫秒，两边对不上
 		latencies = append(latencies, float64(r.Duration.Nanoseconds())/1e6)
+		latencyHist.Record(r.Duration)
 		// 状态码 0 表示连接失败、连响应都没拿到，不是一种状态码
 		// 单机报告的 Collector 同样只统计 >0 的码，这里不设条件的话，
 		// 分布式报告会凭空多出一行 "0"，与 Slave 自己的页面互相矛盾
@@ -391,6 +398,7 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 		stats.P90Latency = mathx.Percentile(latencies, 90)
 		stats.P95Latency = mathx.Percentile(latencies, 95)
 		stats.P99Latency = mathx.Percentile(latencies, 99)
+		stats.LatencyBuckets = latencyHist.Snapshot()
 	}
 
 	// 计算成功率和 QPS

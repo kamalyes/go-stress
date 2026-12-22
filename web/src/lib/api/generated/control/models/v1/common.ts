@@ -67,6 +67,10 @@ export interface V1APIStatsData {
    */
   p50_ms?: number;
   /**
+   * P90（毫秒） | EN P90 latency (milliseconds)
+   */
+  p90_ms?: number;
+  /**
    * P95（毫秒） | EN P95 latency (milliseconds)
    */
   p95_ms?: number;

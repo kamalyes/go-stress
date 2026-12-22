@@ -884,6 +884,8 @@ function renderAPIItem(s) {
     ["最小", fmtMs(s.min_ms), ""],
     ["最大", fmtMs(s.max_ms), ""],
     ["P50", fmtMs(s.p50_ms), ""],
+    ["P90", fmtMs(s.p90_ms), ""],
+    ["P95", fmtMs(s.p95_ms), ""],
     ["P99", fmtMs(s.p99_ms), ""],
   ]
     .map(

@@ -222,6 +222,128 @@ func TestCloneSlaveStatsDeepCopies(t *testing.T) {
 	assert.Nil(t, CloneSlaveStats(nil))
 }
 
+// TestMergeSlaveStatsHistogramPercentiles 跨窗口合并直方图后应按全量分布重算百分位
+// 回归用：此前百分位取各窗口较大值，一个 100ms 的抖动窗口会让累计 P50 永久变成 100ms
+// [EN] TestMergeSlaveStatsHistogramPercentiles verifies percentiles are recomputed from the
+// merged histogram; previously one 100ms jitter window permanently inflated cumulative P50
+func TestMergeSlaveStatsHistogramPercentiles(t *testing.T) {
+	makeHist := func(d time.Duration, n int) []uint64 {
+		h := statistics.NewLatencyHistogram()
+		for i := 0; i < n; i++ {
+			h.Record(d)
+		}
+		return h.Snapshot()
+	}
+
+	dst := CloneSlaveStats(&pb.SlaveStats{
+		SlaveId: "s1", TotalRequests: 100, SuccessRequests: 100,
+		AvgLatency: 10, MinLatency: 10, MaxLatency: 10,
+		P50Latency: 10, P90Latency: 10, P95Latency: 10, P99Latency: 10,
+		LatencyBuckets: makeHist(10*time.Millisecond, 100),
+	})
+	MergeSlaveStats(dst, &pb.SlaveStats{
+		SlaveId: "s1", TotalRequests: 100, SuccessRequests: 100,
+		AvgLatency: 100, MinLatency: 100, MaxLatency: 100,
+		P50Latency: 100, P90Latency: 100, P95Latency: 100, P99Latency: 100,
+		LatencyBuckets: makeHist(100*time.Millisecond, 100),
+	})
+
+	assert.EqualValues(t, 200, dst.TotalRequests)
+	assert.InDelta(t, 55.0, dst.AvgLatency, 1e-9)
+	assert.InDelta(t, 10.0, dst.MinLatency, 1e-9)
+	assert.InDelta(t, 100.0, dst.MaxLatency, 1e-9)
+	assert.InDelta(t, 10.0, dst.P50Latency, 0.5, "合并后 200 个样本的中位数仍是 10ms，而非取较大值 100ms")
+	assert.InDelta(t, 100.0, dst.P95Latency, 1.0)
+	assert.InDelta(t, 100.0, dst.P99Latency, 1.0)
+
+	var total uint64
+	for _, c := range dst.LatencyBuckets {
+		total += c
+	}
+	assert.EqualValues(t, 200, total, "直方图桶计数应累加")
+}
+
+// TestAPIStatsSparseHistogramRoundTrip 接口级直方图经 proto 稀疏编码往返后数据不丢
+// [EN] TestAPIStatsSparseHistogramRoundTrip verifies per-API histograms survive the sparse
+// proto encoding round-trip without data loss
+func TestAPIStatsSparseHistogramRoundTrip(t *testing.T) {
+	h := statistics.NewLatencyHistogram()
+	for i := 0; i < 10; i++ {
+		h.Record(5 * time.Millisecond)
+	}
+	h.Record(50 * time.Millisecond)
+	in := []statistics.APIStat{{
+		Name: "default", Requests: 10, Success: 10,
+		AvgMs: 9.5, MinMs: 5, MaxMs: 50, P50Ms: 5, P95Ms: 50, P99Ms: 50,
+		LatencyBuckets: h.Snapshot(),
+	}}
+
+	protoStats := APIStatsToProto(in)
+	require.Len(t, protoStats, 1)
+	require.NotNil(t, protoStats[0].LatencyHistogram, "上报必须携带稀疏直方图")
+	assert.NotEmpty(t, protoStats[0].LatencyHistogram.Indices)
+	assert.NotEmpty(t, protoStats[0].LatencyHistogram.Counts)
+
+	back := APIStatsFromProto(protoStats)
+	require.Len(t, back, 1)
+	assert.Equal(t, in[0].LatencyBuckets, back[0].LatencyBuckets, "稀疏编码往返后桶快照必须一致")
+}
+
+// TestAggregateAPIStatsBuildsHistogram 窗口内按接口聚合时填充直方图桶
+// [EN] TestAggregateAPIStatsBuildsHistogram verifies per-API aggregation fills histogram buckets
+func TestAggregateAPIStatsBuildsHistogram(t *testing.T) {
+	got := AggregateAPIStats([]*types.RequestResult{
+		{APIName: "login", Duration: 10 * time.Millisecond, Success: true, StatusCode: 200},
+		{APIName: "login", Duration: 100 * time.Millisecond, Success: true, StatusCode: 200},
+	}, 1.0)
+	require.Len(t, got, 1)
+	assert.Len(t, got[0].LatencyBuckets, statistics.HistogramBucketCount)
+	var total uint64
+	for _, c := range got[0].LatencyBuckets {
+		total += c
+	}
+	assert.EqualValues(t, 2, total, "桶计数之和必须等于接口请求数")
+}
+
+// TestMergeAPIStatsHistogramPercentiles 接口级百分位按合并直方图重算而不是取较大值
+// 回归用：单个 API 的 P50/P95 也曾因 max 口径被抖动窗口永久放大
+// [EN] TestMergeAPIStatsHistogramPercentiles verifies per-API percentiles are recomputed from
+// the merged histogram instead of taking the max across windows
+func TestMergeAPIStatsHistogramPercentiles(t *testing.T) {
+	makeHist := func(d time.Duration, n int) []uint64 {
+		h := statistics.NewLatencyHistogram()
+		for i := 0; i < n; i++ {
+			h.Record(d)
+		}
+		return h.Snapshot()
+	}
+
+	acc := map[string]*statistics.APIStat{}
+	MergeAPIStats(acc, []statistics.APIStat{{
+		Name: "default", Requests: 100, Success: 100,
+		AvgMs: 10, MinMs: 10, MaxMs: 10, P50Ms: 10, P90Ms: 10, P95Ms: 10, P99Ms: 10,
+		LatencyBuckets: makeHist(10*time.Millisecond, 100),
+	}})
+	MergeAPIStats(acc, []statistics.APIStat{{
+		Name: "default", Requests: 100, Success: 100,
+		AvgMs: 100, MinMs: 100, MaxMs: 100, P50Ms: 100, P90Ms: 100, P95Ms: 100, P99Ms: 100,
+		LatencyBuckets: makeHist(100*time.Millisecond, 100),
+	}})
+
+	got := acc["default"]
+	assert.InDelta(t, 55.0, got.AvgMs, 1e-9)
+	assert.InDelta(t, 10.0, got.P50Ms, 0.5, "合并后接口 P50 应接近真实 10ms，而不是较大值 100ms")
+	assert.InDelta(t, 100.0, got.P90Ms, 1.0)
+	assert.InDelta(t, 100.0, got.P95Ms, 1.0)
+	assert.InDelta(t, 100.0, got.P99Ms, 1.0)
+
+	var total uint64
+	for _, c := range got.LatencyBuckets {
+		total += c
+	}
+	assert.EqualValues(t, 200, total, "接口直方图桶计数应累加")
+}
+
 // TestMergeSlaveStatsNilSafe nil 入参不应 panic
 func TestMergeSlaveStatsNilSafe(t *testing.T) {
 	assert.NotPanics(t, func() {
@@ -235,10 +357,10 @@ func TestMergeSlaveStatsNilSafe(t *testing.T) {
 func TestMergeAPIStatsLatencyBounds(t *testing.T) {
 	acc := map[string]*statistics.APIStat{}
 	MergeAPIStats(acc, []statistics.APIStat{{
-		Name: "api", Requests: 1, MinMs: 8, MaxMs: 20, P50Ms: 10, P95Ms: 18, P99Ms: 20,
+		Name: "api", Requests: 1, MinMs: 8, MaxMs: 20, P50Ms: 10, P90Ms: 16, P95Ms: 18, P99Ms: 20,
 	}})
 	MergeAPIStats(acc, []statistics.APIStat{{
-		Name: "api", Requests: 1, MinMs: 3, MaxMs: 12, P50Ms: 6, P95Ms: 11, P99Ms: 12,
+		Name: "api", Requests: 1, MinMs: 3, MaxMs: 12, P50Ms: 6, P90Ms: 10, P95Ms: 11, P99Ms: 12,
 	}})
 
 	got := acc["api"]
@@ -246,6 +368,7 @@ func TestMergeAPIStatsLatencyBounds(t *testing.T) {
 	assert.InDelta(t, 20.0, got.MaxMs, 1e-9, "Max 取各窗口的极大值")
 	// 百分位取较大值：合并窗口的真实百分位介于两者之间，宁可保守也不低报
 	assert.InDelta(t, 10.0, got.P50Ms, 1e-9)
+	assert.InDelta(t, 16.0, got.P90Ms, 1e-9)
 	assert.InDelta(t, 18.0, got.P95Ms, 1e-9)
 	assert.InDelta(t, 20.0, got.P99Ms, 1e-9)
 }
@@ -294,7 +417,7 @@ func TestAPIStatsProtoRoundTrip(t *testing.T) {
 		Name: "login", Method: "POST", URL: "http://x/login",
 		Requests: 10, Success: 8, Failed: 2, Skipped: 0,
 		AvgMs: 12.5, MinMs: 3.25, MaxMs: 40.5,
-		P50Ms: 11, P95Ms: 38, P99Ms: 40, QPS: 5,
+		P50Ms: 11, P90Ms: 30, P95Ms: 38, P99Ms: 40, QPS: 5,
 		StatusCodes: map[int]uint64{200: 8, 500: 2},
 		Errors:      map[string]uint64{"boom": 2},
 	}}
@@ -311,6 +434,7 @@ func TestAPIStatsProtoRoundTrip(t *testing.T) {
 	assert.Equal(t, in[0].Failed, got.Failed)
 	assert.InDelta(t, in[0].AvgMs, got.AvgMs, 1e-9)
 	assert.InDelta(t, in[0].MinMs, got.MinMs, 1e-9)
+	assert.InDelta(t, in[0].P90Ms, got.P90Ms, 1e-9)
 	assert.InDelta(t, in[0].P99Ms, got.P99Ms, 1e-9)
 	assert.Equal(t, in[0].StatusCodes, got.StatusCodes)
 	assert.Equal(t, in[0].Errors, got.Errors)

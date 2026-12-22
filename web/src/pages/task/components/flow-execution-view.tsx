@@ -336,9 +336,11 @@ export function FlowExecutionView({
                       <MetricCell label="QPS" value={formatNumber(num(selectedStats.qps), 1)} />
                       <MetricCell label="平均耗时" value={`${formatNumber(num(selectedStats.avg_ms), 1)} ms`} />
                       <MetricCell label="P50" value={`${formatNumber(num(selectedStats.p50_ms), 1)} ms`} />
+                      <MetricCell label="P90" value={`${formatNumber(num(selectedStats.p90_ms), 1)} ms`} />
                       <MetricCell label="P95" value={`${formatNumber(num(selectedStats.p95_ms), 1)} ms`} />
                       <MetricCell label="P99" value={`${formatNumber(num(selectedStats.p99_ms), 1)} ms`} />
-                      <MetricCell label="最小 / 最大" value={`${formatNumber(num(selectedStats.min_ms), 1)} / ${formatNumber(num(selectedStats.max_ms), 1)} ms`} />
+                      <MetricCell label="最小耗时" value={`${formatNumber(num(selectedStats.min_ms), 1)} ms`} />
+                      <MetricCell label="最大耗时" value={`${formatNumber(num(selectedStats.max_ms), 1)} ms`} />
                       <MetricCell label="成功" value={formatNumber(num(selectedStats.success))} />
                       <MetricCell label="失败" value={formatNumber(num(selectedStats.failed))} tone={num(selectedStats.failed) > 0 ? 'danger' : undefined} />
                       <MetricCell label="跳过" value={formatNumber(num(selectedStats.skipped))} />

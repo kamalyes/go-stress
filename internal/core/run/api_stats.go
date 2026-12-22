@@ -42,6 +42,7 @@ func apiStatsFromProto(data []*pb.APIStatsData) []statistics.APIStat {
 			MinMs:       d.MinMs,
 			MaxMs:       d.MaxMs,
 			P50Ms:       d.P50Ms,
+			P90Ms:       d.P90Ms,
 			P95Ms:       d.P95Ms,
 			P99Ms:       d.P99Ms,
 			QPS:         d.Qps,

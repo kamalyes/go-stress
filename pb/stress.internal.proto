@@ -215,12 +215,21 @@ message APIStatsData {
   double min_ms = 9;                     // 最小耗时（毫秒） | EN Minimum latency (milliseconds)
   double max_ms = 10;                    // 最大耗时（毫秒） | EN Maximum latency (milliseconds)
   double p50_ms = 11;                    // P50（毫秒） | EN P50 latency (milliseconds)
+  double p90_ms = 19;                    // P90（毫秒） | EN P90 latency (milliseconds)
   double p95_ms = 12;                    // P95（毫秒） | EN P95 latency (milliseconds)
   double p99_ms = 13;                    // P99（毫秒） | EN P99 latency (milliseconds)
   double qps = 14;                       // 该 API 的 QPS | EN QPS for this API
   map<string, int64> status_codes = 15;  // 该 API 的状态码分布 | EN Status code distribution for this API
   map<string, int64> errors = 16;        // 该 API 的错误归类 | EN Error classification for this API
   double success_rate = 17;              // 成功率（分母不含跳过） | EN Success rate excluding skips
+  SparseLatencyHistogram latency_histogram = 18; // 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty buckets only)
+}
+
+// SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
+// [EN] Sparse latency histogram carrying only non-empty buckets; layout matches pkg/statistics.LatencyHistogram
+message SparseLatencyHistogram {
+  repeated uint32 indices = 1; // 桶下标 | EN Bucket indices
+  repeated uint64 counts = 2;  // 对应桶计数 | EN Bucket counts
 }
 
 message ReportStatsRequest {
@@ -241,6 +250,7 @@ message ReportStatsRequest {
   repeated APIStatsData api_stats = 15;  // 按 API 名聚合的统计（多接口场景） | EN Per-API aggregated statistics (multi-API scenarios)
   double p50_latency = 16;               // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
   double p90_latency = 17;               // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
+  repeated uint64 latency_buckets = 18;  // 延迟直方图桶计数（窗口增量，分桶布局与 statistics.LatencyHistogram 一致） | EN Latency histogram bucket counts (per-window deltas, layout matches statistics.LatencyHistogram)
 }
 
 // 上报响应 | EN Report Response
@@ -559,6 +569,7 @@ message SlaveStats {
   map<int32, int64> status_codes = 16;     // 状态码分布 | EN status code distribution
   map<string, int64> error_types = 17;     // 错误归类 | EN error distribution
   repeated APIStatsData api_stats = 18;    // 按 API 聚合 | EN per-api statistics
+  repeated uint64 latency_buckets = 19;    // 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves

@@ -190,6 +190,44 @@ func TestHistogramMemoryIsBounded(t *testing.T) {
 	assert.Equal(t, histBuckets, len(h.buckets))
 }
 
+// TestHistogramSnapshotMergeAndPercentiles 快照合并后的百分位应等于合并分布的真实分位
+// 分布式链路依赖这一口径：Master 累加各窗口/各节点上报的桶，再按合并分布求百分位
+// [EN] TestHistogramSnapshotMergeAndPercentiles verifies percentiles computed from merged
+// snapshots match the pooled distribution used by the distributed Master
+func TestHistogramSnapshotMergeAndPercentiles(t *testing.T) {
+	h1 := NewLatencyHistogram()
+	for i := 0; i < 100; i++ {
+		h1.Record(10 * time.Millisecond)
+	}
+	h2 := NewLatencyHistogram()
+	for i := 0; i < 100; i++ {
+		h2.Record(100 * time.Millisecond)
+	}
+
+	snap1 := h1.Snapshot()
+	snap2 := h2.Snapshot()
+	assert.Len(t, snap1, HistogramBucketCount)
+
+	merged := make([]uint64, HistogramBucketCount)
+	MergeHistogramSnapshots(merged, snap1)
+	MergeHistogramSnapshots(merged, snap2)
+
+	var total uint64
+	for _, c := range merged {
+		total += c
+	}
+	assert.EqualValues(t, 200, total, "合并后总样本数应为两快照之和")
+
+	got := HistogramPercentiles(merged, 50, 95)
+	assert.InDelta(t, 10.0, float64(got[0])/float64(time.Millisecond), 0.2, "P50 应落在 10ms 附近")
+	assert.InDelta(t, 100.0, float64(got[1])/float64(time.Millisecond), 1.0, "P95 应落在 100ms 附近")
+
+	assert.Equal(t, []time.Duration{0, 0}, HistogramPercentiles(nil, 50, 95), "空直方图返回 0")
+	assert.NotPanics(t, func() {
+		MergeHistogramSnapshots([]uint64{1}, []uint64{1, 2, 3})
+	}, "长度不一致时只合并公共前缀，不得越界")
+}
+
 // BenchmarkHistogramRecord 热路径成本
 func BenchmarkHistogramRecord(b *testing.B) {
 	h := NewLatencyHistogram()

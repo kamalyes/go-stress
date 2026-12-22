@@ -160,6 +160,7 @@ func slaveStatsFromReport(stats *pb.ReportStatsRequest) *pb.SlaveStats {
 		StatusCodes:     common.StatusCodesToInt32(stats.StatusCodes),
 		ErrorTypes:      stats.ErrorTypes,
 		ApiStats:        stats.ApiStats,
+		LatencyBuckets:  stats.LatencyBuckets,
 	}
 
 	// 计算成功率

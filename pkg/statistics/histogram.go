@@ -40,6 +40,9 @@ const (
 	histEffectiveSubCount = histSubCount / 2
 	// histMaxRelErr 百分位的相对误差上界（1/128 ≈ 0.78%）
 	histMaxRelErr = 1.0 / float64(histEffectiveSubCount)
+	// HistogramBucketCount 桶总数（导出供分布式链路校验与分配同布局快照）
+	// [EN] HistogramBucketCount is the total bucket count, exported for distributed snapshot validation/allocation
+	HistogramBucketCount = histBuckets
 )
 
 // LatencyHistogram 延迟分布统计
@@ -127,6 +130,37 @@ func (h *LatencyHistogram) Count() uint64 {
 // 压测报告要的是分布形状，不需要为此停下发压去取一致性快照
 func (h *LatencyHistogram) Percentiles(ps ...float64) []time.Duration {
 	return percentilesFromSnapshot(h.snapshotInto(nil), ps...)
+}
+
+// Snapshot 返回所有桶计数的独立快照，长度恒为 HistogramBucketCount
+// [EN] Snapshot returns an independent copy of all bucket counts (length HistogramBucketCount)
+func (h *LatencyHistogram) Snapshot() []uint64 {
+	return h.snapshotInto(nil)
+}
+
+// HistogramPercentiles 直接从桶快照计算百分位，口径与 LatencyHistogram.Percentiles 一致
+//
+// 分布式场景下各节点上报窗口直方图，Master 合并桶后再求百分位，
+// 与单机走同一套分桶布局与取上界算法，两边数值可直接对比
+// [EN] HistogramPercentiles computes percentiles from a bucket snapshot with the same
+// semantics as LatencyHistogram.Percentiles; used by Master after merging distributed buckets
+func HistogramPercentiles(snapshot []uint64, ps ...float64) []time.Duration {
+	return percentilesFromSnapshot(snapshot, ps...)
+}
+
+// MergeHistogramSnapshots 把 src 的桶计数逐桶累加进 dst
+//
+// 长度不一致时只累加两者共有前缀，避免越界；正常链路上两者布局一致
+// [EN] MergeHistogramSnapshots adds src bucket counts into dst element-wise, limited to the
+// shorter length so a malformed snapshot cannot panic
+func MergeHistogramSnapshots(dst, src []uint64) {
+	n := len(dst)
+	if len(src) < n {
+		n = len(src)
+	}
+	for i := 0; i < n; i++ {
+		dst[i] += src[i]
+	}
 }
 
 // snapshotInto 把所有桶的当前值拷入 dst（容量不足时重新分配），返回长度为 histBuckets 的切片

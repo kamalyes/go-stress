@@ -39,6 +39,7 @@ func TestSlaveStatsFromReportPreservesAllMetrics(t *testing.T) {
 		StatusCodes:     map[string]int64{"200": 90, "500": 10},
 		ErrorTypes:      map[string]int64{"timeout": 10},
 		ApiStats:        []*pb.APIStatsData{{Name: "login", Requests: 100}},
+		LatencyBuckets:  []uint64{1, 2, 3},
 	}
 
 	got := slaveStatsFromReport(report)
@@ -61,6 +62,7 @@ func TestSlaveStatsFromReportPreservesAllMetrics(t *testing.T) {
 	assert.Equal(t, map[string]int64{"timeout": 10}, got.ErrorTypes)
 	assert.Len(t, got.ApiStats, 1)
 	assert.Equal(t, "login", got.ApiStats[0].Name)
+	assert.Equal(t, []uint64{1, 2, 3}, got.LatencyBuckets, "延迟直方图必须转换")
 }
 
 // TestSlaveStatsFromReportNil 空上报返回 nil，避免空指针解引用

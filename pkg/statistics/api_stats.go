@@ -46,9 +46,14 @@ type APIStat struct {
 	MinMs       float64 `json:"min_ms"`       // 最小耗时（毫秒）
 	MaxMs       float64 `json:"max_ms"`       // 最大耗时（毫秒）
 	P50Ms       float64 `json:"p50_ms"`       // P50（毫秒）
+	P90Ms       float64 `json:"p90_ms"`       // P90（毫秒）
 	P95Ms       float64 `json:"p95_ms"`       // P95（毫秒）
 	P99Ms       float64 `json:"p99_ms"`       // P99（毫秒）
 	QPS         float64 `json:"qps"`          // 该 API 的 QPS
+
+	// LatencyBuckets 延迟直方图快照，仅用于分布式跨窗口/跨节点合并百分位，不序列化到报告
+	// [EN] Latency histogram snapshot used only to merge percentiles across windows/slaves; not serialized to reports
+	LatencyBuckets []uint64 `json:"-"`
 }
 
 // apiAgg 单个 API 的原子聚合器
@@ -167,8 +172,8 @@ func (a *apiAggregator) stats(totalTime time.Duration) []APIStat {
 			s.MinMs = float64(mn) / 1e6
 		}
 		s.MaxMs = float64(agg.maxNanos.Load()) / 1e6
-		ps := agg.latency.Percentiles(50, 95, 99)
-		s.P50Ms, s.P95Ms, s.P99Ms = DurationMillis(ps[0]), DurationMillis(ps[1]), DurationMillis(ps[2])
+		ps := agg.latency.Percentiles(50, 90, 95, 99)
+		s.P50Ms, s.P90Ms, s.P95Ms, s.P99Ms = DurationMillis(ps[0]), DurationMillis(ps[1]), DurationMillis(ps[2]), DurationMillis(ps[3])
 		if seconds > 0 {
 			s.QPS = float64(reqs) / seconds
 		}

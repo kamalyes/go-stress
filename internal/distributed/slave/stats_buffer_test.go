@@ -12,8 +12,11 @@ package slave
 
 import (
 	"testing"
+	"time"
 
 	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/pkg/statistics"
+	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -39,6 +42,7 @@ func TestBuildStatsDataCopiesAllMetrics(t *testing.T) {
 		StatusCodes:     map[int32]int64{200: 90, 500: 10},
 		ErrorTypes:      map[string]int64{"timeout": 10},
 		ApiStats:        []*pb.APIStatsData{{Name: "login", Requests: 100, Success: 90, Failed: 10}},
+		LatencyBuckets:  []uint64{1, 2, 3},
 	}
 
 	got := sb.buildStatsData(stats)
@@ -61,4 +65,33 @@ func TestBuildStatsDataCopiesAllMetrics(t *testing.T) {
 	assert.Equal(t, map[string]int64{"timeout": 10}, got.ErrorTypes)
 	assert.Len(t, got.ApiStats, 1)
 	assert.Equal(t, "login", got.ApiStats[0].Name)
+	assert.Equal(t, []uint64{1, 2, 3}, got.LatencyBuckets, "延迟直方图必须透传")
+}
+
+// TestAggregateBuildsLatencyHistogram 验证窗口聚合会按请求耗时填充直方图桶
+// 桶总和必须等于窗口请求数，且由桶算出的中位数落在真实延迟上
+// [EN] TestAggregateBuildsLatencyHistogram verifies window aggregation records durations into
+// histogram buckets; bucket sum equals request count and the median matches real latency
+func TestAggregateBuildsLatencyHistogram(t *testing.T) {
+	sb := &StatsBuffer{slaveID: "slave-1"}
+	results := make([]*types.RequestResult, 0, 100)
+	for i := 0; i < 50; i++ {
+		results = append(results, &types.RequestResult{Duration: 10 * time.Millisecond, Success: true, StatusCode: 200})
+	}
+	for i := 0; i < 50; i++ {
+		results = append(results, &types.RequestResult{Duration: 100 * time.Millisecond, Success: true, StatusCode: 200})
+	}
+
+	stats := sb.aggregate(results, "task-1", 1.0)
+
+	assert.Len(t, stats.LatencyBuckets, statistics.HistogramBucketCount)
+	var total uint64
+	for _, c := range stats.LatencyBuckets {
+		total += c
+	}
+	assert.EqualValues(t, 100, total, "桶计数之和必须等于请求数")
+
+	ps := statistics.HistogramPercentiles(stats.LatencyBuckets, 50, 95)
+	assert.InDelta(t, 10.0, float64(ps[0])/float64(time.Millisecond), 0.5, "P50 应落在 10ms 附近")
+	assert.InDelta(t, 100.0, float64(ps[1])/float64(time.Millisecond), 1.0, "P95 应落在 100ms 附近")
 }

@@ -50,6 +50,11 @@ func TestAPIAggregatorStats(t *testing.T) {
 	assert.InDelta(t, 3.3333, stats[0].AvgMs, 0.001)       // (10*2+2*10)/12
 	assert.EqualValues(t, 6, stats[0].QPS)                 // 12 / 2 秒
 	assert.GreaterOrEqual(t, stats[0].MaxMs, stats[0].MinMs)
+	// 10 条 2ms + 2 条 10ms，P90 落在 10ms 桶上界，且四分位单调
+	assert.InDelta(t, 10.047, stats[0].P90Ms, 0.05)
+	assert.GreaterOrEqual(t, stats[0].P90Ms, stats[0].P50Ms)
+	assert.LessOrEqual(t, stats[0].P90Ms, stats[0].P95Ms)
+	assert.LessOrEqual(t, stats[0].P95Ms, stats[0].P99Ms)
 
 	// 跳过不计入成功率分母
 	assert.Equal(t, "api-2", stats[1].Name)

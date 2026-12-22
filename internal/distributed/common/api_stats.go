@@ -14,6 +14,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"time"
 
 	pb "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/pkg/statistics"
@@ -39,6 +40,7 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 	type bucket struct {
 		stat      statistics.APIStat
 		latencies []float64
+		hist      *statistics.LatencyHistogram
 	}
 	buckets := make(map[string]*bucket)
 
@@ -50,12 +52,15 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 
 		b, ok := buckets[name]
 		if !ok {
-			b = &bucket{stat: statistics.APIStat{
-				Name:        name,
-				StatusCodes: make(map[int]uint64),
-				Errors:      make(map[string]uint64),
-				MinMs:       math.MaxFloat64,
-			}}
+			b = &bucket{
+				stat: statistics.APIStat{
+					Name:        name,
+					StatusCodes: make(map[int]uint64),
+					Errors:      make(map[string]uint64),
+					MinMs:       math.MaxFloat64,
+				},
+				hist: statistics.NewLatencyHistogram(),
+			}
 			buckets[name] = b
 		}
 
@@ -89,6 +94,7 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 		// 亚毫秒的请求会全部变成 0，而 APIStat 的口径本就是浮点毫秒
 		ms := float64(r.Duration.Nanoseconds()) / 1e6
 		b.latencies = append(b.latencies, ms)
+		b.hist.Record(r.Duration)
 		b.stat.MinMs = math.Min(b.stat.MinMs, ms)
 		b.stat.MaxMs = math.Max(b.stat.MaxMs, ms)
 	}
@@ -104,8 +110,10 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 			sort.Float64s(b.latencies)
 			s.AvgMs = meanOf(b.latencies)
 			s.P50Ms = percentileOf(b.latencies, 50)
+			s.P90Ms = percentileOf(b.latencies, 90)
 			s.P95Ms = percentileOf(b.latencies, 95)
 			s.P99Ms = percentileOf(b.latencies, 99)
+			s.LatencyBuckets = b.hist.Snapshot()
 		}
 		if s.MinMs == math.MaxFloat64 {
 			s.MinMs = 0
@@ -140,24 +148,31 @@ func APIStatsToProto(stats []statistics.APIStat) []*pb.APIStatsData {
 	}
 	out := make([]*pb.APIStatsData, 0, len(stats))
 	for _, s := range stats {
+		indices, counts := encodeSparseHistogram(s.LatencyBuckets)
+		var hist *pb.SparseLatencyHistogram
+		if len(indices) > 0 {
+			hist = &pb.SparseLatencyHistogram{Indices: indices, Counts: counts}
+		}
 		out = append(out, &pb.APIStatsData{
-			Name:        s.Name,
-			Method:      s.Method,
-			Url:         s.URL,
-			Requests:    int64(s.Requests),
-			Success:     int64(s.Success),
-			Failed:      int64(s.Failed),
-			Skipped:     int64(s.Skipped),
-			AvgMs:       s.AvgMs,
-			MinMs:       s.MinMs,
-			MaxMs:       s.MaxMs,
-			P50Ms:       s.P50Ms,
-			P95Ms:       s.P95Ms,
-			P99Ms:       s.P99Ms,
-			Qps:         s.QPS,
-			StatusCodes: statusCodesToProto(s.StatusCodes),
-			Errors:      countsToProto(s.Errors),
-			SuccessRate: s.SuccessRate,
+			Name:             s.Name,
+			Method:           s.Method,
+			Url:              s.URL,
+			Requests:         int64(s.Requests),
+			Success:          int64(s.Success),
+			Failed:           int64(s.Failed),
+			Skipped:          int64(s.Skipped),
+			AvgMs:            s.AvgMs,
+			MinMs:            s.MinMs,
+			MaxMs:            s.MaxMs,
+			P50Ms:            s.P50Ms,
+			P90Ms:            s.P90Ms,
+			P95Ms:            s.P95Ms,
+			P99Ms:            s.P99Ms,
+			Qps:              s.QPS,
+			StatusCodes:      statusCodesToProto(s.StatusCodes),
+			Errors:           countsToProto(s.Errors),
+			SuccessRate:      s.SuccessRate,
+			LatencyHistogram: hist,
 		})
 	}
 	return out
@@ -174,23 +189,25 @@ func APIStatsFromProto(data []*pb.APIStatsData) []statistics.APIStat {
 			continue
 		}
 		s := statistics.APIStat{
-			Name:        d.Name,
-			Method:      d.Method,
-			URL:         d.Url,
-			Requests:    uint64(d.Requests),
-			Success:     uint64(d.Success),
-			Failed:      uint64(d.Failed),
-			Skipped:     uint64(d.Skipped),
-			AvgMs:       d.AvgMs,
-			MinMs:       d.MinMs,
-			MaxMs:       d.MaxMs,
-			P50Ms:       d.P50Ms,
-			P95Ms:       d.P95Ms,
-			P99Ms:       d.P99Ms,
-			QPS:         d.Qps,
-			StatusCodes: statusCodesFromProto(d.StatusCodes),
-			Errors:      countsFromProto(d.Errors),
-			SuccessRate: d.SuccessRate,
+			Name:           d.Name,
+			Method:         d.Method,
+			URL:            d.Url,
+			Requests:       uint64(d.Requests),
+			Success:        uint64(d.Success),
+			Failed:         uint64(d.Failed),
+			Skipped:        uint64(d.Skipped),
+			AvgMs:          d.AvgMs,
+			MinMs:          d.MinMs,
+			MaxMs:          d.MaxMs,
+			P50Ms:          d.P50Ms,
+			P90Ms:          d.P90Ms,
+			P95Ms:          d.P95Ms,
+			P99Ms:          d.P99Ms,
+			QPS:            d.Qps,
+			StatusCodes:    statusCodesFromProto(d.StatusCodes),
+			Errors:         countsFromProto(d.Errors),
+			SuccessRate:    d.SuccessRate,
+			LatencyBuckets: decodeSparseHistogram(d.LatencyHistogram),
 		}
 		s.SuccessRate = types.SuccessRatePercent(s.Success, s.Success+s.Failed)
 		out = append(out, s)
@@ -200,14 +217,14 @@ func APIStatsFromProto(data []*pb.APIStatsData) []statistics.APIStat {
 
 // MergeAPIStats 把一批新上报的 per-API 统计并入累计表
 //
-// 计数类字段直接相加；延迟没法相加，取舍如下：
+// 计数类字段直接相加；延迟口径：
 //   - Min / Max 取各窗口的极值，这是精确的
 //   - Avg 按请求数加权，这也是精确的
-//   - P50 / P95 / P99 取各窗口的较大值 —— 合并窗口的真实百分位介于各窗口之间，
-//     宁可保守也不低报，与 statistics 侧时序降采样的处理同理
+//   - P50 / P95 / P99 优先按各窗口上报的延迟直方图逐桶累加后按合并分布重算；
+//     缺少直方图时才退回取各窗口较大值
 //
-// 真正精确的做法是把直方图本身传过来合并，但那要在每次上报里多带 8704 个桶，
-// 对一个汇总视图不值当
+// [EN] Counter fields are summed. Latency: Min/Max are exact extremes, Avg is weighted, and
+// P50/P95/P99 are recomputed from the merged latency histogram; max fallback only without histograms
 func MergeAPIStats(acc map[string]*statistics.APIStat, incoming []statistics.APIStat) {
 	for i := range incoming {
 		in := incoming[i]
@@ -220,6 +237,7 @@ func MergeAPIStats(acc map[string]*statistics.APIStat, incoming []statistics.API
 			cp := in
 			cp.StatusCodes = CopyCountMap(in.StatusCodes)
 			cp.Errors = CopyCountMap(in.Errors)
+			cp.LatencyBuckets = append([]uint64(nil), in.LatencyBuckets...)
 			cp.QPS = 0 // 理由同下：累计视图的 QPS 由 RecomputeAPIQPS 统一给出
 			acc[in.Name] = &cp
 			continue
@@ -253,8 +271,19 @@ func MergeAPIStats(acc map[string]*statistics.APIStat, incoming []statistics.API
 		}
 		cur.MaxMs = math.Max(cur.MaxMs, in.MaxMs)
 		cur.P50Ms = math.Max(cur.P50Ms, in.P50Ms)
+		cur.P90Ms = math.Max(cur.P90Ms, in.P90Ms)
 		cur.P95Ms = math.Max(cur.P95Ms, in.P95Ms)
 		cur.P99Ms = math.Max(cur.P99Ms, in.P99Ms)
+
+		// 有直方图时按合并分布重算百分位，而不是永久保留某个抖动窗口的较大值
+		// [EN] With histograms available, recompute percentiles from the merged distribution
+		if len(in.LatencyBuckets) > 0 {
+			if len(cur.LatencyBuckets) == 0 {
+				cur.LatencyBuckets = make([]uint64, len(in.LatencyBuckets))
+			}
+			statistics.MergeHistogramSnapshots(cur.LatencyBuckets, in.LatencyBuckets)
+			applyAPIHistogramPercentiles(cur)
+		}
 
 		if cur.StatusCodes == nil {
 			cur.StatusCodes = make(map[int]uint64, len(in.StatusCodes))
@@ -288,6 +317,7 @@ func FlattenAPIStats(acc map[string]*statistics.APIStat) []statistics.APIStat {
 		cp := *s
 		cp.StatusCodes = CopyCountMap(s.StatusCodes)
 		cp.Errors = CopyCountMap(s.Errors)
+		cp.LatencyBuckets = append([]uint64(nil), s.LatencyBuckets...)
 		out = append(out, cp)
 	}
 	sortAPIStats(out)
@@ -333,6 +363,52 @@ func percentileOf(sorted []float64, p float64) float64 {
 		idx = len(sorted) - 1
 	}
 	return sorted[idx]
+}
+
+// encodeSparseHistogram 把完整桶快照压缩为稀疏表示（仅保留非零桶）
+// [EN] encodeSparseHistogram compresses a full bucket snapshot into sparse indices/counts
+func encodeSparseHistogram(snapshot []uint64) (indices []uint32, counts []uint64) {
+	for i, c := range snapshot {
+		if c > 0 {
+			indices = append(indices, uint32(i))
+			counts = append(counts, c)
+		}
+	}
+	return indices, counts
+}
+
+// decodeSparseHistogram 把稀疏桶还原为完整快照；空输入返回 nil
+// [EN] decodeSparseHistogram expands sparse indices/counts back to a full snapshot
+func decodeSparseHistogram(hist *pb.SparseLatencyHistogram) []uint64 {
+	if hist == nil || len(hist.Indices) == 0 || len(hist.Counts) == 0 {
+		return nil
+	}
+	snapshot := make([]uint64, statistics.HistogramBucketCount)
+	n := len(hist.Indices)
+	if len(hist.Counts) < n {
+		n = len(hist.Counts)
+	}
+	for i := 0; i < n; i++ {
+		idx := int(hist.Indices[i])
+		if idx >= 0 && idx < len(snapshot) {
+			snapshot[idx] += hist.Counts[i]
+		}
+	}
+	return snapshot
+}
+
+// applyAPIHistogramPercentiles 从累计直方图重算接口级 P50/P95/P99（毫秒）
+// [EN] applyAPIHistogramPercentiles recomputes per-API P50/P95/P99 in ms from its histogram
+func applyAPIHistogramPercentiles(api *statistics.APIStat) {
+	if api == nil || len(api.LatencyBuckets) == 0 || api.Requests == 0 {
+		return
+	}
+	ps := statistics.HistogramPercentiles(api.LatencyBuckets, 50, 90, 95, 99)
+	ms := float64(time.Millisecond)
+	api.P50Ms = float64(ps[0]) / ms
+	api.P90Ms = float64(ps[1]) / ms
+	api.P95Ms = float64(ps[2]) / ms
+	api.P99Ms = float64(ps[3]) / ms
 }
 
 func statusCodesToProto(m map[int]uint64) map[string]int64 {
@@ -530,6 +606,17 @@ func MergeSlaveStats(dst, src *pb.SlaveStats) {
 	dst.P95Latency = math.Max(dst.P95Latency, src.P95Latency)
 	dst.P99Latency = math.Max(dst.P99Latency, src.P99Latency)
 
+	// 有直方图时以合并后的分布重算百分位，避免跨窗口取最大值把偶发抖动永久放大
+	// [EN] When histograms exist, recompute percentiles from the merged distribution so one
+	// jittery window does not permanently inflate the cumulative percentile
+	if len(src.LatencyBuckets) > 0 {
+		if len(dst.LatencyBuckets) == 0 {
+			dst.LatencyBuckets = make([]uint64, len(src.LatencyBuckets))
+		}
+		statistics.MergeHistogramSnapshots(dst.LatencyBuckets, src.LatencyBuckets)
+		applyHistogramPercentiles(dst)
+	}
+
 	if dst.StatusCodes == nil {
 		dst.StatusCodes = make(map[int32]int64, len(src.StatusCodes))
 	}
@@ -553,6 +640,23 @@ func MergeSlaveStats(dst, src *pb.SlaveStats) {
 	}
 
 	dst.SuccessRate = types.SuccessRatePercent(dst.SuccessRequests, dst.TotalRequests)
+}
+
+// applyHistogramPercentiles 从累计直方图重算 P50/P90/P95/P99（毫秒）
+//
+// 直方图布局与单机 statistics.LatencyHistogram 一致，误差上界约 0.78%
+// [EN] applyHistogramPercentiles recomputes P50/P90/P95/P99 in milliseconds from the merged
+// histogram; layout matches statistics.LatencyHistogram with ≤0.78% relative error
+func applyHistogramPercentiles(stats *pb.SlaveStats) {
+	if stats == nil || len(stats.LatencyBuckets) == 0 || stats.TotalRequests <= 0 {
+		return
+	}
+	ps := statistics.HistogramPercentiles(stats.LatencyBuckets, 50, 90, 95, 99)
+	ms := float64(time.Millisecond)
+	stats.P50Latency = float64(ps[0]) / ms
+	stats.P90Latency = float64(ps[1]) / ms
+	stats.P95Latency = float64(ps[2]) / ms
+	stats.P99Latency = float64(ps[3]) / ms
 }
 
 // CloneSlaveStats 深拷贝，供累计表接管首个窗口时使用

@@ -73,8 +73,11 @@ func (sc *StatsCollector) Start(ctx context.Context) {
 // processStats 处理统计数据
 func (sc *StatsCollector) processStats(stats *proto.SlaveStats) {
 	syncx.WithLock(sc.mu, func() {
-		// 更新缓存
-		sc.cache[stats.SlaveId] = stats
+		// 更新缓存：缓存对象会直接返回给接口调用方，清掉直方图避免响应体膨胀
+		// [EN] Cache entries are returned directly to API callers; strip the histogram to keep responses small
+		cached := common.CloneSlaveStats(stats)
+		cached.LatencyBuckets = nil
+		sc.cache[stats.SlaveId] = cached
 
 		// 传递给聚合器
 		if sc.aggregator != nil {

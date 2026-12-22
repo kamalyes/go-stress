@@ -188,7 +188,14 @@ func (da *DataAggregator) buildAggregatedStats(agg *TaskAggregation) *proto.Aggr
 	// 那一个」，跟最小延迟毫无关系改为按各自的语义归并：极值取极值，
 	// 均值按请求数加权，百分位取各 Slave 的较大者（宁可保守也不低报）
 	var weighted float64
+	var totalHist []uint64
 	for _, slaveStats := range bySlave {
+		if len(slaveStats.LatencyBuckets) > 0 {
+			if len(totalHist) == 0 {
+				totalHist = make([]uint64, len(slaveStats.LatencyBuckets))
+			}
+			statistics.MergeHistogramSnapshots(totalHist, slaveStats.LatencyBuckets)
+		}
 		if stats.MinLatency == 0 || (slaveStats.MinLatency > 0 && slaveStats.MinLatency < stats.MinLatency) {
 			stats.MinLatency = slaveStats.MinLatency
 		}
@@ -201,6 +208,18 @@ func (da *DataAggregator) buildAggregatedStats(agg *TaskAggregation) *proto.Aggr
 	}
 	if stats.TotalRequests > 0 {
 		stats.AvgLatency = weighted / float64(stats.TotalRequests)
+	}
+
+	// 有直方图时按全量分布重算百分位，与单机报告口径一致；无直方图数据退回各节点较大值
+	// [EN] Recompute percentiles from the merged histogram when available (same semantics as
+	// single-node reports); fall back to the conservative max when no histogram exists
+	if len(totalHist) > 0 && stats.TotalRequests > 0 {
+		ps := statistics.HistogramPercentiles(totalHist, 50, 90, 95, 99)
+		ms := float64(time.Millisecond)
+		stats.P50Latency = float64(ps[0]) / ms
+		stats.P90Latency = float64(ps[1]) / ms
+		stats.P95Latency = float64(ps[2]) / ms
+		stats.P99Latency = float64(ps[3]) / ms
 	}
 
 	// 速率按「累计请求数 / 实际耗时」折算
@@ -219,6 +238,13 @@ func (da *DataAggregator) buildAggregatedStats(agg *TaskAggregation) *proto.Aggr
 			common.RecomputeAPIQPS(slaveStats.ApiStats, elapsed)
 		}
 		common.RecomputeAPIQPS(stats.ApiStats, elapsed)
+	}
+
+	// 直方图仅用于内部合并，快照里清掉避免 HTTP 响应携带数千个桶
+	// [EN] Histograms are only needed for internal merging; strip them from the snapshot
+	// so HTTP responses do not carry thousands of bucket counts
+	for _, slaveStats := range bySlave {
+		slaveStats.LatencyBuckets = nil
 	}
 
 	return stats

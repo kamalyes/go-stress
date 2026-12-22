@@ -15,6 +15,7 @@ import (
 	"time"
 
 	proto "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -154,4 +155,91 @@ func TestAggregationNumericSemantics(t *testing.T) {
 	assert.InDelta(t, 20.0, got.BySlave["s1"].Qps, 0, "s1 QPS = 200 / 10s")
 	assert.InDelta(t, 20.0, got.BySlave["s2"].Qps, 0, "s2 QPS = 200 / 10s")
 	assert.Equal(t, map[int32]int64{200: 320, 500: 30, 404: 50}, got.StatusCodes)
+}
+
+// TestAggregationHistogramPercentiles 验证跨节点直方图合并后百分位按真实分布计算
+// 快照里的 BySlave 不携带直方图桶，避免 API 响应膨胀
+// [EN] TestAggregationHistogramPercentiles verifies percentiles come from the merged
+// cross-slave histogram and snapshot slaves no longer carry histogram buckets
+func TestAggregationHistogramPercentiles(t *testing.T) {
+	makeHist := func(d time.Duration, n int) []uint64 {
+		h := statistics.NewLatencyHistogram()
+		for i := 0; i < n; i++ {
+			h.Record(d)
+		}
+		return h.Snapshot()
+	}
+
+	aggregator := NewDataAggregator()
+	aggregator.Add(&proto.SlaveStats{
+		TaskId: "task", SlaveId: "s1", TotalRequests: 100, SuccessRequests: 100,
+		AvgLatency: 10, MinLatency: 10, MaxLatency: 10,
+		P50Latency: 10, P90Latency: 10, P95Latency: 10, P99Latency: 10,
+		LatencyBuckets: makeHist(10*time.Millisecond, 100),
+	})
+	aggregator.Add(&proto.SlaveStats{
+		TaskId: "task", SlaveId: "s2", TotalRequests: 100, SuccessRequests: 100,
+		AvgLatency: 100, MinLatency: 100, MaxLatency: 100,
+		P50Latency: 100, P90Latency: 100, P95Latency: 100, P99Latency: 100,
+		LatencyBuckets: makeHist(100*time.Millisecond, 100),
+	})
+
+	got, ok := aggregator.GetAggregation("task")
+	assert.True(t, ok)
+	assert.EqualValues(t, 200, got.TotalRequests)
+	assert.InDelta(t, 55.0, got.AvgLatency, 1e-9)
+	assert.InDelta(t, 10.0, got.P50Latency, 0.5, "跨节点合并后 P50 应接近真实 10ms，而不是两节点较大值 100ms")
+	assert.InDelta(t, 100.0, got.P90Latency, 1.0)
+	assert.InDelta(t, 100.0, got.P95Latency, 1.0)
+	assert.InDelta(t, 100.0, got.P99Latency, 1.0)
+	assert.Empty(t, got.BySlave["s1"].LatencyBuckets, "快照不应携带直方图桶")
+	assert.Empty(t, got.BySlave["s2"].LatencyBuckets, "快照不应携带直方图桶")
+}
+
+// TestAggregationAPIHistogramPercentiles 验证接口级百分位跨节点按直方图合并计算
+// 此前接口维度仍取各节点较大值，导致 API 汇总里的 P50/P95 与整体报告不一致
+// [EN] TestAggregationAPIHistogramPercentiles verifies per-API percentiles are merged via
+// histograms across slaves, keeping the API summary consistent with the overall report
+func TestAggregationAPIHistogramPercentiles(t *testing.T) {
+	makeSparse := func(d time.Duration, n int) *proto.SparseLatencyHistogram {
+		h := statistics.NewLatencyHistogram()
+		for i := 0; i < n; i++ {
+			h.Record(d)
+		}
+		var indices []uint32
+		var counts []uint64
+		for i, c := range h.Snapshot() {
+			if c > 0 {
+				indices = append(indices, uint32(i))
+				counts = append(counts, c)
+			}
+		}
+		return &proto.SparseLatencyHistogram{Indices: indices, Counts: counts}
+	}
+	makeAPI := func(d float64, hist *proto.SparseLatencyHistogram) []*proto.APIStatsData {
+		return []*proto.APIStatsData{{
+			Name: "default", Requests: 100, Success: 100,
+			AvgMs: d, MinMs: d, MaxMs: d, P50Ms: d, P90Ms: d, P95Ms: d, P99Ms: d,
+			LatencyHistogram: hist,
+		}}
+	}
+
+	aggregator := NewDataAggregator()
+	aggregator.Add(&proto.SlaveStats{
+		TaskId: "task", SlaveId: "s1", TotalRequests: 100, SuccessRequests: 100,
+		ApiStats: makeAPI(10, makeSparse(10*time.Millisecond, 100)),
+	})
+	aggregator.Add(&proto.SlaveStats{
+		TaskId: "task", SlaveId: "s2", TotalRequests: 100, SuccessRequests: 100,
+		ApiStats: makeAPI(100, makeSparse(100*time.Millisecond, 100)),
+	})
+
+	got, ok := aggregator.GetAggregation("task")
+	assert.True(t, ok)
+	assert.Len(t, got.ApiStats, 1)
+	assert.InDelta(t, 55.0, got.ApiStats[0].AvgMs, 1e-9)
+	assert.InDelta(t, 10.0, got.ApiStats[0].P50Ms, 0.5, "接口 P50 应按合并直方图重算为 10ms")
+	assert.InDelta(t, 100.0, got.ApiStats[0].P90Ms, 1.0)
+	assert.InDelta(t, 100.0, got.ApiStats[0].P95Ms, 1.0)
+	assert.InDelta(t, 100.0, got.ApiStats[0].P99Ms, 1.0)
 }

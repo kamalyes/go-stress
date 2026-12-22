@@ -1007,26 +1007,28 @@ func (x *GetStatusResponse) GetTimestamp() int64 {
 // 必须按 API 名把这一层带过来 | EN Without this, the master only sees global
 // counters and cannot tell which API is failing
 type APIStatsData struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                              // API 名称 | EN API name
-	Method        string                 `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`                                                                                                          // 请求方法（取首次请求的取值） | EN HTTP method (from first request)
-	Url           string                 `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`                                                                                                                // 请求地址（取首次请求的取值） | EN Request URL (from first request)
-	Requests      int64                  `protobuf:"varint,4,opt,name=requests,proto3" json:"requests,omitempty"`                                                                                                     // 该 API 的请求总数 | EN Total requests for this API
-	Success       int64                  `protobuf:"varint,5,opt,name=success,proto3" json:"success,omitempty"`                                                                                                       // 成功数 | EN Success count
-	Failed        int64                  `protobuf:"varint,6,opt,name=failed,proto3" json:"failed,omitempty"`                                                                                                         // 失败数 | EN Failure count
-	Skipped       int64                  `protobuf:"varint,7,opt,name=skipped,proto3" json:"skipped,omitempty"`                                                                                                       // 跳过数（因依赖失败） | EN Skipped count (dependency failed)
-	AvgMs         float64                `protobuf:"fixed64,8,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`                                                                                             // 平均耗时（毫秒） | EN Average latency (milliseconds)
-	MinMs         float64                `protobuf:"fixed64,9,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`                                                                                             // 最小耗时（毫秒） | EN Minimum latency (milliseconds)
-	MaxMs         float64                `protobuf:"fixed64,10,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`                                                                                            // 最大耗时（毫秒） | EN Maximum latency (milliseconds)
-	P50Ms         float64                `protobuf:"fixed64,11,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`                                                                                            // P50（毫秒） | EN P50 latency (milliseconds)
-	P95Ms         float64                `protobuf:"fixed64,12,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`                                                                                            // P95（毫秒） | EN P95 latency (milliseconds)
-	P99Ms         float64                `protobuf:"fixed64,13,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`                                                                                            // P99（毫秒） | EN P99 latency (milliseconds)
-	Qps           float64                `protobuf:"fixed64,14,opt,name=qps,proto3" json:"qps,omitempty"`                                                                                                             // 该 API 的 QPS | EN QPS for this API
-	StatusCodes   map[string]int64       `protobuf:"bytes,15,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 该 API 的状态码分布 | EN Status code distribution for this API
-	Errors        map[string]int64       `protobuf:"bytes,16,rep,name=errors,proto3" json:"errors,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`                              // 该 API 的错误归类 | EN Error classification for this API
-	SuccessRate   float64                `protobuf:"fixed64,17,opt,name=success_rate,json=successRate,proto3" json:"success_rate,omitempty"`                                                                          // 成功率（分母不含跳过） | EN Success rate excluding skips
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState  `protogen:"open.v1"`
+	Name             string                  `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                                                                                              // API 名称 | EN API name
+	Method           string                  `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"`                                                                                                          // 请求方法（取首次请求的取值） | EN HTTP method (from first request)
+	Url              string                  `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`                                                                                                                // 请求地址（取首次请求的取值） | EN Request URL (from first request)
+	Requests         int64                   `protobuf:"varint,4,opt,name=requests,proto3" json:"requests,omitempty"`                                                                                                     // 该 API 的请求总数 | EN Total requests for this API
+	Success          int64                   `protobuf:"varint,5,opt,name=success,proto3" json:"success,omitempty"`                                                                                                       // 成功数 | EN Success count
+	Failed           int64                   `protobuf:"varint,6,opt,name=failed,proto3" json:"failed,omitempty"`                                                                                                         // 失败数 | EN Failure count
+	Skipped          int64                   `protobuf:"varint,7,opt,name=skipped,proto3" json:"skipped,omitempty"`                                                                                                       // 跳过数（因依赖失败） | EN Skipped count (dependency failed)
+	AvgMs            float64                 `protobuf:"fixed64,8,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`                                                                                             // 平均耗时（毫秒） | EN Average latency (milliseconds)
+	MinMs            float64                 `protobuf:"fixed64,9,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`                                                                                             // 最小耗时（毫秒） | EN Minimum latency (milliseconds)
+	MaxMs            float64                 `protobuf:"fixed64,10,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`                                                                                            // 最大耗时（毫秒） | EN Maximum latency (milliseconds)
+	P50Ms            float64                 `protobuf:"fixed64,11,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`                                                                                            // P50（毫秒） | EN P50 latency (milliseconds)
+	P90Ms            float64                 `protobuf:"fixed64,19,opt,name=p90_ms,json=p90Ms,proto3" json:"p90_ms,omitempty"`                                                                                            // P90（毫秒） | EN P90 latency (milliseconds)
+	P95Ms            float64                 `protobuf:"fixed64,12,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`                                                                                            // P95（毫秒） | EN P95 latency (milliseconds)
+	P99Ms            float64                 `protobuf:"fixed64,13,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`                                                                                            // P99（毫秒） | EN P99 latency (milliseconds)
+	Qps              float64                 `protobuf:"fixed64,14,opt,name=qps,proto3" json:"qps,omitempty"`                                                                                                             // 该 API 的 QPS | EN QPS for this API
+	StatusCodes      map[string]int64        `protobuf:"bytes,15,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 该 API 的状态码分布 | EN Status code distribution for this API
+	Errors           map[string]int64        `protobuf:"bytes,16,rep,name=errors,proto3" json:"errors,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`                              // 该 API 的错误归类 | EN Error classification for this API
+	SuccessRate      float64                 `protobuf:"fixed64,17,opt,name=success_rate,json=successRate,proto3" json:"success_rate,omitempty"`                                                                          // 成功率（分母不含跳过） | EN Success rate excluding skips
+	LatencyHistogram *SparseLatencyHistogram `protobuf:"bytes,18,opt,name=latency_histogram,json=latencyHistogram,proto3" json:"latency_histogram,omitempty"`                                                             // 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty buckets only)
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *APIStatsData) Reset() {
@@ -1136,6 +1138,13 @@ func (x *APIStatsData) GetP50Ms() float64 {
 	return 0
 }
 
+func (x *APIStatsData) GetP90Ms() float64 {
+	if x != nil {
+		return x.P90Ms
+	}
+	return 0
+}
+
 func (x *APIStatsData) GetP95Ms() float64 {
 	if x != nil {
 		return x.P95Ms
@@ -1178,6 +1187,67 @@ func (x *APIStatsData) GetSuccessRate() float64 {
 	return 0
 }
 
+func (x *APIStatsData) GetLatencyHistogram() *SparseLatencyHistogram {
+	if x != nil {
+		return x.LatencyHistogram
+	}
+	return nil
+}
+
+// SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
+// [EN] Sparse latency histogram carrying only non-empty buckets; layout matches pkg/statistics.LatencyHistogram
+type SparseLatencyHistogram struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Indices       []uint32               `protobuf:"varint,1,rep,packed,name=indices,proto3" json:"indices,omitempty"` // 桶下标 | EN Bucket indices
+	Counts        []uint64               `protobuf:"varint,2,rep,packed,name=counts,proto3" json:"counts,omitempty"`   // 对应桶计数 | EN Bucket counts
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SparseLatencyHistogram) Reset() {
+	*x = SparseLatencyHistogram{}
+	mi := &file_stress_internal_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SparseLatencyHistogram) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SparseLatencyHistogram) ProtoMessage() {}
+
+func (x *SparseLatencyHistogram) ProtoReflect() protoreflect.Message {
+	mi := &file_stress_internal_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SparseLatencyHistogram.ProtoReflect.Descriptor instead.
+func (*SparseLatencyHistogram) Descriptor() ([]byte, []int) {
+	return file_stress_internal_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SparseLatencyHistogram) GetIndices() []uint32 {
+	if x != nil {
+		return x.Indices
+	}
+	return nil
+}
+
+func (x *SparseLatencyHistogram) GetCounts() []uint64 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
 type ReportStatsRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	SlaveId         string                 `protobuf:"bytes,1,opt,name=slave_id,json=slaveId,proto3" json:"slave_id,omitempty"`                                                                                         // 从节点 ID | EN Slave node ID
@@ -1197,13 +1267,14 @@ type ReportStatsRequest struct {
 	ApiStats        []*APIStatsData        `protobuf:"bytes,15,rep,name=api_stats,json=apiStats,proto3" json:"api_stats,omitempty"`                                                                                     // 按 API 名聚合的统计（多接口场景） | EN Per-API aggregated statistics (multi-API scenarios)
 	P50Latency      float64                `protobuf:"fixed64,16,opt,name=p50_latency,json=p50Latency,proto3" json:"p50_latency,omitempty"`                                                                             // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
 	P90Latency      float64                `protobuf:"fixed64,17,opt,name=p90_latency,json=p90Latency,proto3" json:"p90_latency,omitempty"`                                                                             // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
+	LatencyBuckets  []uint64               `protobuf:"varint,18,rep,packed,name=latency_buckets,json=latencyBuckets,proto3" json:"latency_buckets,omitempty"`                                                           // 延迟直方图桶计数（窗口增量，分桶布局与 statistics.LatencyHistogram 一致） | EN Latency histogram bucket counts (per-window deltas, layout matches statistics.LatencyHistogram)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ReportStatsRequest) Reset() {
 	*x = ReportStatsRequest{}
-	mi := &file_stress_internal_proto_msgTypes[11]
+	mi := &file_stress_internal_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1215,7 +1286,7 @@ func (x *ReportStatsRequest) String() string {
 func (*ReportStatsRequest) ProtoMessage() {}
 
 func (x *ReportStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[11]
+	mi := &file_stress_internal_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1228,7 +1299,7 @@ func (x *ReportStatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatsRequest.ProtoReflect.Descriptor instead.
 func (*ReportStatsRequest) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{11}
+	return file_stress_internal_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReportStatsRequest) GetSlaveId() string {
@@ -1350,6 +1421,13 @@ func (x *ReportStatsRequest) GetP90Latency() float64 {
 	return 0
 }
 
+func (x *ReportStatsRequest) GetLatencyBuckets() []uint64 {
+	if x != nil {
+		return x.LatencyBuckets
+	}
+	return nil
+}
+
 // 上报响应 | EN Report Response
 // 主节点对统计数据上报的响应 | EN Master node's response to statistics reporting
 type ReportStatsResponse struct {
@@ -1362,7 +1440,7 @@ type ReportStatsResponse struct {
 
 func (x *ReportStatsResponse) Reset() {
 	*x = ReportStatsResponse{}
-	mi := &file_stress_internal_proto_msgTypes[12]
+	mi := &file_stress_internal_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1374,7 +1452,7 @@ func (x *ReportStatsResponse) String() string {
 func (*ReportStatsResponse) ProtoMessage() {}
 
 func (x *ReportStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[12]
+	mi := &file_stress_internal_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1387,7 +1465,7 @@ func (x *ReportStatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatsResponse.ProtoReflect.Descriptor instead.
 func (*ReportStatsResponse) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{12}
+	return file_stress_internal_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ReportStatsResponse) GetReceived() bool {
@@ -1419,7 +1497,7 @@ type ReportTaskCompletionRequest struct {
 
 func (x *ReportTaskCompletionRequest) Reset() {
 	*x = ReportTaskCompletionRequest{}
-	mi := &file_stress_internal_proto_msgTypes[13]
+	mi := &file_stress_internal_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1431,7 +1509,7 @@ func (x *ReportTaskCompletionRequest) String() string {
 func (*ReportTaskCompletionRequest) ProtoMessage() {}
 
 func (x *ReportTaskCompletionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[13]
+	mi := &file_stress_internal_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1444,7 +1522,7 @@ func (x *ReportTaskCompletionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportTaskCompletionRequest.ProtoReflect.Descriptor instead.
 func (*ReportTaskCompletionRequest) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{13}
+	return file_stress_internal_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReportTaskCompletionRequest) GetSlaveId() string {
@@ -1494,7 +1572,7 @@ type ReportTaskCompletionResponse struct {
 
 func (x *ReportTaskCompletionResponse) Reset() {
 	*x = ReportTaskCompletionResponse{}
-	mi := &file_stress_internal_proto_msgTypes[14]
+	mi := &file_stress_internal_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1506,7 +1584,7 @@ func (x *ReportTaskCompletionResponse) String() string {
 func (*ReportTaskCompletionResponse) ProtoMessage() {}
 
 func (x *ReportTaskCompletionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[14]
+	mi := &file_stress_internal_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1519,7 +1597,7 @@ func (x *ReportTaskCompletionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportTaskCompletionResponse.ProtoReflect.Descriptor instead.
 func (*ReportTaskCompletionResponse) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{14}
+	return file_stress_internal_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ReportTaskCompletionResponse) GetAcknowledged() bool {
@@ -1548,7 +1626,7 @@ type UnregisterSlaveRequest struct {
 
 func (x *UnregisterSlaveRequest) Reset() {
 	*x = UnregisterSlaveRequest{}
-	mi := &file_stress_internal_proto_msgTypes[15]
+	mi := &file_stress_internal_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1560,7 +1638,7 @@ func (x *UnregisterSlaveRequest) String() string {
 func (*UnregisterSlaveRequest) ProtoMessage() {}
 
 func (x *UnregisterSlaveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[15]
+	mi := &file_stress_internal_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1573,7 +1651,7 @@ func (x *UnregisterSlaveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterSlaveRequest.ProtoReflect.Descriptor instead.
 func (*UnregisterSlaveRequest) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{15}
+	return file_stress_internal_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UnregisterSlaveRequest) GetSlaveId() string {
@@ -1602,7 +1680,7 @@ type UnregisterSlaveResponse struct {
 
 func (x *UnregisterSlaveResponse) Reset() {
 	*x = UnregisterSlaveResponse{}
-	mi := &file_stress_internal_proto_msgTypes[16]
+	mi := &file_stress_internal_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1614,7 +1692,7 @@ func (x *UnregisterSlaveResponse) String() string {
 func (*UnregisterSlaveResponse) ProtoMessage() {}
 
 func (x *UnregisterSlaveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[16]
+	mi := &file_stress_internal_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1627,7 +1705,7 @@ func (x *UnregisterSlaveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnregisterSlaveResponse.ProtoReflect.Descriptor instead.
 func (*UnregisterSlaveResponse) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{16}
+	return file_stress_internal_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UnregisterSlaveResponse) GetSuccess() bool {
@@ -1656,7 +1734,7 @@ type UpdateConfigRequest struct {
 
 func (x *UpdateConfigRequest) Reset() {
 	*x = UpdateConfigRequest{}
-	mi := &file_stress_internal_proto_msgTypes[17]
+	mi := &file_stress_internal_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1746,7 @@ func (x *UpdateConfigRequest) String() string {
 func (*UpdateConfigRequest) ProtoMessage() {}
 
 func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[17]
+	mi := &file_stress_internal_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1759,7 @@ func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConfigRequest.ProtoReflect.Descriptor instead.
 func (*UpdateConfigRequest) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{17}
+	return file_stress_internal_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpdateConfigRequest) GetSlaveId() string {
@@ -1710,7 +1788,7 @@ type UpdateConfigResponse struct {
 
 func (x *UpdateConfigResponse) Reset() {
 	*x = UpdateConfigResponse{}
-	mi := &file_stress_internal_proto_msgTypes[18]
+	mi := &file_stress_internal_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1722,7 +1800,7 @@ func (x *UpdateConfigResponse) String() string {
 func (*UpdateConfigResponse) ProtoMessage() {}
 
 func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[18]
+	mi := &file_stress_internal_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1735,7 +1813,7 @@ func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConfigResponse.ProtoReflect.Descriptor instead.
 func (*UpdateConfigResponse) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{18}
+	return file_stress_internal_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateConfigResponse) GetSuccess() bool {
@@ -1767,7 +1845,7 @@ type GetRequestDetailsRequest struct {
 
 func (x *GetRequestDetailsRequest) Reset() {
 	*x = GetRequestDetailsRequest{}
-	mi := &file_stress_internal_proto_msgTypes[19]
+	mi := &file_stress_internal_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1779,7 +1857,7 @@ func (x *GetRequestDetailsRequest) String() string {
 func (*GetRequestDetailsRequest) ProtoMessage() {}
 
 func (x *GetRequestDetailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[19]
+	mi := &file_stress_internal_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1792,7 +1870,7 @@ func (x *GetRequestDetailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequestDetailsRequest.ProtoReflect.Descriptor instead.
 func (*GetRequestDetailsRequest) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{19}
+	return file_stress_internal_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetRequestDetailsRequest) GetSlaveId() string {
@@ -1869,7 +1947,7 @@ type RequestDetail struct {
 
 func (x *RequestDetail) Reset() {
 	*x = RequestDetail{}
-	mi := &file_stress_internal_proto_msgTypes[20]
+	mi := &file_stress_internal_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1881,7 +1959,7 @@ func (x *RequestDetail) String() string {
 func (*RequestDetail) ProtoMessage() {}
 
 func (x *RequestDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[20]
+	mi := &file_stress_internal_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1894,7 +1972,7 @@ func (x *RequestDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestDetail.ProtoReflect.Descriptor instead.
 func (*RequestDetail) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{20}
+	return file_stress_internal_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RequestDetail) GetId() string {
@@ -2090,7 +2168,7 @@ type VerificationData struct {
 
 func (x *VerificationData) Reset() {
 	*x = VerificationData{}
-	mi := &file_stress_internal_proto_msgTypes[21]
+	mi := &file_stress_internal_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2180,7 @@ func (x *VerificationData) String() string {
 func (*VerificationData) ProtoMessage() {}
 
 func (x *VerificationData) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[21]
+	mi := &file_stress_internal_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2193,7 @@ func (x *VerificationData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerificationData.ProtoReflect.Descriptor instead.
 func (*VerificationData) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{21}
+	return file_stress_internal_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *VerificationData) GetType() string {
@@ -2199,7 +2277,7 @@ type GetRequestDetailsResponse struct {
 
 func (x *GetRequestDetailsResponse) Reset() {
 	*x = GetRequestDetailsResponse{}
-	mi := &file_stress_internal_proto_msgTypes[22]
+	mi := &file_stress_internal_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2211,7 +2289,7 @@ func (x *GetRequestDetailsResponse) String() string {
 func (*GetRequestDetailsResponse) ProtoMessage() {}
 
 func (x *GetRequestDetailsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[22]
+	mi := &file_stress_internal_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2224,7 +2302,7 @@ func (x *GetRequestDetailsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequestDetailsResponse.ProtoReflect.Descriptor instead.
 func (*GetRequestDetailsResponse) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{22}
+	return file_stress_internal_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetRequestDetailsResponse) GetTotal() int32 {
@@ -2294,7 +2372,7 @@ type TimeRange struct {
 
 func (x *TimeRange) Reset() {
 	*x = TimeRange{}
-	mi := &file_stress_internal_proto_msgTypes[23]
+	mi := &file_stress_internal_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2306,7 +2384,7 @@ func (x *TimeRange) String() string {
 func (*TimeRange) ProtoMessage() {}
 
 func (x *TimeRange) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[23]
+	mi := &file_stress_internal_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2319,7 +2397,7 @@ func (x *TimeRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeRange.ProtoReflect.Descriptor instead.
 func (*TimeRange) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{23}
+	return file_stress_internal_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TimeRange) GetStart() *timestamppb.Timestamp {
@@ -2356,7 +2434,7 @@ type ResourceUsage struct {
 
 func (x *ResourceUsage) Reset() {
 	*x = ResourceUsage{}
-	mi := &file_stress_internal_proto_msgTypes[24]
+	mi := &file_stress_internal_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2368,7 +2446,7 @@ func (x *ResourceUsage) String() string {
 func (*ResourceUsage) ProtoMessage() {}
 
 func (x *ResourceUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[24]
+	mi := &file_stress_internal_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2381,7 +2459,7 @@ func (x *ResourceUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceUsage.ProtoReflect.Descriptor instead.
 func (*ResourceUsage) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{24}
+	return file_stress_internal_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResourceUsage) GetCpuPercent() float64 {
@@ -2494,7 +2572,7 @@ type SlaveInfo struct {
 
 func (x *SlaveInfo) Reset() {
 	*x = SlaveInfo{}
-	mi := &file_stress_internal_proto_msgTypes[25]
+	mi := &file_stress_internal_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2506,7 +2584,7 @@ func (x *SlaveInfo) String() string {
 func (*SlaveInfo) ProtoMessage() {}
 
 func (x *SlaveInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[25]
+	mi := &file_stress_internal_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2519,7 +2597,7 @@ func (x *SlaveInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlaveInfo.ProtoReflect.Descriptor instead.
 func (*SlaveInfo) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{25}
+	return file_stress_internal_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SlaveInfo) GetId() string {
@@ -2701,7 +2779,7 @@ type BlockedSlave struct {
 
 func (x *BlockedSlave) Reset() {
 	*x = BlockedSlave{}
-	mi := &file_stress_internal_proto_msgTypes[26]
+	mi := &file_stress_internal_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2713,7 +2791,7 @@ func (x *BlockedSlave) String() string {
 func (*BlockedSlave) ProtoMessage() {}
 
 func (x *BlockedSlave) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[26]
+	mi := &file_stress_internal_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2726,7 +2804,7 @@ func (x *BlockedSlave) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockedSlave.ProtoReflect.Descriptor instead.
 func (*BlockedSlave) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{26}
+	return file_stress_internal_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *BlockedSlave) GetId() string {
@@ -2766,7 +2844,7 @@ type Task struct {
 
 func (x *Task) Reset() {
 	*x = Task{}
-	mi := &file_stress_internal_proto_msgTypes[27]
+	mi := &file_stress_internal_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2778,7 +2856,7 @@ func (x *Task) String() string {
 func (*Task) ProtoMessage() {}
 
 func (x *Task) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[27]
+	mi := &file_stress_internal_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2791,7 +2869,7 @@ func (x *Task) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Task.ProtoReflect.Descriptor instead.
 func (*Task) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{27}
+	return file_stress_internal_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Task) GetId() string {
@@ -2908,7 +2986,7 @@ type TaskConfig struct {
 
 func (x *TaskConfig) Reset() {
 	*x = TaskConfig{}
-	mi := &file_stress_internal_proto_msgTypes[28]
+	mi := &file_stress_internal_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2920,7 +2998,7 @@ func (x *TaskConfig) String() string {
 func (*TaskConfig) ProtoMessage() {}
 
 func (x *TaskConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[28]
+	mi := &file_stress_internal_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2933,7 +3011,7 @@ func (x *TaskConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskConfig.ProtoReflect.Descriptor instead.
 func (*TaskConfig) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{28}
+	return file_stress_internal_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TaskConfig) GetProtocol() string {
@@ -2999,7 +3077,7 @@ type SubTask struct {
 
 func (x *SubTask) Reset() {
 	*x = SubTask{}
-	mi := &file_stress_internal_proto_msgTypes[29]
+	mi := &file_stress_internal_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3011,7 +3089,7 @@ func (x *SubTask) String() string {
 func (*SubTask) ProtoMessage() {}
 
 func (x *SubTask) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[29]
+	mi := &file_stress_internal_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3102,7 @@ func (x *SubTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubTask.ProtoReflect.Descriptor instead.
 func (*SubTask) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{29}
+	return file_stress_internal_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SubTask) GetTaskId() string {
@@ -3078,7 +3156,7 @@ type TaskEvent struct {
 
 func (x *TaskEvent) Reset() {
 	*x = TaskEvent{}
-	mi := &file_stress_internal_proto_msgTypes[30]
+	mi := &file_stress_internal_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +3168,7 @@ func (x *TaskEvent) String() string {
 func (*TaskEvent) ProtoMessage() {}
 
 func (x *TaskEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[30]
+	mi := &file_stress_internal_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +3181,7 @@ func (x *TaskEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskEvent.ProtoReflect.Descriptor instead.
 func (*TaskEvent) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{30}
+	return file_stress_internal_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *TaskEvent) GetSeq() int64 {
@@ -3168,7 +3246,7 @@ type ThresholdResult struct {
 
 func (x *ThresholdResult) Reset() {
 	*x = ThresholdResult{}
-	mi := &file_stress_internal_proto_msgTypes[31]
+	mi := &file_stress_internal_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3180,7 +3258,7 @@ func (x *ThresholdResult) String() string {
 func (*ThresholdResult) ProtoMessage() {}
 
 func (x *ThresholdResult) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[31]
+	mi := &file_stress_internal_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3193,7 +3271,7 @@ func (x *ThresholdResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThresholdResult.ProtoReflect.Descriptor instead.
 func (*ThresholdResult) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{31}
+	return file_stress_internal_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ThresholdResult) GetMetric() string {
@@ -3243,7 +3321,7 @@ type RunSummary struct {
 
 func (x *RunSummary) Reset() {
 	*x = RunSummary{}
-	mi := &file_stress_internal_proto_msgTypes[32]
+	mi := &file_stress_internal_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3255,7 +3333,7 @@ func (x *RunSummary) String() string {
 func (*RunSummary) ProtoMessage() {}
 
 func (x *RunSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[32]
+	mi := &file_stress_internal_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3268,7 +3346,7 @@ func (x *RunSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSummary.ProtoReflect.Descriptor instead.
 func (*RunSummary) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{32}
+	return file_stress_internal_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RunSummary) GetTotalRequests() int64 {
@@ -3366,7 +3444,7 @@ type RunRecord struct {
 
 func (x *RunRecord) Reset() {
 	*x = RunRecord{}
-	mi := &file_stress_internal_proto_msgTypes[33]
+	mi := &file_stress_internal_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3378,7 +3456,7 @@ func (x *RunRecord) String() string {
 func (*RunRecord) ProtoMessage() {}
 
 func (x *RunRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[33]
+	mi := &file_stress_internal_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3391,7 +3469,7 @@ func (x *RunRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunRecord.ProtoReflect.Descriptor instead.
 func (*RunRecord) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{33}
+	return file_stress_internal_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RunRecord) GetTaskId() string {
@@ -3523,7 +3601,7 @@ type TimeSeriesPoint struct {
 
 func (x *TimeSeriesPoint) Reset() {
 	*x = TimeSeriesPoint{}
-	mi := &file_stress_internal_proto_msgTypes[34]
+	mi := &file_stress_internal_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3535,7 +3613,7 @@ func (x *TimeSeriesPoint) String() string {
 func (*TimeSeriesPoint) ProtoMessage() {}
 
 func (x *TimeSeriesPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[34]
+	mi := &file_stress_internal_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3548,7 +3626,7 @@ func (x *TimeSeriesPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeSeriesPoint.ProtoReflect.Descriptor instead.
 func (*TimeSeriesPoint) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{34}
+	return file_stress_internal_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *TimeSeriesPoint) GetT() int64 {
@@ -3618,7 +3696,7 @@ type TimeSeriesData struct {
 
 func (x *TimeSeriesData) Reset() {
 	*x = TimeSeriesData{}
-	mi := &file_stress_internal_proto_msgTypes[35]
+	mi := &file_stress_internal_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3630,7 +3708,7 @@ func (x *TimeSeriesData) String() string {
 func (*TimeSeriesData) ProtoMessage() {}
 
 func (x *TimeSeriesData) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[35]
+	mi := &file_stress_internal_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3643,7 +3721,7 @@ func (x *TimeSeriesData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimeSeriesData.ProtoReflect.Descriptor instead.
 func (*TimeSeriesData) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{35}
+	return file_stress_internal_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *TimeSeriesData) GetIntervalSec() int64 {
@@ -3681,13 +3759,14 @@ type SlaveStats struct {
 	StatusCodes     map[int32]int64        `protobuf:"bytes,16,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // 状态码分布 | EN status code distribution
 	ErrorTypes      map[string]int64       `protobuf:"bytes,17,rep,name=error_types,json=errorTypes,proto3" json:"error_types,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`     // 错误归类 | EN error distribution
 	ApiStats        []*APIStatsData        `protobuf:"bytes,18,rep,name=api_stats,json=apiStats,proto3" json:"api_stats,omitempty"`                                                                                      // 按 API 聚合 | EN per-api statistics
+	LatencyBuckets  []uint64               `protobuf:"varint,19,rep,packed,name=latency_buckets,json=latencyBuckets,proto3" json:"latency_buckets,omitempty"`                                                            // 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SlaveStats) Reset() {
 	*x = SlaveStats{}
-	mi := &file_stress_internal_proto_msgTypes[36]
+	mi := &file_stress_internal_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3699,7 +3778,7 @@ func (x *SlaveStats) String() string {
 func (*SlaveStats) ProtoMessage() {}
 
 func (x *SlaveStats) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[36]
+	mi := &file_stress_internal_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3712,7 +3791,7 @@ func (x *SlaveStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlaveStats.ProtoReflect.Descriptor instead.
 func (*SlaveStats) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{36}
+	return file_stress_internal_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SlaveStats) GetTaskId() string {
@@ -3841,6 +3920,13 @@ func (x *SlaveStats) GetApiStats() []*APIStatsData {
 	return nil
 }
 
+func (x *SlaveStats) GetLatencyBuckets() []uint64 {
+	if x != nil {
+		return x.LatencyBuckets
+	}
+	return nil
+}
+
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves
 type AggregatedStats struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -3869,7 +3955,7 @@ type AggregatedStats struct {
 
 func (x *AggregatedStats) Reset() {
 	*x = AggregatedStats{}
-	mi := &file_stress_internal_proto_msgTypes[37]
+	mi := &file_stress_internal_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3881,7 +3967,7 @@ func (x *AggregatedStats) String() string {
 func (*AggregatedStats) ProtoMessage() {}
 
 func (x *AggregatedStats) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[37]
+	mi := &file_stress_internal_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3894,7 +3980,7 @@ func (x *AggregatedStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AggregatedStats.ProtoReflect.Descriptor instead.
 func (*AggregatedStats) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{37}
+	return file_stress_internal_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AggregatedStats) GetTaskId() string {
@@ -4063,7 +4149,7 @@ type RealtimePayload struct {
 
 func (x *RealtimePayload) Reset() {
 	*x = RealtimePayload{}
-	mi := &file_stress_internal_proto_msgTypes[38]
+	mi := &file_stress_internal_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4075,7 +4161,7 @@ func (x *RealtimePayload) String() string {
 func (*RealtimePayload) ProtoMessage() {}
 
 func (x *RealtimePayload) ProtoReflect() protoreflect.Message {
-	mi := &file_stress_internal_proto_msgTypes[38]
+	mi := &file_stress_internal_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4088,7 +4174,7 @@ func (x *RealtimePayload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RealtimePayload.ProtoReflect.Descriptor instead.
 func (*RealtimePayload) Descriptor() ([]byte, []int) {
-	return file_stress_internal_proto_rawDescGZIP(), []int{38}
+	return file_stress_internal_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RealtimePayload) GetTotalRequests() int64 {
@@ -4322,7 +4408,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\fmemory_usage\x18\x05 \x01(\x01R\vmemoryUsage\x12'\n" +
 	"\x0frunning_workers\x18\x06 \x01(\x03R\x0erunningWorkers\x12%\n" +
 	"\x0etotal_requests\x18\a \x01(\x03R\rtotalRequests\x12\x1c\n" +
-	"\ttimestamp\x18\b \x01(\x03R\ttimestamp\"\xf8\x04\n" +
+	"\ttimestamp\x18\b \x01(\x03R\ttimestamp\"\xdf\x05\n" +
 	"\fAPIStatsData\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06method\x18\x02 \x01(\tR\x06method\x12\x10\n" +
@@ -4336,18 +4422,23 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x06max_ms\x18\n" +
 	" \x01(\x01R\x05maxMs\x12\x15\n" +
 	"\x06p50_ms\x18\v \x01(\x01R\x05p50Ms\x12\x15\n" +
+	"\x06p90_ms\x18\x13 \x01(\x01R\x05p90Ms\x12\x15\n" +
 	"\x06p95_ms\x18\f \x01(\x01R\x05p95Ms\x12\x15\n" +
 	"\x06p99_ms\x18\r \x01(\x01R\x05p99Ms\x12\x10\n" +
 	"\x03qps\x18\x0e \x01(\x01R\x03qps\x12K\n" +
 	"\fstatus_codes\x18\x0f \x03(\v2(.stress.v1.APIStatsData.StatusCodesEntryR\vstatusCodes\x12;\n" +
 	"\x06errors\x18\x10 \x03(\v2#.stress.v1.APIStatsData.ErrorsEntryR\x06errors\x12!\n" +
-	"\fsuccess_rate\x18\x11 \x01(\x01R\vsuccessRate\x1a>\n" +
+	"\fsuccess_rate\x18\x11 \x01(\x01R\vsuccessRate\x12N\n" +
+	"\x11latency_histogram\x18\x12 \x01(\v2!.stress.v1.SparseLatencyHistogramR\x10latencyHistogram\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a9\n" +
 	"\vErrorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xb2\x06\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"J\n" +
+	"\x16SparseLatencyHistogram\x12\x18\n" +
+	"\aindices\x18\x01 \x03(\rR\aindices\x12\x16\n" +
+	"\x06counts\x18\x02 \x03(\x04R\x06counts\"\xdb\x06\n" +
 	"\x12ReportStatsRequest\x12\x19\n" +
 	"\bslave_id\x18\x01 \x01(\tR\aslaveId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x1c\n" +
@@ -4374,7 +4465,8 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\vp50_latency\x18\x10 \x01(\x01R\n" +
 	"p50Latency\x12\x1f\n" +
 	"\vp90_latency\x18\x11 \x01(\x01R\n" +
-	"p90Latency\x1a>\n" +
+	"p90Latency\x12'\n" +
+	"\x0flatency_buckets\x18\x12 \x03(\x04R\x0elatencyBuckets\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +
@@ -4625,7 +4717,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x03p99\x18\b \x01(\x01R\x03p99\"g\n" +
 	"\x0eTimeSeriesData\x12!\n" +
 	"\finterval_sec\x18\x01 \x01(\x03R\vintervalSec\x122\n" +
-	"\x06points\x18\x02 \x03(\v2\x1a.stress.v1.TimeSeriesPointR\x06points\"\xbc\x06\n" +
+	"\x06points\x18\x02 \x03(\v2\x1a.stress.v1.TimeSeriesPointR\x06points\"\xe5\x06\n" +
 	"\n" +
 	"SlaveStats\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
@@ -4654,7 +4746,8 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\fstatus_codes\x18\x10 \x03(\v2&.stress.v1.SlaveStats.StatusCodesEntryR\vstatusCodes\x12F\n" +
 	"\verror_types\x18\x11 \x03(\v2%.stress.v1.SlaveStats.ErrorTypesEntryR\n" +
 	"errorTypes\x124\n" +
-	"\tapi_stats\x18\x12 \x03(\v2\x17.stress.v1.APIStatsDataR\bapiStats\x1a>\n" +
+	"\tapi_stats\x18\x12 \x03(\v2\x17.stress.v1.APIStatsDataR\bapiStats\x12'\n" +
+	"\x0flatency_buckets\x18\x13 \x03(\x04R\x0elatencyBuckets\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +
@@ -4799,7 +4892,7 @@ func file_stress_internal_proto_rawDescGZIP() []byte {
 }
 
 var file_stress_internal_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_stress_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
+var file_stress_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_stress_internal_proto_goTypes = []any{
 	(AgentState)(0),                      // 0: stress.v1.AgentState
 	(NodeRole)(0),                        // 1: stress.v1.NodeRole
@@ -4816,141 +4909,143 @@ var file_stress_internal_proto_goTypes = []any{
 	(*GetStatusRequest)(nil),             // 12: stress.v1.GetStatusRequest
 	(*GetStatusResponse)(nil),            // 13: stress.v1.GetStatusResponse
 	(*APIStatsData)(nil),                 // 14: stress.v1.APIStatsData
-	(*ReportStatsRequest)(nil),           // 15: stress.v1.ReportStatsRequest
-	(*ReportStatsResponse)(nil),          // 16: stress.v1.ReportStatsResponse
-	(*ReportTaskCompletionRequest)(nil),  // 17: stress.v1.ReportTaskCompletionRequest
-	(*ReportTaskCompletionResponse)(nil), // 18: stress.v1.ReportTaskCompletionResponse
-	(*UnregisterSlaveRequest)(nil),       // 19: stress.v1.UnregisterSlaveRequest
-	(*UnregisterSlaveResponse)(nil),      // 20: stress.v1.UnregisterSlaveResponse
-	(*UpdateConfigRequest)(nil),          // 21: stress.v1.UpdateConfigRequest
-	(*UpdateConfigResponse)(nil),         // 22: stress.v1.UpdateConfigResponse
-	(*GetRequestDetailsRequest)(nil),     // 23: stress.v1.GetRequestDetailsRequest
-	(*RequestDetail)(nil),                // 24: stress.v1.RequestDetail
-	(*VerificationData)(nil),             // 25: stress.v1.VerificationData
-	(*GetRequestDetailsResponse)(nil),    // 26: stress.v1.GetRequestDetailsResponse
-	(*TimeRange)(nil),                    // 27: stress.v1.TimeRange
-	(*ResourceUsage)(nil),                // 28: stress.v1.ResourceUsage
-	(*SlaveInfo)(nil),                    // 29: stress.v1.SlaveInfo
-	(*BlockedSlave)(nil),                 // 30: stress.v1.BlockedSlave
-	(*Task)(nil),                         // 31: stress.v1.Task
-	(*TaskConfig)(nil),                   // 32: stress.v1.TaskConfig
-	(*SubTask)(nil),                      // 33: stress.v1.SubTask
-	(*TaskEvent)(nil),                    // 34: stress.v1.TaskEvent
-	(*ThresholdResult)(nil),              // 35: stress.v1.ThresholdResult
-	(*RunSummary)(nil),                   // 36: stress.v1.RunSummary
-	(*RunRecord)(nil),                    // 37: stress.v1.RunRecord
-	(*TimeSeriesPoint)(nil),              // 38: stress.v1.TimeSeriesPoint
-	(*TimeSeriesData)(nil),               // 39: stress.v1.TimeSeriesData
-	(*SlaveStats)(nil),                   // 40: stress.v1.SlaveStats
-	(*AggregatedStats)(nil),              // 41: stress.v1.AggregatedStats
-	(*RealtimePayload)(nil),              // 42: stress.v1.RealtimePayload
-	nil,                                  // 43: stress.v1.RegisterSlaveRequest.LabelsEntry
-	nil,                                  // 44: stress.v1.APIStatsData.StatusCodesEntry
-	nil,                                  // 45: stress.v1.APIStatsData.ErrorsEntry
-	nil,                                  // 46: stress.v1.ReportStatsRequest.StatusCodesEntry
-	nil,                                  // 47: stress.v1.ReportStatsRequest.ErrorTypesEntry
-	nil,                                  // 48: stress.v1.UpdateConfigRequest.ConfigEntry
-	nil,                                  // 49: stress.v1.RequestDetail.HeadersEntry
-	nil,                                  // 50: stress.v1.RequestDetail.ResponseHeadersEntry
-	nil,                                  // 51: stress.v1.RequestDetail.ExtractedVarsEntry
-	nil,                                  // 52: stress.v1.SlaveInfo.LabelsEntry
-	nil,                                  // 53: stress.v1.Task.MetadataEntry
-	nil,                                  // 54: stress.v1.TaskConfig.MetadataEntry
-	nil,                                  // 55: stress.v1.SlaveStats.StatusCodesEntry
-	nil,                                  // 56: stress.v1.SlaveStats.ErrorTypesEntry
-	nil,                                  // 57: stress.v1.AggregatedStats.BySlaveEntry
-	nil,                                  // 58: stress.v1.AggregatedStats.StatusCodesEntry
-	nil,                                  // 59: stress.v1.AggregatedStats.ErrorTypesEntry
-	nil,                                  // 60: stress.v1.RealtimePayload.StatusCodesEntry
-	nil,                                  // 61: stress.v1.RealtimePayload.ErrorsEntry
-	nil,                                  // 62: stress.v1.RealtimePayload.BySlaveEntry
-	(*timestamppb.Timestamp)(nil),        // 63: google.protobuf.Timestamp
+	(*SparseLatencyHistogram)(nil),       // 15: stress.v1.SparseLatencyHistogram
+	(*ReportStatsRequest)(nil),           // 16: stress.v1.ReportStatsRequest
+	(*ReportStatsResponse)(nil),          // 17: stress.v1.ReportStatsResponse
+	(*ReportTaskCompletionRequest)(nil),  // 18: stress.v1.ReportTaskCompletionRequest
+	(*ReportTaskCompletionResponse)(nil), // 19: stress.v1.ReportTaskCompletionResponse
+	(*UnregisterSlaveRequest)(nil),       // 20: stress.v1.UnregisterSlaveRequest
+	(*UnregisterSlaveResponse)(nil),      // 21: stress.v1.UnregisterSlaveResponse
+	(*UpdateConfigRequest)(nil),          // 22: stress.v1.UpdateConfigRequest
+	(*UpdateConfigResponse)(nil),         // 23: stress.v1.UpdateConfigResponse
+	(*GetRequestDetailsRequest)(nil),     // 24: stress.v1.GetRequestDetailsRequest
+	(*RequestDetail)(nil),                // 25: stress.v1.RequestDetail
+	(*VerificationData)(nil),             // 26: stress.v1.VerificationData
+	(*GetRequestDetailsResponse)(nil),    // 27: stress.v1.GetRequestDetailsResponse
+	(*TimeRange)(nil),                    // 28: stress.v1.TimeRange
+	(*ResourceUsage)(nil),                // 29: stress.v1.ResourceUsage
+	(*SlaveInfo)(nil),                    // 30: stress.v1.SlaveInfo
+	(*BlockedSlave)(nil),                 // 31: stress.v1.BlockedSlave
+	(*Task)(nil),                         // 32: stress.v1.Task
+	(*TaskConfig)(nil),                   // 33: stress.v1.TaskConfig
+	(*SubTask)(nil),                      // 34: stress.v1.SubTask
+	(*TaskEvent)(nil),                    // 35: stress.v1.TaskEvent
+	(*ThresholdResult)(nil),              // 36: stress.v1.ThresholdResult
+	(*RunSummary)(nil),                   // 37: stress.v1.RunSummary
+	(*RunRecord)(nil),                    // 38: stress.v1.RunRecord
+	(*TimeSeriesPoint)(nil),              // 39: stress.v1.TimeSeriesPoint
+	(*TimeSeriesData)(nil),               // 40: stress.v1.TimeSeriesData
+	(*SlaveStats)(nil),                   // 41: stress.v1.SlaveStats
+	(*AggregatedStats)(nil),              // 42: stress.v1.AggregatedStats
+	(*RealtimePayload)(nil),              // 43: stress.v1.RealtimePayload
+	nil,                                  // 44: stress.v1.RegisterSlaveRequest.LabelsEntry
+	nil,                                  // 45: stress.v1.APIStatsData.StatusCodesEntry
+	nil,                                  // 46: stress.v1.APIStatsData.ErrorsEntry
+	nil,                                  // 47: stress.v1.ReportStatsRequest.StatusCodesEntry
+	nil,                                  // 48: stress.v1.ReportStatsRequest.ErrorTypesEntry
+	nil,                                  // 49: stress.v1.UpdateConfigRequest.ConfigEntry
+	nil,                                  // 50: stress.v1.RequestDetail.HeadersEntry
+	nil,                                  // 51: stress.v1.RequestDetail.ResponseHeadersEntry
+	nil,                                  // 52: stress.v1.RequestDetail.ExtractedVarsEntry
+	nil,                                  // 53: stress.v1.SlaveInfo.LabelsEntry
+	nil,                                  // 54: stress.v1.Task.MetadataEntry
+	nil,                                  // 55: stress.v1.TaskConfig.MetadataEntry
+	nil,                                  // 56: stress.v1.SlaveStats.StatusCodesEntry
+	nil,                                  // 57: stress.v1.SlaveStats.ErrorTypesEntry
+	nil,                                  // 58: stress.v1.AggregatedStats.BySlaveEntry
+	nil,                                  // 59: stress.v1.AggregatedStats.StatusCodesEntry
+	nil,                                  // 60: stress.v1.AggregatedStats.ErrorTypesEntry
+	nil,                                  // 61: stress.v1.RealtimePayload.StatusCodesEntry
+	nil,                                  // 62: stress.v1.RealtimePayload.ErrorsEntry
+	nil,                                  // 63: stress.v1.RealtimePayload.BySlaveEntry
+	(*timestamppb.Timestamp)(nil),        // 64: google.protobuf.Timestamp
 }
 var file_stress_internal_proto_depIdxs = []int32{
-	43, // 0: stress.v1.RegisterSlaveRequest.labels:type_name -> stress.v1.RegisterSlaveRequest.LabelsEntry
+	44, // 0: stress.v1.RegisterSlaveRequest.labels:type_name -> stress.v1.RegisterSlaveRequest.LabelsEntry
 	13, // 1: stress.v1.HeartbeatRequest.status:type_name -> stress.v1.GetStatusResponse
 	3,  // 2: stress.v1.ExecuteTaskRequest.protocol:type_name -> stress.v1.Protocol
 	2,  // 3: stress.v1.ExecuteTaskRequest.state:type_name -> stress.v1.TaskState
 	0,  // 4: stress.v1.GetStatusResponse.state:type_name -> stress.v1.AgentState
-	44, // 5: stress.v1.APIStatsData.status_codes:type_name -> stress.v1.APIStatsData.StatusCodesEntry
-	45, // 6: stress.v1.APIStatsData.errors:type_name -> stress.v1.APIStatsData.ErrorsEntry
-	46, // 7: stress.v1.ReportStatsRequest.status_codes:type_name -> stress.v1.ReportStatsRequest.StatusCodesEntry
-	47, // 8: stress.v1.ReportStatsRequest.error_types:type_name -> stress.v1.ReportStatsRequest.ErrorTypesEntry
-	14, // 9: stress.v1.ReportStatsRequest.api_stats:type_name -> stress.v1.APIStatsData
-	48, // 10: stress.v1.UpdateConfigRequest.config:type_name -> stress.v1.UpdateConfigRequest.ConfigEntry
-	49, // 11: stress.v1.RequestDetail.headers:type_name -> stress.v1.RequestDetail.HeadersEntry
-	50, // 12: stress.v1.RequestDetail.response_headers:type_name -> stress.v1.RequestDetail.ResponseHeadersEntry
-	51, // 13: stress.v1.RequestDetail.extracted_vars:type_name -> stress.v1.RequestDetail.ExtractedVarsEntry
-	25, // 14: stress.v1.RequestDetail.verifications:type_name -> stress.v1.VerificationData
-	24, // 15: stress.v1.GetRequestDetailsResponse.details:type_name -> stress.v1.RequestDetail
-	63, // 16: stress.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
-	63, // 17: stress.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
-	63, // 18: stress.v1.ResourceUsage.timestamp:type_name -> google.protobuf.Timestamp
-	52, // 19: stress.v1.SlaveInfo.labels:type_name -> stress.v1.SlaveInfo.LabelsEntry
-	0,  // 20: stress.v1.SlaveInfo.state:type_name -> stress.v1.AgentState
-	63, // 21: stress.v1.SlaveInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
-	63, // 22: stress.v1.SlaveInfo.registered_at:type_name -> google.protobuf.Timestamp
-	28, // 23: stress.v1.SlaveInfo.resource_usage:type_name -> stress.v1.ResourceUsage
-	1,  // 24: stress.v1.SlaveInfo.role:type_name -> stress.v1.NodeRole
-	63, // 25: stress.v1.SlaveInfo.draining_at:type_name -> google.protobuf.Timestamp
-	63, // 26: stress.v1.BlockedSlave.blocked_at:type_name -> google.protobuf.Timestamp
-	2,  // 27: stress.v1.Task.state:type_name -> stress.v1.TaskState
-	63, // 28: stress.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	63, // 29: stress.v1.Task.started_at:type_name -> google.protobuf.Timestamp
-	63, // 30: stress.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
-	53, // 31: stress.v1.Task.metadata:type_name -> stress.v1.Task.MetadataEntry
-	54, // 32: stress.v1.TaskConfig.metadata:type_name -> stress.v1.TaskConfig.MetadataEntry
-	2,  // 33: stress.v1.TaskEvent.state:type_name -> stress.v1.TaskState
-	2,  // 34: stress.v1.TaskEvent.previous_state:type_name -> stress.v1.TaskState
-	63, // 35: stress.v1.TaskEvent.at:type_name -> google.protobuf.Timestamp
-	35, // 36: stress.v1.RunSummary.thresholds:type_name -> stress.v1.ThresholdResult
-	2,  // 37: stress.v1.RunRecord.state:type_name -> stress.v1.TaskState
-	63, // 38: stress.v1.RunRecord.created_at:type_name -> google.protobuf.Timestamp
-	63, // 39: stress.v1.RunRecord.started_at:type_name -> google.protobuf.Timestamp
-	63, // 40: stress.v1.RunRecord.completed_at:type_name -> google.protobuf.Timestamp
-	63, // 41: stress.v1.RunRecord.generated_at:type_name -> google.protobuf.Timestamp
-	36, // 42: stress.v1.RunRecord.summary:type_name -> stress.v1.RunSummary
-	38, // 43: stress.v1.TimeSeriesData.points:type_name -> stress.v1.TimeSeriesPoint
-	55, // 44: stress.v1.SlaveStats.status_codes:type_name -> stress.v1.SlaveStats.StatusCodesEntry
-	56, // 45: stress.v1.SlaveStats.error_types:type_name -> stress.v1.SlaveStats.ErrorTypesEntry
-	14, // 46: stress.v1.SlaveStats.api_stats:type_name -> stress.v1.APIStatsData
-	27, // 47: stress.v1.AggregatedStats.time_range:type_name -> stress.v1.TimeRange
-	57, // 48: stress.v1.AggregatedStats.by_slave:type_name -> stress.v1.AggregatedStats.BySlaveEntry
-	58, // 49: stress.v1.AggregatedStats.status_codes:type_name -> stress.v1.AggregatedStats.StatusCodesEntry
-	59, // 50: stress.v1.AggregatedStats.error_types:type_name -> stress.v1.AggregatedStats.ErrorTypesEntry
-	14, // 51: stress.v1.AggregatedStats.api_stats:type_name -> stress.v1.APIStatsData
-	60, // 52: stress.v1.RealtimePayload.status_codes:type_name -> stress.v1.RealtimePayload.StatusCodesEntry
-	61, // 53: stress.v1.RealtimePayload.errors:type_name -> stress.v1.RealtimePayload.ErrorsEntry
-	14, // 54: stress.v1.RealtimePayload.api_stats:type_name -> stress.v1.APIStatsData
-	39, // 55: stress.v1.RealtimePayload.timeseries:type_name -> stress.v1.TimeSeriesData
-	62, // 56: stress.v1.RealtimePayload.by_slave:type_name -> stress.v1.RealtimePayload.BySlaveEntry
-	40, // 57: stress.v1.AggregatedStats.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
-	40, // 58: stress.v1.RealtimePayload.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
-	4,  // 59: stress.v1.MasterService.RegisterSlave:input_type -> stress.v1.RegisterSlaveRequest
-	6,  // 60: stress.v1.MasterService.Heartbeat:input_type -> stress.v1.HeartbeatRequest
-	15, // 61: stress.v1.MasterService.ReportStats:input_type -> stress.v1.ReportStatsRequest
-	17, // 62: stress.v1.MasterService.ReportTaskCompletion:input_type -> stress.v1.ReportTaskCompletionRequest
-	19, // 63: stress.v1.MasterService.UnregisterSlave:input_type -> stress.v1.UnregisterSlaveRequest
-	8,  // 64: stress.v1.SlaveService.ExecuteTask:input_type -> stress.v1.ExecuteTaskRequest
-	10, // 65: stress.v1.SlaveService.StopTask:input_type -> stress.v1.SlaveServiceStopTaskRequest
-	12, // 66: stress.v1.SlaveService.GetStatus:input_type -> stress.v1.GetStatusRequest
-	21, // 67: stress.v1.SlaveService.UpdateConfig:input_type -> stress.v1.UpdateConfigRequest
-	23, // 68: stress.v1.SlaveService.GetRequestDetails:input_type -> stress.v1.GetRequestDetailsRequest
-	5,  // 69: stress.v1.MasterService.RegisterSlave:output_type -> stress.v1.RegisterSlaveResponse
-	7,  // 70: stress.v1.MasterService.Heartbeat:output_type -> stress.v1.HeartbeatResponse
-	16, // 71: stress.v1.MasterService.ReportStats:output_type -> stress.v1.ReportStatsResponse
-	18, // 72: stress.v1.MasterService.ReportTaskCompletion:output_type -> stress.v1.ReportTaskCompletionResponse
-	20, // 73: stress.v1.MasterService.UnregisterSlave:output_type -> stress.v1.UnregisterSlaveResponse
-	9,  // 74: stress.v1.SlaveService.ExecuteTask:output_type -> stress.v1.ExecuteTaskResponse
-	11, // 75: stress.v1.SlaveService.StopTask:output_type -> stress.v1.SlaveServiceStopTaskResponse
-	13, // 76: stress.v1.SlaveService.GetStatus:output_type -> stress.v1.GetStatusResponse
-	22, // 77: stress.v1.SlaveService.UpdateConfig:output_type -> stress.v1.UpdateConfigResponse
-	26, // 78: stress.v1.SlaveService.GetRequestDetails:output_type -> stress.v1.GetRequestDetailsResponse
-	69, // [69:79] is the sub-list for method output_type
-	59, // [59:69] is the sub-list for method input_type
-	59, // [59:59] is the sub-list for extension type_name
-	59, // [59:59] is the sub-list for extension extendee
-	0,  // [0:59] is the sub-list for field type_name
+	45, // 5: stress.v1.APIStatsData.status_codes:type_name -> stress.v1.APIStatsData.StatusCodesEntry
+	46, // 6: stress.v1.APIStatsData.errors:type_name -> stress.v1.APIStatsData.ErrorsEntry
+	15, // 7: stress.v1.APIStatsData.latency_histogram:type_name -> stress.v1.SparseLatencyHistogram
+	47, // 8: stress.v1.ReportStatsRequest.status_codes:type_name -> stress.v1.ReportStatsRequest.StatusCodesEntry
+	48, // 9: stress.v1.ReportStatsRequest.error_types:type_name -> stress.v1.ReportStatsRequest.ErrorTypesEntry
+	14, // 10: stress.v1.ReportStatsRequest.api_stats:type_name -> stress.v1.APIStatsData
+	49, // 11: stress.v1.UpdateConfigRequest.config:type_name -> stress.v1.UpdateConfigRequest.ConfigEntry
+	50, // 12: stress.v1.RequestDetail.headers:type_name -> stress.v1.RequestDetail.HeadersEntry
+	51, // 13: stress.v1.RequestDetail.response_headers:type_name -> stress.v1.RequestDetail.ResponseHeadersEntry
+	52, // 14: stress.v1.RequestDetail.extracted_vars:type_name -> stress.v1.RequestDetail.ExtractedVarsEntry
+	26, // 15: stress.v1.RequestDetail.verifications:type_name -> stress.v1.VerificationData
+	25, // 16: stress.v1.GetRequestDetailsResponse.details:type_name -> stress.v1.RequestDetail
+	64, // 17: stress.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
+	64, // 18: stress.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
+	64, // 19: stress.v1.ResourceUsage.timestamp:type_name -> google.protobuf.Timestamp
+	53, // 20: stress.v1.SlaveInfo.labels:type_name -> stress.v1.SlaveInfo.LabelsEntry
+	0,  // 21: stress.v1.SlaveInfo.state:type_name -> stress.v1.AgentState
+	64, // 22: stress.v1.SlaveInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
+	64, // 23: stress.v1.SlaveInfo.registered_at:type_name -> google.protobuf.Timestamp
+	29, // 24: stress.v1.SlaveInfo.resource_usage:type_name -> stress.v1.ResourceUsage
+	1,  // 25: stress.v1.SlaveInfo.role:type_name -> stress.v1.NodeRole
+	64, // 26: stress.v1.SlaveInfo.draining_at:type_name -> google.protobuf.Timestamp
+	64, // 27: stress.v1.BlockedSlave.blocked_at:type_name -> google.protobuf.Timestamp
+	2,  // 28: stress.v1.Task.state:type_name -> stress.v1.TaskState
+	64, // 29: stress.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	64, // 30: stress.v1.Task.started_at:type_name -> google.protobuf.Timestamp
+	64, // 31: stress.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
+	54, // 32: stress.v1.Task.metadata:type_name -> stress.v1.Task.MetadataEntry
+	55, // 33: stress.v1.TaskConfig.metadata:type_name -> stress.v1.TaskConfig.MetadataEntry
+	2,  // 34: stress.v1.TaskEvent.state:type_name -> stress.v1.TaskState
+	2,  // 35: stress.v1.TaskEvent.previous_state:type_name -> stress.v1.TaskState
+	64, // 36: stress.v1.TaskEvent.at:type_name -> google.protobuf.Timestamp
+	36, // 37: stress.v1.RunSummary.thresholds:type_name -> stress.v1.ThresholdResult
+	2,  // 38: stress.v1.RunRecord.state:type_name -> stress.v1.TaskState
+	64, // 39: stress.v1.RunRecord.created_at:type_name -> google.protobuf.Timestamp
+	64, // 40: stress.v1.RunRecord.started_at:type_name -> google.protobuf.Timestamp
+	64, // 41: stress.v1.RunRecord.completed_at:type_name -> google.protobuf.Timestamp
+	64, // 42: stress.v1.RunRecord.generated_at:type_name -> google.protobuf.Timestamp
+	37, // 43: stress.v1.RunRecord.summary:type_name -> stress.v1.RunSummary
+	39, // 44: stress.v1.TimeSeriesData.points:type_name -> stress.v1.TimeSeriesPoint
+	56, // 45: stress.v1.SlaveStats.status_codes:type_name -> stress.v1.SlaveStats.StatusCodesEntry
+	57, // 46: stress.v1.SlaveStats.error_types:type_name -> stress.v1.SlaveStats.ErrorTypesEntry
+	14, // 47: stress.v1.SlaveStats.api_stats:type_name -> stress.v1.APIStatsData
+	28, // 48: stress.v1.AggregatedStats.time_range:type_name -> stress.v1.TimeRange
+	58, // 49: stress.v1.AggregatedStats.by_slave:type_name -> stress.v1.AggregatedStats.BySlaveEntry
+	59, // 50: stress.v1.AggregatedStats.status_codes:type_name -> stress.v1.AggregatedStats.StatusCodesEntry
+	60, // 51: stress.v1.AggregatedStats.error_types:type_name -> stress.v1.AggregatedStats.ErrorTypesEntry
+	14, // 52: stress.v1.AggregatedStats.api_stats:type_name -> stress.v1.APIStatsData
+	61, // 53: stress.v1.RealtimePayload.status_codes:type_name -> stress.v1.RealtimePayload.StatusCodesEntry
+	62, // 54: stress.v1.RealtimePayload.errors:type_name -> stress.v1.RealtimePayload.ErrorsEntry
+	14, // 55: stress.v1.RealtimePayload.api_stats:type_name -> stress.v1.APIStatsData
+	40, // 56: stress.v1.RealtimePayload.timeseries:type_name -> stress.v1.TimeSeriesData
+	63, // 57: stress.v1.RealtimePayload.by_slave:type_name -> stress.v1.RealtimePayload.BySlaveEntry
+	41, // 58: stress.v1.AggregatedStats.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
+	41, // 59: stress.v1.RealtimePayload.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
+	4,  // 60: stress.v1.MasterService.RegisterSlave:input_type -> stress.v1.RegisterSlaveRequest
+	6,  // 61: stress.v1.MasterService.Heartbeat:input_type -> stress.v1.HeartbeatRequest
+	16, // 62: stress.v1.MasterService.ReportStats:input_type -> stress.v1.ReportStatsRequest
+	18, // 63: stress.v1.MasterService.ReportTaskCompletion:input_type -> stress.v1.ReportTaskCompletionRequest
+	20, // 64: stress.v1.MasterService.UnregisterSlave:input_type -> stress.v1.UnregisterSlaveRequest
+	8,  // 65: stress.v1.SlaveService.ExecuteTask:input_type -> stress.v1.ExecuteTaskRequest
+	10, // 66: stress.v1.SlaveService.StopTask:input_type -> stress.v1.SlaveServiceStopTaskRequest
+	12, // 67: stress.v1.SlaveService.GetStatus:input_type -> stress.v1.GetStatusRequest
+	22, // 68: stress.v1.SlaveService.UpdateConfig:input_type -> stress.v1.UpdateConfigRequest
+	24, // 69: stress.v1.SlaveService.GetRequestDetails:input_type -> stress.v1.GetRequestDetailsRequest
+	5,  // 70: stress.v1.MasterService.RegisterSlave:output_type -> stress.v1.RegisterSlaveResponse
+	7,  // 71: stress.v1.MasterService.Heartbeat:output_type -> stress.v1.HeartbeatResponse
+	17, // 72: stress.v1.MasterService.ReportStats:output_type -> stress.v1.ReportStatsResponse
+	19, // 73: stress.v1.MasterService.ReportTaskCompletion:output_type -> stress.v1.ReportTaskCompletionResponse
+	21, // 74: stress.v1.MasterService.UnregisterSlave:output_type -> stress.v1.UnregisterSlaveResponse
+	9,  // 75: stress.v1.SlaveService.ExecuteTask:output_type -> stress.v1.ExecuteTaskResponse
+	11, // 76: stress.v1.SlaveService.StopTask:output_type -> stress.v1.SlaveServiceStopTaskResponse
+	13, // 77: stress.v1.SlaveService.GetStatus:output_type -> stress.v1.GetStatusResponse
+	23, // 78: stress.v1.SlaveService.UpdateConfig:output_type -> stress.v1.UpdateConfigResponse
+	27, // 79: stress.v1.SlaveService.GetRequestDetails:output_type -> stress.v1.GetRequestDetailsResponse
+	70, // [70:80] is the sub-list for method output_type
+	60, // [60:70] is the sub-list for method input_type
+	60, // [60:60] is the sub-list for extension type_name
+	60, // [60:60] is the sub-list for extension extendee
+	0,  // [0:60] is the sub-list for field type_name
 }
 
 func init() { file_stress_internal_proto_init() }
@@ -4964,7 +5059,7 @@ func file_stress_internal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_stress_internal_proto_rawDesc), len(file_stress_internal_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   59,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -42,10 +42,10 @@ go-stress -config smoke.yaml -storage badger -report-prefix perf/20260501
 | --- | --- |
 | 请求数、状态码、错误计数 | 各 Slave、各窗口求和 |
 | 平均延迟、API 平均延迟 | 按各自请求数加权平均 |
-| 最大延迟、P50/P90/P95/P99 | 取各 Slave / 各窗口最大值（保守上界） |
+| 最大延迟、P50/P90/P95/P99（整体与接口级） | 各窗口上报延迟直方图桶（整体 `latency_buckets`、接口级 `latency_histogram` 稀疏桶），跨窗口、跨 Slave 逐桶累加后按合并分布重算（与单机同一套 HDR 分桶，误差 ≤ 0.78%）；缺少直方图时退回取各 Slave / 各窗口最大值 |
 | QPS | 用累计请求数重新除以总耗时，不做简单相加 |
 
-Slave 每秒上报必须携带完整延迟维度（avg / min / max / P50 / P90 / P95 / P99），Master 在 `ReportStats` 入口逐字段转换后再聚合，任一字段缺失都会让报告对应分位恒为 0
+Slave 每秒上报必须携带完整延迟维度（avg / min / max / P50 / P90 / P95 / P99）与 `latency_buckets` 直方图桶，Master 在 `ReportStats` 入口逐字段转换后再聚合，任一字段缺失都会让报告对应分位恒为 0；聚合快照会剥离直方图桶，接口响应只保留计算后的分位值
 
 ## 失败诊断
 
