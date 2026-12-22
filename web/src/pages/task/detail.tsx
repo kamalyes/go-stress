@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import clsx from 'clsx'
 import { toast } from 'sonner'
 import { api, errorText, SLAVE_STATE, TASK_STATE, type Slave, type StartTaskOptions } from '@/lib/api'
-import { formatDateTime, formatDuration } from '@/lib/format'
+import { formatDateTime, formatDuration, formatNumber, toNumber } from '@/lib/format'
 import { slaveStateLabel, taskStateLabel, taskStateTone, TERMINAL_TASK_STATES } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
@@ -118,20 +118,34 @@ export function TaskDetailPage() {
   })
 
   const retryMutation = useMutation({
-    mutationFn: () => api.retryTask(taskId),
-    onSuccess: data => {
-      toast.success(`已创建重试任务：${data.new_task_id}`)
-      void queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      navigate(`/tasks/${data.new_task_id}`)
+    mutationFn: async () => {
+      const created = await api.retryTask(taskId)
+      const newId = created.new_task_id ?? ''
+      if (!newId) throw new Error('接口未返回新任务 ID')
+      try {
+        await api.startTask(newId)
+        return { newId, started: true, startError: '' }
+      } catch (startError) {
+        return { newId, started: false, startError: errorText(startError) }
+      }
     },
-    onError: error => toast.error(`重试失败：${errorText(error)}`),
+    onSuccess: ({ newId, started, startError }) => {
+      if (started) {
+        toast.success(`已按原配置再次启动：${newId}`)
+      } else {
+        toast.warning('新任务已创建，但启动失败', { description: startError })
+      }
+      void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      navigate(`/tasks/${newId}`)
+    },
+    onError: error => toast.error(`再次压测失败：${errorText(error)}`),
   })
 
   const handleRetry = async () => {
     const ok = await confirm({
-      title: '重试任务',
-      message: '将按原配置创建一个新的待执行任务，并跳转到新任务详情',
-      confirmText: '创建副本',
+      title: '再压一次',
+      message: '将按原配置创建新任务并立即启动，完成后自动跳转到新任务详情',
+      confirmText: '立即压测',
     })
     if (ok) retryMutation.mutate()
   }
@@ -197,7 +211,7 @@ export function TaskDetailPage() {
         title="加载任务失败"
         hint={errorText(taskQuery.error)}
         action={
-          <Link className="btn btn-sm" to="/">
+          <Link className="btn btn-sm" to="/plans?tab=tasks">
             返回任务列表
           </Link>
         }
@@ -207,12 +221,19 @@ export function TaskDetailPage() {
 
   const assigned = task.assigned_slaves ?? []
   const running = task.state === TASK_STATE.RUNNING
+  const totalRequests = toNumber(realtime?.total_requests)
+  const successRequests = toNumber(realtime?.success_requests)
+  const failedRequests = toNumber(realtime?.failed_requests)
+  const successRate = realtime?.success_rate ?? 0
+  const errorEntries = Object.entries(realtime?.errors ?? {})
+  const statusEntries = Object.entries(realtime?.status_codes ?? {})
+  const hasResult = totalRequests > 0
 
   return (
     <>
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2 text-xs text-subtle">
-          <Link to="/">任务</Link>
+          <Link to="/plans?tab=tasks">任务</Link>
           <span>/</span>
           <span className="mono">{task.id}</span>
         </div>
@@ -257,12 +278,12 @@ export function TaskDetailPage() {
                 disabled={retryMutation.isPending}
                 onClick={() => void handleRetry()}
               >
-                {retryMutation.isPending ? '创建中…' : '重试任务'}
+                {retryMutation.isPending ? '启动中…' : '再压一次'}
               </button>
             ) : null}
-            <Link className="btn btn-sm" to="/">
+            <Link className="btn btn-sm" to="/plans?tab=tasks">
               <IconArrowLeft size={14} stroke={1.7} />
-              返回列表
+              返回任务列表
             </Link>
           </div>
         </div>
@@ -371,6 +392,83 @@ export function TaskDetailPage() {
             >
               启动任务
             </button>
+          </div>
+        </Panel>
+      ) : null}
+
+      {hasResult ? (
+        <Panel>
+          <PanelHead
+            title="压测结果"
+            subtitle={running ? '压测进行中，以下指标实时刷新' : '压测已结束，以下为最终统计'}
+            actions={
+              <span className={clsx('badge', failedRequests > 0 ? 'badge-bad' : 'badge-good')}>
+                {failedRequests > 0 ? `有 ${formatNumber(failedRequests)} 个请求失败` : '全部请求成功'}
+              </span>
+            }
+          />
+          <div className="flex flex-col gap-4 p-5">
+            <div className="kpi-grid">
+              <Kpi
+                label="总请求数"
+                value={formatNumber(totalRequests)}
+                foot={`成功 ${formatNumber(successRequests)} · 失败 ${formatNumber(failedRequests)}`}
+              />
+              <Kpi
+                label="成功率"
+                value={`${successRate.toFixed(1)}%`}
+                tone={successRate >= 99 ? 'good' : 'bad'}
+                foot="成功请求占比"
+              />
+              <Kpi
+                label="QPS"
+                value={formatNumber(realtime?.qps ?? 0, 1)}
+                foot={running ? '当前实时吞吐' : '压测结束时吞吐'}
+              />
+              <Kpi
+                label="平均延迟"
+                value={`${formatNumber(realtime?.avg_latency ?? 0, 1)} ms`}
+                foot={`P50 ${formatNumber(realtime?.p50_latency ?? 0, 0)} ms`}
+              />
+              <Kpi
+                label="P95 延迟"
+                value={`${Math.round(realtime?.p95_latency ?? 0)} ms`}
+                foot={`P99 ${formatNumber(realtime?.p99_latency ?? 0, 0)} ms`}
+              />
+            </div>
+            {statusEntries.length > 0 || errorEntries.length > 0 ? (
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {statusEntries.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-subtle">状态码：</span>
+                    {statusEntries.map(([code, count]) => (
+                      <span
+                        key={code}
+                        className={clsx(
+                          'rounded px-1.5 py-0.5 font-mono text-[11px]',
+                          code.startsWith('2') ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger',
+                        )}
+                      >
+                        {code} × {count}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {errorEntries.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-subtle">错误类型：</span>
+                    {errorEntries.map(([type, count]) => (
+                      <span
+                        key={type}
+                        className="rounded bg-danger/10 px-1.5 py-0.5 font-mono text-[11px] text-danger"
+                      >
+                        {type} × {count}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </Panel>
       ) : null}
