@@ -49,6 +49,7 @@ import {
   ErrorPolicy,
   FormState,
   HeaderRow,
+  VariableRow,
   VerifyRule,
   Extractor,
   ConnectionDraft,
@@ -73,6 +74,7 @@ import {
   buildConnections,
   buildProcessors,
   checkProcessors,
+  checkVariables,
   buildConfig,
   buildScript,
   parseEnvLines,
@@ -155,6 +157,7 @@ export function CreateTaskPage() {
   const [mode, setMode] = useState<PageMode>(importedConfig ? 'config' : 'form')
   const [form, setForm] = useState<FormState>(DEFAULT_FORM)
   const [headers, setHeaders] = useState<HeaderRow[]>([{ key: 'Content-Type', value: 'application/json' }])
+  const [variables, setVariables] = useState<VariableRow[]>([])
   const [verify, setVerify] = useState<VerifyRule[]>([])
   const [extractors, setExtractors] = useState<Extractor[]>([])
   const [connections, setConnections] = useState<ConnectionDraft[]>([])
@@ -224,9 +227,13 @@ export function CreateTaskPage() {
     toast.success(`已装配 ${items.length} 个公共数据源`)
   }
 
-  /** 补全候选：提取器与处理器的产出 + 后端内置的响应变量 */
-  const variables = useMemo(() => {
-    const names = new Set<string>(['response_body', 'response_status'])
+  /** 补全候选：静态变量 + 提取器与处理器的产出 + 后端内置的响应变量 */
+  const variableNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const row of variables) {
+      if (row.key.trim()) names.add(row.key.trim())
+    }
+    for (const name of ['response_body', 'response_status']) names.add(name)
     for (const item of extractors) {
       if (item.name.trim()) names.add(item.name.trim())
     }
@@ -235,11 +242,11 @@ export function CreateTaskPage() {
       for (const column of splitList(processor.outputVariables)) names.add(column)
     }
     return [...names]
-  }, [extractors, preProcessors, postProcessors])
+  }, [variables, extractors, preProcessors, postProcessors])
 
   const formConfig = useMemo(
-    () => buildConfig(form, headers, verify, extractors, connections, preProcessors, postProcessors, script),
-    [form, headers, verify, extractors, connections, preProcessors, postProcessors, script],
+    () => buildConfig(form, headers, verify, extractors, connections, preProcessors, postProcessors, script, variables),
+    [form, headers, verify, extractors, connections, preProcessors, postProcessors, script, variables],
   )
 
   const importFromForm = () => {
@@ -398,6 +405,8 @@ export function CreateTaskPage() {
       ) {
         return { error: '混沌注入已启用，但延迟、抖动、错误率、断连率全为 0' }
       }
+      const variableProblem = checkVariables(variables)
+      if (variableProblem) return { error: variableProblem }
       const problem = checkProcessors(connections, [...preProcessors, ...postProcessors])
       if (problem) return { error: problem }
       const scriptProblem = checkScript(script)
@@ -863,6 +872,8 @@ export function CreateTaskPage() {
                   setForm={setForm}
                   headers={headers}
                   setHeaders={setHeaders}
+                  variables={variables}
+                  setVariables={setVariables}
                   verify={verify}
                   setVerify={setVerify}
                   extractors={extractors}
@@ -876,7 +887,7 @@ export function CreateTaskPage() {
                   setPostProcessors={setPostProcessors}
                   script={script}
                   setScript={setScript}
-                  variables={variables}
+                  variableNames={variableNames}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted px-5 py-3.5">
                   <span className="text-xs text-subtle">
@@ -1369,7 +1380,7 @@ export function CreateTaskPage() {
         ) : null}
       </Drawer>
 
-      <FunctionPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <FunctionPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} variables={variableNames} />
       <PressurePresetDialog
         open={presetDialogOpen}
         presets={pressurePresets}

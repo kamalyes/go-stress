@@ -2033,6 +2033,60 @@ body {
     white-space: nowrap;
 }
 
+.fn-item {
+    border: 1px solid transparent;
+    border-radius: 9px;
+}
+
+.fn-item .fn-row {
+    width: 100%;
+}
+
+.fn-item.is-active {
+    border-color: var(--border-strong);
+    background: color-mix(in oklab, var(--muted) 55%, var(--background));
+}
+
+.fn-helper {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--border);
+}
+
+.fn-helper-args {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.fn-helper-arg {
+    display: flex;
+    flex: 1 1 140px;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 140px;
+    font-size: 0.6875rem;
+    color: var(--muted-foreground);
+}
+
+.fn-helper-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--muted);
+}
+
+.fn-helper-preview code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    word-break: break-all;
+}
+
 .fn-var-hint {
     display: flex;
     flex-direction: column;

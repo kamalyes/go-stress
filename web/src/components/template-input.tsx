@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
+  functionTemplate,
   templateFunctions,
   useFunctionCatalog,
   type TemplateFunction,
@@ -29,6 +30,8 @@ interface Suggestion {
 interface TriggerState {
   anchor: number
   query: string
+  /** brace：刚输入 {{；bare：直接输入函数名/变量名的联想词 */
+  kind: 'brace' | 'bare'
 }
 
 interface PopupPosition {
@@ -37,31 +40,64 @@ interface PopupPosition {
   width: number
 }
 
-const TRIGGER_PATTERN = /\{\{([.a-zA-Z0-9_]*)$/
+const BRACE_PATTERN = /\{\{([.a-zA-Z0-9_]*)$/
+/** 联想词：光标前是一个完整标识符（前面是行首、空白或常见分隔符） */
+const BARE_PATTERN = /(^|[\s"'`:=,/{\[(])([.a-zA-Z_][a-zA-Z0-9_.]*)$/
 const MAX_SUGGESTIONS = 40
 
-/** 识别光标前是否处于 {{ 之后 */
-function detectTrigger(text: string, caret: number): TriggerState | null {
-  const before = text.slice(0, caret)
-  const matched = TRIGGER_PATTERN.exec(before)
-  if (!matched) return null
-  return { anchor: caret - matched[0].length, query: matched[1] }
+type TemplateInserter = (text: string) => boolean
+
+/** 最近聚焦的模板输入框：函数助手通过它把片段直接插入光标处 */
+let activeInserter: TemplateInserter | null = null
+
+export function insertIntoTemplateInput(text: string): boolean {
+  return activeInserter ? activeInserter(text) : false
 }
 
-/** 组装候选：变量优先，其次函数 */
+/** 快捷函数条：常用函数一键插入，不用记写法 */
+const QUICK_FUNCTION_LABELS: Record<string, string> = {
+  randomInt: '随机整数',
+  randomUUID: 'UUID',
+  timestamp: '时间戳',
+  randomPhone: '随机手机号',
+  env: '环境变量',
+}
+const QUICK_FUNCTION_NAMES = Object.keys(QUICK_FUNCTION_LABELS)
+
+/** 识别光标前是否处于 {{ 之后，或正在输入函数名 / 变量名（联想词） */
+function detectTrigger(text: string, caret: number): TriggerState | null {
+  const before = text.slice(0, caret)
+  const brace = BRACE_PATTERN.exec(before)
+  if (brace) {
+    return { anchor: caret - brace[0].length, query: brace[1], kind: 'brace' }
+  }
+  const bare = BARE_PATTERN.exec(before)
+  if (bare && bare[2].length >= 2) {
+    return { anchor: caret - bare[2].length, query: bare[2], kind: 'bare' }
+  }
+  return null
+}
+
+/** 组装候选：变量优先，其次函数；联想词只按前缀匹配，避免普通英文单词误弹 */
 function buildSuggestions(
   query: string,
   variables: string[],
   functions: TemplateFunction[],
+  kind: TriggerState['kind'],
 ): Suggestion[] {
   const key = query.toLowerCase()
   const onlyVariables = key.startsWith('.')
+  const variablePrefix = key.replace(/^\./, '')
   const variablePart: Suggestion[] = []
   const functionPart: Suggestion[] = []
 
   for (const name of variables) {
     const label = `.${name}`
-    if (key && !label.toLowerCase().includes(key) && !name.toLowerCase().includes(key)) continue
+    const matched =
+      kind === 'bare'
+        ? name.toLowerCase().startsWith(variablePrefix)
+        : !key || label.toLowerCase().includes(key) || name.toLowerCase().includes(key)
+    if (!matched) continue
     variablePart.push({
       id: `var:${name}`,
       kind: 'variable',
@@ -74,7 +110,11 @@ function buildSuggestions(
 
   if (!onlyVariables) {
     for (const item of functions) {
-      if (key && !item.name.toLowerCase().includes(key) && !item.summary.includes(query)) continue
+      const matched =
+        kind === 'bare'
+          ? item.name.toLowerCase().startsWith(key)
+          : !key || item.name.toLowerCase().includes(key) || item.summary.includes(query)
+      if (!matched) continue
       functionPart.push({
         id: `fn:${item.name}`,
         kind: 'function',
@@ -100,6 +140,9 @@ interface TemplateFieldProps {
   label?: string
   /** 输入框样式覆盖：嵌进键值表格等紧凑容器时使用 */
   className?: string
+  /** 在输入框下方显示常用函数快捷条（点击即插入） */
+  quickInsert?: boolean
+  autoFocus?: boolean
 }
 
 function TemplateField({
@@ -112,6 +155,8 @@ function TemplateField({
   mono = false,
   label,
   className,
+  quickInsert = false,
+  autoFocus = false,
 }: TemplateFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -127,12 +172,52 @@ function TemplateField({
   const functions = useMemo(() => templateFunctions(catalog), [catalog])
 
   const suggestions = useMemo(
-    () => (trigger ? buildSuggestions(trigger.query, variables, functions) : []),
+    () => (trigger ? buildSuggestions(trigger.query, variables, functions, trigger.kind) : []),
     [trigger, variables, functions],
   )
   const open = trigger !== null && suggestions.length > 0
 
+  const quickFunctions = useMemo(() => {
+    if (!quickInsert) return []
+    const byName = new Map(functions.map(item => [item.name, item]))
+    return QUICK_FUNCTION_NAMES.map(name => byName.get(name)).filter(
+      (item): item is TemplateFunction => Boolean(item),
+    )
+  }, [quickInsert, functions])
+
   const element = () => textareaRef.current ?? inputRef.current
+
+  /** 供函数助手等外部面板调用：插入到光标处，未聚焦时追加到末尾 */
+  const insertRef = useRef<(text: string) => void>(() => {})
+  insertRef.current = (text: string) => {
+    const el = element()
+    const focused = el !== null && document.activeElement === el
+    const start = focused && el.selectionStart != null ? el.selectionStart : value.length
+    const end = focused && el.selectionEnd != null ? el.selectionEnd : value.length
+    const next = value.slice(0, start) + text + value.slice(end)
+    onChange(next)
+    close()
+    const cursor = start + text.length
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(cursor, cursor)
+    })
+  }
+  const registrationRef = useRef<TemplateInserter | null>(null)
+  const registerInserter = useCallback(() => {
+    const handler: TemplateInserter = text => {
+      insertRef.current(text)
+      return true
+    }
+    registrationRef.current = handler
+    activeInserter = handler
+  }, [])
+  useEffect(
+    () => () => {
+      if (activeInserter === registrationRef.current) activeInserter = null
+    },
+    [],
+  )
 
   /** 按当前输入框位置摆放浮层：固定定位可以逃出面板的 overflow 裁剪 */
   const updatePosition = useCallback(() => {
@@ -203,6 +288,11 @@ function TemplateField({
     })
   }
 
+  /** 快捷函数条：在光标处插入函数片段 */
+  const insertQuick = (snippet: string) => {
+    insertRef.current(`{{${snippet}}}`)
+  }
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (!open) return
     if (event.key === 'ArrowDown') {
@@ -215,7 +305,9 @@ function TemplateField({
       setActive(index => (index - 1 + suggestions.length) % suggestions.length)
       return
     }
-    if (event.key === 'Enter' || event.key === 'Tab') {
+    if (event.key === 'Tab' || event.key === 'Enter') {
+      // 多行文本里直接输入函数名联想时，Enter 保留换行语义，Tab 才补全
+      if (event.key === 'Enter' && trigger?.kind === 'bare' && multiline) return
       event.preventDefault()
       insertSuggestion(suggestions[active])
       return
@@ -231,6 +323,8 @@ function TemplateField({
     placeholder,
     value,
     spellCheck: false,
+    autoFocus,
+    onFocus: registerInserter,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       handleChange(event.target.value, event.target.selectionStart ?? event.target.value.length),
     onKeyDown: handleKeyDown,
@@ -255,8 +349,12 @@ function TemplateField({
           role="listbox"
         >
           <div className="template-pop-head">
-            <span>函数与变量</span>
-            <span className="template-pop-keys">↑↓ 选择 · Enter 插入 · Esc 关闭</span>
+            <span>{trigger?.kind === 'bare' ? '联想词' : '函数与变量'}</span>
+            <span className="template-pop-keys">
+              {trigger?.kind === 'bare'
+                ? '↑↓ 选择 · Tab 补全 · Esc 关闭'
+                : '↑↓ 选择 · Tab / Enter 插入 · Esc 关闭'}
+            </span>
           </div>
           {suggestions.map((suggestion, index) => (
             <button
@@ -273,6 +371,25 @@ function TemplateField({
               <span className="template-option-group">{suggestion.group}</span>
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {quickFunctions.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-subtle">常用函数</span>
+          {quickFunctions.map(item => (
+            <button
+              key={item.name}
+              type="button"
+              title={`${functionTemplate(item)} · ${item.summary}`}
+              className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-fg transition hover:bg-primary/10 hover:text-primary"
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => insertQuick(item.snippet)}
+            >
+              {QUICK_FUNCTION_LABELS[item.name] ?? item.name}
+            </button>
+          ))}
+          <span className="text-[11px] text-subtle">输入 {'{{'} 或函数名可联想，Tab 补全</span>
         </div>
       ) : null}
     </div>

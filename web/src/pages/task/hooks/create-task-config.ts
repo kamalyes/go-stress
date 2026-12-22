@@ -71,6 +71,12 @@ export interface HeaderRow {
   value: string
 }
 
+/** 静态变量（常量）草稿：任务加载时求值，可在 URL / Header / Body 里用 {{.变量名}} 引用 */
+export interface VariableRow {
+  key: string
+  value: string
+}
+
 export interface VerifyRule {
   type: VerifyType
   expect: string
@@ -407,6 +413,21 @@ export function buildProcessors(processors: ProcessorDraft[]): Array<Record<stri
   })
 }
 
+/** 静态变量名校验：空行忽略，重名与非法标识符直接报出 */
+export function checkVariables(variables: VariableRow[]): string | null {
+  const seen = new Set<string>()
+  for (const row of variables) {
+    const name = row.key.trim()
+    if (!name) continue
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      return `变量名「${name}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+    }
+    if (seen.has(name)) return `变量名「${name}」重复`
+    seen.add(name)
+  }
+  return null
+}
+
 /** 提交前做一遍与后端同口径的检查，避免来回一趟才发现少填 */
 export function checkProcessors(connections: ConnectionDraft[], processors: ProcessorDraft[]): string | null {
   const names = new Set(connections.map(item => item.name.trim()).filter(Boolean))
@@ -449,6 +470,7 @@ export function buildConfig(
   preProcessors: ProcessorDraft[],
   postProcessors: ProcessorDraft[],
   script: ScriptDraft,
+  variables: VariableRow[] = [],
 ): Record<string, unknown> {
   const isGRPC = form.protocol === 'grpc'
   const isKafka = form.protocol === 'kafka'
@@ -613,6 +635,15 @@ export function buildConfig(
   // 连接与处理器挂在顶层：表单模式只有一个请求，效果等价于挂在 API 上
   const connectionConfig = buildConnections(connections)
   if (Object.keys(connectionConfig).length > 0) config.connections = connectionConfig
+
+  // 静态变量（常量）：值里的模板函数由后端在加载配置时求值
+  const variableConfig: Record<string, string> = {}
+  for (const row of variables) {
+    const name = row.key.trim()
+    if (!name) continue
+    variableConfig[name] = row.value
+  }
+  if (Object.keys(variableConfig).length > 0) config.variables = variableConfig
 
   const pre = buildProcessors(preProcessors)
   if (pre.length > 0) config.pre_processors = pre

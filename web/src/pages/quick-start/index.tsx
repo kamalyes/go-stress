@@ -11,6 +11,7 @@ import {
   IconApi,
   IconArrowRight,
   IconBolt,
+  IconBook,
   IconChevronDown,
   IconChevronUp,
   IconInfoCircle,
@@ -30,15 +31,19 @@ import { api, errorText, SLAVE_STATE, TASK_STATE, type GRPCProbeResult, type Tas
 import { formatTimeAgo, truncate } from '@/lib/format'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { EmptyState, Field, Panel, PanelHead, StatusBadge } from '@/components/ui'
+import { FunctionPalette } from '@/components/function-palette'
+import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import {
   DEFAULT_FORM,
   DEFAULT_SCRIPT,
   METHODS,
   YAML_DUMP_OPTIONS,
   buildConfig,
+  checkVariables,
   splitList,
   type FormState,
   type HeaderRow,
+  type VariableRow,
 } from '@/pages/task/hooks/create-task-config'
 
 type TemplateId = 'http-get' | 'http-post' | 'websocket' | 'grpc' | 'kafka' | 'redis'
@@ -240,6 +245,8 @@ export function QuickStartPage() {
   const template = templates.find(item => item.id === templateId) ?? templates[0]
   const [form, setForm] = useState<FormState>(() => ({ ...DEFAULT_FORM, ...templates[0].defaults }))
   const [headersText, setHeadersText] = useState(templates[0].headers ?? '')
+  const [variables, setVariables] = useState<VariableRow[]>([])
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [pressureId, setPressureId] = useState('smoke')
   const [concurrency, setConcurrency] = useState('1')
   const [durationText, setDurationText] = useState('')
@@ -271,6 +278,14 @@ export function QuickStartPage() {
 
   const grpcServices = probe?.services ?? []
   const grpcMethods = grpcServices.find(item => item.name === form.grpcService)?.methods ?? []
+  const variableNames = useMemo(
+    () => [
+      ...variables.map(row => row.key.trim()).filter(Boolean),
+      'response_body',
+      'response_status',
+    ],
+    [variables],
+  )
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }))
@@ -357,6 +372,8 @@ export function QuickStartPage() {
     if (durationSeconds < 1 && requestsValue < 1) return { error: '持续时长与每并发请求数至少填一个' }
     const timeoutValue = Number(form.timeout)
     if (!Number.isFinite(timeoutValue) || timeoutValue < 1) return { error: '超时时间需为大于 0 的秒数' }
+    const variableProblem = checkVariables(variables)
+    if (variableProblem) return { error: variableProblem }
 
     const next: FormState = {
       ...form,
@@ -373,7 +390,7 @@ export function QuickStartPage() {
       next.url = normalized.url
       next.method = next.method.toUpperCase()
       const body = next.body.trim()
-      if (body && next.method !== 'GET' && next.method !== 'DELETE') {
+      if (body && next.method !== 'GET' && next.method !== 'DELETE' && !body.includes('{{')) {
         const jsonHeader = headersText.toLowerCase().includes('application/json')
         if (jsonHeader) {
           try {
@@ -423,7 +440,7 @@ export function QuickStartPage() {
       headers = parsedHeaders.headers
     }
 
-    const config = buildConfig(next, headers, [], [], [], [], [], DEFAULT_SCRIPT)
+    const config = buildConfig(next, headers, [], [], [], [], [], DEFAULT_SCRIPT, variables)
     if (environment) config.environment = environment
     return { config, summary }
   }
@@ -504,9 +521,19 @@ export function QuickStartPage() {
           title="快速压测"
           subtitle="选模板、填地址、选压力，三步开始压测；不确定的项保持默认即可"
           actions={
-            <Link to="/plans/new" className="btn btn-sm btn-ghost">
-              高级向导 <IconArrowRight size={14} stroke={1.8} />
-            </Link>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <IconBook size={14} stroke={1.7} />
+                函数助手
+              </button>
+              <Link to="/plans/new" className="btn btn-sm btn-ghost">
+                高级向导 <IconArrowRight size={14} stroke={1.8} />
+              </Link>
+            </div>
           }
         />
         <form
@@ -574,14 +601,16 @@ export function QuickStartPage() {
                       </option>
                     ))}
                   </Select>
-                  <input
-                    className="input flex-1 font-mono text-xs"
-                    value={form.url}
-                    placeholder="https://api.example.com/orders"
-                    spellCheck={false}
-                    autoFocus
-                    onChange={event => updateForm('url', event.target.value)}
-                  />
+                  <div className="min-w-0 flex-1">
+                    <TemplateInput
+                      className="input w-full font-mono text-xs"
+                      value={form.url}
+                      variables={variableNames}
+                      placeholder="https://api.example.com/orders"
+                      autoFocus
+                      onChange={value => updateForm('url', value)}
+                    />
+                  </div>
                 </div>
                 {templateId === 'http-get' ? (
                   <p className="text-[11px] text-subtle">
@@ -592,27 +621,29 @@ export function QuickStartPage() {
             ) : null}
 
             {isWebSocket ? (
-              <input
-                className="input font-mono text-xs"
+              <TemplateInput
+                className="input w-full font-mono text-xs"
                 value={form.url}
+                variables={variableNames}
                 placeholder="wss://api.example.com/ws"
-                spellCheck={false}
                 autoFocus
-                onChange={event => updateForm('url', event.target.value)}
+                onChange={value => updateForm('url', value)}
               />
             ) : null}
 
             {isGrpc ? (
               <div className="flex flex-col gap-2">
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    className="input flex-1 font-mono text-xs"
-                    value={form.url}
-                    placeholder="127.0.0.1:50051"
-                    spellCheck={false}
-                    autoFocus
-                    onChange={event => updateForm('url', event.target.value)}
-                  />
+                  <div className="min-w-0 flex-1">
+                    <TemplateInput
+                      className="input w-full font-mono text-xs"
+                      value={form.url}
+                      variables={variableNames}
+                      placeholder="127.0.0.1:50051"
+                      autoFocus
+                      onChange={value => updateForm('url', value)}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -725,12 +756,14 @@ export function QuickStartPage() {
                   </Field>
                 </div>
                 <Field label="命令参数" hint="每行一个参数，支持 {{变量}} 与模板函数">
-                  <textarea
-                    className="input min-h-20 font-mono text-xs"
+                  <TemplateTextarea
+                    className="input min-h-20 w-full font-mono text-xs"
+                    rows={3}
                     value={form.redisArgs}
-                    spellCheck={false}
+                    variables={variableNames}
+                    quickInsert
                     placeholder={'key\nvalue'}
-                    onChange={event => updateForm('redisArgs', event.target.value)}
+                    onChange={value => updateForm('redisArgs', value)}
                   />
                 </Field>
               </div>
@@ -738,12 +771,14 @@ export function QuickStartPage() {
 
             {showBody ? (
               <Field label={bodyLabel} hint={bodyHint}>
-                <textarea
-                  className="input min-h-24 font-mono text-xs"
+                <TemplateTextarea
+                  className="input min-h-24 w-full font-mono text-xs"
+                  rows={4}
                   value={form.body}
-                  spellCheck={false}
+                  variables={variableNames}
+                  quickInsert
                   placeholder='{"name":"demo"}'
-                  onChange={event => updateForm('body', event.target.value)}
+                  onChange={value => updateForm('body', value)}
                 />
               </Field>
             ) : null}
@@ -823,7 +858,7 @@ export function QuickStartPage() {
                 <IconRocket size={14} stroke={1.7} className="text-subtle" />
                 更多选项
                 <span className="text-[11px] font-normal text-subtle">
-                  {isRedis ? '超时、执行环境' : '请求头、超时、执行环境'}
+                  {isRedis ? '变量、超时、执行环境' : '变量、请求头、超时、执行环境'}
                 </span>
               </span>
               {advancedOpen ? (
@@ -834,18 +869,95 @@ export function QuickStartPage() {
             </button>
             {advancedOpen ? (
               <div className="grid gap-3 border-t border-border px-3.5 py-3 md:grid-cols-2">
+                <Field
+                  label="静态变量（常量）"
+                  hint="在任意输入框写 {{.变量名}} 引用；值支持 {{randomInt 1 100}} 等函数"
+                  className="md:col-span-2"
+                >
+                  <div className="flex flex-col gap-2">
+                    {variables.map((row, index) => (
+                      <div className="key-value-item" key={index}>
+                        <input
+                          className="input mono"
+                          placeholder="变量名，如 token"
+                          value={row.key}
+                          onChange={event =>
+                            setVariables(prev =>
+                              prev.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, key: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <TemplateInput
+                          className="input mono w-full"
+                          value={row.value}
+                          variables={variableNames}
+                          placeholder="值，如 {{randomUUID}} 或固定值"
+                          onChange={value =>
+                            setVariables(prev =>
+                              prev.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, value } : item,
+                              ),
+                            )
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn-remove"
+                          onClick={() =>
+                            setVariables(prev => prev.filter((_, itemIndex) => itemIndex !== index))
+                          }
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => setVariables(prev => [...prev, { key: '', value: '' }])}
+                      >
+                        + 添加变量
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => {
+                          const presets: VariableRow[] = [
+                            { key: 'phone', value: '{{randomPhone}}' },
+                            { key: 'email', value: '{{randomEmail}}' },
+                            { key: 'name', value: '{{randomName}}' },
+                            { key: 'idCard', value: '{{randomIDCard}}' },
+                            { key: 'userAgent', value: '{{randomUserAgent}}' },
+                          ]
+                          setVariables(prev => {
+                            const existing = new Set(prev.map(row => row.key.trim()))
+                            return [...prev, ...presets.filter(item => !existing.has(item.key))]
+                          })
+                          toast.success('已添加常用测试数据变量')
+                        }}
+                      >
+                        一键生成测试数据
+                      </button>
+                    </div>
+                  </div>
+                </Field>
                 {!isRedis ? (
                   <Field
                     label={isGrpc ? 'Metadata（Key: Value）' : '自定义请求头（Key: Value）'}
-                    hint="每行一个，留空使用默认值"
+                    hint="每行一个，留空使用默认值；输入 {{ 或函数名可联想，Tab 补全"
                     className="md:col-span-2"
                   >
-                    <textarea
-                      className="input min-h-20 font-mono text-xs"
+                    <TemplateTextarea
+                      className="input min-h-20 w-full font-mono text-xs"
+                      rows={3}
                       value={headersText}
-                      spellCheck={false}
+                      variables={variableNames}
+                      quickInsert
                       placeholder={'Authorization: Bearer {{env "TOKEN"}}\nX-Trace-Id: {{uuid}}'}
-                      onChange={event => setHeadersText(event.target.value)}
+                      onChange={setHeadersText}
                     />
                   </Field>
                 ) : null}
@@ -988,6 +1100,12 @@ export function QuickStartPage() {
           </div>
         </Panel>
       </div>
+
+      <FunctionPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        variables={variableNames}
+      />
     </div>
   )
 }

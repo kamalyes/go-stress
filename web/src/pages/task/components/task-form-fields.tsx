@@ -7,13 +7,16 @@ import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
-import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
+import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
 import { Section, ConnectionEditor, ProcessorEditor, ScriptEditor } from './create-editors'
 export interface TaskFormFieldsProps {
   form: FormState
   setForm: Dispatch<SetStateAction<FormState>>
   headers: HeaderRow[]
   setHeaders: Dispatch<SetStateAction<HeaderRow[]>>
+  /** 静态变量（常量）草稿 */
+  variables: VariableRow[]
+  setVariables: Dispatch<SetStateAction<VariableRow[]>>
   verify: VerifyRule[]
   setVerify: Dispatch<SetStateAction<VerifyRule[]>>
   extractors: Extractor[]
@@ -28,8 +31,8 @@ export interface TaskFormFieldsProps {
   setPostProcessors: Dispatch<SetStateAction<ProcessorDraft[]>>
   script: ScriptDraft
   setScript: Dispatch<SetStateAction<ScriptDraft>>
-  /** 可插入的变量名（提取器、处理器输出、响应内置变量） */
-  variables: string[]
+  /** 可补全的变量名（静态变量、提取器、处理器输出、响应内置变量） */
+  variableNames: string[]
 }
 
 /** 表单模式的字段区：请求目标、负载参数、请求内容、数据源、前后置处理器、断言与提取 */
@@ -38,6 +41,8 @@ export function TaskFormFields({
   setForm,
   headers,
   setHeaders,
+  variables,
+  setVariables,
   verify,
   setVerify,
   extractors,
@@ -51,7 +56,7 @@ export function TaskFormFields({
   setPostProcessors,
   script,
   setScript,
-  variables,
+  variableNames,
 }: TaskFormFieldsProps) {
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }))
@@ -126,6 +131,18 @@ export function TaskFormFields({
     }
   }
 
+  /** 快捷追加示例变量：重名时跳过，避免重复定义 */
+  const addVariableExample = (name: string, value: string) => {
+    addVariableExamples([{ key: name, value }])
+  }
+
+  const addVariableExamples = (rows: VariableRow[]) => {
+    setVariables(prev => {
+      const existing = new Set(prev.map(row => row.key.trim()))
+      return [...prev, ...rows.filter(row => !existing.has(row.key))]
+    })
+  }
+
   return (
     <>
       <Section
@@ -188,7 +205,7 @@ export function TaskFormFields({
               <Field label="gRPC 地址" required className="md:col-span-2" hint="host:port，如 127.0.0.1:50051">
                 <TemplateInput
                   value={form.url}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="127.0.0.1:50051"
                   onChange={value => updateForm('url', value)}
                 />
@@ -385,7 +402,7 @@ export function TaskFormFields({
               <Field label="Topic" required hint="apis[].topic 可覆盖">
                 <TemplateInput
                   value={form.kafkaTopic}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="stream.facts.direct"
                   onChange={value => updateForm('kafkaTopic', value)}
                 />
@@ -393,7 +410,7 @@ export function TaskFormFields({
               <Field label="分区键（Key）" hint="同 key 稳定落同一分区；支持 {{.变量}} 与 {{函数}}">
                 <TemplateInput
                   value={form.kafkaKey}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="{{.account_id}}|{{.chat_ref}}"
                   onChange={value => updateForm('kafkaKey', value)}
                 />
@@ -544,7 +561,7 @@ export function TaskFormFields({
               >
                 <TemplateInput
                   value={form.redisCommand}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="SET session:{{randomInt 1 100000}} {{randomUUID}} EX 60"
                   onChange={value => updateForm('redisCommand', value)}
                 />
@@ -557,7 +574,7 @@ export function TaskFormFields({
                 <TemplateTextarea
                   rows={2}
                   value={form.redisArgs}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="counter:{{randomInt 1 100}}"
                   onChange={value => updateForm('redisArgs', value)}
                 />
@@ -573,7 +590,7 @@ export function TaskFormFields({
               >
                 <TemplateInput
                   value={form.url}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="ws://127.0.0.1:8080/ws"
                   onChange={value => updateForm('url', value)}
                 />
@@ -597,7 +614,7 @@ export function TaskFormFields({
               <Field label="目标 URL" required className="md:col-span-2" hint="输入 {{ 可补全变量与函数">
                 <TemplateInput
                   value={form.url}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="https://api.example.com"
                   onChange={value => updateForm('url', value)}
                 />
@@ -605,7 +622,7 @@ export function TaskFormFields({
               <Field label="请求路径" className="md:col-span-2">
                 <TemplateInput
                   value={form.path}
-                  variables={variables}
+                  variables={variableNames}
                   placeholder="/api/v1/users/{{.user_id}}"
                   onChange={value => updateForm('path', value)}
                 />
@@ -665,6 +682,91 @@ export function TaskFormFields({
         </div>
       </Section>
 
+      <Section
+        title="静态变量（常量）"
+        note="定义一次到处复用：在任意输入框写 {{.变量名}} 引用；值支持 {{randomInt 1 100}} 等函数，加载配置时求值"
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-xs"
+              onClick={() => addVariableExample('token', '{{randomUUID}}')}
+            >
+              + 示例 token
+            </button>
+            <button
+              type="button"
+              className="btn btn-xs"
+              onClick={() =>
+                addVariableExamples([
+                  { key: 'phone', value: '{{randomPhone}}' },
+                  { key: 'email', value: '{{randomEmail}}' },
+                  { key: 'name', value: '{{randomName}}' },
+                  { key: 'idCard', value: '{{randomIDCard}}' },
+                  { key: 'userAgent', value: '{{randomUserAgent}}' },
+                ])
+              }
+            >
+              一键生成测试数据
+            </button>
+            <button
+              type="button"
+              className="btn btn-xs"
+              onClick={() => setVariables(prev => [...prev, { key: '', value: '' }])}
+            >
+              <IconPlus size={12} stroke={2} />
+              添加变量
+            </button>
+          </div>
+        }
+      >
+        {variables.length === 0 ? (
+          <p className="text-xs text-subtle">
+            还没有静态变量。常量和随机数据可以先在这里定义，再在 URL / Header / Body 里用{' '}
+            <code className="mono">{'{{.名称}}'}</code> 引用
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {variables.map((row, index) => (
+              <div className="key-value-item" key={index}>
+                <input
+                  className="input mono"
+                  placeholder="变量名，如 token"
+                  value={row.key}
+                  onChange={event =>
+                    setVariables(prev =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, key: event.target.value } : item,
+                      ),
+                    )
+                  }
+                />
+                <TemplateInput
+                  value={row.value}
+                  variables={variableNames}
+                  mono
+                  placeholder="值，如 {{randomUUID}} 或固定值"
+                  onChange={value =>
+                    setVariables(prev =>
+                      prev.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, value } : item,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn-remove"
+                  onClick={() => setVariables(prev => prev.filter((_, itemIndex) => itemIndex !== index))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
       {isRedis ? null : (
       <Section
         title={
@@ -706,7 +808,7 @@ export function TaskFormFields({
               />
               <TemplateInput
                 value={header.value}
-                variables={variables}
+                variables={variableNames}
                 mono
                 placeholder={
                   isGRPC
@@ -768,7 +870,8 @@ export function TaskFormFields({
           <TemplateTextarea
             rows={5}
             value={form.body}
-            variables={variables}
+            variables={variableNames}
+            quickInsert
             placeholder='{"key": "{{.token}}"}'
             onChange={value => updateForm('body', value)}
           />
@@ -858,7 +961,7 @@ export function TaskFormFields({
           processors={preProcessors}
           setProcessors={setPreProcessors}
           connections={connections}
-          variables={variables}
+          variables={variableNames}
         />
       </Section>
 
@@ -867,7 +970,7 @@ export function TaskFormFields({
           processors={postProcessors}
           setProcessors={setPostProcessors}
           connections={connections}
-          variables={variables}
+          variables={variableNames}
         />
       </Section>
 
