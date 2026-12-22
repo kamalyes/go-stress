@@ -49,11 +49,24 @@ func (m *Master) handleSlaveFailure(slaveID string) {
 				m.logger.WarnKV("Failed to mark task as failed after slave failure",
 					"task_id", task.Id, "error", err)
 			}
+			m.forgetTaskCompletion(task.Id)
 		} else {
 			m.logger.WarnKV("Slave failed, task continues on remaining slaves",
 				"task_id", task.Id,
 				"failed_slave", slaveID,
 				"alive_slaves", alive)
+			// 故障节点不会再上报完成，从完成等待集合移除；
+			// 若其余 Slave 已全部成功完成，任务应在此时归档而不是永远停在 Running
+			// [EN] The failed slave will never report; drop it from the barrier and complete the
+			// task if the remaining slaves have all finished successfully.
+			if decision, tracked := m.resolveTaskSlave(task.Id, slaveID, 0); tracked && decision == 1 {
+				if err := m.taskQueue.MoveToComplete(task.Id); err != nil {
+					m.logger.WarnKV("Failed to complete task after slave failure",
+						"task_id", task.Id, "failed_slave", slaveID, "error", err)
+				} else {
+					m.finalizeTaskReport(task.Id)
+				}
+			}
 		}
 
 		// 无论任务归档与否，故障 Slave 上的任务记录都要清理，

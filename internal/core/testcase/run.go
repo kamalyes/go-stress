@@ -13,7 +13,6 @@ package testcase
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	consolepb "github.com/kamalyes/go-stress/apis/console"
 	"github.com/kamalyes/go-stress/internal/config"
@@ -43,17 +42,10 @@ func (s *Store) Run(req *consolepb.RunCaseRequest, runtime TaskRuntime) (*consol
 		return nil, fmt.Errorf("用例预检失败: %w", err)
 	}
 	// 试跑覆盖：用例里的并发/时长是常用值，临时调参不该改用例本身
-	if req.GetConcurrency() > 0 {
-		cfg.Concurrency = uint64(req.GetConcurrency())
-	}
-	if req.GetDurationSeconds() > 0 {
-		cfg.Duration = time.Duration(req.GetDurationSeconds()) * time.Second
-		cfg.Requests = 0
-	}
-	if req.GetRequests() > 0 {
-		cfg.Requests = uint64(req.GetRequests())
-		cfg.Duration = 0
-	}
+	// 覆盖时长/请求数时同步处理 advanced.stages，避免执行器按用例阶梯时长重新折算
+	// [EN] Apply run overrides; duration/requests also adjust advanced.stages so the
+	// executor does not recompute the case's original staged duration.
+	config.ApplyStageOverride(cfg, uint64(req.GetConcurrency()), int(req.GetDurationSeconds()), uint64(req.GetRequests()))
 	if name := strings.TrimSpace(req.GetApiName()); name != "" {
 		if err := FilterAPIsByName(cfg, name); err != nil {
 			return nil, err

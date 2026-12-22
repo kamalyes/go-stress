@@ -56,6 +56,13 @@ func TestMergeScriptSwitchingEngineDropsFallback(t *testing.T) {
 }
 
 // TestMergeScriptNilWhenNoHooks 只有超时、没有脚本时不应产生任何钩子
+// TestMergeScriptBothNilAndEmpty 两层都为空时直接返回 nil（覆盖快速路径）
+func TestMergeScriptBothNilAndEmpty(t *testing.T) {
+	assert.Nil(t, MergeScript(nil, nil))
+	assert.Nil(t, MergeScript(&ScriptConfig{}, &ScriptConfig{}))
+	assert.Nil(t, MergeScript(&ScriptConfig{Timeout: 3}, nil), "只有超时没有钩子同样视为空")
+}
+
 func TestMergeScriptNilWhenNoHooks(t *testing.T) {
 	assert.Nil(t, MergeScript(nil, nil))
 	assert.Nil(t, MergeScript(&ScriptConfig{Timeout: time.Second}, nil))

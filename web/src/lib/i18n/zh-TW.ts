@@ -139,6 +139,7 @@ const zhTW: Record<string, string> = {
   'run.report': '報告',
   'run.exportMdTitle': '匯出 Markdown 交付報告',
   'run.exportDocxTitle': '匯出 Word 交付報告',
+  'run.exportPdfTitle': '匯出 PDF 交付報告',
   'run.exportLang': '報告語言',
   'run.exportLangZhCN': '简体中文',
   'run.exportLangZhTW': '繁體中文',

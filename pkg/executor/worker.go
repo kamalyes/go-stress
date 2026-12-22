@@ -510,16 +510,12 @@ func (w *Worker) checkControlState(ctx context.Context) bool {
 }
 
 // executeRequestUnified 统一的请求执行方法（消除重复代码）
-func (w *Worker) executeRequestUnified(ctx context.Context, source RequestSource) {
-	// 创建请求上下文
-	reqCtx, err := NewRequestContext(source, w.id, w.depContext)
-	if err != nil {
-		w.logger.Errorf("❌ Worker %d: %v", w.id, err)
-		return
-	}
-
-	apiCfg := reqCtx.APIConfig
-	groupID := reqCtx.GroupID
+//
+// apiCfg 与 groupID 由调用方直接传入：此前每请求都要构造请求源对象与
+// RequestContext 两个堆对象，而它们只在本函数开头读取一次
+// [EN] apiCfg and groupID are passed in directly. Previously each request allocated a request-source
+// object and a RequestContext only to read these two fields once at the top of this function.
+func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, groupID uint64) {
 
 	// 检查是否应该跳过
 	if w.shouldSkipAPI(apiCfg.Name) {
@@ -573,6 +569,7 @@ func (w *Worker) executeRequestUnified(ctx context.Context, source RequestSource
 	// 报告里的失败率才反映服务本身，而不是会话寿命
 	rawAPI := apiCfg
 	var resp *Response
+	var err error
 	for attempt := 0; ; attempt++ {
 		rendered, renderErr := w.renderRequest(ctx, rawAPI, hooks, traceID, traceparent)
 		if renderErr != nil {
@@ -916,16 +913,28 @@ func (w *Worker) executeRequest(ctx context.Context) {
 		return
 	}
 
-	// 统一使用 APISource
-	source := NewAPISource(w.apiSelector, w.logger)
-	w.executeRequestUnified(ctx, source)
+	apiCfg := w.apiSelector.Next()
+	if apiCfg == nil {
+		w.logger.Error("API选择器返回空配置")
+		w.logger.Errorf("❌ Worker %d: 无法获取请求配置", w.id)
+		return
+	}
+	w.executeRequestUnified(ctx, apiCfg, 0)
 }
 
 // executeRequestByName 按名称执行指定的 API（用于依赖链模式）
 func (w *Worker) executeRequestByName(ctx context.Context, apiName string, resolver *DependencyResolver, groupID uint64) {
-	// 创建依赖链API请求源（统一执行逻辑）
-	source := NewDependencyAPISource(apiName, resolver, groupID, w.logger)
-	w.executeRequestUnified(ctx, source)
+	if resolver == nil {
+		w.logger.Errorf("❌ Worker %d: 无法获取请求配置", w.id)
+		return
+	}
+	apiCfg := resolver.GetAPI(apiName)
+	if apiCfg == nil {
+		w.logger.Errorf("找不到 API [%s]", apiName)
+		w.logger.Errorf("❌ Worker %d: 无法获取请求配置", w.id)
+		return
+	}
+	w.executeRequestUnified(ctx, apiCfg, groupID)
 }
 
 // markAPIFailedLocal 标记API在本地上下文中失败

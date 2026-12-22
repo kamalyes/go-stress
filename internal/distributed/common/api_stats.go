@@ -38,9 +38,9 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 	}
 
 	type bucket struct {
-		stat      statistics.APIStat
-		latencies []float64
-		hist      *statistics.LatencyHistogram
+		stat       statistics.APIStat
+		totalNanos int64
+		hist       *statistics.LatencyHistogram
 	}
 	buckets := make(map[string]*bucket)
 
@@ -92,9 +92,10 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 
 		// 用纳秒换算而非 Duration.Milliseconds()：后者向下取整，
 		// 亚毫秒的请求会全部变成 0，而 APIStat 的口径本就是浮点毫秒
-		ms := float64(r.Duration.Nanoseconds()) / 1e6
-		b.latencies = append(b.latencies, ms)
+		nanos := r.Duration.Nanoseconds()
+		b.totalNanos += nanos
 		b.hist.Record(r.Duration)
+		ms := float64(nanos) / 1e6
 		b.stat.MinMs = math.Min(b.stat.MinMs, ms)
 		b.stat.MaxMs = math.Max(b.stat.MaxMs, ms)
 	}
@@ -106,14 +107,19 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 	out := make([]statistics.APIStat, 0, len(buckets))
 	for _, b := range buckets {
 		s := b.stat
-		if len(b.latencies) > 0 {
-			sort.Float64s(b.latencies)
-			s.AvgMs = meanOf(b.latencies)
-			s.P50Ms = percentileOf(b.latencies, 50)
-			s.P90Ms = percentileOf(b.latencies, 90)
-			s.P95Ms = percentileOf(b.latencies, 95)
-			s.P99Ms = percentileOf(b.latencies, 99)
+		// 百分位从直方图快照取，与 Master 合并桶后的口径一致；
+		// 不再另存一份延迟切片排序（每窗口每条请求一次额外分配与 O(n log n)）
+		// [EN] Percentiles come from the histogram snapshot, matching the Master's merged-bucket
+		// semantics; avoids the extra per-request slice and O(n log n) sort per window
+		if s.Requests > 0 {
+			s.AvgMs = float64(b.totalNanos) / float64(s.Requests) / 1e6
 			s.LatencyBuckets = b.hist.Snapshot()
+			ps := statistics.HistogramPercentiles(s.LatencyBuckets, 50, 90, 95, 99)
+			ms := float64(time.Millisecond)
+			s.P50Ms = float64(ps[0]) / ms
+			s.P90Ms = float64(ps[1]) / ms
+			s.P95Ms = float64(ps[2]) / ms
+			s.P99Ms = float64(ps[3]) / ms
 		}
 		if s.MinMs == math.MaxFloat64 {
 			s.MinMs = 0
@@ -336,34 +342,6 @@ func sortAPIStats(stats []statistics.APIStat) {
 }
 
 // ---- 小工具 ----
-
-// meanOf 算术平均
-func meanOf(v []float64) float64 {
-	if len(v) == 0 {
-		return 0
-	}
-	sum := 0.0
-	for _, x := range v {
-		sum += x
-	}
-	return sum / float64(len(v))
-}
-
-// percentileOf 取百分位，入参须已升序
-// 取上界而非插值：与 statistics 侧的直方图口径一致，宁可保守也不低报
-func percentileOf(sorted []float64, p float64) float64 {
-	if len(sorted) == 0 {
-		return 0
-	}
-	idx := int(math.Ceil(p/100*float64(len(sorted)))) - 1
-	if idx < 0 {
-		idx = 0
-	}
-	if idx >= len(sorted) {
-		idx = len(sorted) - 1
-	}
-	return sorted[idx]
-}
 
 // encodeSparseHistogram 把完整桶快照压缩为稀疏表示（仅保留非零桶）
 // [EN] encodeSparseHistogram compresses a full bucket snapshot into sparse indices/counts

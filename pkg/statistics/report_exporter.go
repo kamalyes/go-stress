@@ -162,7 +162,7 @@ func writeReportJSON(report *Report, path string) error {
 
 // staticReportJS 生成静态模式的 report.js：关闭实时模式并绑定 JSON 文件名
 func staticReportJS(jsonFilename string) []byte {
-	return reportJSMode("false", jsonFilename, "/stream")
+	return reportJSMode("false", jsonFilename, "/stream", false)
 }
 
 // writeStatic 写出一个静态资源文件并记录日志

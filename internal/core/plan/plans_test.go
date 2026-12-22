@@ -15,9 +15,12 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kamalyes/go-logger"
+	proto "github.com/kamalyes/go-stress/apis"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
+	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/internal/core/testcase"
 )
 
@@ -87,6 +90,53 @@ func TestPlanStoreCRUD(t *testing.T) {
 	}
 	if _, ok := store.Get(p.ID); ok {
 		t.Fatal("删除后仍能查到计划")
+	}
+}
+
+// TestPlanStoreRejectsUpdateAndDeleteWhileRunning 运行中的计划不允许编辑或删除，失败操作不能改动定义与运行态
+func TestPlanStoreRejectsUpdateAndDeleteWhileRunning(t *testing.T) {
+	store, ids := newPlanTestStore(t, t.TempDir())
+	p, err := store.Create(&Plan{
+		Name:   "运行中",
+		Stages: []PlanStage{{Name: "S1", Cases: ids[:1]}},
+	})
+	if err != nil {
+		t.Fatalf("新建计划失败: %v", err)
+	}
+	store.mutate(p.ID, func(cur *Plan) {
+		cur.Running = true
+		cur.LastError = "running"
+		cur.StageProgress = []PlanStageProgress{{Index: 0, Name: "S1", State: StageStateRunning}}
+	})
+
+	if _, err := store.Update(p.ID, &Plan{
+		Name:   "改名",
+		Stages: []PlanStage{{Name: "S2", Cases: ids[:2]}},
+	}); err == nil {
+		t.Fatal("运行中的计划应拒绝更新")
+	}
+	if err := store.Delete(p.ID); err == nil {
+		t.Fatal("运行中的计划应拒绝删除")
+	}
+
+	got, ok := store.Get(p.ID)
+	if !ok {
+		t.Fatal("拒绝操作后计划不应被删除")
+	}
+	if got.Name != "运行中" || len(got.Stages) != 1 || len(got.StageProgress) != 1 || got.LastError != "running" {
+		t.Fatalf("拒绝操作改动了计划状态: %+v", got)
+	}
+
+	// 停止后应恢复可编辑、可删除
+	store.mutate(p.ID, func(cur *Plan) { cur.Running = false })
+	if _, err := store.Update(p.ID, &Plan{
+		Name:   "改名",
+		Stages: []PlanStage{{Name: "S2", Cases: ids[:2]}},
+	}); err != nil {
+		t.Fatalf("停止后应允许更新: %v", err)
+	}
+	if err := store.Delete(p.ID); err != nil {
+		t.Fatalf("停止后应允许删除: %v", err)
 	}
 }
 
@@ -322,6 +372,99 @@ func TestPlanRunnerContinueOnError(t *testing.T) {
 	}
 }
 
+// TestPlanRunnerContinueOnErrorStillFailsPlan continue_on_error 只跳过中断，失败仍要传导到目标判定与连续失败统计
+func TestPlanRunnerContinueOnErrorStillFailsPlan(t *testing.T) {
+	store, ids := newPlanTestStore(t, t.TempDir())
+	p, err := store.Create(&Plan{
+		Name: "容错失败判定",
+		Stages: []PlanStage{
+			{Name: "S1", Cases: ids[:2], ContinueOnError: true},
+			{Name: "S2", Cases: ids[2:]},
+		},
+		Goal: &PlanGoal{
+			Description: "失败用例不算达标",
+			Criteria:    map[string][]string{"http_req_failed": {"rate<0.01"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("新建计划失败: %v", err)
+	}
+
+	runner := NewPlanRunner(nil, store, logger.NewEmptyLogger())
+	runner.runCase = func(_ context.Context, _ *Plan, _ PlanStage, caseID string) (string, error) {
+		if caseID == ids[1] {
+			return "task-failed", fmt.Errorf("模拟失败")
+		}
+		return "task-" + caseID, nil
+	}
+
+	if err := runner.Execute(context.Background(), p.ID); err != nil {
+		t.Fatalf("执行计划失败: %v", err)
+	}
+
+	got, _ := store.Get(p.ID)
+	if got.StageProgress[0].State != StageStateFailed || got.StageProgress[0].CaseFailed != 1 {
+		t.Fatalf("失败阶段进度不符: %+v", got.StageProgress[0])
+	}
+	if got.StageProgress[1].State != StageStateDone {
+		t.Fatalf("后续阶段应继续完成: %+v", got.StageProgress[1])
+	}
+	if got.Goal == nil || got.Goal.Status != "unmet" {
+		t.Fatalf("含失败用例的计划目标应判为未达成: %+v", got.Goal)
+	}
+	if got.ConsecutiveFailures != 1 {
+		t.Fatalf("连续失败次数应累计: %d", got.ConsecutiveFailures)
+	}
+}
+
+// TestPlanRunnerParallelContinueOnError 并行模式下 continue_on_error 阶段失败不取消兄弟阶段
+func TestPlanRunnerParallelContinueOnError(t *testing.T) {
+	store, ids := newPlanTestStore(t, t.TempDir())
+	p, err := store.Create(&Plan{
+		Name:          "并行容错",
+		ExecutionMode: planExecParallel,
+		Stages: []PlanStage{
+			{Name: "S1", Cases: ids[:1], ContinueOnError: true},
+			{Name: "S2", Cases: ids[1:]},
+		},
+	})
+	if err != nil {
+		t.Fatalf("新建计划失败: %v", err)
+	}
+
+	var mu sync.Mutex
+	executed := map[string]bool{}
+	runner := NewPlanRunner(nil, store, logger.NewEmptyLogger())
+	runner.runCase = func(ctx context.Context, _ *Plan, _ PlanStage, caseID string) (string, error) {
+		if caseID == ids[0] {
+			return "task-failed", fmt.Errorf("模拟失败")
+		}
+		select {
+		case <-time.After(50 * time.Millisecond):
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		mu.Lock()
+		executed[caseID] = true
+		mu.Unlock()
+		return "task-" + caseID, nil
+	}
+
+	if err := runner.Execute(context.Background(), p.ID); err != nil {
+		t.Fatalf("执行计划失败: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !executed[ids[1]] || !executed[ids[2]] {
+		t.Fatalf("并行兄弟阶段被误取消: %v", executed)
+	}
+	got, _ := store.Get(p.ID)
+	if got.StageProgress[1].State != StageStateDone {
+		t.Fatalf("兄弟阶段应正常完成: %+v", got.StageProgress[1])
+	}
+}
+
 // TestPlanRunnerCancel 上下文取消后停止执行，且不再进入下一阶段
 func TestPlanRunnerCancel(t *testing.T) {
 	store, ids := newPlanTestStore(t, t.TempDir())
@@ -401,4 +544,94 @@ func TestPlanRunnerStageProgress(t *testing.T) {
 	if second.State != StageStatePending || second.CaseTotal != 1 || second.CaseDone != 0 {
 		t.Fatalf("后续阶段应保持等待: %+v", second)
 	}
+}
+
+const stagedPlanCaseConfig = `protocol: http
+host: https://example.com
+concurrency: 100
+duration: 900s
+apis:
+  - name: ping
+    path: /ping
+    method: GET
+advanced:
+  stages:
+    - duration: 300s
+      target_qps: 200
+    - duration: 300s
+      target_qps: 500
+`
+
+// captureTaskRuntime 记录 BuildTask 收到的配置，并立即返回已完成任务
+type captureTaskRuntime struct {
+	cfg *config.Config
+}
+
+func (f *captureTaskRuntime) BuildTask(cfg *config.Config) (*proto.Task, error) {
+	f.cfg = cfg
+	return &proto.Task{Id: "task-capture"}, nil
+}
+
+func (f *captureTaskRuntime) SubmitTask(*proto.Task) error { return nil }
+
+func (f *captureTaskRuntime) GetTask(taskID string) (*proto.Task, bool) {
+	return &proto.Task{Id: taskID, State: proto.TaskState_TASK_STATE_COMPLETED}, true
+}
+
+func (f *captureTaskRuntime) CancelTask(string) error                  { return nil }
+func (f *captureTaskRuntime) StartTask(string, []string, string) error { return nil }
+func (f *captureTaskRuntime) StopTask(string) error                    { return nil }
+func (f *captureTaskRuntime) ObserveRun(*proto.Task)                   {}
+func (f *captureTaskRuntime) GetRun(string) (*proto.RunRecord, bool) {
+	return nil, false
+}
+
+// TestPlanStageOverrideBeatsCaseStages 计划阶段的时长/请求数覆盖必须压过用例自身的 advanced.stages
+func TestPlanStageOverrideBeatsCaseStages(t *testing.T) {
+	cases := testcase.NewStore(t.TempDir(), logger.NewEmptyLogger())
+	created, err := cases.Create(&consolepb.CreateCaseRequest{Name: "staged", Content: stagedPlanCaseConfig})
+	if err != nil {
+		t.Fatalf("新建阶梯用例失败: %v", err)
+	}
+	caseID := created.GetCase().GetId()
+	store := NewPlanStore(t.TempDir(), cases, logger.NewEmptyLogger())
+
+	t.Run("duration", func(t *testing.T) {
+		runtime := &captureTaskRuntime{}
+		runner := NewPlanRunner(runtime, store, logger.NewEmptyLogger())
+		stage := PlanStage{Name: "S1", Cases: []string{caseID}, Concurrency: 2, DurationSeconds: 5}
+		plan := &Plan{ID: "plan-duration", Name: "时长覆盖", Stages: []PlanStage{stage}}
+		if _, err := runner.runCaseDefault(context.Background(), plan, stage, caseID); err != nil {
+			t.Fatalf("执行用例失败: %v", err)
+		}
+		if runtime.cfg == nil {
+			t.Fatal("未捕获到任务配置")
+		}
+		if runtime.cfg.Concurrency != 2 || runtime.cfg.Duration != 5*time.Second || runtime.cfg.Requests != 0 {
+			t.Fatalf("时长覆盖未生效: concurrency=%d duration=%v requests=%d",
+				runtime.cfg.Concurrency, runtime.cfg.Duration, runtime.cfg.Requests)
+		}
+		if got := runtime.cfg.Advanced.StagesDuration(); got != 5*time.Second {
+			t.Fatalf("stages 总时长应与覆盖一致: %v", got)
+		}
+	})
+
+	t.Run("requests", func(t *testing.T) {
+		runtime := &captureTaskRuntime{}
+		runner := NewPlanRunner(runtime, store, logger.NewEmptyLogger())
+		stage := PlanStage{Name: "S2", Cases: []string{caseID}, Concurrency: 2, Requests: 5, DurationSeconds: 30}
+		plan := &Plan{ID: "plan-requests", Name: "请求数覆盖", Stages: []PlanStage{stage}}
+		if _, err := runner.runCaseDefault(context.Background(), plan, stage, caseID); err != nil {
+			t.Fatalf("执行用例失败: %v", err)
+		}
+		if runtime.cfg == nil {
+			t.Fatal("未捕获到任务配置")
+		}
+		if runtime.cfg.Requests != 5 || runtime.cfg.Duration != 0 {
+			t.Fatalf("请求数覆盖未生效: requests=%d duration=%v", runtime.cfg.Requests, runtime.cfg.Duration)
+		}
+		if len(runtime.cfg.Advanced.Stages) != 0 {
+			t.Fatalf("请求数模式应清空 stages: %+v", runtime.cfg.Advanced.Stages)
+		}
+	})
 }

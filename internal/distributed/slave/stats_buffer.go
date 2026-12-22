@@ -13,7 +13,7 @@ package slave
 import (
 	"context"
 	"fmt"
-	"sort"
+	"math"
 	"sync/atomic"
 	"time"
 
@@ -22,7 +22,6 @@ import (
 	"github.com/kamalyes/go-stress/internal/distributed/common"
 	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/kamalyes/go-stress/pkg/types"
-	"github.com/kamalyes/go-toolbox/pkg/mathx"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
 )
 
@@ -358,11 +357,15 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 		return stats
 	}
 
-	latencies := make([]float64, 0, len(results))
 	// 窗口内延迟直方图：上报给 Master 后按桶累加，跨窗口/跨节点合并百分位才准确
 	// [EN] Per-window latency histogram: Master accumulates buckets across windows and slaves
 	// so merged percentiles stay statistically accurate instead of taking max values
 	latencyHist := statistics.NewLatencyHistogram()
+	// 累计纳秒、最小/最大耗时在一次遍历里算完，不再另存一份延迟切片再排序
+	// [EN] Accumulate nanos/min/max in the same pass instead of keeping a latency slice to sort
+	var totalNanos int64
+	minNanos := int64(math.MaxInt64)
+	maxNanos := int64(0)
 
 	for _, r := range results {
 		stats.TotalRequests++
@@ -375,10 +378,14 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 				stats.ErrorTypes[r.Error.Error()]++
 			}
 		}
-		// 用纳秒换算而非 Duration.Milliseconds()：后者向下取整到整毫秒，
-		// 亚毫秒的请求全部变成 0 —— 快接口的 MinLatency、P50 会恒为 0ms，
-		// 而 Slave 自己的 Collector 报的是浮点毫秒，两边对不上
-		latencies = append(latencies, float64(r.Duration.Nanoseconds())/1e6)
+		nanos := r.Duration.Nanoseconds()
+		totalNanos += nanos
+		if nanos < minNanos {
+			minNanos = nanos
+		}
+		if nanos > maxNanos {
+			maxNanos = nanos
+		}
 		latencyHist.Record(r.Duration)
 		// 状态码 0 表示连接失败、连响应都没拿到，不是一种状态码
 		// 单机报告的 Collector 同样只统计 >0 的码，这里不设条件的话，
@@ -388,17 +395,22 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 		}
 	}
 
-	// 计算延迟统计
-	if len(latencies) > 0 {
-		sort.Float64s(latencies)
-		stats.MinLatency = latencies[0]
-		stats.MaxLatency = latencies[len(latencies)-1]
-		stats.AvgLatency = mathx.Mean(latencies)
-		stats.P50Latency = mathx.Percentile(latencies, 50)
-		stats.P90Latency = mathx.Percentile(latencies, 90)
-		stats.P95Latency = mathx.Percentile(latencies, 95)
-		stats.P99Latency = mathx.Percentile(latencies, 99)
+	// 计算延迟统计：min/max/avg 用纳秒精确值，百分位从本窗口直方图取
+	//
+	// 与 Master 合并桶后的口径一致（同布局、同取上界算法），不再先排序一份
+	// 原始延迟再另外算一遍百分位
+	// [EN] Min/max/avg come from exact nanos; percentiles come from this window's histogram,
+	// matching how the Master recomputes them from merged buckets
+	if stats.TotalRequests > 0 {
+		stats.MinLatency = float64(minNanos) / 1e6
+		stats.MaxLatency = float64(maxNanos) / 1e6
+		stats.AvgLatency = float64(totalNanos) / float64(stats.TotalRequests) / 1e6
 		stats.LatencyBuckets = latencyHist.Snapshot()
+		ps := statistics.HistogramPercentiles(stats.LatencyBuckets, 50, 90, 95, 99)
+		stats.P50Latency = float64(ps[0]) / float64(time.Millisecond)
+		stats.P90Latency = float64(ps[1]) / float64(time.Millisecond)
+		stats.P95Latency = float64(ps[2]) / float64(time.Millisecond)
+		stats.P99Latency = float64(ps[3]) / float64(time.Millisecond)
 	}
 
 	// 计算成功率和 QPS

@@ -441,6 +441,7 @@ enum ReportExportFormat {
   REPORT_EXPORT_FORMAT_MD = 1;           // Markdown | [EN] Markdown
   REPORT_EXPORT_FORMAT_DOCX = 2;         // docx | [EN] docx
   REPORT_EXPORT_FORMAT_BOTH = 3;         // 同时导出并返回下载地址 | [EN] export both and return URLs
+  REPORT_EXPORT_FORMAT_PDF = 4;          // PDF | [EN] PDF
 }
 
 // ReportLanguage 报告语言

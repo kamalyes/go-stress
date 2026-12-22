@@ -163,7 +163,9 @@ export const DEFAULT_SCRIPT: ScriptDraft = {
   env: '',
 }
 
-export const PROTOCOLS = ['http', 'https', 'grpc', 'websocket', 'kafka', 'redis']
+// 后端只有 http 协议：https 由 URL scheme 决定，不单独作为协议类型（否则执行器会报不支持的协议）
+// [EN] The backend only knows "http"; HTTPS is selected by URL scheme, not a separate protocol value.
+export const PROTOCOLS = ['http', 'grpc', 'websocket', 'kafka', 'redis']
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 
 export const DEFAULT_FORM: FormState = {
@@ -173,7 +175,7 @@ export const DEFAULT_FORM: FormState = {
   path: '',
   concurrency: 2,
   requests: 10,
-  duration: 60,
+  duration: 0,
   timeout: 30,
   rampUp: 0,
   body: '',
@@ -451,12 +453,18 @@ export function buildConfig(
   const isGRPC = form.protocol === 'grpc'
   const isKafka = form.protocol === 'kafka'
   const isRedis = form.protocol === 'redis'
+  const isWebSocket = form.protocol === 'websocket'
   const config: Record<string, unknown> = {
     protocol: form.protocol,
     concurrency: form.concurrency,
-    requests: form.requests,
-    duration: `${form.duration}s`,
     timeout: `${form.timeout}s`,
+  }
+  // 后端 duration > 0 时会清空 requests：两个都写会让请求数静默失效，这里只写真正生效的那个
+  // [EN] Backend clears requests when duration > 0; only emit the effective load setting.
+  if (form.duration > 0) {
+    config.duration = `${form.duration}s`
+  } else {
+    config.requests = form.requests
   }
 
   const headerMap: Record<string, string> = {}
@@ -523,6 +531,13 @@ export function buildConfig(
     if (form.redisDB > 0) redis.db = form.redisDB
     if (form.redisPoolSize > 0) redis.pool_size = form.redisPoolSize
     config.redis = redis
+  } else if (isWebSocket) {
+    // WebSocket 没有 HTTP 方法/路径语义：URL 直接拨号，body 作为一帧文本消息发送
+    // [EN] WebSocket has no HTTP method/path; url is dialed directly and body is sent as one text frame.
+    config.url = form.url.trim()
+    if (Object.keys(headerMap).length > 0) {
+      config.headers = headerMap
+    }
   } else {
     config.method = form.method
     config.url = form.url
@@ -553,26 +568,27 @@ export function buildConfig(
     config.chaos = chaos
   }
 
+  // 后端 Config.Body 是字符串：把 JSON 解析成对象会让 Loader 报 cannot unmarshal !!map into string
+  // [EN] Backend Config.Body is a string; parsing JSON into an object breaks the loader.
   const body = form.body.trim()
   if (body && !isRedis) {
-    try {
-      config.body = JSON.parse(body)
-    } catch {
-      config.body = body
-    }
+    config.body = body
   }
 
   // 断言与提取器必须挂在 API 上：顶层 verify 只支持单条，也没有 extractors 字段
-  const verifyRules = verify.map(rule => {
-    const item: Record<string, unknown> = { type: rule.type }
-    if (rule.expect.trim()) {
-      item.expect = rule.type === 'STATUS_CODE' ? Number(rule.expect) : rule.expect.trim()
-    }
-    if (rule.type === 'JSONPATH' && rule.jsonpath.trim()) {
-      item.jsonpath = rule.jsonpath.trim()
-    }
-    return item
-  })
+  // gRPC 响应没有 HTTP 状态码，状态码断言恒失败，构造配置时直接丢弃
+  const verifyRules = verify
+    .filter(rule => !(isGRPC && rule.type === 'STATUS_CODE'))
+    .map(rule => {
+      const item: Record<string, unknown> = { type: rule.type }
+      if (rule.expect.trim()) {
+        item.expect = rule.type === 'STATUS_CODE' ? Number(rule.expect) : rule.expect.trim()
+      }
+      if (rule.type === 'JSONPATH' && rule.jsonpath.trim()) {
+        item.jsonpath = rule.jsonpath.trim()
+      }
+      return item
+    })
 
   const extractorRules = extractors
     .filter(item => item.name.trim())

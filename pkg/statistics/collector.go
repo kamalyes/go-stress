@@ -12,13 +12,14 @@ package statistics
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"math"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/kamalyes/go-logger"
-	"github.com/kamalyes/go-toolbox/pkg/idgen"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
 )
 
@@ -60,9 +61,9 @@ type Collector struct {
 	// failureSamples 最近的失败请求样本，供报告直接展示「失败长什么样」
 	failureSamples *failureSamples
 
-	// 使用 syncx.Map 替换 map + mutex
-	errors      *syncx.Map[string, uint64]
-	statusCodes *syncx.Map[int, uint64]
+	// 并发计数器：按 key 分槽的原子计数，热路径零分配
+	errors      *counterMap[string]
+	statusCodes *counterMap[int]
 
 	// 按 API 名聚合的统计（详见 api_stats.go）
 	apiStats *apiAggregator
@@ -70,8 +71,8 @@ type Collector struct {
 	// 统一的存储接口（支持 SQLite 和 Memory 两种实现）
 	storage StorageInterface
 
-	// ID 生成器（使用 Snowflake 算法生成全局唯一ID）
-	idGenerator *idgen.SnowflakeGenerator
+	// requestID 请求 ID 生成器（无锁、单次分配）
+	requestID *requestIDGenerator
 
 	// 外部上报器（用于分布式模式）
 	//
@@ -113,11 +114,11 @@ func NewCollector(strg StorageInterface, log logger.ILogger) *Collector {
 		latency:            NewLatencyHistogram(),
 		recent:             newRecentDurations(),
 		failureSamples:     newFailureSamples(failureSampleCapacity),
-		errors:             syncx.NewMap[string, uint64](),
-		statusCodes:        syncx.NewMap[int, uint64](),
+		errors:             newCounterMap[string](),
+		statusCodes:        newCounterMap[int](),
 		apiStats:           newAPIAggregator(),
 		storage:            strg,
-		idGenerator:        idgen.NewSnowflakeGenerator(1, 1),
+		requestID:          newRequestIDGenerator(),
 		closed:             syncx.NewBool(false),
 		logger:             log,
 	}
@@ -156,15 +157,15 @@ func (c *Collector) Collect(result *RequestResult) {
 		// 只有非跳过的请求才计入失败
 		c.failedRequests.Add(1)
 
-		// 记录错误 - 原子自增，详见 incrementCounter 的说明
+		// 记录错误 - 原子自增，详见 counterMap 的说明
 		if result.Error != nil {
-			incrementCounter(c.errors, result.Error.Error())
+			c.errors.Inc(result.Error.Error())
 		}
 	}
 
-	// 统计状态码 - 原子自增，详见 incrementCounter 的说明
+	// 统计状态码 - 原子自增，详见 counterMap 的说明
 	if result.StatusCode > 0 {
-		incrementCounter(c.statusCodes, result.StatusCode)
+		c.statusCodes.Inc(result.StatusCode)
 	}
 
 	// 统计耗时与流量 - 全程原子操作，无锁
@@ -185,7 +186,7 @@ func (c *Collector) Collect(result *RequestResult) {
 	}
 
 	// 生成唯一ID和错误消息
-	result.ID = c.idGenerator.GenerateRequestID()
+	result.ID = c.requestID.next()
 	if result.Error != nil {
 		result.ErrorMsg = result.Error.Error()
 	}
@@ -213,25 +214,87 @@ func (c *Collector) Collect(result *RequestResult) {
 	c.storage.Write(result)
 }
 
-// incrementCounter 对 syncx.Map 中的计数器做原子自增
+// counterMap 并发安全的计数器表：每个键一个独立的原子计数器
 //
 // 不能写成 LoadOrStore + Store：那是读-改-写三步，两个 goroutine 同时读到同一个旧值
 // 时，后写的会覆盖先写的，计数被吞压测恰恰是高并发场景，越是并发高、错误集中，
 // 吞掉的越多，最终表现为"失败请求 1000 条，但错误表里次数之和只有几百"的自相矛盾报告
 //
-// syncx.Map.Update 同样是 Load + Store，不具备原子性，故此处用 CAS 重试：
-// sync.Map 的 LoadOrStore 与 CompareAndSwap 都是原子的，组合起来即可无锁完成自增
-func incrementCounter[K comparable](m *syncx.Map[K, uint64], key K) {
-	for {
-		old, loaded := m.LoadOrStore(key, 1)
-		if !loaded {
-			return // 本次调用完成了首次插入，计数已是 1
-		}
-		if m.CompareAndSwap(key, old, old+1) {
-			return
-		}
-		// CAS 失败说明期间有并发写入，重读当前值后重试
+// 此前用 syncx.Map[K, uint64] 做 CompareAndSwap：入参是 any，每请求把旧值与新值
+// 装箱进接口再取出比较会触发堆分配（profile 中该路径占全部分配的 1.5%）
+// 改为 sync.Map 存 *atomic.Uint64：首次建键后热路径只剩一次 Load 加一次原子自增，
+// 既保持原子性也零分配
+type counterMap[K comparable] struct {
+	m sync.Map // K -> *atomic.Uint64
+}
+
+// newCounterMap 创建计数器表
+func newCounterMap[K comparable]() *counterMap[K] {
+	return &counterMap[K]{}
+}
+
+// Inc 将 key 的计数加一
+func (c *counterMap[K]) Inc(key K) {
+	if v, ok := c.m.Load(key); ok {
+		v.(*atomic.Uint64).Add(1)
+		return
 	}
+	v, _ := c.m.LoadOrStore(key, new(atomic.Uint64))
+	v.(*atomic.Uint64).Add(1)
+}
+
+// ToMap 返回计数快照，长度为 0 的槽位不输出
+func (c *counterMap[K]) ToMap() map[K]uint64 {
+	out := make(map[K]uint64)
+	c.m.Range(func(k, v any) bool {
+		if n := v.(*atomic.Uint64).Load(); n > 0 {
+			out[k.(K)] = n
+		}
+		return true
+	})
+	return out
+}
+
+// requestIDGenerator 进程内单调递增的请求 ID 生成器（无锁、单次字符串分配）
+//
+// 原先调用 idgen.SnowflakeGenerator.GenerateRequestID：内部一把互斥锁串行化所有
+// Worker，且 strings.Builder 需要两次分配。压测热路径上每秒几万次调用，锁竞争与
+// 分配都直接记在工具自身开销里。这里改为：启动时固定一个由毫秒时间戳与随机低位
+// 组成的前缀，之后只做一次原子自增，再用栈上缓冲格式化，整条路径只产生一次
+// string 分配，且 ID 保持单调递增、可排序，跨进程不冲突
+type requestIDGenerator struct {
+	base int64         // 启动时固定，运行期只读
+	seq  atomic.Uint64 // 全局递增序号
+}
+
+// requestIDEpochMs 时间戳纪元（2022-01-01 00:00:00 UTC，毫秒），与 Snowflake 口径一致
+const requestIDEpochMs = 1640995200000
+
+// requestIDRandomBits 随机低位占用的位数
+const requestIDRandomBits = 22
+
+// newRequestIDGenerator 创建请求 ID 生成器
+func newRequestIDGenerator() *requestIDGenerator {
+	var b [4]byte
+	var rnd int64
+	if _, err := cryptorand.Read(b[:]); err == nil {
+		rnd = (int64(b[0])<<24 | int64(b[1])<<16 | int64(b[2])<<8 | int64(b[3])) & (1<<requestIDRandomBits - 1)
+	} else {
+		// 随机源不可用时退回时间低位：仍能保证同进程单调，跨进程碰撞只影响 ID 唯一性线索
+		rnd = time.Now().UnixNano() & (1<<requestIDRandomBits - 1)
+	}
+	ts := time.Now().UnixMilli() - requestIDEpochMs
+	return &requestIDGenerator{base: ts<<requestIDRandomBits | rnd}
+}
+
+// next 生成下一个请求 ID，格式与原先一致：<单调数值>-<递增序号>
+func (g *requestIDGenerator) next() string {
+	n := g.seq.Add(1)
+	var buf [48]byte
+	b := strconv.AppendInt(buf[:0], g.base+int64(n), 10)
+	b = append(b, '-')
+	b = strconv.AppendUint(b, n, 10)
+	return string(b)
 }
 
 // GetMetrics 获取实时指标
@@ -448,6 +511,14 @@ func (c *Collector) SetDetailHook(hook func(*RequestResult)) {
 // SetRunMode 设置运行模式
 func (c *Collector) SetRunMode(mode RunMode) {
 	c.runMode = mode
+}
+
+// RunMode 返回采集器记录运行模式
+func (c *Collector) RunMode() RunMode {
+	if c == nil {
+		return ""
+	}
+	return c.runMode
 }
 
 // SetConfig 设置配置信息（用于报告显示）

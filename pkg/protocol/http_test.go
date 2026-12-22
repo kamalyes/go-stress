@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -242,5 +243,206 @@ func TestHTTPDurationIncludesReadingBody(t *testing.T) {
 			assert.False(t, pass, "慢响应体必须触发耗时断言失败")
 			assert.Error(t, err)
 		})
+	}
+}
+
+// noProgressReader 永远返回 (0, nil)，用于验证读取循环的无进展保护
+type noProgressReader struct{}
+
+func (noProgressReader) Read([]byte) (int, error) { return 0, nil }
+
+// TestReadResponseBody 响应体读取必须覆盖已知长度、未知长度与异常输入
+func TestReadResponseBody(t *testing.T) {
+	t.Run("已知长度按声明读完", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader("hello"), 5)
+		require.NoError(t, err)
+		assert.Equal(t, "hello", string(body))
+	})
+
+	t.Run("声明长度但空体（HEAD/204）不算错误", func(t *testing.T) {
+		body, err := readResponseBody(http.NoBody, 100)
+		require.NoError(t, err)
+		assert.Nil(t, body)
+	})
+
+	t.Run("声明长度大于实际内容返回部分数据与错误", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader("hi"), 5)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		assert.Equal(t, "hi", string(body))
+	})
+
+	t.Run("声明长度为零且空体", func(t *testing.T) {
+		body, err := readResponseBody(http.NoBody, 0)
+		require.NoError(t, err)
+		assert.Nil(t, body)
+	})
+
+	t.Run("声明长度为零但实际有内容", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader("payload"), 0)
+		require.NoError(t, err)
+		assert.Equal(t, "payload", string(body))
+	})
+
+	t.Run("未知长度空体", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader(""), -1)
+		require.NoError(t, err)
+		assert.Nil(t, body)
+	})
+
+	t.Run("未知长度小响应", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader("chunked"), -1)
+		require.NoError(t, err)
+		assert.Equal(t, "chunked", string(body))
+	})
+
+	t.Run("未知长度超过栈缓冲", func(t *testing.T) {
+		payload := strings.Repeat("x", 1500)
+		body, err := readResponseBody(strings.NewReader(payload), -1)
+		require.NoError(t, err)
+		assert.Equal(t, payload, string(body))
+	})
+
+	t.Run("声明长度超过预分配上限走通用读取", func(t *testing.T) {
+		body, err := readResponseBody(strings.NewReader("small"), maxPreallocBody+1)
+		require.NoError(t, err)
+		assert.Equal(t, "small", string(body))
+	})
+
+	t.Run("无进展读取在有限次数后返回错误", func(t *testing.T) {
+		_, err := readResponseBody(noProgressReader{}, -1)
+		require.ErrorIs(t, err, io.ErrNoProgress)
+	})
+}
+
+// TestHTTPClientConcurrentSend 共享同一个 Client 并发发送不同 URL 与请求头
+//
+// 覆盖 URL 缓存与请求头池的并发安全（配合 -race），同时确认请求头不会跨请求泄漏
+func TestHTTPClientConcurrentSend(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v := r.Header.Get("X-Leak"); v != "" {
+			w.Header().Set("X-Saw-Leak", v)
+		}
+		w.Header().Set("X-Echo", r.Header.Get("X-Custom"))
+		_, _ = io.WriteString(w, r.URL.Path+"|"+r.Header.Get("X-Custom"))
+	}))
+	defer srv.Close()
+
+	client, err := NewHTTPClient(&config.Config{
+		Timeout: 5 * time.Second,
+		HTTP:    &config.HTTPConfig{KeepAlive: true, MaxConnsPerHost: 16, FollowRedirects: true},
+	})
+	require.NoError(t, err)
+
+	const goroutines = 8
+	const iterations = 100
+	var wg sync.WaitGroup
+	errCh := make(chan error, goroutines*iterations)
+	for g := 0; g < goroutines; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < iterations; i++ {
+				path := "/a"
+				custom := fmt.Sprintf("g%d-%d", id, i)
+				headers := map[string]string{"X-Custom": custom, "X-Leak": "1"}
+				if (id+i)%2 == 1 {
+					path = "/b"
+				}
+				if i%3 == 0 {
+					// 周期性构造不带 X-Leak 的请求，验证池化 header 不残留旧键
+					headers = map[string]string{"X-Custom": custom}
+				}
+				resp, err := client.Send(context.Background(), &types.Request{
+					Method:  http.MethodGet,
+					URL:     srv.URL + path,
+					Headers: headers,
+				})
+				if err != nil {
+					errCh <- err
+					return
+				}
+				want := path + "|" + custom
+				if string(resp.Body) != want {
+					errCh <- fmt.Errorf("body=%q want=%q", resp.Body, want)
+					return
+				}
+				if resp.Headers["X-Echo"] != custom {
+					errCh <- fmt.Errorf("echo=%q want=%q", resp.Headers["X-Echo"], custom)
+					return
+				}
+				if i%3 == 0 && resp.Headers["X-Saw-Leak"] != "" {
+					errCh <- fmt.Errorf("header leaked across requests: %q", resp.Headers["X-Saw-Leak"])
+					return
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		require.NoError(t, err)
+	}
+}
+
+// TestHTTPClientURLSwitch 同一 Client 在两个地址间切换时缓存不能串用
+func TestHTTPClientURLSwitch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.URL.Path)
+	}))
+	defer srv.Close()
+
+	client, err := NewHTTPClient(&config.Config{
+		Timeout: 5 * time.Second,
+		HTTP:    &config.HTTPConfig{KeepAlive: true, MaxConnsPerHost: 4, FollowRedirects: true},
+	})
+	require.NoError(t, err)
+
+	for _, path := range []string{"/first", "/second", "/first", "/third", "/second"} {
+		resp, err := client.Send(context.Background(), &types.Request{Method: http.MethodGet, URL: srv.URL + path})
+		require.NoError(t, err)
+		assert.Equal(t, path, string(resp.Body))
+	}
+}
+
+// BenchmarkHTTPClientSend 热路径单次 Send 的耗时与分配
+//
+// 请求带两个请求头（与默认注入 traceparent + X-Request-Id 的场景一致），
+// 响应带 Content-Length，便于观察请求构造、响应头拷贝与响应体读取的开销
+func BenchmarkHTTPClientSend(b *testing.B) {
+	const respBody = `{"code":0,"msg":"ok","data":{"id":"123","name":"demo"}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, respBody)
+	}))
+	defer srv.Close()
+
+	cfg := &config.Config{
+		Timeout: 30 * time.Second,
+		HTTP:    &config.HTTPConfig{KeepAlive: true, MaxConnsPerHost: 8, FollowRedirects: true},
+	}
+	client, err := NewHTTPClient(cfg)
+	if err != nil {
+		b.Fatal(err)
+	}
+	req := &types.Request{
+		URL:     srv.URL + "/ping",
+		Method:  http.MethodGet,
+		Headers: map[string]string{"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", "X-Request-Id": "0123456789abcdef0123456789abcdef"},
+	}
+	ctx := context.Background()
+	// 预热连接，避免把建连开销算进基准
+	if resp, err := client.Send(ctx, req); err != nil || resp.StatusCode != http.StatusOK {
+		b.Fatalf("warmup failed: status=%v err=%v", resp, err)
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		resp, err := client.Send(ctx, req)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK || string(resp.Body) != respBody {
+			b.Fatalf("unexpected response: %d %q", resp.StatusCode, resp.Body)
+		}
 	}
 }

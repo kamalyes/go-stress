@@ -819,3 +819,44 @@ func TestCompileNode(t *testing.T) {
 		t.Fatalf("非请求节点不应支持单步试跑")
 	}
 }
+
+// TestMigrateLegacySkipsUnsupportedProtocols Kafka/Redis 配置无法无损进入积木 IR，迁移必须原样保留
+func TestMigrateLegacySkipsUnsupportedProtocols(t *testing.T) {
+	cases := map[string]string{
+		"kafka": `protocol: kafka
+concurrency: 2
+duration: 5s
+kafka:
+  brokers: ["127.0.0.1:9092"]
+  topic: stream.facts.direct
+apis:
+  - name: direct_message
+    topic: stream.facts.direct
+    key: "a"
+    body: '{"x":1}'
+`,
+		"redis": `protocol: redis
+concurrency: 2
+requests: 1
+redis:
+  addr: 127.0.0.1:6379
+apis:
+  - name: set_key
+    command: SET k v
+`,
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			migrated, changed, err := MigrateLegacy([]byte(content))
+			if err != nil {
+				t.Fatalf("迁移不应报错: %v", err)
+			}
+			if changed {
+				t.Fatalf("不支持的协议不应被迁移:\n%s", migrated)
+			}
+			if string(migrated) != content {
+				t.Fatalf("迁移应原样返回配置")
+			}
+		})
+	}
+}

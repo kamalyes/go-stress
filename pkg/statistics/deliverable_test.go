@@ -13,6 +13,7 @@ package statistics
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"io"
 	"os"
@@ -48,7 +49,19 @@ func sampleDeliverableReport() *Report {
 			Verifications: []types.VerificationResult{{Type: "JSONPATH", Success: false, Message: "id 不匹配"}},
 			Curl:          "curl -X POST 'https://api.example.com/orders' --data-raw '{\"a\":1}'",
 		}},
-		RunID: "run-1", Protocol: "http", Concurrency: 50,
+		RunID: "run-1", Protocol: "http", Concurrency: 200,
+		APIStats: []APIStat{
+			{Name: "下单", Method: "POST", URL: "https://api.example.com/orders", Requests: 600, Success: 590, Failed: 10, SuccessRate: 98.33, AvgMs: 90, P95Ms: 130, P99Ms: 400, QPS: 20},
+			{Name: "查询订单", Method: "GET", URL: "https://api.example.com/orders/1", Requests: 400, Success: 390, Failed: 10, SuccessRate: 97.5, AvgMs: 80, P95Ms: 110, P99Ms: 350, QPS: 13.33},
+		},
+		Execution: &ExecutionInfo{
+			Mode: "master", BinaryVersion: "v1.2.3", MasterVersion: "v1.2.3",
+			MasterHTTPPort: 8080, MasterGRPCPort: 9090, WorkersPerSlave: 50, MinSlaveCount: 2,
+			WorkerCount: 200, NodeCount: 4, WorkersPerNode: 50, Nodes: []string{"slave-1", "slave-2", "slave-3", "slave-4"},
+			Target: "https://api.example.com", APICount: 2, RampUp: 5 * time.Second, Timeout: 10 * time.Second,
+			StartedAt: time.Now().Add(-8 * time.Second), CompletedAt: time.Now(),
+			HeartbeatInterval: 5 * time.Second, HeartbeatTimeout: 15 * time.Second, MaxFailures: 3,
+		},
 	}
 }
 
@@ -62,6 +75,17 @@ func TestBuildMarkdownReport(t *testing.T) {
 	assert.Contains(t, md, "订单服务")
 	assert.Contains(t, md, "压测团队")
 	assert.Contains(t, md, "## 摘要结论")
+	assert.Contains(t, md, "## 执行环境与配置")
+	assert.Contains(t, md, "| Worker 总数 | 200 |")
+	assert.Contains(t, md, "| 节点数 | 4 |")
+	assert.Contains(t, md, "| Master 监听端口 | HTTP :8080 / gRPC :9090 |")
+	assert.Contains(t, md, "| 每 Slave Worker | 50 |")
+	assert.Contains(t, md, "| 最小 Slave 数 | 2 |")
+	assert.Contains(t, md, "## 延迟分布")
+	assert.Contains(t, md, "## 接口统计明细")
+	assert.Contains(t, md, "| 下单 | POST | 600 | 10 | 98.33% |")
+	assert.Contains(t, md, "## 状态码分布")
+	assert.Contains(t, md, "| 500 | 20 | 2.00% |")
 	assert.Contains(t, md, "目标未达成：1/2 项目标未达成")
 	assert.Contains(t, md, "## 目标闸门")
 	assert.Contains(t, md, "| http_req_failed | rate<0.01 | 0.02 | 未通过 |")
@@ -149,6 +173,12 @@ func TestBuildDocxReport(t *testing.T) {
 	assert.Contains(t, document, "压测交付报告")
 	assert.Contains(t, document, "订单服务")
 	assert.Contains(t, document, "目标未达成")
+	assert.Contains(t, document, "执行环境与配置")
+	assert.Contains(t, document, "Master 监听端口")
+	assert.Contains(t, document, "HTTP :8080 / gRPC :9090")
+	assert.Contains(t, document, "接口统计明细")
+	assert.Contains(t, document, "延迟分布")
+	assert.Contains(t, document, "状态码分布")
 	assert.Contains(t, document, "http_req_failed")
 	assert.Contains(t, document, "db &lt;timeout&gt; &amp; retry")
 	assert.Contains(t, document, "TOC \\o")
@@ -178,6 +208,56 @@ func TestBuildDocxReport(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// TestBuildPDFReport PDF 结构合法，包含中文字体资源与可被解析的对象表
+func TestBuildPDFReport(t *testing.T) {
+	report := sampleDeliverableReport()
+	data, err := BuildPDFReport(report, DeliverableOptions{
+		Language: ReportLangZhCN, Project: "订单服务", Issuer: "压测团队", Operator: "kamalyes",
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, data)
+	assert.True(t, bytes.HasPrefix(data, []byte("%PDF-1.4")))
+	assert.True(t, bytes.HasSuffix(data, []byte("%%EOF\n")))
+	text := string(data)
+	assert.Contains(t, text, "/BaseFont /STSong-Light")
+	assert.Contains(t, text, "/Encoding /UniGB-UCS2-H")
+	assert.Contains(t, text, "/Type /Catalog")
+	assert.Contains(t, text, "/Info 6 0 R")
+	assert.Contains(t, text, "xref")
+	assert.Contains(t, text, "startxref")
+	assert.Contains(t, text, "stream")
+	assert.Contains(t, text, "endstream")
+	// 中文与英文混排均应转成 UTF-16BE 十六进制串
+	assert.Contains(t, text, pdfHex("压测交付报告"))
+	assert.Contains(t, text, pdfHex("分布式 Master"))
+	// 对象数量：固定 6 个 + 每页 2 个
+	assert.Contains(t, text, "/Type /Pages")
+	_, err = BuildPDFReport(nil, DeliverableOptions{})
+	assert.Error(t, err)
+}
+
+// TestReportJSONUnmarshalLatencyCompatibility 报告 JSON 往返后耗时单位一致，兼容旧版纳秒整数
+func TestReportJSONUnmarshalLatencyCompatibility(t *testing.T) {
+	report := sampleDeliverableReport()
+	data, err := json.Marshal(report)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"avg_latency":30`)
+
+	var decoded Report
+	require.NoError(t, json.Unmarshal(data, &decoded))
+	assert.Equal(t, report.AvgLatency, decoded.AvgLatency)
+	assert.Equal(t, report.P95Latency, decoded.P95Latency)
+	assert.Equal(t, report.P99Latency, decoded.P99Latency)
+	assert.Equal(t, report.TotalTime, decoded.TotalTime)
+
+	// 兼容旧数据：整数代表纳秒，小数代表毫秒
+	var legacy Report
+	require.NoError(t, json.Unmarshal([]byte(`{"avg_latency":55731882,"p95_latency":50.5,"min_latency":0}`), &legacy))
+	assert.Equal(t, 55731882*time.Nanosecond, legacy.AvgLatency)
+	assert.Equal(t, 50500*time.Microsecond, legacy.P95Latency)
+	assert.Zero(t, legacy.MinLatency)
+}
+
 // TestExportDeliverableAndLoad 导出 Markdown 与 docx 到目录，并可重新读取报告
 func TestExportDeliverableAndLoad(t *testing.T) {
 	dir := t.TempDir()
@@ -197,6 +277,9 @@ func TestExportDeliverableAndLoad(t *testing.T) {
 	docxData, err := os.ReadFile(docxPath)
 	require.NoError(t, err)
 	assert.Greater(t, len(docxData), 1000)
+	pdfData, err := os.ReadFile(filepath.Join(dir, ArtifactPDF))
+	require.NoError(t, err)
+	assert.True(t, bytes.HasPrefix(pdfData, []byte("%PDF-1.4")))
 
 	_, _, err = ExportDeliverable(nil, dir, DeliverableOptions{})
 	assert.Error(t, err)

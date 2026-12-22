@@ -190,6 +190,18 @@ func (l *Loader) processConfig(config *Config) (*Config, error) {
 		return nil, fmt.Errorf("合并API配置失败: %w", err)
 	}
 
+	// gRPC 没有 HTTP 状态码：APIs / hook / setup 上显式写的 STATUS_CODE 断言同样恒失败，统一清掉
+	// [EN] gRPC has no HTTP status: drop STATUS_CODE assertions on APIs/hook/setup as well.
+	if config.Protocol == ProtocolGRPC {
+		clearStatusCodeVerifies(config.APIs)
+		if config.Hook != nil {
+			clearStatusCodeVerifies(config.Hook.APIs)
+		}
+		if config.Setup != nil {
+			clearStatusCodeVerifies(config.Setup.APIs)
+		}
+	}
+
 	for i, api := range config.APIs {
 		l.logger.DebugKV("已加载 API", "index", i+1, "name", api.Name,
 			"method", api.Method, "url", api.URL)
@@ -229,6 +241,25 @@ func (l *Loader) mergeAPIsWithCommon(config *Config) error {
 	}
 
 	return nil
+}
+
+// clearStatusCodeVerifies 移除列表里所有 STATUS_CODE 断言（gRPC 无 HTTP 状态码）
+//
+// [EN] Removes STATUS_CODE assertions, which can never pass on gRPC.
+func clearStatusCodeVerifies(apis []APIConfig) {
+	for i := range apis {
+		if len(apis[i].Verify) == 0 {
+			continue
+		}
+		kept := apis[i].Verify[:0]
+		for _, rule := range apis[i].Verify {
+			if normalized, ok := NormalizeVerifyType(rule.Type); ok && normalized == VerifyTypeStatusCode {
+				continue
+			}
+			kept = append(kept, rule)
+		}
+		apis[i].Verify = kept
+	}
 }
 
 // mergeAPIList 把公共配置合并到一组 API 上
@@ -334,7 +365,10 @@ func (l *Loader) validate(config *Config) error {
 		return fmt.Errorf("并发数必须大于0")
 	}
 
-	if config.Requests == 0 && config.Duration == 0 {
+	// 分阶段负载的总时长由 advanced.stages 各阶段之和决定，允许只写 stages
+	// [EN] Staged load derives its total duration from advanced.stages, so stages alone are valid.
+	staged := config.Advanced != nil && len(config.Advanced.Stages) > 0
+	if config.Requests == 0 && config.Duration == 0 && !staged {
 		return fmt.Errorf("请求数和持续时间至少要设置一个")
 	}
 

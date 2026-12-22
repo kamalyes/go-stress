@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kamalyes/go-stress/internal/config"
@@ -35,6 +37,19 @@ import (
 type HTTPClient struct {
 	config *config.Config
 	client *http.Client
+
+	// urlCache 最近一次解析的 URL
+	//
+	// 同一接口的地址在压测期间通常逐请求相同（或变量替换后仍相同），
+	// 缓存最近一条避免每请求重新 url.Parse 与分配 URL 结构体
+	// 条目不可变，共享使用时并发读无需加锁
+	urlCache atomic.Pointer[urlCacheEntry]
+}
+
+// urlCacheEntry 一条不可变的 URL 解析缓存
+type urlCacheEntry struct {
+	raw    string
+	parsed *url.URL
 }
 
 // NewHTTPClient 创建HTTP客户端
@@ -149,30 +164,17 @@ func (h *HTTPClient) Send(ctx context.Context, req *types.Request) (*types.Respo
 	// 解析Query参数（只按 '?' 切分，供明细展示）
 	queryString := rawQuery(req.URL)
 
-	var bodyReader io.Reader
-	if req.Body != "" {
-		bodyReader = strings.NewReader(req.Body)
-	}
+	// 复用请求头容器：每请求新建 http.Header 再为每个键分配 []string{v}
+	// 在高并发下是纯 GC 压力，而 header 只在本次 Do 期间使用
+	header := acquireHTTPHeader(req.Headers)
+	defer releaseHTTPHeader(header)
 
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, req.URL, bodyReader)
+	httpReq, err := h.buildRequest(ctx, req, header)
 	if err != nil {
 		resp := requestEcho(req, queryString)
 		resp.Duration = time.Since(startTime)
 		resp.Error = fmt.Errorf("HTTP请求失败: %w", err)
 		return &resp, err
-	}
-
-	// 设置Headers
-	//
-	// 直接赋值而不是逐个 Set：Set 每次都要做一遍 key 规范化
-	// （CanonicalMIMEHeaderKey，内含分配），header 多、请求量大时这笔开销可观
-	// header 名大小写本来就不敏感，HTTP/2 反而要求小写
-	if len(req.Headers) > 0 {
-		headers := make(http.Header, len(req.Headers))
-		for k, v := range req.Headers {
-			headers[k] = []string{v}
-		}
-		httpReq.Header = headers
 	}
 
 	// 执行请求
@@ -187,7 +189,7 @@ func (h *HTTPClient) Send(ctx context.Context, req *types.Request) (*types.Respo
 	defer httpResp.Body.Close()
 
 	// 读取响应体
-	body, err := io.ReadAll(httpResp.Body)
+	body, err := readResponseBody(httpResp.Body, httpResp.ContentLength)
 	// Do 只等到响应头，完整耗时还必须包含响应体下载，包括读取失败的等待
 	duration := time.Since(startTime)
 	if err != nil {
@@ -213,6 +215,223 @@ func (h *HTTPClient) Send(ctx context.Context, req *types.Request) (*types.Respo
 	response.Duration = duration
 
 	return &response, nil
+}
+
+// buildRequest 构造本次要发出的 http.Request
+//
+// 与 http.NewRequestWithContext 相比做了三处取舍：
+//   - URL 解析结果按最近一条缓存，稳定态不再每请求 url.Parse + 分配 URL
+//   - 复用调用方传入的 http.Header，而不是每次新建空 Header 再覆盖
+//   - 方法校验、Body/GetBody、Host 与 Proto 字段的初始化口径与标准库一致
+//
+// 请求体处理与标准库对 *strings.Reader 的路径保持一致：设置 ContentLength，
+// 并提供 GetBody 以便重定向/重试时重建读取器
+func (h *HTTPClient) buildRequest(ctx context.Context, req *types.Request, header *http.Header) (*http.Request, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("net/http: nil Context")
+	}
+	method := req.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	if !validHTTPMethod(method) {
+		return nil, fmt.Errorf("net/http: invalid method %q", method)
+	}
+	u, err := h.parseURL(req.URL)
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq := &http.Request{
+		Method:     method,
+		URL:        u,
+		Proto:      "HTTP/1.1",
+		ProtoMajor: 1,
+		ProtoMinor: 1,
+		Header:     *header,
+		// 刻意不填 Host：留空时写请求会退化取 URL.Host，结果与填 u.Host 完全一致；
+		// 而 http.Client.send 见到 Host 非空就会 clone 一份 URL 只为给 CookieJar 用，
+		// 压测客户端没有 CookieJar，这笔每请求一次的克隆纯属白费
+		// [EN] Leave Host empty on purpose: Request.Write falls back to URL.Host, while a non-empty
+		// Host makes http.Client.send clone the URL for its CookieJar (ours is nil) on every request.
+	}
+	if req.Body != "" {
+		body := req.Body
+		httpReq.ContentLength = int64(len(body))
+		httpReq.Body = io.NopCloser(strings.NewReader(body))
+		httpReq.GetBody = func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(body)), nil
+		}
+	}
+	return httpReq.WithContext(ctx), nil
+}
+
+// parseURL 解析并缓存最近一次请求地址
+func (h *HTTPClient) parseURL(raw string) (*url.URL, error) {
+	if cached := h.urlCache.Load(); cached != nil && cached.raw == raw {
+		return cached.parsed, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	// 与 net/http 的归一化保持一致：host 末尾的冒号没有实际意义
+	u.Host = strings.TrimSuffix(u.Host, ":")
+	h.urlCache.Store(&urlCacheEntry{raw: raw, parsed: u})
+	return u, nil
+}
+
+// validHTTPMethod 校验方法名是否为合法 HTTP token（与 net/http 口径一致）
+func validHTTPMethod(method string) bool {
+	if method == "" {
+		return false
+	}
+	for i := 0; i < len(method); i++ {
+		c := method[i]
+		if c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			continue
+		}
+		switch c {
+		case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// httpHeaderPool 请求头容器池：复用 http.Header 映射与其值切片
+//
+// 压测场景下每个 Worker 的请求头字段基本固定，复用后稳定态不再为 map 与
+// []string{v} 分配内存；归还前清空字符串引用，避免池里挂着上一请求的值
+var httpHeaderPool = sync.Pool{
+	New: func() any {
+		h := make(http.Header)
+		return &h
+	},
+}
+
+// acquireHTTPHeader 取一个已按 src 填好的请求头映射
+func acquireHTTPHeader(src map[string]string) *http.Header {
+	p := httpHeaderPool.Get().(*http.Header)
+	h := *p
+	// 删除本次不再出现的键
+	for k := range h {
+		if _, ok := src[k]; !ok {
+			delete(h, k)
+		}
+	}
+	for k, v := range src {
+		if s := h[k]; cap(s) > 0 {
+			s = s[:1]
+			s[0] = v
+			h[k] = s
+		} else {
+			h[k] = []string{v}
+		}
+	}
+	return p
+}
+
+// releaseHTTPHeader 清空值并归还请求头映射
+func releaseHTTPHeader(p *http.Header) {
+	h := *p
+	for k, s := range h {
+		clear(s)
+		h[k] = s[:0]
+	}
+	httpHeaderPool.Put(p)
+}
+
+// maxPreallocBody 按 Content-Length 预分配响应体的上限，超出后交给渐进扩容
+const maxPreallocBody = 16 << 20
+
+// maxEmptyReads 连续无进展读取的上限，与 io.ReadAll 的保护一致
+const maxEmptyReads = 100
+
+// readResponseBody 读取响应体：已知长度时按精确容量一次分配
+//
+// 原先一律 io.ReadAll：它固定从 512B 起跳，48B 的小响应也要分配 512B；
+// 压测每秒十万级请求时这是持续的 GC 开销。Content-Length 明确且不大时按声明
+// 长度一次分配即可读完；长度未知（chunked）或过大时走栈缓冲起步的渐进读取
+func readResponseBody(r io.Reader, contentLength int64) ([]byte, error) {
+	if contentLength > 0 && contentLength <= maxPreallocBody {
+		buf := make([]byte, contentLength)
+		n, err := io.ReadFull(r, buf)
+		// HEAD/204 等响应会声明资源长度但没有响应体，读到的 0 字节不算错误
+		if err == io.EOF {
+			return nil, nil
+		}
+		if err != nil {
+			return buf[:n], err
+		}
+		return buf, nil
+	}
+	if contentLength > maxPreallocBody {
+		return io.ReadAll(r)
+	}
+	return readBodyFromUnknownLength(r)
+}
+
+// readBodyFromUnknownLength 长度未知或声明为空时的响应体读取
+//
+// 先读进栈上 512B 缓冲：空响应体零分配；不超过 512B 的响应只分配结果本身，
+// 避免 io.ReadAll 无论多小都先分配 512B；超出后转为堆上增长切片继续读
+func readBodyFromUnknownLength(r io.Reader) ([]byte, error) {
+	var stack [512]byte
+	total := 0
+	empty := 0
+	for total < len(stack) {
+		n, err := r.Read(stack[total:])
+		total += n
+		if err != nil {
+			out := make([]byte, total)
+			copy(out, stack[:total])
+			if err == io.EOF {
+				if total == 0 {
+					return nil, nil
+				}
+				return out, nil
+			}
+			return out, err
+		}
+		if n == 0 {
+			empty++
+			if empty >= maxEmptyReads {
+				out := make([]byte, total)
+				copy(out, stack[:total])
+				return out, io.ErrNoProgress
+			}
+		} else {
+			empty = 0
+		}
+	}
+
+	// 已读满栈缓冲：转为堆上切片继续读
+	out := make([]byte, total, total*2)
+	copy(out, stack[:total])
+	empty = 0
+	for {
+		if len(out) >= cap(out) {
+			out = append(out, 0)[:len(out)]
+		}
+		n, err := r.Read(out[len(out):cap(out)])
+		out = out[:len(out)+n]
+		if err != nil {
+			if err == io.EOF {
+				return out, nil
+			}
+			return out, err
+		}
+		if n == 0 {
+			empty++
+			if empty >= maxEmptyReads {
+				return out, io.ErrNoProgress
+			}
+		} else {
+			empty = 0
+		}
+	}
 }
 
 // requestEcho 构造响应里回显的请求信息

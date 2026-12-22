@@ -71,6 +71,18 @@ type ScriptRunner struct {
 	mu       sync.Mutex
 	compiled map[scriptKey]*scriptHooks
 	failures map[scriptKey]error
+
+	// apiCache 按 API 配置指针缓存合并后的钩子
+	//
+	// 压测运行时 API 配置对象只读且复用同一指针，按指针缓存后每个请求只剩一次
+	// sync.Map 读取，不再每请求做一遍 MergeScript 与加锁查表
+	apiCache sync.Map // *APIConfig -> *hooksEntry
+}
+
+// hooksEntry 缓存的钩子查询结果（错误同样缓存，避免错误配置每请求重复报错）
+type hooksEntry struct {
+	hooks *scriptHooks
+	err   error
 }
 
 // NewScriptRunner 创建脚本执行器并预编译全部配置
@@ -149,14 +161,21 @@ func (r *ScriptRunner) GlobalTickHooks() *scriptHooks {
 
 // HooksFor 返回该 API 实际生效的钩子，未配置脚本时返回 nil
 func (r *ScriptRunner) HooksFor(api *APIConfig) (*scriptHooks, error) {
-	if r == nil {
+	if r == nil || !r.enabled {
 		return nil, nil
 	}
-	var apiScript *config.ScriptConfig
-	if api != nil {
-		apiScript = api.Script
+	// 没有 API 级脚本时直接复用启动阶段编译好的顶层钩子；
+	// 顶层也没配置脚本时 globalHooks 为 nil，与合并结果一致
+	if api == nil || api.Script == nil {
+		return r.globalHooks, nil
 	}
-	return r.compile(config.MergeScript(r.global, apiScript), "script")
+	if cached, ok := r.apiCache.Load(api); ok {
+		entry := cached.(*hooksEntry)
+		return entry.hooks, entry.err
+	}
+	hooks, err := r.compile(config.MergeScript(r.global, api.Script), "script")
+	r.apiCache.Store(api, &hooksEntry{hooks: hooks, err: err})
+	return hooks, err
 }
 
 // compile 按源码缓存编译结果

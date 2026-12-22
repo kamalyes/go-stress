@@ -131,7 +131,7 @@ Slave 关键环境变量：`GO_STRESS_MODE`、`GO_STRESS_MASTER_ADDR`、`GO_STRE
 | GET | `/api/realtime/stats` | 聚合实时统计，与 SSE 共用同一份取数 |
 | GET | `/api/v1/observability/runtime` | 进程内运行时指标 JSON，支持 `window=5m/15m/30m/60m` |
 | GET | `/api/v1/audit` | 管理操作审计，支持 `limit`、`action`、`allowed` 过滤 |
-| GET | `/api/v1/report/export` | 交付级报告导出，支持 Markdown / docx |
+| GET | `/api/v1/report/export` | 交付级报告导出，支持 Markdown / docx / pdf |
 | GET / POST | `/api/v1/report-compare` | 多轮报告对比，至少 2 个 run；GET 重复 `run_ids`，POST Body `{"runs":[{"run_id":"...","label":"..."}]}` |
 
 其他控制面资源：目录 `/api/v1/folders`、凭证 `/api/v1/secrets`、环境 `/api/v1/environments`、通知 `/api/v1/notify`，以及用例、计划、公共数据源等业务接口，完整字段见 [control.swagger.yaml](../swagger/control.swagger.yaml) 与 [business.swagger.yaml](../swagger/business.swagger.yaml)
@@ -273,7 +273,7 @@ K8s 下 Master 多副本共享同一 PVC；`ReadWriteOnce` 场景需保证只有
 | `report.json` | 结构化报告，含指标、错误分组、失败采样、达标线、目标闸门、基线对比 |
 | `manifest.json` | 运行清单：`run_id`、`spec_hash`、`binary_version`、协议/目标、并发、Slave 列表、状态、起止与生成时间、目标结果 |
 | `junit.xml` | 配置了 thresholds 时生成，供 CI 读取 |
-| `report.md` / `report.docx` | 交付级报告，可经 `/api/v1/report/export` 重新生成 |
+| `report.md` / `report.docx` / `report.pdf` | 交付级报告，可经 `/api/v1/report/export` 重新生成 |
 | `report.css` / `report.js` / `report_actions.js` | 静态资源 |
 
 聚合口径与指标说明见 [存储与报告](../operations/reports.md)

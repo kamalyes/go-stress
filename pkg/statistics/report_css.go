@@ -1120,6 +1120,15 @@ tbody tr:hover td {
     padding: 10px 12px;
 }
 
+/* 标签页正文默认隐藏，仅当前激活项显示；否则点击切换只会改按钮样式、所有正文堆叠 */
+.detail-tab-content {
+    display: none;
+}
+
+.detail-tab-content.active {
+    display: block;
+}
+
 .detail-section {
     margin-bottom: 12px;
 }

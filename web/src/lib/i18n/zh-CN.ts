@@ -139,6 +139,7 @@ const zhCN: Record<string, string> = {
   'run.report': '报告',
   'run.exportMdTitle': '导出 Markdown 交付报告',
   'run.exportDocxTitle': '导出 Word 交付报告',
+  'run.exportPdfTitle': '导出 PDF 交付报告',
   'run.exportLang': '报告语言',
   'run.exportLangZhCN': '简体中文',
   'run.exportLangZhTW': '繁體中文',

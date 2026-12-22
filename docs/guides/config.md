@@ -228,10 +228,10 @@ storage: sqlite              # memory（默认）| sqlite | badger
 
 ### 内存明细的保留上限
 
-`memory` 模式默认保留最近 **100000 条**明细，超限时丢弃最旧的一半并提示一次；聚合指标来自独立计数器，不受裁剪影响；明细里的请求/响应体默认截断到 **256KB**（`Size` 仍记录真实体积）两个上限可用环境变量调整：
+`memory` 模式默认保留最近 **20000 条**明细，超限时丢弃最旧的一半并提示一次；聚合指标来自独立计数器，不受裁剪影响；明细里的请求/响应体默认截断到 **256KB**（`Size` 仍记录真实体积）两个上限可用环境变量调整：
 
 ```bash
-GO_STRESS_MAX_DETAILS=200000    # 明细条数上限，0 表示不限制
+GO_STRESS_MAX_DETAILS=50000     # 明细条数上限，0 表示不限制
 GO_STRESS_MAX_DETAIL_BODY=65536 # 单条明细 body 上限（字节），0 表示不截断
 ```
 
@@ -380,7 +380,8 @@ kafka:
 
 | 字段 | 类型 | 默认 | 说明 |
 |:-----|:-----|:-----|:-----|
-| `brokers` | []string | 必填 | broker 列表 |
+| `brokers` | []string | 必填 | broker 列表，支持 `${ENV}` 与逗号分隔 |
+| `dial_hosts` | map[string]string | - | advertised 地址 → 实际 dial 地址（按 `host:port` 或 `host` 匹配），用于 port-forward/隧道访问集群内 Kafka |
 | `client_id` | string | `go-stress` | 客户端标识 |
 | `codec` | string | `raw` | `raw` / `json`（raw 别名）/ `protobuf` |
 | `proto_file` / `message_type` | string | - | `codec=protobuf` 时的 proto 定义与消息名 |

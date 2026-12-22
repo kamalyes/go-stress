@@ -189,6 +189,15 @@ const slaveId = urlParams.get('slave_id') || ''; // 分布式模式下的 slave_
 const taskId = urlParams.get('task_id') || ''; // 分布式模式下的 task_id
 const realtimeUrl = urlParams.get('realtime_url') || ''; // Slave 实时报告服务器地址（如 http://localhost:8088）
 
+// hasDirectDetails 当前页面所在服务是否直接持有请求明细
+//
+// 单机与 Slave 的实时服务器自带 /api/details；Master 控制台的聚合视图没有逐条明细，
+// 只有带 slave_id 的节点视图才通过 Master 代理或节点 realtime_url 拉到明细
+// 不能用「没有 slave_id」反推聚合视图：单机实时页面同样没有 slave_id
+const hasDirectDetails =
+  (typeof LOCAL_DETAILS_PLACEHOLDER !== 'undefined' && LOCAL_DETAILS_PLACEHOLDER) || false;
+const isAggregateRealtime = isRealtime && !hasDirectDetails && !slaveId;
+
 console.log('运行模式:', isRealtime ? '实时模式' : '静态模式');
 if (slaveId) {
   console.log('Slave ID:', slaveId);
@@ -787,9 +796,12 @@ function renderSample(name, req, idx) {
 //   - 静态报告：明细是一次性导出的，取不到多半是被条数上限截断了
 //   - 实时模式：只加载了当前这一页，命中的请求可能在别的页上
 function drillEmptyHint(noDataAtAll) {
+  if (isAggregateRealtime) {
+    return "聚合实时视图只汇总各节点指标，不保留逐条明细；请到「节点」页打开具体节点的实时报告查看请求样本";
+  }
   if (isRealtime) {
     return noDataAtAll
-      ? "明细还在加载中，稍候再点一次；实时模式下只加载当前页，命中的请求可能在其他页"
+      ? "明细尚未加载完成，稍候再点一次；实时模式下仅加载当前页，命中的请求可能在其他页"
       : "当前页的明细里没有命中的请求，到下方「请求明细」翻页或切换状态筛选后再试";
   }
   return noDataAtAll
@@ -2087,6 +2099,16 @@ if (isRealtime) {
     if (data && Array.isArray(data.failure_samples)) {
       renderEvidence(data);
     }
+    // Tab 计数随 SSE 指标同步：聚合实时视图没有明细接口可拉取，
+    // 此前只在明细响应里写入 realtimeStats，导致聚合页标签始终显示 0
+    window.realtimeStats = window.realtimeStats || {};
+    window.realtimeStats.total_requests = data.total_requests || 0;
+    window.realtimeStats.success_count = data.success_requests || 0;
+    window.realtimeStats.failed_count = data.failed_requests || 0;
+    if (typeof data.skipped_requests !== 'undefined') {
+      window.realtimeStats.skipped_count = data.skipped_requests || 0;
+    }
+    updateTabCounts();
     document.getElementById(ELEMENT_IDS.TOTAL_REQUESTS).textContent = data.total_requests || 0;
     document.getElementById(ELEMENT_IDS.SUCCESS_REQUESTS).textContent =
       data.success_requests || 0;
@@ -2222,8 +2244,8 @@ if (isRealtime) {
 
   // 实时模式：从服务器加载分页数据
   window.loadRealtimePageData = function() {
-    // 聚合实时模式（Master /realtime）没有 slave_id，逐条明细只存在于节点侧
-    if (!slaveId) {
+    // 聚合实时视图（Master /realtime）不保存逐条明细，明细只存在于节点侧
+    if (isAggregateRealtime) {
       const tbody = document.getElementById("details-tbody");
       if (tbody) {
         tbody.innerHTML =
@@ -2415,7 +2437,7 @@ if (isRealtime) {
       // 只有总请求数变化且距上次拉取超过 2 秒才重载明细，避免每秒重建表格
       if (data.total_requests !== lastTotalRequests) {
         lastTotalRequests = data.total_requests;
-        if (slaveId && currentPage === 1 && now - lastDetailsAt >= 2000) {
+        if (!isAggregateRealtime && currentPage === 1 && now - lastDetailsAt >= 2000) {
           lastDetailsAt = now;
           loadDetails();
         }

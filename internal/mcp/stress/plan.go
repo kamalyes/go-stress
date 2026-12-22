@@ -41,7 +41,8 @@ func buildPlan(cfg *config.Config, overrides planOverrides) (map[string]any, err
 	}
 
 	requests := cfg.Requests
-	if overrides.Requests != nil {
+	requestsOverridden := overrides.Requests != nil
+	if requestsOverridden {
 		requests = *overrides.Requests
 	}
 
@@ -52,6 +53,17 @@ func buildPlan(cfg *config.Config, overrides planOverrides) (map[string]any, err
 			return nil, fmt.Errorf("duration 解析失败: %w", err)
 		}
 		duration = parsed
+	} else if cfg.Advanced != nil && len(cfg.Advanced.Stages) > 0 {
+		// 未显式给时长时，分阶段用例按各有效阶段之和估算，与执行器口径一致
+		// [EN] Without an explicit duration, estimate from valid staged durations like the executor.
+		if total := cfg.Advanced.StagesDuration(); total > 0 {
+			duration = total
+		}
+	}
+	// 显式请求数覆盖优先于时长，避免预览结果把请求数清零
+	// [EN] Explicit request-count override takes precedence over duration.
+	if requestsOverridden && requests > 0 {
+		duration = 0
 	}
 
 	qps := 0.0

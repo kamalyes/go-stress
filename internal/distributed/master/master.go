@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/kamalyes/go-logger"
@@ -75,6 +76,95 @@ type Master struct {
 	logger        logger.ILogger
 	running       *syncx.Bool // 使用 syncx.Bool
 	cancelFunc    context.CancelFunc
+	// completionMu 保护多节点任务的完成等待登记：先上报的 Slave 不能代表整个任务结束
+	// [EN] Guards multi-slave completion tracking so the first reporting slave cannot end the task alone.
+	completionMu sync.Mutex
+	completions  map[string]*taskCompletion
+}
+
+// taskCompletion 多节点任务的完成等待状态
+//
+// [EN] Completion barrier state for a multi-slave task.
+type taskCompletion struct {
+	pending   map[string]struct{} // 尚未上报结果的已派发 Slave | [EN] dispatched slaves not reported yet
+	succeeded map[string]struct{} // 已成功完成的 Slave | [EN] slaves that reported success
+	failed    bool                // 是否有 Slave 上报失败 | [EN] whether any slave reported failure
+}
+
+// expectTaskSlaves 登记任务需要等待完成上报的 Slave 列表
+//
+// 必须在派发之前登记：短任务可能在派发返回前就上报完成
+//
+// [EN] Registers the slaves a task must hear from before archiving; call before dispatch.
+func (m *Master) expectTaskSlaves(taskID string, slaveIDs []string) {
+	m.completionMu.Lock()
+	defer m.completionMu.Unlock()
+	if m.completions == nil {
+		m.completions = make(map[string]*taskCompletion)
+	}
+	state := &taskCompletion{
+		pending:   make(map[string]struct{}, len(slaveIDs)),
+		succeeded: make(map[string]struct{}, len(slaveIDs)),
+	}
+	for _, id := range slaveIDs {
+		state.pending[id] = struct{}{}
+	}
+	m.completions[taskID] = state
+}
+
+// resolveTaskSlave 记录 Slave 离开完成等待集合（完成上报 / 派发失败 / 节点故障）
+//
+// outcome：1 成功完成，-1 失败，0 未上报结果（派发失败或节点失联，按降级继续处理）。
+// 返回终态决策：0 继续等待，1 全部成功可完成，-1 任务应标记失败；
+// tracked 表示任务是否登记过等待（未登记时调用方走兼容路径）
+//
+// [EN] Marks a slave as resolved (success, failure, or dropped). Returns the terminal decision:
+// 0 keep waiting, 1 complete, -1 fail; tracked=false when the task was never registered.
+func (m *Master) resolveTaskSlave(taskID, slaveID string, outcome int) (decision int, tracked bool) {
+	m.completionMu.Lock()
+	defer m.completionMu.Unlock()
+	state, ok := m.completions[taskID]
+	if !ok {
+		return 0, false
+	}
+	delete(state.pending, slaveID)
+	switch {
+	case outcome < 0:
+		state.failed = true
+	case outcome > 0:
+		state.succeeded[slaveID] = struct{}{}
+	}
+	if state.failed {
+		delete(m.completions, taskID)
+		return -1, true
+	}
+	if len(state.pending) == 0 {
+		delete(m.completions, taskID)
+		if len(state.succeeded) > 0 {
+			return 1, true
+		}
+		return 0, true
+	}
+	return 0, true
+}
+
+// forgetTaskCompletion 清理任务的完成等待登记，避免停止/失败的任务残留状态
+func (m *Master) forgetTaskCompletion(taskID string) {
+	m.completionMu.Lock()
+	delete(m.completions, taskID)
+	m.completionMu.Unlock()
+}
+
+// finalizeTaskReport 延迟生成终态报告（RPC 与内部派发路径共用）
+func (m *Master) finalizeTaskReport(taskID string) {
+	if m.runRecorder == nil {
+		return
+	}
+	m.runRecorder.FinalizeAsync(taskID,
+		func(id string) (*pb.Task, bool) { return m.taskQueue.Get(id) },
+		func(id string) (*pb.AggregatedStats, bool) {
+			return m.collector.GetAggregator().GetAggregation(id)
+		})
 }
 
 // NewMaster 创建 Master 实例
@@ -289,6 +379,13 @@ func taskDurationSeconds(cfg *configpkg.Config) int {
 	}
 	if seconds := int(cfg.Duration.Seconds()); seconds > 0 {
 		return seconds
+	}
+	// 只配置 advanced.stages 时，总时长取各有效阶段之和，与执行器口径一致
+	// [EN] With only advanced.stages configured, total duration is the sum of valid stages.
+	if cfg.Advanced != nil {
+		if seconds := int(cfg.Advanced.StagesDuration().Seconds()); seconds > 0 {
+			return seconds
+		}
 	}
 	if cfg.Requests == 0 {
 		return 0
@@ -608,7 +705,21 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 		"task_id", task.Id,
 		"assigned_slaves", slaveIDs)
 
-	m.taskQueue.MoveToRunning(task.Id)
+	if err := m.taskQueue.MoveToRunning(task.Id); err != nil {
+		// 任务在派发前被停止或已不在 pending：不能再下发到 Slave，否则会留下无人追踪的运行任务
+		// [EN] The task was stopped or is no longer pending before dispatch; do not send it to slaves.
+		m.logger.ErrorKV("Failed to move task to running", "task_id", task.Id, "error", err)
+		return
+	}
+
+	// 登记完成等待集合：多节点任务必须等全部已派发 Slave 上报后再归档，
+	// 且要在派发前登记，短任务可能在派发返回前就上报完成
+	// [EN] Register the completion barrier before dispatch so every dispatched slave is awaited.
+	waitSlaves := make([]string, 0, len(subTasks))
+	for _, st := range subTasks {
+		waitSlaves = append(waitSlaves, st.SlaveId)
+	}
+	m.expectTaskSlaves(task.Id, waitSlaves)
 
 	// 使用 syncx.Parallel 并发分发子任务到各个 Slave
 	successCount := syncx.NewInt32(0)
@@ -616,7 +727,6 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 	syncx.NewParallelSliceExecutor[*pb.SubTask, bool](subTasks).
 		OnSuccess(func(idx int, st *pb.SubTask, result bool) {
 			successCount.Add(1)
-			m.slavePool.AddTask(st.SlaveId, st.TaskId)
 		}).
 		OnError(func(idx int, st *pb.SubTask, err error) {
 			m.logger.ErrorKV("Failed to dispatch subtask",
@@ -626,8 +736,25 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 				"error", err)
 		}).
 		Execute(func(idx int, st *pb.SubTask) (bool, error) {
-			err := m.dispatchSubTask(st)
-			return err == nil, err
+			// 先登记运行队列再派发：短任务可能在派发返回前就完成并上报完成，
+			// 若等派发成功后才 AddTask，完成清理会先执行，节点上留下永不释放的任务
+			// [EN] Register before dispatch: a fast task may report completion before dispatch returns,
+			// and registering afterwards would leave a stale running task on the slave.
+			if err := m.slavePool.AddTask(st.SlaveId, st.TaskId); err != nil {
+				m.resolveDispatchFailure(st.TaskId, st.SlaveId)
+				return false, fmt.Errorf("failed to register task on slave: %w", err)
+			}
+			if err := m.dispatchSubTask(st); err != nil {
+				if rmErr := m.slavePool.RemoveTask(st.SlaveId, st.TaskId); rmErr != nil {
+					m.logger.WarnKV("Failed to rollback task from slave",
+						"task_id", st.TaskId,
+						"slave_id", st.SlaveId,
+						"error", rmErr)
+				}
+				m.resolveDispatchFailure(st.TaskId, st.SlaveId)
+				return false, err
+			}
+			return true, nil
 		})
 
 	success := int(successCount.Load())
@@ -785,6 +912,24 @@ func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
 	return actualClient, nil
 }
 
+// resolveDispatchFailure 子任务派发失败时从完成等待集合移除该 Slave
+//
+// 其余 Slave 若已全部成功完成，需要在这里补上归档，否则任务会一直停在 Running
+// [EN] Drops a slave whose dispatch failed; if that was the last awaited slave and others already
+// succeeded, completes the task here so it does not stay Running forever.
+func (m *Master) resolveDispatchFailure(taskID, slaveID string) {
+	decision, tracked := m.resolveTaskSlave(taskID, slaveID, 0)
+	if !tracked || decision != 1 {
+		return
+	}
+	if err := m.taskQueue.MoveToComplete(taskID); err != nil {
+		m.logger.WarnKV("Failed to complete task after dispatch failure",
+			"task_id", taskID, "slave_id", slaveID, "error", err)
+		return
+	}
+	m.finalizeTaskReport(taskID)
+}
+
 // StopTask 停止任务 - 使用 syncx.Parallel
 func (m *Master) StopTask(taskID string) error {
 	task, exists := m.taskQueue.Get(taskID)
@@ -823,6 +968,8 @@ func (m *Master) StopTask(taskID string) error {
 	if err := m.taskQueue.Cancel(taskID); err != nil {
 		return fmt.Errorf("failed to cancel task %s: %w", taskID, err)
 	}
+	// 任务已停止，清理完成等待登记；被停止的 Slave 不会再上报完成
+	m.forgetTaskCompletion(taskID)
 
 	// 停止的任务同样要留下报告：已产生的数据是排查「为什么停」的唯一证据
 	if latest, ok := m.taskQueue.Get(taskID); ok && latest != nil && m.runRecorder != nil {

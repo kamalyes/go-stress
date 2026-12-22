@@ -426,10 +426,13 @@ func (sp *SlavePool) RemoveTask(slaveID string, taskID string) error {
 			}
 		}
 
-		// 更新状态
+		// 更新状态：与 AddTask 同一套判定，剩余任务仍满额时保持 OVERLOADED
+		// [EN] Mirrors AddTask: remaining tasks at capacity stay OVERLOADED.
 		if len(slave.RunningTasks) == 0 {
 			slave.State = proto.AgentState_AGENT_STATE_IDLE
-		} else if slave.MaxConcurrency > 0 && len(slave.RunningTasks) < int(slave.MaxConcurrency) {
+		} else if slave.MaxConcurrency > 0 && len(slave.RunningTasks) >= int(slave.MaxConcurrency) {
+			slave.State = proto.AgentState_AGENT_STATE_OVERLOADED
+		} else {
 			slave.State = proto.AgentState_AGENT_STATE_BUSY
 		}
 		return slave

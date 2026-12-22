@@ -7,9 +7,9 @@
 
 | 场景 | 目录 | 入口 | 主要产物 |
 | --- | --- | --- | --- |
-| 单机 / CI | `<report-prefix>/<unix秒>/`，默认 `stress-report/<unix秒>/` | `index.html` 加载 `report.json` | `report.json`、`report.css`、`report.js`、`report_actions.js`、`report.md`、`report.docx`、`junit.xml`（配置 thresholds 时） |
-| 分布式 | `<ARTIFACT_DIR>/<run_id>/`，默认 `runs/<run_id>/` | `/runs/<run_id>/index.html` 加载 `report.json` | `report.json`、`manifest.json`、`report.md`、`report.docx`、`junit.xml`、`report.css`、`report.js`、`report_actions.js` |
-| 交付级导出 | 分布式 run 目录 | `GET /api/v1/report/export`（Markdown / docx / both） | 按格式返回内容，或写入 `report.md`、`report.docx` 并返回下载地址 |
+| 单机 / CI | `<report-prefix>/<unix秒>/`，默认 `stress-report/<unix秒>/` | `index.html` 加载 `report.json` | `report.json`、`report.css`、`report.js`、`report_actions.js`、`report.md`、`report.docx`、`report.pdf`、`junit.xml`（配置 thresholds 时） |
+| 分布式 | `<ARTIFACT_DIR>/<run_id>/`，默认 `runs/<run_id>/` | `/runs/<run_id>/index.html` 加载 `report.json` | `report.json`、`manifest.json`、`report.md`、`report.docx`、`report.pdf`、`junit.xml`、`report.css`、`report.js`、`report_actions.js` |
+| 交付级导出 | 分布式 run 目录 | `GET /api/v1/report/export`（Markdown / docx / pdf / both） | 按格式返回内容，或写入 `report.md`、`report.docx`、`report.pdf` 并返回下载地址 |
 
 - 单机明细存储也在 `<report-prefix>/<时间戳>/` 下：`details.db`（sqlite）或 `badger/`（badger），时间戳目录按开始压测时刻创建，可能与报告目录不同
 - 单机与分布式的入口 JSON 统一为 `report.json`，页面由 `report.js` 加载；需由静态服务或同目录打开，单独拷贝 `index.html` 会因缺少 JSON/JS 空白
@@ -109,7 +109,7 @@ echo $?   # 0 通过；99 未达标；1 执行失败
 | `GET /api/v1/tasks/{task_id}/report` | 摘要与产物地址：`report_url`、`generated_at`、`summary`、`artifacts{html,json,junit,manifest}` |
 | `GET /api/v1/runs` / `GET /api/v1/runs/{run_id}` | 运行历史与单轮详情 |
 | `GET /runs/<run_id>/<file>` | 匿名访问静态产物与报告页 |
-| `GET /api/v1/report/export` | 导出 Markdown / docx 交付级报告 |
+| `GET /api/v1/report/export` | 导出 Markdown / docx / pdf 交付级报告 |
 | `GET\|POST /api/v1/report-compare` | 多轮对比 |
 
 - 产物始终落 `GO_STRESS_ARTIFACT_DIR/<run_id>/`；Run 记录配置 `GO_STRESS_DATABASE_URL` 时落 PostgreSQL，否则仅 Master 内存
@@ -169,7 +169,7 @@ Master 分布式指标（HTTP 8080 `/metrics`）：
 
 | 模式 | 参数 | 落盘位置 | 要点 |
 | --- | --- | --- | --- |
-| memory | `-storage memory`（默认） | 不落盘 | 明细默认保留最近 10 万条（`GO_STRESS_MAX_DETAILS` 可调），超限裁剪旧数据，进程退出即失 |
+| memory | `-storage memory`（默认） | 不落盘 | 明细默认保留最近 2 万条（`GO_STRESS_MAX_DETAILS` 可调），超限裁剪旧数据，进程退出即失 |
 | sqlite | `-storage sqlite` | `<report-prefix>/<时间戳>/details.db` | 需要 CGO；`CGO_ENABLED=0` 时使用桩实现并提示改用 badger |
 | badger | `-storage badger` | `<report-prefix>/<时间戳>/badger/` | 纯 Go LSM-Tree，适合海量明细与静态构建 |
 

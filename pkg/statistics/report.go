@@ -120,7 +120,45 @@ type Report struct {
 	Protocol    string `json:"protocol,omitempty"`    // 协议类型: http/grpc/websocket/kafka/redis
 	Concurrency uint64 `json:"concurrency,omitempty"` // 并发数
 	TotalReqs   uint64 `json:"total_reqs,omitempty"`  // 计划请求数
-	logger      logger.ILogger
+
+	// Execution 执行拓扑与运行配置快照：交付报告据此说明 Master / Worker 配置
+	// [EN] Execution topology and runtime configuration snapshot for deliverable reports
+	Execution *ExecutionInfo `json:"execution,omitempty"`
+
+	logger logger.ILogger
+}
+
+// ExecutionInfo 压测执行环境、Master 配置与 Worker 拓扑快照
+//
+// [EN] Snapshot of the execution environment, Master configuration and worker topology.
+type ExecutionInfo struct {
+	Mode          string `json:"mode,omitempty"`           // standalone / master
+	BinaryVersion string `json:"binary_version,omitempty"` // 当前二进制版本
+
+	// Master 配置（分布式模式）
+	MasterVersion     string        `json:"master_version,omitempty"`
+	MasterHTTPPort    int           `json:"master_http_port,omitempty"`
+	MasterGRPCPort    int           `json:"master_grpc_port,omitempty"`
+	WorkersPerSlave   int           `json:"workers_per_slave,omitempty"`
+	MinSlaveCount     int           `json:"min_slave_count,omitempty"`
+	WorkerID          int           `json:"worker_id,omitempty"`
+	HeartbeatInterval time.Duration `json:"heartbeat_interval,omitempty"`
+	HeartbeatTimeout  time.Duration `json:"heartbeat_timeout,omitempty"`
+	MaxFailures       int           `json:"max_failures,omitempty"`
+
+	// Worker 拓扑
+	WorkerCount    uint64   `json:"worker_count,omitempty"`     // 总 Worker 数（并发）
+	NodeCount      int      `json:"node_count,omitempty"`       // 参与节点数
+	WorkersPerNode uint64   `json:"workers_per_node,omitempty"` // 均分到每节点的 Worker 数
+	Nodes          []string `json:"nodes,omitempty"`            // 节点标识列表
+
+	// 目标与运行参数
+	Target      string        `json:"target,omitempty"`
+	APICount    int           `json:"api_count,omitempty"`
+	RampUp      time.Duration `json:"ramp_up,omitempty"`
+	Timeout     time.Duration `json:"timeout,omitempty"`
+	StartedAt   time.Time     `json:"started_at,omitempty"`
+	CompletedAt time.Time     `json:"completed_at,omitempty"`
 }
 
 // Print 打印报告（使用单个多列表格）
@@ -344,4 +382,71 @@ func (r *Report) MarshalJSON() ([]byte, error) {
 		P99Latency:  DurationMillis(r.P99Latency),
 		TotalTimeMs: DurationMillis(r.TotalTime),
 	})
+}
+
+// UnmarshalJSON 自定义JSON反序列化，兼容毫秒浮点与旧的纳秒整数格式
+//
+// MarshalJSON 把耗时字段写成毫秒（前端图表直接使用），默认反序列化会按
+// time.Duration（纳秒整数）解析导致小数报错；这里统一转回 time.Duration
+//
+// [EN] Unmarshals latency fields written in milliseconds by MarshalJSON, while
+// staying compatible with legacy nanosecond integer values.
+func (r *Report) UnmarshalJSON(data []byte) error {
+	type Alias Report
+	aux := struct {
+		*Alias
+		AvgLatency  json.RawMessage `json:"avg_latency"`
+		MinLatency  json.RawMessage `json:"min_latency"`
+		MaxLatency  json.RawMessage `json:"max_latency"`
+		P50Latency  json.RawMessage `json:"p50_latency"`
+		P90Latency  json.RawMessage `json:"p90_latency"`
+		P95Latency  json.RawMessage `json:"p95_latency"`
+		P99Latency  json.RawMessage `json:"p99_latency"`
+		TotalTimeMs json.RawMessage `json:"total_time_ms"`
+	}{
+		Alias: (*Alias)(r),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	assignLatency := func(raw json.RawMessage, target *time.Duration) {
+		if value, ok := parseLatencyJSON(raw); ok {
+			*target = value
+		}
+	}
+	assignLatency(aux.AvgLatency, &r.AvgLatency)
+	assignLatency(aux.MinLatency, &r.MinLatency)
+	assignLatency(aux.MaxLatency, &r.MaxLatency)
+	assignLatency(aux.P50Latency, &r.P50Latency)
+	assignLatency(aux.P90Latency, &r.P90Latency)
+	assignLatency(aux.P95Latency, &r.P95Latency)
+	assignLatency(aux.P99Latency, &r.P99Latency)
+	// total_time 本身按纳秒整数输出；若只有 total_time_ms 则回填
+	if r.TotalTime == 0 {
+		assignLatency(aux.TotalTimeMs, &r.TotalTime)
+	}
+	return nil
+}
+
+// parseLatencyJSON 解析耗时字段：带小数按毫秒，大整数按旧版纳秒兼容
+func parseLatencyJSON(raw json.RawMessage) (time.Duration, bool) {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || text == "null" {
+		return 0, false
+	}
+	var number float64
+	if err := json.Unmarshal(raw, &number); err != nil {
+		var durationText string
+		if json.Unmarshal(raw, &durationText) == nil {
+			if parsed, parseErr := time.ParseDuration(durationText); parseErr == nil {
+				return parsed, true
+			}
+		}
+		return 0, false
+	}
+	// 整数字面量且绝对值很大时视为旧版纳秒值（50ms = 50,000,000ns）
+	if !strings.ContainsAny(text, ".eE") && (number >= 1e6 || number <= -1e6) {
+		return time.Duration(number), true
+	}
+	return time.Duration(number * float64(time.Millisecond)), true
 }

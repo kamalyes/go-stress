@@ -197,11 +197,19 @@ func TestProtoGatewayReportExportAndCompare(t *testing.T) {
 	assert.NotEmpty(t, rec.Body.Bytes())
 
 	rec = doJSON(console, http.MethodGet,
+		"/api/v1/report/export?run_id=run-1&format=REPORT_EXPORT_FORMAT_PDF&lang=REPORT_LANGUAGE_ZH_CN", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/pdf")
+	assert.Contains(t, rec.Header().Get("Content-Disposition"), "report-run-1.pdf")
+	assert.True(t, strings.HasPrefix(rec.Body.String(), "%PDF-1.4"))
+
+	rec = doJSON(console, http.MethodGet,
 		"/api/v1/report/export?run_id=run-1&format=REPORT_EXPORT_FORMAT_BOTH", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 	assert.Contains(t, rec.Body.String(), "/runs/run-1/report.md")
 	assert.Contains(t, rec.Body.String(), "/runs/run-1/report.docx")
+	assert.Contains(t, rec.Body.String(), "/runs/run-1/report.pdf")
 
 	rec = doJSON(console, http.MethodPost, "/api/v1/report-compare",
 		`{"runs":[{"run_id":"run-1","label":"基线"},{"run_id":"run-2","label":"候选"}]}`)

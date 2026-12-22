@@ -65,8 +65,8 @@ type apiMeta struct {
 type apiAgg struct {
 	// meta 首次请求的方法与地址，以 CAS 只写一次，热路径上后续请求零成本
 	meta       atomic.Pointer[apiMeta]
-	statusCode *syncx.Map[int, uint64]
-	errors     *syncx.Map[string, uint64]
+	statusCode *counterMap[int]
+	errors     *counterMap[string]
 
 	requests   atomic.Uint64
 	success    atomic.Uint64
@@ -97,8 +97,8 @@ func (a *apiAggregator) record(name string, result *RequestResult) {
 	if !ok {
 		newAgg := &apiAgg{
 			latency:    NewLatencyHistogram(),
-			statusCode: syncx.NewMap[int, uint64](),
-			errors:     syncx.NewMap[string, uint64](),
+			statusCode: newCounterMap[int](),
+			errors:     newCounterMap[string](),
 		}
 		newAgg.minNanos.Store(math.MaxInt64)
 		agg, _ = a.apis.LoadOrStore(name, newAgg)
@@ -109,12 +109,12 @@ func (a *apiAggregator) record(name string, result *RequestResult) {
 		agg.meta.CompareAndSwap(nil, &apiMeta{method: result.Method, url: result.URL})
 	}
 	if result.StatusCode > 0 {
-		incrementCounter(agg.statusCode, result.StatusCode)
+		agg.statusCode.Inc(result.StatusCode)
 	}
 	if result.ErrorMsg != "" {
-		incrementCounter(agg.errors, result.ErrorMsg)
+		agg.errors.Inc(result.ErrorMsg)
 	} else if result.Error != nil {
-		incrementCounter(agg.errors, result.Error.Error())
+		agg.errors.Inc(result.Error.Error())
 	}
 
 	agg.requests.Add(1)

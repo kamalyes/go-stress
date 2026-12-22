@@ -100,6 +100,9 @@ func (s *MasterServiceServer) Heartbeat(ctx context.Context, req *pb.HeartbeatRe
 		s.recordHeartbeatStatus(ctx, req)
 
 		state := req.Status.State
+		if slave, ok := s.master.slavePool.Get(req.SlaveId); ok {
+			state = reconcileHeartbeatState(slave, state)
+		}
 		s.master.slavePool.UpdateState(req.SlaveId, state)
 	}
 
@@ -107,6 +110,32 @@ func (s *MasterServiceServer) Heartbeat(ctx context.Context, req *pb.HeartbeatRe
 		Ok:      true,
 		Message: "OK",
 	}, nil
+}
+
+// reconcileHeartbeatState 用 Master 侧任务队列校准心跳上报的节点状态
+//
+// 心跳与任务完成/派发存在并发：任务已完成但旧心跳仍带 RUNNING 时不能把节点改回忙碌；
+// 任务刚派发但旧心跳仍带 IDLE 时也不能把节点提前放回空闲池
+//
+// [EN] Reconciles heartbeat-reported state with the master's task list: stale RUNNING after a
+// task finished stays IDLE, and stale IDLE after dispatch keeps the slave busy.
+func reconcileHeartbeatState(slave *pb.SlaveInfo, reported pb.AgentState) pb.AgentState {
+	if slave == nil {
+		return reported
+	}
+	if len(slave.RunningTasks) == 0 {
+		switch reported {
+		case pb.AgentState_AGENT_STATE_RUNNING,
+			pb.AgentState_AGENT_STATE_BUSY,
+			pb.AgentState_AGENT_STATE_OVERLOADED:
+			return pb.AgentState_AGENT_STATE_IDLE
+		}
+		return reported
+	}
+	if reported == pb.AgentState_AGENT_STATE_IDLE {
+		return slave.State
+	}
+	return reported
 }
 
 // recordHeartbeatStatus 把心跳里的资源数据落到节点快照上
@@ -203,6 +232,32 @@ func (s *MasterServiceServer) ReportTaskCompletion(ctx context.Context, req *pb.
 		"slave_id", req.SlaveId,
 		"success", req.Success)
 
+	// 任务完成后立即从节点运行队列移除并恢复空闲状态，
+	// 否则下一次调度在心跳上报（默认 5s）之前会读到 RUNNING，导致串行计划下一阶段匹配不到节点
+	// [EN] Remove the finished task and restore the slave to idle immediately; otherwise scheduling
+	// before the next heartbeat (5s by default) still sees RUNNING and misses the slave.
+	if err := s.master.slavePool.RemoveTask(req.SlaveId, req.TaskId); err != nil {
+		s.logger.WarnContextKV(ctx, "Failed to clear completed task from slave",
+			"slave_id", req.SlaveId,
+			"task_id", req.TaskId,
+			"error", err)
+	}
+
+	// 多节点任务要等全部已派发 Slave 上报后再归档：先上报的 Slave 不能代表整个任务结束，
+	// 否则任务会被提前标记完成，后续 Slave 的失败也会被当成「孤儿完成」吞掉
+	// [EN] Multi-slave tasks archive only after every dispatched slave reports; otherwise the
+	// task completes early and later slave failures are swallowed as orphan completions.
+	outcome := 1
+	if !req.Success {
+		outcome = -1
+	}
+	if decision, tracked := s.master.resolveTaskSlave(req.TaskId, req.SlaveId, outcome); tracked && decision == 0 {
+		return &pb.ReportTaskCompletionResponse{
+			Acknowledged: true,
+			Message:      "Task completion recorded, waiting for other slaves",
+		}, nil
+	}
+
 	// 只有第一次完成通知才触发报告生成：MoveToComplete 是每个 Slave 都会调，
 	// 重复触发会反复重写同一份产物
 	first := isFirstCompletion(s.master, req.TaskId)
@@ -226,6 +281,7 @@ func (s *MasterServiceServer) ReportTaskCompletion(ctx context.Context, req *pb.
 		// 主备切换后的孤儿任务：新主内存态没有它，但统计已经聚合器归档，
 		// 宽容确认，避免 Slave 反复收到失败回执
 		if errors.Is(moveErr, ErrTaskNotFoundInRunning) {
+			s.master.forgetTaskCompletion(req.TaskId)
 			s.logger.WarnContextKV(ctx, "Task unknown to this master (likely after failover), acknowledged",
 				"task_id", req.TaskId)
 			return &pb.ReportTaskCompletionResponse{
@@ -324,14 +380,7 @@ func isFirstCompletion(m *Master, taskID string) bool {
 
 // finalizeTask 延迟生成终态报告
 func (s *MasterServiceServer) finalizeTask(taskID string) {
-	if s.master.runRecorder == nil {
-		return
-	}
-	s.master.runRecorder.FinalizeAsync(taskID,
-		func(id string) (*pb.Task, bool) { return s.master.taskQueue.Get(id) },
-		func(id string) (*pb.AggregatedStats, bool) {
-			return s.master.collector.GetAggregator().GetAggregation(id)
-		})
+	s.master.finalizeTaskReport(taskID)
 }
 
 // convertStatusCodes 转换状态码

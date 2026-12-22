@@ -38,7 +38,7 @@ stress-report/<时间戳>/
 ├── index.html
 ├── report.json        # 指标与明细，HTML 同目录加载
 ├── report.css / report.js / report_actions.js
-├── report.md / report.docx   # 交付级报告（生成失败不阻断）
+├── report.md / report.docx / report.pdf   # 交付级报告（生成失败不阻断）
 ├── junit.xml          # 配置 thresholds 时
 ├── details.db         # -storage sqlite
 └── badger/            # -storage badger
@@ -54,7 +54,7 @@ go-stress -config smoke.yaml -storage badger -report-prefix perf/20260501
 
 | 模式 | 实现要点 |
 |---|---|
-| Memory | 分类切片尾部追加，均摊 O(1)；查询「最新在前」由读侧倒着分页；每个分类切片默认上限 10 万条（`GO_STRESS_MAX_DETAILS` 可调，0 表示不限），超限丢弃最旧的一半；进程退出即丢 |
+| Memory | 分类切片尾部追加，均摊 O(1)；查询「最新在前」由读侧倒着分页；每个分类切片默认上限 2 万条（`GO_STRESS_MAX_DETAILS` 可调，0 表示不限），超限丢弃最旧的一半；进程退出即丢 |
 | SQLite | WAL 模式；异步通道缓冲 10000 条，每 100 条或 1 秒批量提交；`CGO_ENABLED=0` 构建下是桩实现，选择 `sqlite` 会在启动阶段明确报错并提示改用 badger 或 CGO 构建 |
 | BadgerDB | LSM-Tree，纯 Go，无 cgo；异步通道缓冲 10000 条，每批 500 条或每秒刷新，队列打满时退化为同步写；按键前缀扫描，不支持 SQL |
 

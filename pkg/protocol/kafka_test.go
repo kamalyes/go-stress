@@ -195,6 +195,50 @@ func TestKafkaSendMissingTopic(t *testing.T) {
 	assert.Contains(t, err.Error(), "topic 不能为空")
 }
 
+// TestKafkaEnvExpansion broker / SASL 凭据支持 ${ENV} 占位，缺失环境变量时明确报错
+func TestKafkaEnvExpansion(t *testing.T) {
+	t.Setenv("TEST_KAFKA_BROKER", "10.0.0.1:9092")
+	t.Setenv("TEST_KAFKA_USER", "u1")
+	t.Setenv("TEST_KAFKA_PASS", "p1")
+
+	brokers, err := expandKafkaBrokers([]string{"${TEST_KAFKA_BROKER}"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"10.0.0.1:9092"}, brokers)
+
+	brokers, err = expandKafkaBrokers([]string{"10.0.0.1:9092, 10.0.0.2:9092"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"10.0.0.1:9092", "10.0.0.2:9092"}, brokers)
+
+	_, err = expandKafkaBrokers([]string{"${TEST_KAFKA_MISSING_BROKER}"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "kafka.brokers")
+
+	assert.Equal(t, "43.106.106.251:19092", kafkaDialTarget(
+		"kafka-0.kafka.component.svc.cluster.local:9092",
+		map[string]string{"kafka-0.kafka.component.svc.cluster.local": "43.106.106.251:19092"},
+	))
+	assert.Equal(t, "10.0.0.1:9092", kafkaDialTarget("10.0.0.1:9092", nil))
+
+	mechanism, err := kafkaSASLMechanism(&config.KafkaConfig{
+		SASLMechanism: config.KafkaSASLPlain,
+		Username:      "${TEST_KAFKA_USER}",
+		Password:      "${TEST_KAFKA_PASS}",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, mechanism)
+	_, payload, err := mechanism.Authenticate(context.Background(), "")
+	require.NoError(t, err)
+	assert.Equal(t, "\x00u1\x00p1", string(payload))
+
+	_, err = kafkaSASLMechanism(&config.KafkaConfig{
+		SASLMechanism: config.KafkaSASLPlain,
+		Username:      "${TEST_KAFKA_MISSING_USER}",
+		Password:      "p1",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "kafka.username")
+}
+
 // TestKafkaClientOptions 各配置项能正确构造 franz-go 选项，不连接 broker
 func TestKafkaClientOptions(t *testing.T) {
 	cfg := newTestKafkaConfig(func(kc *config.KafkaConfig) {

@@ -9,7 +9,7 @@
 import { Select } from '@/components/select'
 import { useMemo } from 'react'
 import clsx from 'clsx'
-import { IconCopy, IconEye, IconEyeOff, IconInfoCircle, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconCopy, IconEye, IconEyeOff, IconInfoCircle, IconTrash } from '@tabler/icons-react'
 import { Field } from '@/components/ui'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import type {
@@ -314,6 +314,15 @@ function NodeInspector({
         return (
           <>
             <EditorSection title="gRPC 调用">
+              <Field label="目标地址" hint="host:port 或 grpc://host:port；留空沿用全局 Host">
+                <TemplateInput
+                  value={request.url ?? ''}
+                  onChange={next => patchRequest({ url: next })}
+                  placeholder="127.0.0.1:50051"
+                  variables={variables}
+                  mono
+                />
+              </Field>
               <div className="grid grid-cols-2 gap-2">
                 <Field label="服务名">
                   <TemplateInput
@@ -477,7 +486,10 @@ function NodeInspector({
           patchWs({ request: { ...request, ...part } })
         return (
           <>
-            <EditorSection title="WebSocket 会话">
+            <EditorSection
+              title="WebSocket 会话"
+              hint="每条请求复用连接发送一帧文本消息并读取一帧响应；握手与读超时取节点超时或全局超时"
+            >
               <Field label="连接地址">
                 <TemplateInput
                   value={request.url ?? ''}
@@ -494,61 +506,24 @@ function NodeInspector({
                   emptyHint="无请求头"
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Ping 间隔">
-                  <input
-                    className="input h-8 font-mono text-[11px]"
-                    value={ws.ping_interval ?? ''}
-                    placeholder="例如 15s"
-                    onChange={event => patchWs({ ping_interval: event.target.value })}
-                  />
-                </Field>
-                <Field label="Ping 超时">
-                  <input
-                    className="input h-8 font-mono text-[11px]"
-                    value={ws.ping_timeout ?? ''}
-                    placeholder="例如 5s"
-                    onChange={event => patchWs({ ping_timeout: event.target.value })}
-                  />
-                </Field>
-              </div>
+              <Field label="发送消息（文本帧）">
+                <TemplateTextarea
+                  value={request.body ?? ''}
+                  onChange={next => patchRequest({ body: next })}
+                  placeholder='{"action":"subscribe","channel":"orders"}'
+                  variables={variables}
+                  rows={3}
+                  mono
+                />
+              </Field>
             </EditorSection>
-            <EditorSection title="依次发送的消息" hint="建立连接后按顺序发送，支持 {{.变量}}">
-              <div className="flex flex-col gap-1.5">
-                {(ws.messages ?? []).map((message, index) => (
-                  <div key={index} className="flex items-start gap-1.5">
-                    <TemplateTextarea
-                      value={message}
-                      onChange={next =>
-                        patchWs({
-                          messages: (ws.messages ?? []).map((item, i) => (i === index ? next : item)),
-                        })
-                      }
-                      placeholder='{"action":"subscribe","channel":"orders"}'
-                      variables={variables}
-                      rows={2}
-                      mono
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-xs btn-ghost"
-                      title="移除消息"
-                      onClick={() =>
-                        patchWs({ messages: (ws.messages ?? []).filter((_, i) => i !== index) })
-                      }
-                    >
-                      <IconTrash size={12} stroke={1.8} />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="btn btn-xs w-fit"
-                  onClick={() => patchWs({ messages: [...(ws.messages ?? []), ''] })}
-                >
-                  <IconPlus size={12} stroke={1.8} /> 添加消息
-                </button>
-              </div>
+            <EditorSection title="断言与提取器">
+              <ExtractorsEditor
+                extractors={request.extractors}
+                onChange={extractors => patchRequest({ extractors })}
+                variables={variables}
+              />
+              <VerifyEditor rules={request.verify} onChange={verify => patchRequest({ verify })} />
             </EditorSection>
           </>
         )

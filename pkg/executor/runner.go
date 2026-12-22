@@ -334,6 +334,7 @@ func applyOverrides(cfg *config.Config, opts RunOptions) {
 	}
 	if opts.Requests > 0 {
 		cfg.Requests = opts.Requests
+		cfg.Duration = 0
 	}
 	if opts.Timeout > 0 {
 		cfg.Timeout = opts.Timeout
@@ -350,21 +351,42 @@ func applyOverrides(cfg *config.Config, opts RunOptions) {
 		}
 		cfg.Advanced.RealtimePort = opts.RealtimePort
 	}
+	// 分布式 Slave 只向 Master 上报统计，不需要本地实时报告服务：
+	// 无桌面环境打开浏览器必然失败，多实例还会争抢同一端口
+	// [EN] Distributed slaves only report stats to master; a local realtime server is unnecessary
+	// and would fail to open a browser or fight over the port.
+	if opts.IsDistributed {
+		if cfg.Advanced == nil {
+			cfg.Advanced = &config.AdvancedConfig{}
+		}
+		cfg.Advanced.DisableRealtime = true
+	}
 }
 
 // applyStages 把分阶段负载折算成总时长
 //
 // 阶段模式与「请求数」互斥：每阶段按时间推进，跑完总时长即结束
-// 命令行显式给出的 -duration 优先，用于先用短时长验证脚本，不必改配置
+// 命令行显式给出的 -duration 优先，用于先用短时长验证脚本，不必改配置；
+// 命令行显式给出的 -n 同理优先于阶段曲线，此时不再用 stages 折算时长
+//
+// [EN] Converts staged load into total duration. Explicit -duration or -n on the command line
+// takes precedence over the case's stage curve.
 func applyStages(cfg *config.Config, opts RunOptions) {
 	if cfg == nil || cfg.Advanced == nil || len(cfg.Advanced.Stages) == 0 {
 		return
 	}
-	cfg.Requests = 0
 	if opts.Duration > 0 {
+		cfg.Requests = 0
 		cfg.Duration = opts.Duration
 		return
 	}
+	if opts.Requests > 0 {
+		// 请求数模式：清空时间曲线，保留 applyOverrides 写入的 Requests 与 Duration=0
+		// [EN] Request-count mode drops the time-based curve and keeps Requests from applyOverrides.
+		cfg.Advanced.Stages = nil
+		return
+	}
+	cfg.Requests = 0
 	if total := cfg.Advanced.StagesDuration(); total > 0 {
 		cfg.Duration = total
 	}

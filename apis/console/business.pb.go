@@ -2164,6 +2164,7 @@ const (
 	ReportExportFormat_REPORT_EXPORT_FORMAT_MD          ReportExportFormat = 1 // Markdown | [EN] Markdown
 	ReportExportFormat_REPORT_EXPORT_FORMAT_DOCX        ReportExportFormat = 2 // docx | [EN] docx
 	ReportExportFormat_REPORT_EXPORT_FORMAT_BOTH        ReportExportFormat = 3 // 同时导出并返回下载地址 | [EN] export both and return URLs
+	ReportExportFormat_REPORT_EXPORT_FORMAT_PDF         ReportExportFormat = 4 // PDF | [EN] PDF
 )
 
 // Enum value maps for ReportExportFormat.
@@ -2173,12 +2174,14 @@ var (
 		1: "REPORT_EXPORT_FORMAT_MD",
 		2: "REPORT_EXPORT_FORMAT_DOCX",
 		3: "REPORT_EXPORT_FORMAT_BOTH",
+		4: "REPORT_EXPORT_FORMAT_PDF",
 	}
 	ReportExportFormat_value = map[string]int32{
 		"REPORT_EXPORT_FORMAT_UNSPECIFIED": 0,
 		"REPORT_EXPORT_FORMAT_MD":          1,
 		"REPORT_EXPORT_FORMAT_DOCX":        2,
 		"REPORT_EXPORT_FORMAT_BOTH":        3,
+		"REPORT_EXPORT_FORMAT_PDF":         4,
 	}
 )
 
@@ -30439,12 +30442,13 @@ const file_business_proto_rawDesc = "" +
 	"\x13PlanTrendPointState\x12&\n" +
 	"\"PLAN_TREND_POINT_STATE_UNSPECIFIED\x10\x00\x12$\n" +
 	" PLAN_TREND_POINT_STATE_COMPLETED\x10\x01\x12!\n" +
-	"\x1dPLAN_TREND_POINT_STATE_FAILED\x10\x02*\x95\x01\n" +
+	"\x1dPLAN_TREND_POINT_STATE_FAILED\x10\x02*\xb3\x01\n" +
 	"\x12ReportExportFormat\x12$\n" +
 	" REPORT_EXPORT_FORMAT_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17REPORT_EXPORT_FORMAT_MD\x10\x01\x12\x1d\n" +
 	"\x19REPORT_EXPORT_FORMAT_DOCX\x10\x02\x12\x1d\n" +
-	"\x19REPORT_EXPORT_FORMAT_BOTH\x10\x03*\x7f\n" +
+	"\x19REPORT_EXPORT_FORMAT_BOTH\x10\x03\x12\x1c\n" +
+	"\x18REPORT_EXPORT_FORMAT_PDF\x10\x04*\x7f\n" +
 	"\x0eReportLanguage\x12\x1f\n" +
 	"\x1bREPORT_LANGUAGE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15REPORT_LANGUAGE_ZH_CN\x10\x01\x12\x19\n" +

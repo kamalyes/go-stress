@@ -224,6 +224,13 @@ export function RunsPage() {
                           >
                             DOCX
                           </a>
+                          <a
+                            className="btn btn-xs btn-ghost"
+                            href={`/api/v1/report/export?run_id=${encodeURIComponent(run.task_id)}&format=REPORT_EXPORT_FORMAT_PDF&lang=${exportLang}`}
+                            title={t('run.exportPdfTitle')}
+                          >
+                            PDF
+                          </a>
                         </div>
                       ) : (
                         <span className="cell-muted">—</span>

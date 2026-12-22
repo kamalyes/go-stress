@@ -58,12 +58,13 @@ const (
 // 协议定位：把每条请求渲染后的 body 作为消息值、key 作为分区键发送到 topic，
 // 与 HTTP/gRPC 共用并发、阶段限流、CSV 参数化、断言与报告能力。
 type KafkaConfig struct {
-	Brokers       []string   `json:"brokers" yaml:"brokers"`                                   // broker 列表，如 ["kafka-1:9092"]
-	ClientID      string     `json:"client_id,omitempty" yaml:"client_id,omitempty"`           // 客户端标识
-	TLS           *TLSConfig `json:"tls,omitempty" yaml:"tls,omitempty"`                       // TLS 连接配置
-	SASLMechanism string     `json:"sasl_mechanism,omitempty" yaml:"sasl_mechanism,omitempty"` // plain | scram-sha-256 | scram-sha-512
-	Username      string     `json:"username,omitempty" yaml:"username,omitempty"`             // SASL 用户名
-	Password      string     `json:"password,omitempty" yaml:"password,omitempty"`             // SASL 密码
+	Brokers       []string          `json:"brokers" yaml:"brokers"`                                   // broker 列表，如 ["kafka-1:9092"]，支持 ${ENV} 与逗号分隔
+	DialHosts     map[string]string `json:"dial_hosts,omitempty" yaml:"dial_hosts,omitempty"`         // advertised 地址 → 实际 dial 地址，用于 port-forward/隧道访问集群内 Kafka
+	ClientID      string            `json:"client_id,omitempty" yaml:"client_id,omitempty"`           // 客户端标识
+	TLS           *TLSConfig        `json:"tls,omitempty" yaml:"tls,omitempty"`                       // TLS 连接配置
+	SASLMechanism string            `json:"sasl_mechanism,omitempty" yaml:"sasl_mechanism,omitempty"` // plain | scram-sha-256 | scram-sha-512
+	Username      string            `json:"username,omitempty" yaml:"username,omitempty"`             // SASL 用户名
+	Password      string            `json:"password,omitempty" yaml:"password,omitempty"`             // SASL 密码
 
 	// Topic 默认目标 topic（单接口模式可只写这里，apis[].topic 优先）
 	Topic string `json:"topic,omitempty" yaml:"topic,omitempty"`

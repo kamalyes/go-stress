@@ -13,10 +13,12 @@ import {
   IconChecklist,
   IconClock,
   IconCode,
+  IconDatabase,
   IconGitBranch,
   IconLayoutColumns,
   IconPlugConnected,
   IconRepeat,
+  IconSend,
   IconServer,
   IconStack2,
   IconVariable,
@@ -43,6 +45,14 @@ export const NODE_TYPE = {
   CHAOS_INJECT: V1FlowNodeType.FLOW_NODE_TYPE_CHAOS_INJECT,
 } as const
 
+// 后端 FlowNodeType 没有 Kafka/Redis 节点类型：这两个只用于任务详情把配置投影成积木的只读展示，
+// 不会出现在编排面板里，也不会写回 Flow IR
+// [EN] Read-only projection-only node types for Kafka/Redis; not editable and never written back to Flow IR.
+export const VIRTUAL_NODE_TYPE = {
+  KAFKA_REQUEST: 'KAFKA_REQUEST',
+  REDIS_COMMAND: 'REDIS_COMMAND',
+} as const
+
 export type PaletteGroup = '请求' | '控制流' | '数据' | '脚本' | '故障' | '复用'
 
 export const GROUP_ORDER: PaletteGroup[] = ['请求', '控制流', '数据', '脚本', '故障', '复用']
@@ -59,6 +69,8 @@ export interface NodeTypeMeta {
   tone: string
   /** 是否为请求类节点（可单步试跑、保存后落 apis） */
   request: boolean
+  /** 仅用于只读投影的虚拟节点，不进编排面板 */
+  virtual?: boolean
   /** 生成默认节点配置（id/name 由调用方填充） */
   create: () => Omit<V1FlowNode, 'id' | 'name'>
 }
@@ -91,8 +103,7 @@ function defaultNodeConfig(type: V1FlowNodeType): Omit<V1FlowNode, 'id' | 'name'
       return {
         type,
         ws: {
-          request: { url: '', headers: {} },
-          messages: [],
+          request: { url: '', headers: {}, body: '' },
         },
       }
     case NODE_TYPE.WAIT:
@@ -303,6 +314,30 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
     request: false,
     create: () => defaultNodeConfig(NODE_TYPE.SUBFLOW),
   },
+  [VIRTUAL_NODE_TYPE.KAFKA_REQUEST]: {
+    type: VIRTUAL_NODE_TYPE.KAFKA_REQUEST as unknown as V1FlowNodeType,
+    short: VIRTUAL_NODE_TYPE.KAFKA_REQUEST,
+    label: 'Kafka 消息',
+    group: '请求',
+    description: '按 Kafka 协议发送消息（任务配置只读投影）',
+    icon: IconSend,
+    tone: 'bg-sky-500 text-sky-600',
+    request: true,
+    virtual: true,
+    create: () => ({ type: NODE_TYPE.HTTP_REQUEST }),
+  },
+  [VIRTUAL_NODE_TYPE.REDIS_COMMAND]: {
+    type: VIRTUAL_NODE_TYPE.REDIS_COMMAND as unknown as V1FlowNodeType,
+    short: VIRTUAL_NODE_TYPE.REDIS_COMMAND,
+    label: 'Redis 命令',
+    group: '请求',
+    description: '按 Redis 协议执行命令（任务配置只读投影）',
+    icon: IconDatabase,
+    tone: 'bg-red-500 text-red-600',
+    request: true,
+    virtual: true,
+    create: () => ({ type: NODE_TYPE.HTTP_REQUEST }),
+  },
 }
 
 export const NODE_META_LIST: NodeTypeMeta[] = Object.values(NODE_META)
@@ -329,7 +364,7 @@ export function shortType(type: string | undefined): string {
 export function groupedCatalog(): Array<{ group: PaletteGroup; items: NodeTypeMeta[] }> {
   return GROUP_ORDER.map(group => ({
     group,
-    items: NODE_META_LIST.filter(item => item.group === group),
+    items: NODE_META_LIST.filter(item => item.group === group && !item.virtual),
   })).filter(section => section.items.length > 0)
 }
 
@@ -379,6 +414,15 @@ export function createNode(type: V1FlowNodeType, nodes: V1FlowNode[]): V1FlowNod
 
 /** 节点卡片与面板用的一行摘要 */
 export function nodeSummary(node: V1FlowNode): string {
+  const rawType = String(node.type ?? '')
+  if (rawType === VIRTUAL_NODE_TYPE.KAFKA_REQUEST) {
+    const topic = node.http?.url || '未配置 Topic'
+    const key = node.http?.path ? ` · key ${node.http.path}` : ''
+    return `KAFKA ${topic}${key}`
+  }
+  if (rawType === VIRTUAL_NODE_TYPE.REDIS_COMMAND) {
+    return node.http?.url ? `REDIS ${node.http.url}` : '未配置 Redis 命令'
+  }
   switch (node.type) {
     case NODE_TYPE.HTTP_REQUEST: {
       const http = node.http
@@ -398,9 +442,9 @@ export function nodeSummary(node: V1FlowNode): string {
     case NODE_TYPE.WS_SESSION: {
       const ws = node.ws
       if (!ws) return '未配置 WebSocket'
-      const url = ws.request?.url || ws.request?.path || ws.request?.host || '未配置地址'
-      const count = ws.messages?.length ?? 0
-      return count > 0 ? `${url} · ${count} 条消息` : url
+      const request = ws.request ?? {}
+      const url = request.url || request.path || request.host || '未配置地址'
+      return request.body ? `${url} · ${request.body.slice(0, 24)}` : url
     }
     case NODE_TYPE.WAIT:
       return node.wait?.duration ? `等待 ${node.wait.duration}` : '等待时长未设置'

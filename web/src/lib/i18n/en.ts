@@ -139,6 +139,7 @@ const en: Record<string, string> = {
   'run.report': 'Report',
   'run.exportMdTitle': 'Export Markdown deliverable report',
   'run.exportDocxTitle': 'Export Word deliverable report',
+  'run.exportPdfTitle': 'Export PDF deliverable report',
   'run.exportLang': 'Report language',
   'run.exportLangZhCN': '简体中文',
   'run.exportLangZhTW': '繁體中文',

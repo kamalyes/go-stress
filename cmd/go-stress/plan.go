@@ -66,6 +66,39 @@ func validatePlanConfig(cfg *config.Config) error {
 	if cfg.Duration <= 0 && cfg.Requests == 0 {
 		return fmt.Errorf("请求数与时长不能同时为 0（可用 -duration 或配置 duration）")
 	}
+	// Kafka / Redis 的目标不是 URL：分别校验 topic 与 command，
+	// 否则多 API 配置会误报「缺少 path/url」
+	switch cfg.Protocol {
+	case config.ProtocolKafka:
+		if cfg.Kafka == nil || len(cfg.Kafka.Brokers) == 0 {
+			return fmt.Errorf("kafka.brokers 不能为空")
+		}
+		if len(cfg.APIs) == 0 {
+			if strings.TrimSpace(cfg.Topic) == "" {
+				return fmt.Errorf("kafka 协议需要指定 topic 或 kafka.topic")
+			}
+			return nil
+		}
+		for i, api := range cfg.APIs {
+			if strings.TrimSpace(api.Topic) == "" {
+				return fmt.Errorf("第 %d 个 API 缺少 topic", i+1)
+			}
+		}
+		return nil
+	case config.ProtocolRedis:
+		if len(cfg.APIs) == 0 {
+			if strings.TrimSpace(cfg.Command) == "" {
+				return fmt.Errorf("redis 协议需要指定 command")
+			}
+			return nil
+		}
+		for i, api := range cfg.APIs {
+			if strings.TrimSpace(api.Command) == "" {
+				return fmt.Errorf("第 %d 个 API 缺少 command", i+1)
+			}
+		}
+		return nil
+	}
 	if cfg.URL == "" && len(cfg.APIs) == 0 {
 		return fmt.Errorf("目标地址为空")
 	}
@@ -205,6 +238,23 @@ func checkTargets(cfg *config.Config) bool {
 // collectTargets 收集所有需要检查的地址
 func collectTargets(cfg *config.Config) []string {
 	set := make(map[string]bool)
+	// Kafka / Redis 的目标是 broker 列表或 addr，同样做 TCP 建连检查
+	switch cfg.Protocol {
+	case config.ProtocolKafka:
+		if cfg.Kafka != nil {
+			for _, broker := range cfg.Kafka.Brokers {
+				if resolved, err := config.ExpandEnv(broker); err == nil {
+					set[resolved] = true
+				}
+			}
+		}
+	case config.ProtocolRedis:
+		if cfg.Redis != nil {
+			if resolved, err := config.ExpandEnv(cfg.Redis.Addr); err == nil && resolved != "" {
+				set[resolved] = true
+			}
+		}
+	}
 	if cfg.URL != "" {
 		set[cfg.URL] = true
 	}
@@ -225,9 +275,10 @@ func collectTargets(cfg *config.Config) []string {
 
 // targetAddr 从目标地址解析出 host:port
 func targetAddr(raw string, protocol types.ProtocolType) (string, bool, error) {
-	if protocol == types.ProtocolGRPC && !strings.Contains(raw, "://") {
+	if (protocol == types.ProtocolGRPC || protocol == types.ProtocolKafka || protocol == types.ProtocolRedis) &&
+		!strings.Contains(raw, "://") {
 		if _, _, err := net.SplitHostPort(raw); err != nil {
-			return "", false, fmt.Errorf("gRPC 目标应为 host:port")
+			return "", false, fmt.Errorf("%s 目标应为 host:port", protocol)
 		}
 		return raw, false, nil
 	}
@@ -405,6 +456,34 @@ func sortedKeys(m map[string][]string) []string {
 
 // planTarget 目标地址展示（多 API 时给出首个地址 + 数量）
 func planTarget(cfg *config.Config) string {
+	// Kafka / Redis 没有 URL：Kafka 展示 broker 与 topic 数，Redis 展示 addr
+	switch cfg.Protocol {
+	case config.ProtocolKafka:
+		if cfg.Kafka == nil {
+			return "kafka"
+		}
+		brokers := make([]string, 0, len(cfg.Kafka.Brokers))
+		for _, broker := range cfg.Kafka.Brokers {
+			if resolved, err := config.ExpandEnv(broker); err == nil {
+				brokers = append(brokers, resolved)
+			} else {
+				brokers = append(brokers, broker)
+			}
+		}
+		target := strings.Join(brokers, ",")
+		if len(cfg.APIs) > 0 {
+			return fmt.Sprintf("%s（%d 个 topic）", target, len(cfg.APIs))
+		}
+		return target
+	case config.ProtocolRedis:
+		if cfg.Redis == nil {
+			return "redis"
+		}
+		if resolved, err := config.ExpandEnv(cfg.Redis.Addr); err == nil {
+			return resolved
+		}
+		return cfg.Redis.Addr
+	}
 	if len(cfg.APIs) == 0 {
 		return cfg.URL
 	}

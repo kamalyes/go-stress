@@ -12,16 +12,19 @@ package statistics
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kamalyes/go-logger"
 	"github.com/kamalyes/go-stress/pkg/storage"
+	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/stretchr/testify/require"
 )
 
@@ -53,6 +56,69 @@ func TestRealtimeServerPortConflict(t *testing.T) {
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Equal(t, "health", string(body))
+}
+
+// TestReportJSModeInjectsDetailsFlag 检查单机/Slave 与 Master 两种 JS 注入口径
+//
+// 单机与 Slave 实时服务自带 /api/details，注入 localDetails=true；
+// Master 控制台注入 false，聚合视图与节点视图据此区分
+func TestReportJSModeInjectsDetailsFlag(t *testing.T) {
+	local := RealtimeReportJS()
+	require.NotContains(t, local, "LOCAL_DETAILS_PLACEHOLDER")
+	require.NotContains(t, local, "IS_REALTIME_PLACEHOLDER")
+	require.Contains(t, local, "&& true) || false")
+
+	master := RealtimeReportJSWithStream("/api/v1/stream?scope=report")
+	require.NotContains(t, master, "LOCAL_DETAILS_PLACEHOLDER")
+	require.Contains(t, master, "&& false) || false")
+
+	static := string(staticReportJS("index.json"))
+	require.NotContains(t, static, "LOCAL_DETAILS_PLACEHOLDER")
+}
+
+// TestRealtimeServerDetailsWithoutSlaveID 单机实时查询明细不依赖 slave_id
+func TestRealtimeServerDetailsWithoutSlaveID(t *testing.T) {
+	log := logger.NewEmptyLogger()
+	store := storage.NewMemoryStorage("test", log)
+	defer store.Close()
+	collector := NewCollector(store, log)
+	collector.SetConfig("all", 10, 0)
+	collector.Collect(&types.RequestResult{
+		Success:    true,
+		StatusCode: http.StatusOK,
+		Duration:   time.Millisecond,
+		Timestamp:  time.Now(),
+		Method:     http.MethodGet,
+		URL:        "http://example.com/ping",
+	})
+
+	server := NewRealtimeServer(collector, 0, log)
+	require.NoError(t, server.Start())
+	t.Cleanup(func() { require.NoError(t, server.Stop()) })
+
+	resp, err := http.Get(fmt.Sprintf("http://localhost:%d/api/details?status=all&offset=0&limit=20", server.GetPort()))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var payload struct {
+		Details       []map[string]any `json:"details"`
+		TotalRequests int64            `json:"total_requests"`
+	}
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&payload))
+	require.Equal(t, int64(1), payload.TotalRequests)
+	require.Len(t, payload.Details, 1)
+}
+
+func TestReportDetailTabsCSSHidesInactiveContent(t *testing.T) {
+	for _, snippet := range []string{
+		".detail-tab-content {\n    display: none;\n}",
+		".detail-tab-content.active {\n    display: block;\n}",
+	} {
+		if !strings.Contains(reportCSS, snippet) {
+			t.Fatalf("reportCSS 缺少标签页显隐规则: %q", snippet)
+		}
+	}
 }
 
 func TestRealtimeServerStartAndStop(t *testing.T) {

@@ -12,6 +12,7 @@ package plan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -235,48 +236,71 @@ func (s *PlanStore) Create(in *Plan) (*Plan, error) {
 	return out, nil
 }
 
-// Update 更新计划定义；运行状态字段不接受外部写入
+// Update 更新计划定义；运行状态字段不接受外部写入，运行中的计划需先停止
+//
+// 整个读取-校验-落库过程在锁内完成：与运行器 mutate 并发时不会把 Running、
+// StageProgress、LastRunIDs 等运行态字段用旧快照覆盖回去
+//
+// [EN] Updates a plan definition atomically. Runtime fields are never taken from the caller,
+// and a running plan must be stopped before editing so progress is not clobbered mid-run.
 func (s *PlanStore) Update(id string, in *Plan) (*Plan, error) {
-	cur, ok := s.Get(id)
-	if !ok {
-		return nil, fmt.Errorf("计划不存在: %s", id)
-	}
 	if in == nil {
 		return nil, fmt.Errorf("计划不能为空")
 	}
-	cur.Name = in.Name
-	cur.Description = in.Description
-	cur.FolderID = in.FolderID
-	cur.Enabled = in.Enabled
-	cur.Environment = in.Environment
-	cur.ExecutionMode = in.ExecutionMode
-	cur.SlaveIDs = in.SlaveIDs
-	cur.SlaveRegion = in.SlaveRegion
-	cur.Stages = in.Stages
-	cur.StageProgress = nil
-	cur.Trigger = in.Trigger
-	cur.Goal = in.Goal.Clone()
-	resetGoalVerdict(cur)
+	s.mu.Lock()
+	cur, ok := s.plans[id]
+	if !ok {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("计划不存在: %s", id)
+	}
+	if cur.Running {
+		s.mu.Unlock()
+		return nil, fmt.Errorf("计划正在运行，请先停止: %s", id)
+	}
+	next := cur.Clone()
+	next.Name = in.Name
+	next.Description = in.Description
+	next.FolderID = in.FolderID
+	next.Enabled = in.Enabled
+	next.Environment = in.Environment
+	next.ExecutionMode = in.ExecutionMode
+	next.SlaveIDs = in.SlaveIDs
+	next.SlaveRegion = in.SlaveRegion
+	next.Stages = in.Stages
+	next.StageProgress = nil
+	next.Trigger = in.Trigger
+	next.Goal = in.Goal.Clone()
+	resetGoalVerdict(next)
 	// 重新启用计划时清零连续失败与暂停原因，避免刚启用就被自动暂停
 	if in.Enabled {
-		cur.ConsecutiveFailures = 0
-		cur.PausedReason = ""
+		next.ConsecutiveFailures = 0
+		next.PausedReason = ""
 	}
-	cur.UpdatedAt = time.Now()
-	if err := s.normalize(cur); err != nil {
+	next.UpdatedAt = time.Now()
+	if err := s.normalize(next); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-	if err := s.save(cur); err != nil {
+	if err := s.repo.Save(next); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
-	out := cur.Clone()
+	s.plans[id] = next.Clone()
+	out := next.Clone()
+	s.mu.Unlock()
 	out.NextRunAt = nextRunAt(out)
 	return out, nil
 }
 
 // Delete 删除计划；运行中的计划必须先停止
+//
+// 校验与删除在锁内完成，避免校验通过后运行器刚好启动计划导致删掉在跑任务
+//
+// [EN] Deletes a plan atomically after verifying it is not running.
 func (s *PlanStore) Delete(id string) error {
-	cur, ok := s.Get(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, ok := s.plans[id]
 	if !ok {
 		return fmt.Errorf("计划不存在: %s", id)
 	}
@@ -286,9 +310,7 @@ func (s *PlanStore) Delete(id string) error {
 	if err := s.repo.Remove(id); err != nil {
 		return err
 	}
-	s.mu.Lock()
 	delete(s.plans, id)
-	s.mu.Unlock()
 	return nil
 }
 
@@ -680,6 +702,17 @@ func (r *PlanRunner) Run(planID string) error {
 		p.CurrentStage = ""
 		p.CurrentCase = ""
 	})
+	// 置位后再取一次定义：期间若计划被删除则中止，若被更新则以最新定义为执行快照
+	// [EN] Re-read after marking running: abort if deleted, otherwise use the latest definition.
+	current, ok := r.store.Get(planID)
+	if !ok {
+		r.mu.Lock()
+		delete(r.cancels, planID)
+		r.mu.Unlock()
+		cancel()
+		return fmt.Errorf("计划不存在: %s", planID)
+	}
+	plan = current
 
 	go func() {
 		defer func() {
@@ -834,16 +867,26 @@ func (r *PlanRunner) executeOnce(ctx context.Context, plan *Plan) (bool, bool) {
 				return false, true
 			}
 			failed = true
+			// continue_on_error 只是不中断后续阶段，失败仍要向上传导到目标闸门、重试与连续失败统计
+			// [EN] continue_on_error only keeps later stages running; the failure still propagates upward.
+			var stageErr *stageFailureError
+			if errors.As(err, &stageErr) {
+				r.logger.WarnKV("阶段有用例失败，继续执行后续阶段",
+					"plan_id", planID, "stage", stage.Name, "failed", stageErr.Failed)
+				continue
+			}
 			r.logger.WarnKV("计划已中止", "plan_id", planID, "stage", stage.Name)
 			return failed, false
 		}
 	}
 
 	if ctx.Err() != nil {
-		return false, true
+		return failed, true
 	}
-	r.logger.InfoKV("计划执行完成", "plan_id", planID, "name", plan.Name)
-	return false, false
+	if !failed {
+		r.logger.InfoKV("计划执行完成", "plan_id", planID, "name", plan.Name)
+	}
+	return failed, false
 }
 
 // executeParallel 阶段并行执行：任一阶段失败且不允许继续时取消其余阶段
@@ -871,7 +914,12 @@ func (r *PlanRunner) executeParallel(ctx context.Context, plan *Plan) bool {
 				failMu.Lock()
 				failed = true
 				failMu.Unlock()
-				cancel()
+				// continue_on_error 的阶段已跑完自身用例，不取消并行执行的兄弟阶段
+				// [EN] A continue_on_error stage finished its own cases; don't cancel sibling stages.
+				var stageErr *stageFailureError
+				if !errors.As(err, &stageErr) {
+					cancel()
+				}
 			}
 		}()
 	}
@@ -924,6 +972,21 @@ func mergePlanGoalCriteria(cfg *config.Config, goal *PlanGoal) {
 	}
 }
 
+// stageFailureError 阶段内有用例失败，但已按 continue_on_error 跑完本阶段
+//
+// 调用方据此把本次计划记为失败（目标闸门、重试与连续失败统计），同时继续后续阶段
+//
+// [EN] Marks a stage that finished with failed cases under continue_on_error: the plan run still
+// counts as failed while later stages keep running.
+type stageFailureError struct {
+	Stage  string
+	Failed int
+}
+
+func (e *stageFailureError) Error() string {
+	return fmt.Sprintf("阶段 %s 有 %d 个用例失败", e.Stage, e.Failed)
+}
+
 // runStage 执行一个阶段：阶段内用例按顺序跑完，再按需等待后返回
 //
 // 同步写入阶段进度与失败原因，前端阶段状态条与失败卡片直接读取
@@ -948,6 +1011,7 @@ func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage, 
 		})
 	})
 
+	failedCount := 0
 	for _, caseID := range stage.Cases {
 		if ctx.Err() != nil {
 			r.store.mutate(planID, func(p *Plan) {
@@ -980,6 +1044,7 @@ func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage, 
 		if err != nil {
 			// 并行阶段被兄弟阶段取消时不覆盖真正的失败原因
 			if ctx.Err() == nil {
+				failedCount++
 				r.store.mutate(planID, func(p *Plan) {
 					p.LastError = err.Error()
 					updateStageProgress(p, stageIndex, func(item *PlanStageProgress) {
@@ -1022,12 +1087,19 @@ func (r *PlanRunner) runStage(ctx context.Context, plan *Plan, stage PlanStage, 
 		})
 	})
 
-	if stage.PauseSeconds > 0 && ctx.Err() == nil {
+	// 阶段间隔只在串行模式且后面还有阶段时生效：并行模式没有先后关系，
+	// 最后一个阶段结束后也不需要再等待
+	// [EN] Inter-stage pause applies only to sequential plans with a following stage.
+	if stage.PauseSeconds > 0 && ctx.Err() == nil &&
+		plan.ExecutionMode != planExecParallel && stageIndex < len(plan.Stages)-1 {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(time.Duration(stage.PauseSeconds) * time.Second):
 		}
+	}
+	if failedCount > 0 {
+		return &stageFailureError{Stage: stage.Name, Failed: failedCount}
 	}
 	return nil
 }
@@ -1114,16 +1186,10 @@ func (r *PlanRunner) runCaseDefault(ctx context.Context, plan *Plan, stage PlanS
 	}
 
 	// 阶段覆盖：请求数优先，其次时长；两者都没填就沿用用例自身配置
-	if stage.Concurrency > 0 {
-		cfg.Concurrency = stage.Concurrency
-	}
-	if stage.Requests > 0 {
-		cfg.Requests = stage.Requests
-		cfg.Duration = 0
-	} else if stage.DurationSeconds > 0 {
-		cfg.Duration = time.Duration(stage.DurationSeconds) * time.Second
-		cfg.Requests = 0
-	}
+	// 覆盖时长/请求数时同步处理 advanced.stages，避免执行器按用例阶梯时长重新折算
+	// [EN] Apply stage overrides; duration/requests also adjust advanced.stages so the
+	// executor does not recompute the case's original staged duration.
+	config.ApplyStageOverride(cfg, stage.Concurrency, stage.DurationSeconds, stage.Requests)
 	// 计划目标并入用例达标线：用例层判定、计划层汇总
 	mergePlanGoalCriteria(cfg, plan.Goal)
 

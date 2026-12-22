@@ -2515,6 +2515,7 @@ paths:
              - REPORT_EXPORT_FORMAT_MD: Markdown | [EN] Markdown
              - REPORT_EXPORT_FORMAT_DOCX: docx | [EN] docx
              - REPORT_EXPORT_FORMAT_BOTH: 同时导出并返回下载地址 | [EN] export both and return URLs
+             - REPORT_EXPORT_FORMAT_PDF: PDF | [EN] PDF
           in: query
           required: false
           type: string
@@ -2523,6 +2524,7 @@ paths:
             - REPORT_EXPORT_FORMAT_MD
             - REPORT_EXPORT_FORMAT_DOCX
             - REPORT_EXPORT_FORMAT_BOTH
+            - REPORT_EXPORT_FORMAT_PDF
           default: REPORT_EXPORT_FORMAT_UNSPECIFIED
         - name: lang
           description: |-
@@ -8714,6 +8716,7 @@ definitions:
       - REPORT_EXPORT_FORMAT_MD
       - REPORT_EXPORT_FORMAT_DOCX
       - REPORT_EXPORT_FORMAT_BOTH
+      - REPORT_EXPORT_FORMAT_PDF
     default: REPORT_EXPORT_FORMAT_UNSPECIFIED
     description: |-
       [EN] Deliverable report export format.
@@ -8722,6 +8725,7 @@ definitions:
        - REPORT_EXPORT_FORMAT_MD: Markdown | [EN] Markdown
        - REPORT_EXPORT_FORMAT_DOCX: docx | [EN] docx
        - REPORT_EXPORT_FORMAT_BOTH: 同时导出并返回下载地址 | [EN] export both and return URLs
+       - REPORT_EXPORT_FORMAT_PDF: PDF | [EN] PDF
     title: ReportExportFormat 报告导出格式
   v1ReportLanguage:
     type: string

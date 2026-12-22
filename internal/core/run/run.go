@@ -81,7 +81,38 @@ type RunStore struct {
 	// factSink 入仓钩子：任务终态时把结果写进维度事实层（未接数据库时为 nil）
 	factSink func(task *proto.Task, stats *proto.AggregatedStats, rec *proto.RunRecord)
 
+	// masterConfig 当前 Master 运行配置，用于写入交付报告的 Master 配置信息
+	masterConfig *MasterRuntimeConfig
+
 	logger logger.ILogger
+}
+
+// MasterRuntimeConfig 报告展示所需的 Master 配置快照
+//
+// 由上层从完整配置转换传入，避免 core 层反向依赖 distributed
+type MasterRuntimeConfig struct {
+	HTTPPort          int
+	GRPCPort          int
+	WorkersPerSlave   int
+	MinSlaveCount     int
+	WorkerID          int
+	HeartbeatInterval time.Duration
+	HeartbeatTimeout  time.Duration
+	MaxFailures       int
+}
+
+// SetMasterConfig 记录 Master 配置，供终态报告展示
+func (s *RunStore) SetMasterConfig(cfg *MasterRuntimeConfig) {
+	s.mu.Lock()
+	s.masterConfig = cfg
+	s.mu.Unlock()
+}
+
+// getMasterConfig 读取 Master 配置快照
+func (s *RunStore) getMasterConfig() *MasterRuntimeConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.masterConfig
 }
 
 // NewRunStore 创建 Run 存储
@@ -264,6 +295,7 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 	}
 
 	report := buildReportFromStats(stats, task)
+	applyMasterConfig(report, s.getMasterConfig())
 	report.Thresholds = evaluateTaskThresholds(task, report)
 	report.Goal = statistics.BuildGoalResult(report.Thresholds)
 
@@ -305,17 +337,23 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 	}
 
 	s.mu.Lock()
-	rec.GeneratedAt = tsOf(now)
-	rec.ArtifactDir = dir
-	rec.ReportUrl = "/runs/" + task.Id + "/" + statistics.ArtifactHTML
-	rec.Summary = summarize(report)
+	// Observe 返回的是副本，终态字段必须写回存储中的记录，否则运行列表拿不到 report_url
+	stored := s.records[task.Id]
+	if stored == nil {
+		stored = rec
+		s.records[task.Id] = stored
+	}
+	stored.GeneratedAt = tsOf(now)
+	stored.ArtifactDir = dir
+	stored.ReportUrl = "/runs/" + task.Id + "/" + statistics.ArtifactHTML
+	stored.Summary = summarize(report)
 	if task.StartedAt != nil {
-		rec.StartedAt = task.StartedAt
+		stored.StartedAt = task.StartedAt
 	}
 	if task.CompletedAt != nil {
-		rec.CompletedAt = task.CompletedAt
+		stored.CompletedAt = task.CompletedAt
 	}
-	cp := protoc.Clone(rec).(*proto.RunRecord)
+	cp := protoc.Clone(stored).(*proto.RunRecord)
 	s.mu.Unlock()
 
 	s.persist(cp)
@@ -421,6 +459,7 @@ func buildReportFromStats(stats *proto.AggregatedStats, task *proto.Task) *stati
 	}
 
 	report := &statistics.Report{
+		RunID:           task.Id,
 		TotalRequests:   uint64(max(stats.TotalRequests, 0)),
 		SuccessRequests: uint64(max(stats.SuccessRequests, 0)),
 		FailedRequests:  uint64(max(stats.FailedRequests, 0)),
@@ -442,8 +481,70 @@ func buildReportFromStats(stats *proto.AggregatedStats, task *proto.Task) *stati
 		Protocol:        task.Protocol,
 		Concurrency:     uint64(max(int(task.TotalWorkers), 0)),
 		APIStats:        apiStatsFromProto(stats.ApiStats),
+		Execution:       buildTaskExecutionInfo(task, start, end),
 	}
 	return report
+}
+
+// buildTaskExecutionInfo 汇总分布式任务的 Worker 拓扑与运行参数
+//
+// [EN] Summarizes distributed worker topology and runtime parameters for reports.
+func buildTaskExecutionInfo(task *proto.Task, start, end time.Time) *statistics.ExecutionInfo {
+	if task == nil {
+		return nil
+	}
+	info := &statistics.ExecutionInfo{
+		Mode:          string(types.RunModeMaster),
+		BinaryVersion: constants.BuildVersion(),
+		MasterVersion: constants.BuildVersion(),
+		WorkerCount:   uint64(max(int(task.TotalWorkers), 0)),
+		NodeCount:     len(task.AssignedSlaves),
+		Nodes:         append([]string(nil), task.AssignedSlaves...),
+		Target:        task.Target,
+		APICount:      1,
+		StartedAt:     start,
+		CompletedAt:   end,
+	}
+	if info.WorkerCount > 0 && info.NodeCount > 0 {
+		info.WorkersPerNode = info.WorkerCount / uint64(info.NodeCount)
+	}
+	if task.RampUp > 0 {
+		info.RampUp = time.Duration(task.RampUp) * time.Second
+	}
+	if len(task.ConfigData) > 0 {
+		var cfg config.Config
+		if err := json.Unmarshal(task.ConfigData, &cfg); err == nil {
+			if n := len(cfg.APIs); n > 0 {
+				info.APICount = n
+			}
+			info.Timeout = cfg.Timeout
+			if cfg.Advanced != nil && cfg.Advanced.RampUp > 0 {
+				info.RampUp = cfg.Advanced.RampUp
+			}
+			if info.Target == "" {
+				info.Target = cfg.URL
+			}
+		}
+	}
+	return info
+}
+
+// applyMasterConfig 把 Master 运行配置补进报告执行信息
+//
+// [EN] Enriches report execution info with the active Master configuration.
+func applyMasterConfig(report *statistics.Report, cfg *MasterRuntimeConfig) {
+	if report == nil || report.Execution == nil || cfg == nil {
+		return
+	}
+	report.Execution.MasterVersion = constants.BuildVersion()
+	report.Execution.MasterHTTPPort = cfg.HTTPPort
+	report.Execution.MasterGRPCPort = cfg.GRPCPort
+	report.Execution.WorkersPerSlave = cfg.WorkersPerSlave
+	report.Execution.MinSlaveCount = cfg.MinSlaveCount
+	report.Execution.WorkerID = cfg.WorkerID
+	report.Execution.HeartbeatInterval = cfg.HeartbeatInterval
+	report.Execution.HeartbeatTimeout = cfg.HeartbeatTimeout
+	report.Execution.MaxFailures = cfg.MaxFailures
 }
 
 // evaluateTaskThresholds 按任务配置里的达标线评估

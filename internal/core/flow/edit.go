@@ -89,6 +89,13 @@ func MigrateLegacy(content []byte) ([]byte, bool, error) {
 	if err != nil {
 		return content, false, err
 	}
+	// Kafka / Redis 用例的协议配置（kafka/redis 段、apis[].topic/key 等）不在积木流程 IR 中，
+	// 迁移会被重新渲染成普通请求节点并丢掉这些字段，因此保持原 YAML 不动
+	// [EN] Kafka/Redis protocol sections (kafka/redis, apis[].topic/key) are not represented in
+	// the flow IR; migrating would drop them, so keep those cases as plain YAML.
+	if !flowSupportsProtocol(parsed.GetSettings().GetProtocol()) {
+		return content, false, nil
+	}
 	if len(parsed.GetNodes()) == 0 {
 		return content, false, nil
 	}
@@ -97,4 +104,16 @@ func MigrateLegacy(content []byte) ([]byte, bool, error) {
 		return content, false, err
 	}
 	return rendered, true, nil
+}
+
+// flowSupportsProtocol 判断协议是否可无损迁移为积木流程结构
+//
+// [EN] Reports whether a protocol can be migrated to the flow IR without losing config fields.
+func flowSupportsProtocol(protocol string) bool {
+	switch config.ProtocolType(strings.ToLower(strings.TrimSpace(protocol))) {
+	case config.ProtocolKafka, config.ProtocolRedis:
+		return false
+	default:
+		return true
+	}
 }

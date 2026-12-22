@@ -60,6 +60,7 @@ export function TaskFormFields({
   const isGRPC = form.protocol === 'grpc'
   const isKafka = form.protocol === 'kafka'
   const isRedis = form.protocol === 'redis'
+  const isWebSocket = form.protocol === 'websocket'
   const [probe, setProbe] = useState<GRPCProbeResult | null>(null)
   const [probing, setProbing] = useState(false)
   /** 探测成功后默认用下拉；需要填探测结果以外的服务时切回手输 */
@@ -128,7 +129,17 @@ export function TaskFormFields({
   return (
     <>
       <Section
-        title={isGRPC ? 'gRPC 目标' : isKafka ? 'Kafka 目标' : isRedis ? 'Redis 目标' : '请求目标'}
+        title={
+          isGRPC
+            ? 'gRPC 目标'
+            : isKafka
+              ? 'Kafka 目标'
+              : isRedis
+                ? 'Redis 目标'
+                : isWebSocket
+                  ? 'WebSocket 目标'
+                  : '请求目标'
+        }
         note={
           isGRPC
             ? '填 host:port；先连通性测试可直接选服务与方法'
@@ -136,7 +147,9 @@ export function TaskFormFields({
               ? '每条请求发一条 Kafka 消息：body 是消息值，key 是分区键'
               : isRedis
                 ? '每条请求执行一条 Redis 命令：command 为整行命令，args 为追加参数'
-                : 'URL 与路径会拼接为最终请求地址'
+                : isWebSocket
+                  ? '每条请求复用连接发送一条文本消息并读取一条响应；握手与读超时取下方「超时时间」'
+                  : 'URL 与路径会拼接为最终请求地址；HTTPS 直接使用 https:// 地址即可'
         }
         actions={
           isGRPC ? (
@@ -151,10 +164,18 @@ export function TaskFormFields({
             <Select
               className="select"
               value={form.protocol}
-              onChange={event => updateForm('protocol', event.target.value)}
+              onChange={event => {
+                const next = event.target.value
+                updateForm('protocol', next)
+                // 切到 WebSocket 时同步 URL scheme，避免把 https:// 地址直接拿去拨号
+                if (next === 'websocket' && /^https?:\/\//i.test(form.url.trim())) {
+                  updateForm('url', form.url.trim().replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:'))
+                } else if (next === 'http' && /^wss?:\/\//i.test(form.url.trim())) {
+                  updateForm('url', form.url.trim().replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:'))
+                }
+              }}
             >
-              <option value="http">HTTP</option>
-              <option value="https">HTTPS</option>
+              <option value="http">HTTP / HTTPS</option>
               <option value="grpc">gRPC</option>
               <option value="websocket">WebSocket</option>
               <option value="kafka">Kafka</option>
@@ -542,6 +563,22 @@ export function TaskFormFields({
                 />
               </Field>
             </>
+          ) : isWebSocket ? (
+            <>
+              <Field
+                label="WebSocket 地址"
+                required
+                className="md:col-span-2"
+                hint="需以 ws:// 或 wss:// 开头；填 http:// / https:// 会自动转换"
+              >
+                <TemplateInput
+                  value={form.url}
+                  variables={variables}
+                  placeholder="ws://127.0.0.1:8080/ws"
+                  onChange={value => updateForm('url', value)}
+                />
+              </Field>
+            </>
           ) : (
             <>
               <Field label="请求方法" required>
@@ -589,7 +626,7 @@ export function TaskFormFields({
               onChange={event => updateForm('concurrency', Number(event.target.value))}
             />
           </Field>
-          <Field label="请求总数" required>
+          <Field label="每并发请求数" required hint="持续时长 > 0 时本项不生效">
             <input
               type="number"
               min={1}
@@ -598,10 +635,10 @@ export function TaskFormFields({
               onChange={event => updateForm('requests', Number(event.target.value))}
             />
           </Field>
-          <Field label="持续时间（秒）">
+          <Field label="持续时间（秒）" hint="填 0 按每并发请求数执行；> 0 时按时长压测">
             <input
               type="number"
-              min={1}
+              min={0}
               className="input"
               value={form.duration}
               onChange={event => updateForm('duration', Number(event.target.value))}
@@ -630,7 +667,15 @@ export function TaskFormFields({
 
       {isRedis ? null : (
       <Section
-        title={isGRPC ? 'Metadata 与请求体' : isKafka ? '消息头与消息体' : '请求内容'}
+        title={
+          isGRPC
+            ? 'Metadata 与请求体'
+            : isKafka
+              ? '消息头与消息体'
+              : isWebSocket
+                ? '请求头与消息体'
+                : '请求内容'
+        }
         actions={
           <button
             type="button"
@@ -699,7 +744,9 @@ export function TaskFormFields({
                 ? form.kafkaCodec === 'protobuf'
                   ? '消息体（JSON，转 protobuf）'
                   : '消息体（消息值）'
-                : '请求体（Body）'
+                : isWebSocket
+                  ? '发送消息（文本帧）'
+                  : '请求体（Body）'
           }
           className="mt-3"
           hint={
@@ -713,7 +760,9 @@ export function TaskFormFields({
                 ? form.kafkaCodec === 'protobuf'
                   ? '按 proto 消息结构填 JSON，客户端序列化为 protobuf 二进制'
                   : '作为 Kafka 消息值原样发送，支持 {{.变量}} 与 {{函数}}'
-                : '支持 {{.变量}} 与 {{函数}}，例如 {{randomUUID}}'
+                : isWebSocket
+                  ? '每条请求发送一帧文本消息，随后读取一帧响应；支持 {{.变量}} 与 {{函数}}'
+                  : '支持 {{.变量}} 与 {{函数}}，例如 {{randomUUID}}'
           }
         >
           <TemplateTextarea
@@ -834,7 +883,14 @@ export function TaskFormFields({
             <button
               type="button"
               className="btn btn-xs"
-              onClick={() => setVerify(prev => [...prev, { type: 'STATUS_CODE', expect: '200', jsonpath: '' }])}
+              onClick={() =>
+                setVerify(prev => [
+                  ...prev,
+                  isGRPC
+                    ? { type: 'CONTAINS', expect: '', jsonpath: '' }
+                    : { type: 'STATUS_CODE', expect: '200', jsonpath: '' },
+                ])
+              }
             >
               <IconPlus size={12} stroke={2} />
               添加断言
@@ -851,7 +907,7 @@ export function TaskFormFields({
         }
       >
         {verify.length === 0 && extractors.length === 0 ? (
-          <p className="text-xs text-subtle">未配置断言与提取器，默认只按 HTTP 状态码判定请求成功</p>
+          <p className="text-xs text-subtle">未配置断言与提取器，默认按响应状态码判定请求成功</p>
         ) : null}
 
         <div className="flex flex-col gap-2">
@@ -877,7 +933,9 @@ export function TaskFormFields({
                       )
                     }
                   >
-                    <option value="STATUS_CODE">状态码</option>
+                    <option value="STATUS_CODE" disabled={isGRPC}>
+                      {isGRPC ? '状态码（gRPC 无状态码）' : '状态码'}
+                    </option>
                     <option value="JSONPATH">JSON 路径</option>
                     <option value="CONTAINS">包含文本</option>
                   </Select>
@@ -898,10 +956,10 @@ export function TaskFormFields({
                     />
                   </Field>
                 ) : null}
-                <Field label={rule.type === 'STATUS_CODE' ? '期望状态码' : '期望值'}>
+                <Field label={rule.type === 'STATUS_CODE' ? '期望状态码' : rule.type === 'JSONPATH' ? '期望值' : '包含文本'}>
                   <input
                     className="input mono"
-                    placeholder={rule.type === 'STATUS_CODE' ? '200' : 'success'}
+                    placeholder={rule.type === 'STATUS_CODE' ? '200' : rule.type === 'CONTAINS' ? 'success' : '期望值'}
                     value={rule.expect}
                     onChange={event =>
                       setVerify(prev =>

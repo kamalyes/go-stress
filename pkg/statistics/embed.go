@@ -70,7 +70,7 @@ func GetReportJS() string {
 // Master 与 Slave 的实时服务器都必须走这里：占位符替换此前在 Slave 侧
 // 是内联写的，Master 侧则整个漏掉了，同一份前端在两处行为不同
 func RealtimeReportJS() string {
-	return string(reportJSMode("true", "", "/stream"))
+	return string(reportJSMode("true", "", "/stream", true))
 }
 
 // RealtimeReportJSWithStream 指定 SSE 取数地址的实时报告 JS
@@ -78,17 +78,25 @@ func RealtimeReportJS() string {
 // Master 已经没有独立的 /stream，改由控制台实时通道统一提供，
 // 这里把地址注入前端，避免同一份 report.js 在两处硬编码同一路径
 func RealtimeReportJSWithStream(streamURL string) string {
-	return string(reportJSMode("true", "", streamURL))
+	return string(reportJSMode("true", "", streamURL, false))
 }
 
-// reportJSMode 替换 report.js 的运行模式、数据文件名与 SSE 地址占位符
+// reportJSMode 替换 report.js 的运行模式、数据文件名、SSE 地址与明细持有标记
 //
 // 实时与静态两种模式只有这几个取值不同，占位符名称集中在这里，
 // 避免一处改了名字、另一处仍按旧名替换而静默失效
-func reportJSMode(realtimeMode, jsonFilename, streamURL string) []byte {
+//
+// localDetails 表示当前服务自身是否持有可查询的请求明细：单机与 Slave 的
+// RealtimeServer 为 true，Master 控制台为 false（只有节点视图带 slave_id 时才可取明细）
+func reportJSMode(realtimeMode, jsonFilename, streamURL string, localDetails bool) []byte {
 	js := strings.ReplaceAll(reportJS, "IS_REALTIME_PLACEHOLDER", realtimeMode)
 	js = strings.ReplaceAll(js, "JSON_FILENAME_PLACEHOLDER", jsonFilename)
-	return []byte(strings.ReplaceAll(js, "SSE_STREAM_URL_PLACEHOLDER", strconv.Quote(streamURL)))
+	js = strings.ReplaceAll(js, "SSE_STREAM_URL_PLACEHOLDER", strconv.Quote(streamURL))
+	detailsFlag := "false"
+	if localDetails {
+		detailsFlag = "true"
+	}
+	return []byte(strings.ReplaceAll(js, "LOCAL_DETAILS_PLACEHOLDER", detailsFlag))
 }
 
 // GetReportActionsJS 返回实时报告的操作 JS 内容

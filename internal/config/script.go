@@ -176,6 +176,13 @@ func (s *ScriptConfig) EngineName() string {
 // 例外是「API 显式切换了引擎」：此时两层的源码属于不同语言，不能互相回退，
 // 只采用 API 自己写的那部分（没写钩子就表示该阶段不执行）
 func MergeScript(global, api *ScriptConfig) *EffectiveScript {
+	// 快速路径：两层都没有配置时直接返回，不产生任何分配
+	//
+	// 原先先分配 &EffectiveScript{} 再在末尾发现为空返回 nil，而 Worker 每个请求
+	// 都要调用一次（按 API 取生效钩子），空配置场景下每请求白扔一次分配
+	if global == nil && api == nil {
+		return nil
+	}
 	g := global.normalized()
 	a := api.normalized()
 
@@ -185,12 +192,24 @@ func MergeScript(global, api *ScriptConfig) *EffectiveScript {
 		engine = a.Engine
 	}
 
-	out := &EffectiveScript{Engine: engine}
+	request, response := firstNonEmpty(a.Request, g.Request), firstNonEmpty(a.Response, g.Response)
 	if apiSwitchesEngine {
-		out.Request, out.Response = a.Request, a.Response
-	} else {
-		out.Request = firstNonEmpty(a.Request, g.Request)
-		out.Response = firstNonEmpty(a.Response, g.Response)
+		request, response = a.Request, a.Response
+	}
+
+	// 后台保活任务只取顶层：它是整个压测共用的一份后台任务，
+	// 按 API 各起一个既无意义（同一份源码跑多遍），也会把续期接口打穿
+	tickInterval, tick := g.Tick, g.OnTick
+	if request == "" && response == "" && tick == "" {
+		return nil
+	}
+
+	out := &EffectiveScript{
+		Engine:       engine,
+		Request:      request,
+		Response:     response,
+		TickInterval: tickInterval,
+		Tick:         tick,
 	}
 
 	// 超时：API 级优先，没写就沿用顶层
@@ -217,14 +236,6 @@ func MergeScript(global, api *ScriptConfig) *EffectiveScript {
 		}
 	}
 
-	// 后台保活任务只取顶层：它是整个压测共用的一份后台任务，
-	// 按 API 各起一个既无意义（同一份源码跑多遍），也会把续期接口打穿
-	out.TickInterval = g.Tick
-	out.Tick = g.OnTick
-
-	if out.Request == "" && out.Response == "" && out.Tick == "" {
-		return nil
-	}
 	return out
 }
 

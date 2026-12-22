@@ -268,7 +268,7 @@ CSV 配置字段与变量规则见 [配置文件详解](../guides/config.md)
 | 驱逐与恢复 | `drain` 节点后再启动任务 | 新任务不再分配到该节点；`restore` 后可重新被调度 |
 | 统计补报 | 断开 Slave→Master 网络数秒后恢复 | 日志 `Queued for resend` 与 `Stats backlog resent to master`；任务总量不丢；积压超过 1024 批出现 `backlog overflow` 告警 |
 | Master 切换 | 删除主副本 Pod | 备副本约 15~20s 内当选；新任务可正常调度；旧任务只保留在报告产物/Run 记录；确认 `abortOnMasterLost` 行为符合预期 |
-| 报告产物 | 任务结束后查看 `/runs/<run_id>/` | 存在 `index.html`、`report.json`、`manifest.json`；配置 thresholds 时有 `junit.xml` 与 `report.md`/`report.docx` |
+| 报告产物 | 任务结束后查看 `/runs/<run_id>/` | 存在 `index.html`、`report.json`、`manifest.json`；配置 thresholds 时有 `junit.xml` 与 `report.md`/`report.docx`/`report.pdf` |
 | 报告对比 | `GET /api/v1/report-compare?run_ids=<a>&run_ids=<b>` | 返回对比结果与 Markdown，至少 2 个 run |
 | 鉴权 | 配置 `GO_STRESS_API_TOKEN` 后访问 | 未带令牌写操作 401；`/healthz`、`/runs/*` 匿名可读；审计接口可查到拒绝记录 |
 | 持久化 | 配置 `GO_STRESS_DATABASE_URL`，重启 Master | 运行历史仍在；产物目录与 PG 记录一致 |

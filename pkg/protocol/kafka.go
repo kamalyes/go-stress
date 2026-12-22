@@ -15,6 +15,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -301,6 +302,39 @@ func releaseKafkaClient(cfg *config.Config) {
 	}
 }
 
+// expandKafkaBrokers 展开 broker 列表中的 ${ENV} 占位，并支持逗号分隔多个地址
+func expandKafkaBrokers(brokers []string) ([]string, error) {
+	out := make([]string, 0, len(brokers))
+	for _, broker := range brokers {
+		resolved, err := config.ExpandEnv(broker)
+		if err != nil {
+			return nil, fmt.Errorf("kafka.brokers 解析失败: %w", err)
+		}
+		for _, part := range strings.Split(resolved, ",") {
+			if addr := strings.TrimSpace(part); addr != "" {
+				out = append(out, addr)
+			}
+		}
+	}
+	return out, nil
+}
+
+// kafkaDialTarget 把 broker 返回的 advertised 地址重写为可连地址；支持按 host:port 或 host 匹配
+func kafkaDialTarget(host string, dialHosts map[string]string) string {
+	if len(dialHosts) == 0 {
+		return host
+	}
+	if mapped, ok := dialHosts[host]; ok && mapped != "" {
+		return mapped
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		if mapped, ok := dialHosts[h]; ok && mapped != "" {
+			return mapped
+		}
+	}
+	return host
+}
+
 // newKgoClient 按配置构造 franz-go 生产者客户端
 func newKgoClient(cfg *config.Config) (*kgo.Client, error) {
 	kc := cfg.Kafka
@@ -308,18 +342,42 @@ func newKgoClient(cfg *config.Config) (*kgo.Client, error) {
 	if clientID == "" {
 		clientID = defaultKafkaClientID
 	}
+	brokers, err := expandKafkaBrokers(kc.Brokers)
+	if err != nil {
+		return nil, err
+	}
 	opts := []kgo.Opt{
-		kgo.SeedBrokers(kc.Brokers...),
+		kgo.SeedBrokers(brokers...),
 		kgo.ClientID(clientID),
 		kgo.ProducerBatchCompression(kafkaCompressionCodec(kc.EffectiveCompression())),
 		kgo.RequiredAcks(kafkaAcks(kc.EffectiveAcks())),
 		kgo.RecordPartitioner(kafkaPartitioner(kc.EffectivePartitioner())),
 	}
+	var tlsCfg *tls.Config
 	if kc.TLS != nil && kc.TLS.Enabled {
-		tlsCfg, err := buildTLSConfig(kc.TLS)
+		tlsCfg, err = buildTLSConfig(kc.TLS)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if len(kc.DialHosts) > 0 {
+		dialHosts := make(map[string]string, len(kc.DialHosts))
+		for from, to := range kc.DialHosts {
+			resolved, err := config.ExpandEnv(to)
+			if err != nil {
+				return nil, fmt.Errorf("kafka.dial_hosts[%s] 解析失败: %w", from, err)
+			}
+			dialHosts[from] = resolved
+		}
+		netDialer := &net.Dialer{Timeout: defaultKafkaPingTimeout}
+		opts = append(opts, kgo.Dialer(func(ctx context.Context, network, host string) (net.Conn, error) {
+			target := kafkaDialTarget(host, dialHosts)
+			if tlsCfg != nil {
+				return (&tls.Dialer{NetDialer: netDialer, Config: tlsCfg}).DialContext(ctx, network, target)
+			}
+			return netDialer.DialContext(ctx, network, target)
+		}))
+	} else if tlsCfg != nil {
 		opts = append(opts, kgo.DialTLSConfig(tlsCfg))
 	}
 	mechanism, err := kafkaSASLMechanism(kc)
@@ -388,17 +446,27 @@ func kafkaPartitioner(name string) kgo.Partitioner {
 	}
 }
 
-// kafkaSASLMechanism 按配置构造 SASL 认证机制
+// kafkaSASLMechanism 按配置构造 SASL 认证机制，用户名密码同样支持 ${ENV} 占位
 func kafkaSASLMechanism(kc *config.KafkaConfig) (sasl.Mechanism, error) {
-	switch strings.ToLower(strings.TrimSpace(kc.SASLMechanism)) {
-	case "":
+	mechanism := strings.ToLower(strings.TrimSpace(kc.SASLMechanism))
+	if mechanism == "" {
 		return nil, nil
+	}
+	username, err := config.ExpandEnv(kc.Username)
+	if err != nil {
+		return nil, fmt.Errorf("kafka.username 解析失败: %w", err)
+	}
+	password, err := config.ExpandEnv(kc.Password)
+	if err != nil {
+		return nil, fmt.Errorf("kafka.password 解析失败: %w", err)
+	}
+	switch mechanism {
 	case config.KafkaSASLPlain:
-		return plain.Auth{User: kc.Username, Pass: kc.Password}.AsMechanism(), nil
+		return plain.Auth{User: username, Pass: password}.AsMechanism(), nil
 	case config.KafkaSASLScramSHA256:
-		return scram.Auth{User: kc.Username, Pass: kc.Password}.AsSha256Mechanism(), nil
+		return scram.Auth{User: username, Pass: password}.AsSha256Mechanism(), nil
 	case config.KafkaSASLScramSHA512:
-		return scram.Auth{User: kc.Username, Pass: kc.Password}.AsSha512Mechanism(), nil
+		return scram.Auth{User: username, Pass: password}.AsSha512Mechanism(), nil
 	default:
 		return nil, fmt.Errorf("不支持的 Kafka SASL 机制: %s", kc.SASLMechanism)
 	}

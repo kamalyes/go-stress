@@ -110,6 +110,17 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 	} else {
 		runStore = corerun.NewRunStore(artifactDir, cfg.ReportRetention, log)
 	}
+	// 交付报告需要写明当前 Master 配置（监听端口、Worker 分配策略等）
+	runStore.SetMasterConfig(&corerun.MasterRuntimeConfig{
+		HTTPPort:          cfg.HTTPPort,
+		GRPCPort:          cfg.GRPCPort,
+		WorkersPerSlave:   cfg.WorkersPerSlave,
+		MinSlaveCount:     cfg.MinSlaveCount,
+		WorkerID:          cfg.WorkerID,
+		HeartbeatInterval: cfg.HeartbeatInterval,
+		HeartbeatTimeout:  cfg.HeartbeatTimeout,
+		MaxFailures:       cfg.MaxFailures,
+	})
 	// 终态结果入仓（dw 层）由装配层串起来：运行结束 → 加工成维度与事实
 	if db != nil {
 		runStore.SetFactSink(corereport.NewIngest(db, log).Ingest)

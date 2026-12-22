@@ -25,7 +25,12 @@ import (
 // 内存存储此前无上限：每请求一条明细（含响应体），10k QPS 跑十分钟就是
 // 六百万条，进程会被自己的明细压垮保留最近若干条足够排查问题，
 // 聚合指标由 Collector 的计数器负责，不受裁剪影响
-const DefaultMaxDetails = 100000
+//
+// 默认值取 2 万而不是 10 万：单条明细含请求/响应头、响应体与验证结果，
+// 驻留内存约 1KB，10 万条就是每个 Slave 近 100MB（35 节点部署下 3GB+）
+// 2 万条最近明细足以复盘问题，同时把常驻内存压到原来的五分之一；
+// 需要更多可用 GO_STRESS_MAX_DETAILS 调大
+const DefaultMaxDetails = 20000
 
 // 内存明细条数上限的环境变量（0 表示不限制）
 const envMaxDetails = "GO_STRESS_MAX_DETAILS"
@@ -315,7 +320,14 @@ func (m *MemoryStorage) Close() error {
 
 	m.logger.Infof("✅ 内存存储已关闭")
 	m.logger.Infof("   📝 总记录: %d 条 (成功:%d, 失败:%d, 跳过:%d)", total, success, failed, skipped)
-	m.logger.Infof("   💾 内存占用: 约 %.2f MB", float64(total*500)/1024/1024) // 粗略估算
+	// 驻留内存由保留明细决定而非累计写入量：高吞吐下累计条数可达百万级，
+	// 但切片裁剪后真正占内存的只有最近保留的若干条
+	retained := len(m.allDetails)
+	if m.maxDetails > 0 {
+		m.logger.Infof("   📦 明细驻留: %d 条 (上限:%d)", retained, m.maxDetails)
+	} else {
+		m.logger.Infof("   📦 明细驻留: %d 条 (不限)", retained)
+	}
 
 	return nil
 }

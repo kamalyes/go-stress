@@ -101,6 +101,97 @@ func TestFormConfigLegacyShapeRejected(t *testing.T) {
 	}
 }
 
+// TestGRPCAPIVerifyDropsStatusCode gRPC 没有 HTTP 状态码，APIs 上显式写的 STATUS_CODE 断言必须被清掉
+//
+// [EN] gRPC has no HTTP status, so STATUS_CODE assertions attached to APIs must be dropped.
+func TestGRPCAPIVerifyDropsStatusCode(t *testing.T) {
+	raw := map[string]any{
+		"protocol": "grpc",
+		"url":      "127.0.0.1:50051",
+		"grpc": map[string]any{
+			"use_reflection": true,
+			"service":        "demo.Greeter",
+			"method":         "SayHello",
+		},
+		"concurrency": 1,
+		"requests":    1,
+		"apis": []map[string]any{
+			{
+				"name": "main",
+				"verify": []map[string]any{
+					{"type": "STATUS_CODE", "expect": 200},
+					{"type": "CONTAINS", "expect": "hello"},
+				},
+			},
+		},
+	}
+	yamlBytes, err := yaml.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := NewLoader().LoadFromBytes(yamlBytes, "yaml")
+	if err != nil {
+		t.Fatalf("gRPC 配置解析失败: %v", err)
+	}
+	if len(cfg.APIs) != 1 {
+		t.Fatalf("APIs 数量 = %d, want 1", len(cfg.APIs))
+	}
+	if len(cfg.APIs[0].Verify) != 1 || cfg.APIs[0].Verify[0].Type != "CONTAINS" {
+		t.Fatalf("STATUS_CODE 断言应被清掉且保留其他断言: %+v", cfg.APIs[0].Verify)
+	}
+}
+
+// TestFormConfigJSONBodyAccepted 表单把 JSON 请求体按字符串写入 body，三种协议都必须能解析
+//
+// [EN] The form writes JSON bodies as strings; all three protocols must load such configs.
+func TestFormConfigJSONBodyAccepted(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  map[string]any
+	}{
+		{
+			name: "http",
+			raw: map[string]any{
+				"protocol": "http", "url": "http://127.0.0.1:8080/api", "method": "POST",
+				"concurrency": 1, "requests": 1, "body": `{"id":1}`,
+			},
+		},
+		{
+			name: "grpc",
+			raw: map[string]any{
+				"protocol": "grpc", "url": "127.0.0.1:50051",
+				"grpc": map[string]any{
+					"use_reflection": true, "service": "demo.Greeter", "method": "SayHello",
+				},
+				"concurrency": 1, "requests": 1, "body": `{"name":"demo"}`,
+			},
+		},
+		{
+			name: "kafka",
+			raw: map[string]any{
+				"protocol": "kafka", "topic": "stream.facts.direct", "key": "{{.id}}",
+				"kafka":       map[string]any{"brokers": []string{"127.0.0.1:9092"}},
+				"concurrency": 1, "requests": 1, "body": `{"id":1}`,
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			jsonBytes, err := json.Marshal(tc.raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := NewLoader().LoadFromBytes(jsonBytes, "json")
+			if err != nil {
+				t.Fatalf("JSON 配置解析失败: %v\n%s", err, jsonBytes)
+			}
+			if cfg.Body == "" {
+				t.Fatal("Body 不应为空")
+			}
+		})
+	}
+}
+
 func assertFormConfigShape(t *testing.T, cfg *Config) {
 	t.Helper()
 	if len(cfg.APIs) != 1 {

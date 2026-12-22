@@ -21,6 +21,7 @@ import (
 
 	"github.com/kamalyes/go-logger"
 	"github.com/kamalyes/go-stress/internal/config"
+	"github.com/kamalyes/go-stress/internal/constants"
 	"github.com/kamalyes/go-stress/pkg/output"
 	_ "github.com/kamalyes/go-stress/pkg/output/all" // 注册内置输出适配器
 	"github.com/kamalyes/go-stress/pkg/protocol"
@@ -464,6 +465,8 @@ func (e *Executor) Run(ctx context.Context) (report *statistics.Report, err erro
 	// 生成报告（即使出错也要生成）- 使用 ReportBuilder
 	builder := statistics.NewReportBuilder(e.collector)
 	report = builder.BuildSummary(totalDuration)
+	report.RunID = e.runID
+	report.Execution = e.buildExecutionInfo(startTime, totalDuration)
 
 	// 按时长压测到点结束：这是正常完成而非失败
 	//
@@ -497,6 +500,42 @@ func (e *Executor) Run(ctx context.Context) (report *statistics.Report, err erro
 		e.logger.Info("📊 实时报告服务器继续运行，按 Ctrl+C 可停止并退出")
 	}
 	return report, nil
+}
+
+// buildExecutionInfo 汇总单机压测的 Worker 与运行配置信息
+//
+// [EN] Builds execution info (workers, target, runtime params) for standalone reports.
+func (e *Executor) buildExecutionInfo(start time.Time, total time.Duration) *statistics.ExecutionInfo {
+	cfg := e.config
+	if cfg == nil {
+		return nil
+	}
+	mode := "standalone"
+	if e.collector != nil && e.collector.RunMode() != "" {
+		mode = string(e.collector.RunMode())
+	}
+	info := &statistics.ExecutionInfo{
+		Mode:          mode,
+		BinaryVersion: constants.BuildVersion(),
+		WorkerCount:   cfg.Concurrency,
+		NodeCount:     1,
+		WorkerID:      0,
+		Target:        cfg.URL,
+		APICount:      len(cfg.APIs),
+		Timeout:       cfg.Timeout,
+		StartedAt:     start,
+		CompletedAt:   start.Add(total),
+	}
+	if info.Target == "" {
+		info.Target = cfg.Host
+	}
+	if info.APICount == 0 && (info.Target != "" || cfg.Topic != "" || cfg.Command != "") {
+		info.APICount = 1
+	}
+	if cfg.Advanced != nil {
+		info.RampUp = cfg.Advanced.RampUp
+	}
+	return info
 }
 
 // printStartInfo 打印启动信息

@@ -427,26 +427,35 @@ type Stage struct {
 	Mode      string        `json:"mode,omitempty" yaml:"mode,omitempty"`
 }
 
-// StagesDuration 返回全部阶段时长之和，未配置阶段时为 0
+// StagesDuration 返回全部有效阶段时长之和，未配置有效阶段时为 0
+//
+// 只累计 duration 与 target_qps 都大于 0 的阶段，与执行器限速器和校验口径保持一致，
+// 避免无效阶段把总时长撑大
+//
+// [EN] Sums durations of valid stages only, matching the rate limiter and validation rules.
 func (a *AdvancedConfig) StagesDuration() time.Duration {
 	if a == nil {
 		return 0
 	}
 	var total time.Duration
 	for _, s := range a.Stages {
-		total += s.Duration
+		if s.Duration > 0 && s.TargetQPS > 0 {
+			total += s.Duration
+		}
 	}
 	return total
 }
 
-// StagesPeakQPS 返回各阶段的最高目标速率，用于报告与容量规划展示
+// StagesPeakQPS 返回各有效阶段的最高目标速率，用于报告与容量规划展示
+//
+// [EN] Returns the peak target QPS across valid stages only.
 func (a *AdvancedConfig) StagesPeakQPS() float64 {
 	if a == nil {
 		return 0
 	}
 	var peak float64
 	for _, s := range a.Stages {
-		if s.TargetQPS > peak {
+		if s.Duration > 0 && s.TargetQPS > peak {
 			peak = s.TargetQPS
 		}
 	}

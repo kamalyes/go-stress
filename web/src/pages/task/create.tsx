@@ -119,7 +119,7 @@ function parsePressure(
   }
   const requests = requestsText.trim() === '' ? 0 : Number(requestsText)
   if (!Number.isFinite(requests) || requests < 0) {
-    return { error: '请求数必须是大于等于 0 的整数' }
+    return { error: '每并发请求数必须是大于等于 0 的整数' }
   }
   if (durationSeconds < 1 && requests < 1) {
     return { error: '持续时长（秒）与请求数至少填一个' }
@@ -181,7 +181,9 @@ export function CreateTaskPage() {
   const [pressureConcurrency, setPressureConcurrency] = useState(
     search.get('kind') === 'plan' ? '10' : String(DEFAULT_FORM.concurrency),
   )
-  const [pressureDuration, setPressureDuration] = useState(String(DEFAULT_FORM.duration))
+  const [pressureDuration, setPressureDuration] = useState(
+    search.get('kind') === 'plan' ? '60' : DEFAULT_FORM.duration > 0 ? String(DEFAULT_FORM.duration) : '',
+  )
   const [pressureRequests, setPressureRequests] = useState('')
 
   // 环境与节点
@@ -282,11 +284,29 @@ export function CreateTaskPage() {
       > | null
       if (!parsed || typeof parsed !== 'object') throw new Error('配置内容为空')
       if (!parsed.protocol) throw new Error('缺少必填字段：protocol')
-      const hasURL = Boolean(parsed.url)
-      const hasAPIs = Boolean(parsed.host) && Array.isArray(parsed.apis) && parsed.apis.length > 0
-      if (!hasURL && !hasAPIs) throw new Error('缺少必填字段：url，或多接口的 host + apis')
-      if (!PROTOCOLS.includes(String(parsed.protocol).toLowerCase())) {
+      const protocol = String(parsed.protocol).toLowerCase()
+      if (!PROTOCOLS.includes(protocol)) {
         throw new Error(`协议不支持，可选：${PROTOCOLS.join(' / ')}`)
+      }
+      // 必填项按协议区分：Kafka 看 topic、Redis 看 command，不能一律要求 url
+      // [EN] Required fields differ per protocol: Kafka uses topic, Redis uses command, only HTTP-like protocols need url.
+      if (protocol === 'kafka') {
+        const kafka = (parsed.kafka ?? {}) as Record<string, unknown>
+        const brokers = Array.isArray(kafka.brokers) ? kafka.brokers : []
+        if (brokers.length === 0) throw new Error('Kafka 协议需要填写 kafka.brokers')
+        if (!parsed.topic && !kafka.topic) throw new Error('Kafka 协议需要填写 topic 或 kafka.topic')
+      } else if (protocol === 'redis') {
+        const redis = (parsed.redis ?? {}) as Record<string, unknown>
+        if (!redis.addr) throw new Error('Redis 协议需要填写 redis.addr')
+        if (!parsed.command) throw new Error('Redis 协议需要填写 command')
+      } else if (protocol === 'grpc') {
+        if (!parsed.url) throw new Error('gRPC 协议需要填写 url（host:port）')
+        const grpc = (parsed.grpc ?? {}) as Record<string, unknown>
+        if (!grpc.service || !grpc.method) throw new Error('gRPC 协议需要填写 grpc.service 与 grpc.method')
+      } else {
+        const hasURL = Boolean(parsed.url)
+        const hasAPIs = Boolean(parsed.host) && Array.isArray(parsed.apis) && parsed.apis.length > 0
+        if (!hasURL && !hasAPIs) throw new Error('缺少必填字段：url，或多接口的 host + apis')
       }
       if (parsed.concurrency && Number(parsed.concurrency) < 1) throw new Error('并发数必须大于 0')
 
@@ -336,6 +356,9 @@ export function CreateTaskPage() {
     }
     let raw = ''
     if (mode === 'form') {
+      if (form.duration <= 0 && form.requests <= 0) {
+        return { error: '持续时间与每并发请求数至少填一个' }
+      }
       if (form.protocol === 'grpc') {
         if (!form.url.trim()) return { error: '请填写 gRPC 地址（host:port）' }
         if (!form.grpcService.trim() || !form.grpcMethod.trim()) {
@@ -344,6 +367,27 @@ export function CreateTaskPage() {
         if (!form.grpcReflection && !form.grpcProtoFile.trim()) {
           return { error: '关闭反射时需要填写 proto 文件（相对路径按配置所在目录解析）' }
         }
+      }
+      if (form.protocol === 'kafka') {
+        if (splitList(form.kafkaBrokers).length === 0) return { error: '请填写 Kafka Broker 地址' }
+        if (!form.kafkaTopic.trim()) return { error: '请填写 Kafka Topic' }
+        if (form.kafkaCodec === 'protobuf' && (!form.kafkaProtoFile.trim() || !form.kafkaMessageType.trim())) {
+          return { error: 'Kafka protobuf 编码需要填写 proto 文件与消息类型' }
+        }
+      }
+      if (form.protocol === 'redis') {
+        if (!form.redisAddr.trim()) return { error: '请填写 Redis 地址（host:port）' }
+        if (!form.redisCommand.trim()) return { error: '请填写 Redis 命令' }
+      }
+      if (form.protocol === 'websocket') {
+        const target = form.url.trim()
+        if (!target) return { error: '请填写 WebSocket 地址' }
+        if (!/^(wss?|https?):\/\//i.test(target)) {
+          return { error: 'WebSocket 地址需以 ws:// 或 wss:// 开头' }
+        }
+      }
+      if (form.protocol === 'http' && !form.url.trim()) {
+        return { error: '请填写目标 URL' }
       }
       if (
         form.chaosEnabled &&
@@ -466,6 +510,15 @@ export function CreateTaskPage() {
     if (problem) {
       toast.error(problem)
       return
+    }
+    // 单次压测表单模式：进入压力配置前把表单的负载参数同步过去，
+    // 否则第 3 步默认的 60 秒会覆盖表单里的每并发请求数
+    // [EN] Sync form load params into the pressure step so its defaults do not silently override the form.
+    if (step === 1 && kind === 'single' && mode === 'form') {
+      setPressureConcurrency(String(form.concurrency))
+      setPressureDuration(form.duration > 0 ? String(form.duration) : '')
+      setPressureRequests(form.duration > 0 ? '' : String(form.requests))
+      setPressurePreset('custom')
     }
     setStep(prev => Math.min(WIZARD_STEPS.length - 1, prev + 1))
   }
@@ -993,7 +1046,7 @@ export function CreateTaskPage() {
                           `${preset.concurrency} 并发 · ${
                             preset.durationSeconds > 0
                               ? `${preset.durationSeconds} 秒`
-                              : `${preset.requests} 请求`
+                              : `${preset.requests} 请求/并发`
                           }`}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-subtle">
@@ -1001,7 +1054,7 @@ export function CreateTaskPage() {
                         <span className="rounded bg-muted px-1.5 py-0.5">
                           {preset.durationSeconds > 0
                             ? `${preset.durationSeconds} 秒`
-                            : `${preset.requests} 请求`}
+                            : `${preset.requests} 请求/并发`}
                         </span>
                       </div>
                     </button>
@@ -1031,7 +1084,7 @@ export function CreateTaskPage() {
                     <span className="rounded bg-muted px-1.5 py-0.5">
                       {Number(pressureDuration) > 0
                         ? `${pressureDuration} 秒`
-                        : `${pressureRequests || 0} 请求`}
+                        : `${pressureRequests || 0} 请求/并发`}
                     </span>
                   </div>
                 </button>
@@ -1085,7 +1138,7 @@ export function CreateTaskPage() {
                     </div>
                   </div>
                 </Field>
-                <Field label="请求数" hint="不按时长时按总请求数压测">
+                <Field label="每并发请求数" hint="不按时长时按每并发请求数压测（总请求数 = 并发 × 该值）">
                   <input
                     type="number"
                     min={0}

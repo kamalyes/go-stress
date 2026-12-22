@@ -30,6 +30,7 @@
 | [命令行参考](guides/cli.md) | 全部参数、默认值、常用组合 |
 | [配置文件](guides/config.md) | YAML / JSON 全部字段与取值 |
 | [负载形态](guides/load-profile.md) | 定速、思考时间、渐进启动、CSV 数据驱动 |
+| [高并发与线程模型](guides/concurrency-model.md) | Goroutine 与 netpoller 如何支撑单机高并发、4C8G/8C16G 容量与内存模型、热路径与统计的无锁设计、与 JMeter 线程模型对比及压测机容量调优 |
 | [脚本钩子](guides/scripting.md) | Go / JS / Lua 引擎与 Python 外部运行器、内置函数、沙箱与超时 |
 | [变量函数](guides/variables.md) | 80 个内置模板函数 |
 | [JMeter 互转](guides/jmeter.md) | `.jmx` 与配置双向转换、元素映射、有损项 |

@@ -65,6 +65,63 @@ func TestDrainingExcludedFromScheduling(t *testing.T) {
 	assert.Len(t, pool.GetHealthy(), 2)
 }
 
+// 任务完成后节点应立即恢复空闲，不能等下一次心跳才可被再次调度
+func TestRemoveTaskRestoresSlaveIdle(t *testing.T) {
+	pool := newTestPool()
+	registerTestSlave(t, pool, "slave-a")
+	require.NoError(t, pool.AddTask("slave-a", "task-1"))
+
+	slave, ok := pool.Get("slave-a")
+	require.True(t, ok)
+	require.Equal(t, proto.AgentState_AGENT_STATE_BUSY, slave.State)
+
+	require.NoError(t, pool.RemoveTask("slave-a", "task-1"))
+	slave, ok = pool.Get("slave-a")
+	require.True(t, ok)
+	assert.Equal(t, proto.AgentState_AGENT_STATE_IDLE, slave.State)
+	assert.Empty(t, slave.RunningTasks)
+	assert.Empty(t, slave.CurrentTaskId)
+}
+
+// 并发多任务时移除一个：仍有剩余任务回到 BUSY，满额保持 OVERLOADED
+func TestRemoveTaskKeepsBusyOrOverloaded(t *testing.T) {
+	pool := newTestPool()
+	registerTestSlave(t, pool, "slave-a")
+	for _, id := range []string{"task-1", "task-2", "task-3", "task-4"} {
+		require.NoError(t, pool.AddTask("slave-a", id))
+	}
+	slave, ok := pool.Get("slave-a")
+	require.True(t, ok)
+	require.Equal(t, proto.AgentState_AGENT_STATE_OVERLOADED, slave.State)
+
+	require.NoError(t, pool.RemoveTask("slave-a", "task-4"))
+	slave, _ = pool.Get("slave-a")
+	assert.Equal(t, proto.AgentState_AGENT_STATE_BUSY, slave.State)
+	assert.Equal(t, "task-1", slave.CurrentTaskId)
+
+	require.NoError(t, pool.RemoveTask("slave-a", "task-1"))
+	slave, _ = pool.Get("slave-a")
+	assert.Equal(t, proto.AgentState_AGENT_STATE_BUSY, slave.State)
+	assert.Equal(t, "task-2", slave.CurrentTaskId)
+
+	require.NoError(t, pool.RemoveTask("slave-a", "task-2"))
+	require.NoError(t, pool.RemoveTask("slave-a", "task-3"))
+	slave, _ = pool.Get("slave-a")
+	assert.Equal(t, proto.AgentState_AGENT_STATE_IDLE, slave.State)
+}
+
+// 未设置最大并发时，移除一个任务后仍有剩余任务应保持 BUSY
+func TestRemoveTaskWithoutMaxConcurrencyKeepsBusy(t *testing.T) {
+	pool := newTestPool()
+	require.NoError(t, pool.Register(&proto.SlaveInfo{Id: "slave-b", Ip: "127.0.0.1", GrpcPort: 9090}))
+	require.NoError(t, pool.AddTask("slave-b", "task-1"))
+	require.NoError(t, pool.AddTask("slave-b", "task-2"))
+	require.NoError(t, pool.RemoveTask("slave-b", "task-1"))
+	slave, ok := pool.Get("slave-b")
+	require.True(t, ok)
+	assert.Equal(t, proto.AgentState_AGENT_STATE_BUSY, slave.State)
+}
+
 // 驱逐只影响调度，心跳与资源上报照常更新
 func TestDrainingKeepsHeartbeatAndResources(t *testing.T) {
 	pool := newTestPool()

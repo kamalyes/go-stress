@@ -11,16 +11,41 @@
 package master
 
 import (
+	"context"
 	"testing"
 
 	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/pkg/logger"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestSlaveStatsFromReportPreservesAllMetrics 验证 Slave 上报转换到聚合统计时所有指标不丢失
 // 延迟维度（avg/min/max/p50/p90/p95/p99）少转换一个都会让报告失真
 // [EN] TestSlaveStatsFromReportPreservesAllMetrics verifies no metric is lost when converting
 // Slave reports; missing any latency dimension distorts the final report
+func TestReconcileHeartbeatState(t *testing.T) {
+	idle := &pb.SlaveInfo{Id: "s1", State: pb.AgentState_AGENT_STATE_IDLE}
+	assert.Equal(t, pb.AgentState_AGENT_STATE_IDLE,
+		reconcileHeartbeatState(idle, pb.AgentState_AGENT_STATE_RUNNING))
+	assert.Equal(t, pb.AgentState_AGENT_STATE_IDLE,
+		reconcileHeartbeatState(idle, pb.AgentState_AGENT_STATE_BUSY))
+	assert.Equal(t, pb.AgentState_AGENT_STATE_ERROR,
+		reconcileHeartbeatState(idle, pb.AgentState_AGENT_STATE_ERROR))
+
+	busy := &pb.SlaveInfo{
+		Id:           "s2",
+		State:        pb.AgentState_AGENT_STATE_BUSY,
+		RunningTasks: []string{"task-1"},
+	}
+	assert.Equal(t, pb.AgentState_AGENT_STATE_BUSY,
+		reconcileHeartbeatState(busy, pb.AgentState_AGENT_STATE_IDLE))
+	assert.Equal(t, pb.AgentState_AGENT_STATE_RUNNING,
+		reconcileHeartbeatState(busy, pb.AgentState_AGENT_STATE_RUNNING))
+	assert.Equal(t, pb.AgentState_AGENT_STATE_ERROR,
+		reconcileHeartbeatState(busy, pb.AgentState_AGENT_STATE_ERROR))
+}
+
 func TestSlaveStatsFromReportPreservesAllMetrics(t *testing.T) {
 	report := &pb.ReportStatsRequest{
 		SlaveId:         "slave-1",
@@ -69,4 +94,110 @@ func TestSlaveStatsFromReportPreservesAllMetrics(t *testing.T) {
 // [EN] TestSlaveStatsFromReportNil returns nil for nil input to avoid nil dereference
 func TestSlaveStatsFromReportNil(t *testing.T) {
 	assert.Nil(t, slaveStatsFromReport(nil))
+}
+
+// newCompletionTestServer 构造一个带多节点运行中任务的 Master 服务
+func newCompletionTestServer(t *testing.T, slaveIDs ...string) (*MasterServiceServer, *Master, string) {
+	t.Helper()
+	queue := NewTaskQueue(&MockTaskSplitter{}, logger.New())
+	pool := newTestPool()
+	for _, id := range slaveIDs {
+		registerTestSlave(t, pool, id)
+	}
+	m := &Master{
+		taskQueue: queue,
+		slavePool: pool,
+		logger:    logger.New(),
+	}
+	taskID := generateTaskID()
+	require.NoError(t, queue.Submit(&pb.Task{Id: taskID, TotalWorkers: int32(len(slaveIDs))}))
+	require.NoError(t, queue.MoveToRunning(taskID))
+	for _, id := range slaveIDs {
+		require.NoError(t, pool.AddTask(id, taskID))
+	}
+	m.expectTaskSlaves(taskID, slaveIDs)
+	return NewMasterServiceServer(m, logger.New()), m, taskID
+}
+
+// TestReportTaskCompletionWaitsForAllSlaves 多节点任务要等全部 Slave 上报后再归档，先完成的不代表整个任务结束
+func TestReportTaskCompletionWaitsForAllSlaves(t *testing.T) {
+	server, master, taskID := newCompletionTestServer(t, "slave-a", "slave-b")
+
+	resp, err := server.ReportTaskCompletion(context.Background(), &pb.ReportTaskCompletionRequest{
+		SlaveId: "slave-a", TaskId: taskID, Success: true,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Acknowledged)
+
+	task, ok := master.taskQueue.Get(taskID)
+	require.True(t, ok)
+	assert.Equal(t, pb.TaskState_TASK_STATE_RUNNING, task.State, "还有 Slave 未上报时任务应保持运行中")
+
+	// 先完成的 Slave 立即释放，未完成的仍占用运行队列
+	slaveA, ok := master.slavePool.Get("slave-a")
+	require.True(t, ok)
+	assert.Empty(t, slaveA.RunningTasks)
+	slaveB, ok := master.slavePool.Get("slave-b")
+	require.True(t, ok)
+	assert.Contains(t, slaveB.RunningTasks, taskID)
+
+	resp, err = server.ReportTaskCompletion(context.Background(), &pb.ReportTaskCompletionRequest{
+		SlaveId: "slave-b", TaskId: taskID, Success: true,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Acknowledged)
+	task, ok = master.taskQueue.Get(taskID)
+	require.True(t, ok)
+	assert.Equal(t, pb.TaskState_TASK_STATE_COMPLETED, task.State)
+}
+
+// TestReportTaskCompletionFailsTaskOnAnySlaveFailure 任一 Slave 失败即标记任务失败，其余 Slave 迟到上报宽容确认
+func TestReportTaskCompletionFailsTaskOnAnySlaveFailure(t *testing.T) {
+	server, master, taskID := newCompletionTestServer(t, "slave-a", "slave-b")
+
+	_, err := server.ReportTaskCompletion(context.Background(), &pb.ReportTaskCompletionRequest{
+		SlaveId: "slave-a", TaskId: taskID, Success: false, ErrorMessage: "boom",
+	})
+	require.NoError(t, err)
+	task, ok := master.taskQueue.Get(taskID)
+	require.True(t, ok)
+	assert.Equal(t, pb.TaskState_TASK_STATE_FAILED, task.State)
+
+	resp, err := server.ReportTaskCompletion(context.Background(), &pb.ReportTaskCompletionRequest{
+		SlaveId: "slave-b", TaskId: taskID, Success: true,
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Acknowledged)
+	task, ok = master.taskQueue.Get(taskID)
+	require.True(t, ok)
+	assert.Equal(t, pb.TaskState_TASK_STATE_FAILED, task.State, "迟到的成功上报不能把失败任务改回完成")
+}
+
+// TestReportTaskCompletionSingleSlaveCompletes 单节点任务上报一次即可完成
+func TestReportTaskCompletionSingleSlaveCompletes(t *testing.T) {
+	server, master, taskID := newCompletionTestServer(t, "slave-a")
+	_, err := server.ReportTaskCompletion(context.Background(), &pb.ReportTaskCompletionRequest{
+		SlaveId: "slave-a", TaskId: taskID, Success: true,
+	})
+	require.NoError(t, err)
+	task, ok := master.taskQueue.Get(taskID)
+	require.True(t, ok)
+	assert.Equal(t, pb.TaskState_TASK_STATE_COMPLETED, task.State)
+}
+
+// TestResolveTaskSlaveDropsLostSlave 失联节点按降级移除，剩余节点已成功时任务可归档
+func TestResolveTaskSlaveDropsLostSlave(t *testing.T) {
+	m := &Master{}
+	m.expectTaskSlaves("task-x", []string{"slave-a", "slave-b"})
+
+	decision, tracked := m.resolveTaskSlave("task-x", "slave-a", 1)
+	assert.True(t, tracked)
+	assert.Equal(t, 0, decision)
+
+	decision, tracked = m.resolveTaskSlave("task-x", "slave-b", 0)
+	assert.True(t, tracked)
+	assert.Equal(t, 1, decision, "剩余 Slave 已成功且失联节点移除后应可完成")
+
+	_, tracked = m.resolveTaskSlave("task-x", "slave-a", 1)
+	assert.False(t, tracked, "归档后应清理等待登记")
 }

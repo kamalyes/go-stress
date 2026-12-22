@@ -72,6 +72,29 @@ func TestBuildStatsDataCopiesAllMetrics(t *testing.T) {
 // 桶总和必须等于窗口请求数，且由桶算出的中位数落在真实延迟上
 // [EN] TestAggregateBuildsLatencyHistogram verifies window aggregation records durations into
 // histogram buckets; bucket sum equals request count and the median matches real latency
+// TestAggregateLatencySummaryConsistency 单窗口汇总的 min/max/avg 精确、百分位来自直方图
+func TestAggregateLatencySummaryConsistency(t *testing.T) {
+	sb := NewStatsBuffer("slave-summary", 10, nil)
+	results := []*types.RequestResult{
+		{Success: true, Duration: 5 * time.Millisecond},
+		{Success: true, Duration: 10 * time.Millisecond},
+		{Success: true, Duration: 15 * time.Millisecond},
+		{Success: true, Duration: 20 * time.Millisecond},
+	}
+	stats := sb.aggregate(results, "task-1", 1.0)
+
+	assert.InDelta(t, 5.0, stats.MinLatency, 1e-9)
+	assert.InDelta(t, 20.0, stats.MaxLatency, 1e-9)
+	assert.InDelta(t, 12.5, stats.AvgLatency, 1e-9)
+	assert.Len(t, stats.LatencyBuckets, statistics.HistogramBucketCount)
+
+	// 百分位允许直方图相对误差（≤0.78%），且必须落在样本范围内
+	assert.InDelta(t, 10.0, stats.P50Latency, 0.5)
+	assert.InDelta(t, 20.0, stats.P99Latency, 1.0)
+	assert.GreaterOrEqual(t, stats.P50Latency, 5.0)
+	assert.LessOrEqual(t, stats.P99Latency, 21.0)
+}
+
 func TestAggregateBuildsLatencyHistogram(t *testing.T) {
 	sb := &StatsBuffer{slaveID: "slave-1"}
 	results := make([]*types.RequestResult, 0, 100)

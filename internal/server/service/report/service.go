@@ -88,6 +88,17 @@ func (s *Service) ExportReport(ctx context.Context, req *consolepb.ExportReportR
 			ContentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 			Data:        data,
 		}, nil
+	case consolepb.ReportExportFormat_REPORT_EXPORT_FORMAT_PDF:
+		data, buildErr := statistics.BuildPDFReport(report, opts)
+		if buildErr != nil {
+			return nil, common.Internal(buildErr.Error())
+		}
+		filename := fmt.Sprintf("report-%s.pdf", runID)
+		setHeader(ctx, "content-disposition", contentDisposition(filename))
+		return &httpbody.HttpBody{
+			ContentType: "application/pdf",
+			Data:        data,
+		}, nil
 	case consolepb.ReportExportFormat_REPORT_EXPORT_FORMAT_BOTH:
 		mdPath, docxPath, exportErr := statistics.ExportDeliverable(report, dir, opts)
 		if exportErr != nil {
@@ -97,6 +108,7 @@ func (s *Service) ExportReport(ctx context.Context, req *consolepb.ExportReportR
 			"run_id": runID,
 			"md":     "/runs/" + runID + "/" + filepath.Base(mdPath),
 			"docx":   "/runs/" + runID + "/" + filepath.Base(docxPath),
+			"pdf":    "/runs/" + runID + "/" + statistics.ArtifactPDF,
 		})
 		if marshalErr != nil {
 			return nil, common.Internal(marshalErr.Error())
