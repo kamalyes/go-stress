@@ -10,6 +10,7 @@ const zhCN: Record<string, string> = {
   'nav.group.ai': 'AI',
   'nav.group.config': '配置',
   'nav.group.monitor': '监控',
+  'nav.quickStart': '快速压测',
   'nav.dashboard': '压测总览',
   'nav.plans': '压测计划',
   'nav.nodes': '执行节点',
@@ -32,6 +33,8 @@ const zhCN: Record<string, string> = {
 
   'page.plansNew.title': '新建压测',
   'page.plansNew.subtitle': '统一向导：基本信息 → 场景 → 压力 → 环境与节点 → 触发与运行',
+  'page.quickStart.title': '快速压测',
+  'page.quickStart.subtitle': '选模板、填地址、选压力，三步开始压测；需要多阶段编排或定时任务时再进入压测计划',
   'page.dashboard.title': '压测总览',
   'page.dashboard.subtitle': '集群实时吞吐、节点资源与任务动态，每 2 秒自动刷新',
   'page.operations.title': '资产与治理',

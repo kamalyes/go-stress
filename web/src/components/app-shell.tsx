@@ -22,6 +22,7 @@ import {
   IconPlugConnected,
   IconRefresh,
   IconRobot,
+  IconRocket,
   IconServer2,
   IconShieldCheck,
   IconSparkles,
@@ -89,6 +90,7 @@ function buildNavGroups(t: (key: string) => string): NavGroup[] {
     {
       label: t('nav.group.stress'),
       items: [
+        { to: '/quick-start', label: t('nav.quickStart'), icon: IconRocket },
         { to: '/dashboard', label: t('nav.dashboard'), icon: IconLayoutDashboard },
         { to: '/plans', label: t('nav.plans'), icon: IconListCheck },
         { to: '/nodes', label: t('nav.nodes'), icon: IconServer2 },
@@ -135,6 +137,7 @@ function buildNavGroups(t: (key: string) => string): NavGroup[] {
 
 const PAGE_META: Array<{ test: RegExp; key: string }> = [
   { test: /^\/plans\/new$/, key: 'plansNew' },
+  { test: /^\/quick-start$/, key: 'quickStart' },
   { test: /^\/dashboard$/, key: 'dashboard' },
   { test: /^\/operations$/, key: 'operations' },
   { test: /^\/observability$/, key: 'observability' },

@@ -10,6 +10,7 @@ const zhTW: Record<string, string> = {
   'nav.group.ai': 'AI',
   'nav.group.config': '設定',
   'nav.group.monitor': '監控',
+  'nav.quickStart': '快速壓測',
   'nav.dashboard': '壓測總覽',
   'nav.plans': '壓測計畫',
   'nav.nodes': '執行節點',
@@ -32,6 +33,8 @@ const zhTW: Record<string, string> = {
 
   'page.plansNew.title': '新建壓測',
   'page.plansNew.subtitle': '統一精靈：基本資訊 → 場景 → 壓力 → 環境與節點 → 觸發與執行',
+  'page.quickStart.title': '快速壓測',
+  'page.quickStart.subtitle': '選模板、填地址、選壓力，三步開始壓測；需要多階段編排或定時任務時再進入壓測計畫',
   'page.dashboard.title': '壓測總覽',
   'page.dashboard.subtitle': '叢集即時吞吐、節點資源與任務動態，每 2 秒自動刷新',
   'page.operations.title': '資產與治理',

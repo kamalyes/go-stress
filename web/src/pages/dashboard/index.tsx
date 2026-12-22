@@ -398,8 +398,8 @@ export function DashboardPage() {
               title="还没有任务"
               hint="新建并启动一次压测，任务状态变化会实时出现在这里"
               action={
-                <Link className="btn btn-sm" to="/plans/new">
-                  新建压测
+                <Link className="btn btn-sm btn-primary" to="/quick-start">
+                  快速压测
                 </Link>
               }
             />

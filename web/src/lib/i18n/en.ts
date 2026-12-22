@@ -10,6 +10,7 @@ const en: Record<string, string> = {
   'nav.group.ai': 'AI',
   'nav.group.config': 'Configuration',
   'nav.group.monitor': 'Monitoring',
+  'nav.quickStart': 'Quick Start',
   'nav.dashboard': 'Overview',
   'nav.plans': 'Test Plans',
   'nav.nodes': 'Worker Nodes',
@@ -32,6 +33,8 @@ const en: Record<string, string> = {
 
   'page.plansNew.title': 'New Load Test',
   'page.plansNew.subtitle': 'Guided setup: basics → scenario → load → environment & nodes → trigger & run',
+  'page.quickStart.title': 'Quick Start',
+  'page.quickStart.subtitle': 'Pick a template, enter a target and choose a load preset to start in seconds; use Test Plans for staged or scheduled runs',
   'page.dashboard.title': 'Load Test Overview',
   'page.dashboard.subtitle': 'Cluster throughput, node resources and task activity, refreshed every 2 seconds',
   'page.operations.title': 'Assets & Governance',

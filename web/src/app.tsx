@@ -19,6 +19,7 @@ const PoliciesPage = lazy(() => import('@/pages/policies').then(m => ({ default:
 const AgentsPage = lazy(() => import('@/pages/agents').then(m => ({ default: m.AgentsPage })))
 const OperationsPage = lazy(() => import('@/pages/operations').then(m => ({ default: m.OperationsPage })))
 const ObservabilityPage = lazy(() => import('@/pages/observability').then(m => ({ default: m.ObservabilityPage })))
+const QuickStartPage = lazy(() => import('@/pages/quick-start').then(m => ({ default: m.QuickStartPage })))
 const DashboardPage = lazy(() => import('@/pages/dashboard').then(m => ({ default: m.DashboardPage })))
 const CreateTaskPage = lazy(() => import('@/pages/task/create').then(m => ({ default: m.CreateTaskPage })))
 const CaseLibraryPage = lazy(() => import('@/pages/cases').then(m => ({ default: m.CaseLibraryPage })))
@@ -86,7 +87,8 @@ export default function App() {
               <AppShell>
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
-                  <Route path="/" element={<Navigate to="/plans" replace />} />
+                  <Route path="/" element={<Navigate to="/quick-start" replace />} />
+                  <Route path="/quick-start" element={<QuickStartPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/assistant" element={<AssistantPage />} />
                   <Route path="/hub" element={<HubPage />} />
