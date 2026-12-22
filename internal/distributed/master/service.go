@@ -133,6 +133,40 @@ func (s *MasterServiceServer) recordHeartbeatStatus(ctx context.Context, req *pb
 	}
 }
 
+// slaveStatsFromReport 把 Slave 上报的线格式统计转换为 Master 侧聚合统计
+// 延迟维度（avg/min/max/p50/p90/p95/p99）必须全量转换，漏掉任意字段都会让最终报告失真
+// [EN] slaveStatsFromReport converts wire-format stats reported by a Slave into Master-side
+// aggregated stats. All latency metrics (avg/min/max/p50/p90/p95/p99) must be converted;
+// dropping any field would distort the final report.
+func slaveStatsFromReport(stats *pb.ReportStatsRequest) *pb.SlaveStats {
+	if stats == nil {
+		return nil
+	}
+
+	slaveStats := &pb.SlaveStats{
+		SlaveId:         stats.SlaveId,
+		TaskId:          stats.TaskId,
+		TotalRequests:   stats.TotalRequests,
+		SuccessRequests: stats.SuccessRequests,
+		FailedRequests:  stats.FailedRequests,
+		AvgLatency:      stats.AvgLatency,
+		MinLatency:      stats.MinLatency,
+		MaxLatency:      stats.MaxLatency,
+		P50Latency:      stats.P50Latency,
+		P90Latency:      stats.P90Latency,
+		P95Latency:      stats.P95Latency,
+		P99Latency:      stats.P99Latency,
+		Qps:             stats.Qps,
+		StatusCodes:     common.StatusCodesToInt32(stats.StatusCodes),
+		ErrorTypes:      stats.ErrorTypes,
+		ApiStats:        stats.ApiStats,
+	}
+
+	// 计算成功率
+	slaveStats.SuccessRate = types.SuccessRatePercent(slaveStats.SuccessRequests, slaveStats.TotalRequests)
+	return slaveStats
+}
+
 // ReportStats 接收统计数据流
 func (s *MasterServiceServer) ReportStats(stream pb.MasterService_ReportStatsServer) error {
 	for {
@@ -149,23 +183,7 @@ func (s *MasterServiceServer) ReportStats(stream pb.MasterService_ReportStatsSer
 		}
 
 		// 转换并收集统计数据
-		slaveStats := &pb.SlaveStats{
-			SlaveId:         stats.SlaveId,
-			TaskId:          stats.TaskId,
-			TotalRequests:   stats.TotalRequests,
-			SuccessRequests: stats.SuccessRequests,
-			FailedRequests:  stats.FailedRequests,
-			AvgLatency:      stats.AvgLatency,
-			P95Latency:      stats.P95Latency,
-			P99Latency:      stats.P99Latency,
-			Qps:             stats.Qps,
-			StatusCodes:     common.StatusCodesToInt32(stats.StatusCodes),
-			ErrorTypes:      stats.ErrorTypes,
-			ApiStats:        stats.ApiStats,
-		}
-
-		// 计算成功率
-		slaveStats.SuccessRate = types.SuccessRatePercent(slaveStats.SuccessRequests, slaveStats.TotalRequests)
+		slaveStats := slaveStatsFromReport(stats)
 
 		s.master.collector.Collect(slaveStats)
 

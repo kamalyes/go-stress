@@ -1195,6 +1195,8 @@ type ReportStatsRequest struct {
 	StatusCodes     map[string]int64       `protobuf:"bytes,13,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"` // HTTP 状态码/GRPC 错误码计数（如 "200": 1000, "500": 50） | EN HTTP status code/GRPC error code count (e.g., "200": 1000, "500": 50)
 	ErrorTypes      map[string]int64       `protobuf:"bytes,14,rep,name=error_types,json=errorTypes,proto3" json:"error_types,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`    // 错误类型计数（如 "timeout": 20, "connection_error": 10） | EN Error type count (e.g., "timeout": 20, "connection_error": 10)
 	ApiStats        []*APIStatsData        `protobuf:"bytes,15,rep,name=api_stats,json=apiStats,proto3" json:"api_stats,omitempty"`                                                                                     // 按 API 名聚合的统计（多接口场景） | EN Per-API aggregated statistics (multi-API scenarios)
+	P50Latency      float64                `protobuf:"fixed64,16,opt,name=p50_latency,json=p50Latency,proto3" json:"p50_latency,omitempty"`                                                                             // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
+	P90Latency      float64                `protobuf:"fixed64,17,opt,name=p90_latency,json=p90Latency,proto3" json:"p90_latency,omitempty"`                                                                             // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1332,6 +1334,20 @@ func (x *ReportStatsRequest) GetApiStats() []*APIStatsData {
 		return x.ApiStats
 	}
 	return nil
+}
+
+func (x *ReportStatsRequest) GetP50Latency() float64 {
+	if x != nil {
+		return x.P50Latency
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetP90Latency() float64 {
+	if x != nil {
+		return x.P90Latency
+	}
+	return 0
 }
 
 // 上报响应 | EN Report Response
@@ -4331,7 +4347,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a9\n" +
 	"\vErrorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf0\x05\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xb2\x06\n" +
 	"\x12ReportStatsRequest\x12\x19\n" +
 	"\bslave_id\x18\x01 \x01(\tR\aslaveId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x1c\n" +
@@ -4354,7 +4370,11 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\fstatus_codes\x18\r \x03(\v2..stress.v1.ReportStatsRequest.StatusCodesEntryR\vstatusCodes\x12N\n" +
 	"\verror_types\x18\x0e \x03(\v2-.stress.v1.ReportStatsRequest.ErrorTypesEntryR\n" +
 	"errorTypes\x124\n" +
-	"\tapi_stats\x18\x0f \x03(\v2\x17.stress.v1.APIStatsDataR\bapiStats\x1a>\n" +
+	"\tapi_stats\x18\x0f \x03(\v2\x17.stress.v1.APIStatsDataR\bapiStats\x12\x1f\n" +
+	"\vp50_latency\x18\x10 \x01(\x01R\n" +
+	"p50Latency\x12\x1f\n" +
+	"\vp90_latency\x18\x11 \x01(\x01R\n" +
+	"p90Latency\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +

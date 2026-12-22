@@ -253,6 +253,9 @@ func (sb *StatsBuffer) flushBacklog() error {
 }
 
 // buildStatsData 将聚合结果转为 proto 消息
+// 所有延迟统计字段必须完整透传，避免报告中出现 min/max/p50/p90 恒为 0
+// [EN] buildStatsData converts the aggregated result to proto. Every latency field must be
+// forwarded completely, otherwise min/max/p50/p90 stay zero in the final report.
 func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsRequest {
 	// 转换状态码格式：线格式是十进制字符串键
 	statusCodes := common.StatusCodesToWire(stats.StatusCodes)
@@ -265,6 +268,10 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		SuccessRequests: stats.SuccessRequests,
 		FailedRequests:  stats.FailedRequests,
 		AvgLatency:      stats.AvgLatency,
+		MinLatency:      stats.MinLatency,
+		MaxLatency:      stats.MaxLatency,
+		P50Latency:      stats.P50Latency,
+		P90Latency:      stats.P90Latency,
 		P95Latency:      stats.P95Latency,
 		P99Latency:      stats.P99Latency,
 		Qps:             stats.Qps,

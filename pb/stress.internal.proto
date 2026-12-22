@@ -239,6 +239,8 @@ message ReportStatsRequest {
   map<string, int64> status_codes = 13;  // HTTP 状态码/GRPC 错误码计数（如 "200": 1000, "500": 50） | EN HTTP status code/GRPC error code count (e.g., "200": 1000, "500": 50)
   map<string, int64> error_types = 14;   // 错误类型计数（如 "timeout": 20, "connection_error": 10） | EN Error type count (e.g., "timeout": 20, "connection_error": 10)
   repeated APIStatsData api_stats = 15;  // 按 API 名聚合的统计（多接口场景） | EN Per-API aggregated statistics (multi-API scenarios)
+  double p50_latency = 16;               // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
+  double p90_latency = 17;               // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
 }
 
 // 上报响应 | EN Report Response

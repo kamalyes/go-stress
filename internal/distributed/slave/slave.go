@@ -456,6 +456,18 @@ func (s *Slave) startGRPCServer() error {
 	return nil
 }
 
+// applyDistributedConcurrency 将 Master 均分后的 WorkerCount 写回任务配置的总并发
+// 仅当 WorkerCount 为正数时覆盖，未切分或异常值保持原配置不变
+// [EN] applyDistributedConcurrency writes the per-node WorkerCount split by Master back to
+// the task config concurrency. It only overrides when WorkerCount > 0; otherwise the
+// original config stays untouched.
+func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
+	if cfg == nil || workerCount <= 0 {
+		return
+	}
+	cfg.Concurrency = uint64(workerCount)
+}
+
 // ExecuteTask 执行任务 - 直接调用 executor.RunTask
 func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	// 先解析任务配置再占用 Slave 状态：旧实现在解析失败时已经把
@@ -465,6 +477,13 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	if err := json.Unmarshal(taskConfig.Config, &cfg); err != nil {
 		return fmt.Errorf("failed to parse task config: %w", err)
 	}
+
+	// 分布式模式下 WorkerCount 是 Master 按节点均分后的并发数，必须覆盖原始配置里的总并发
+	// 否则每个 Slave 都会按总并发起 worker，实际并发被放大为 总并发 × 节点数
+	// [EN] In distributed mode WorkerCount is the per-node concurrency split by Master and must
+	// override the original total concurrency; otherwise every Slave spawns total concurrency
+	// workers and the real concurrency becomes total × node count.
+	applyDistributedConcurrency(&cfg, taskConfig.WorkerCount)
 
 	// Master 下发时把连接密码/DSN 加密了，这里用同一把密钥解开再交给执行器
 	//

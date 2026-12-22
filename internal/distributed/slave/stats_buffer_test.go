@@ -1,0 +1,64 @@
+/*
+ * @Author: kamalyes 501893067@qq.com
+ * @Date: 2026-12-22 16:10:00
+ * @LastEditors: kamalyes 501893067@qq.com
+ * @LastEditTime: 2026-12-22 16:10:00
+ * @FilePath: \go-stress\distributed\slave\stats_buffer_test.go
+ * @Description: Slave 统计上报线格式转换测试
+ *
+ * Copyright (c) 2026 by kamalyes, All Rights Reserved.
+ */
+package slave
+
+import (
+	"testing"
+
+	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/stretchr/testify/assert"
+)
+
+// TestBuildStatsDataCopiesAllMetrics 验证统计上报时所有指标字段都完整透传
+// 延迟维度缺失会让 Master 聚合与最终报告中的 min/max/p50/p90 恒为 0
+// [EN] TestBuildStatsDataCopiesAllMetrics verifies every metric field is forwarded on report;
+// dropping latency fields makes min/max/p50/p90 always zero in Master aggregation and reports
+func TestBuildStatsDataCopiesAllMetrics(t *testing.T) {
+	sb := &StatsBuffer{slaveID: "slave-1"}
+	stats := &pb.SlaveStats{
+		TaskId:          "task-1",
+		TotalRequests:   100,
+		SuccessRequests: 90,
+		FailedRequests:  10,
+		AvgLatency:      12.5,
+		MinLatency:      1.2,
+		MaxLatency:      999.9,
+		P50Latency:      10.5,
+		P90Latency:      50.5,
+		P95Latency:      80.5,
+		P99Latency:      95.5,
+		Qps:             1234.5,
+		StatusCodes:     map[int32]int64{200: 90, 500: 10},
+		ErrorTypes:      map[string]int64{"timeout": 10},
+		ApiStats:        []*pb.APIStatsData{{Name: "login", Requests: 100, Success: 90, Failed: 10}},
+	}
+
+	got := sb.buildStatsData(stats)
+
+	assert.Equal(t, "slave-1", got.SlaveId)
+	assert.Equal(t, "task-1", got.TaskId)
+	assert.Positive(t, got.Timestamp)
+	assert.EqualValues(t, 100, got.TotalRequests)
+	assert.EqualValues(t, 90, got.SuccessRequests)
+	assert.EqualValues(t, 10, got.FailedRequests)
+	assert.InDelta(t, 12.5, got.AvgLatency, 0)
+	assert.InDelta(t, 1.2, got.MinLatency, 0, "min_latency 必须透传")
+	assert.InDelta(t, 999.9, got.MaxLatency, 0, "max_latency 必须透传")
+	assert.InDelta(t, 10.5, got.P50Latency, 0, "p50_latency 必须透传")
+	assert.InDelta(t, 50.5, got.P90Latency, 0, "p90_latency 必须透传")
+	assert.InDelta(t, 80.5, got.P95Latency, 0, "p95_latency 必须透传")
+	assert.InDelta(t, 95.5, got.P99Latency, 0, "p99_latency 必须透传")
+	assert.InDelta(t, 1234.5, got.Qps, 0)
+	assert.Equal(t, map[string]int64{"200": 90, "500": 10}, got.StatusCodes)
+	assert.Equal(t, map[string]int64{"timeout": 10}, got.ErrorTypes)
+	assert.Len(t, got.ApiStats, 1)
+	assert.Equal(t, "login", got.ApiStats[0].Name)
+}
