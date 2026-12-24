@@ -575,15 +575,25 @@ export function AssistantPage() {
   const activePlan = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const plan = latestPlan(messages[index].tools)
-      if (plan.length > 0) {
+      if (plan && plan.items.length > 0) {
         return {
-          items: plan,
+          title: plan.title,
+          background: plan.background,
+          prerequisites: plan.prerequisites,
+          items: plan.items,
           planKey: messages[index].id,
           settled: messages[index].state === 'done',
         }
       }
     }
-    return { items: [] as TaskPlanItem[], planKey: '', settled: false }
+    return {
+      title: undefined,
+      background: undefined,
+      prerequisites: [] as string[],
+      items: [] as TaskPlanItem[],
+      planKey: '',
+      settled: false,
+    }
   }, [messages])
 
   // 服务端说放什么就放什么：爆炸 / 彩纸 / 震屏 / 等授权泛光 / 派发火花
@@ -1273,6 +1283,9 @@ export function AssistantPage() {
         icon: <IconListCheck size={13} stroke={1.9} />,
         body: (
           <OverviewPanel
+            title={activePlan.title}
+            background={activePlan.background}
+            prerequisites={activePlan.prerequisites}
             items={activePlan.items}
             messages={messages}
             model={settingsQuery.data?.model || modelsQuery.data?.current || ''}
@@ -1302,7 +1315,7 @@ export function AssistantPage() {
         body: <SessionToolsPanel messages={messages} />,
       },
     ],
-    [activePlan.items, busy, closeLive, messages, modelsQuery.data?.current, pendingApprovals, settingsQuery.data?.model, teamMembers, t, tokenTotals.total_tokens, tools.length],
+    [activePlan.background, activePlan.items, activePlan.prerequisites, activePlan.title, busy, closeLive, messages, modelsQuery.data?.current, pendingApprovals, settingsQuery.data?.model, teamMembers, t, tokenTotals.total_tokens, tools.length],
   )
 
   // 裁决授权：服务端确认后立刻撤掉卡片，失败才留在原地显示原因
@@ -1670,6 +1683,9 @@ export function AssistantPage() {
             <div className="mb-1.5 max-h-[38vh] overflow-y-auto">
               <TaskPlanCard
                 items={activePlan.items}
+                title={activePlan.title}
+                background={activePlan.background}
+                prerequisites={activePlan.prerequisites}
                 planKey={activePlan.planKey}
                 settled={activePlan.settled}
               />

@@ -15748,3 +15748,78 @@ body.is-resizing-col {
 .assistant-session-item:hover .assistant-session-actions {
     opacity: 1;
 }
+
+/* 任务计划：背景 / 前置条件 / 编号步骤 */
+.assistant-overview__plan-title {
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+.assistant-overview__subhead {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--subtle-foreground);
+}
+
+.assistant-overview__background {
+    margin-bottom: 10px;
+    padding: 8px 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--muted);
+}
+
+.assistant-overview__background p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: var(--muted-foreground);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.assistant-overview__prereqs {
+    margin-bottom: 10px;
+}
+
+.assistant-overview__prereqs ul {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assistant-overview__prereqs li {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+}
+
+.assistant-overview__prereq-dot {
+    width: 5px;
+    height: 5px;
+    margin-top: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    opacity: 0.75;
+}
+
+.assistant-overview__step-no {
+    width: 12px;
+    flex-shrink: 0;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.7;
+    color: var(--subtle-foreground);
+}

@@ -66,3 +66,36 @@ func TestTaskPlanRejectsBadInput(t *testing.T) {
 		})
 	}
 }
+
+// TestTaskPlanCarriesBackgroundAndPrerequisites 背景、前置条件与标题随计划整表返回
+func TestTaskPlanCarriesBackgroundAndPrerequisites(t *testing.T) {
+	server := NewServer(logger.NewEmptyLogger(), "test")
+
+	text, isErr, err := server.CallTool(context.Background(), "task_plan", json.RawMessage(`{
+		"title": "HAR 转压测用例",
+		"background": "用户录制了登录→下单流程，需要还原成可执行压测并验证 token 传递",
+		"prerequisites": ["Master 与 Slave 在线", "  ", "用户允许小流量试压"],
+		"items": [
+			{"text": "第1步 分析 HAR", "status": "done"},
+			{"text": "第2步 校验配置", "status": "doing"}
+		]
+	}`))
+	require.NoError(t, err)
+	require.False(t, isErr, text)
+
+	var result struct {
+		OK            bool     `json:"ok"`
+		Title         string   `json:"title"`
+		Background    string   `json:"background"`
+		Prerequisites []string `json:"prerequisites"`
+		Total         int      `json:"total"`
+		Done          int      `json:"done"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(text), &result))
+	assert.True(t, result.OK)
+	assert.Equal(t, "HAR 转压测用例", result.Title)
+	assert.Contains(t, result.Background, "登录→下单")
+	assert.Equal(t, []string{"Master 与 Slave 在线", "用户允许小流量试压"}, result.Prerequisites)
+	assert.Equal(t, 2, result.Total)
+	assert.Equal(t, 1, result.Done)
+}

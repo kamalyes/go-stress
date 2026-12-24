@@ -13,6 +13,9 @@ import { formatTokens } from './hooks/assistant-utils'
 import type { ChatMessage, TaskPlanItem, ToolRun } from './types'
 
 interface OverviewPanelProps {
+  title?: string
+  background?: string
+  prerequisites: string[]
   items: TaskPlanItem[]
   messages: ChatMessage[]
   model: string
@@ -42,6 +45,9 @@ function recentTools(messages: ChatMessage[], limit = 6): ToolRun[] {
  * 不需要在消息流里反复回滚找进度；数据全部来自当前会话，未额外发请求。
  */
 export function OverviewPanel({
+  title,
+  background,
+  prerequisites,
   items,
   messages,
   model,
@@ -80,6 +86,26 @@ export function OverviewPanel({
         </div>
         {items.length > 0 ? (
           <>
+            {title ? <div className="assistant-overview__plan-title">{title}</div> : null}
+            {background ? (
+              <div className="assistant-overview__background">
+                <span className="assistant-overview__subhead">{t('assistant.overview.background')}</span>
+                <p>{background}</p>
+              </div>
+            ) : null}
+            {prerequisites.length > 0 ? (
+              <div className="assistant-overview__prereqs">
+                <span className="assistant-overview__subhead">{t('assistant.overview.prerequisites')}</span>
+                <ul>
+                  {prerequisites.map((item, index) => (
+                    <li key={`${index}-${item}`}>
+                      <span className="assistant-overview__prereq-dot" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="assistant-overview__bar">
               <span style={{ width: `${percent}%` }} />
             </div>
@@ -95,6 +121,7 @@ export function OverviewPanel({
                       <IconCircle size={14} className="text-subtle/60" stroke={1.6} />
                     )}
                   </span>
+                  <span className="assistant-overview__step-no">{index + 1}</span>
                   <span className="assistant-overview__step-text">{item.text}</span>
                 </li>
               ))}

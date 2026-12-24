@@ -5573,7 +5573,12 @@ const en: Record<string, string> = {
   'assistant.overview.statusRunning': 'Running',
   'assistant.overview.statusIdle': 'Idle',
   'assistant.page.session': 'Session',
+  'assistant.overview.background': 'Background',
+  'assistant.overview.prerequisites': 'Prerequisites',
+  'assistant.taskPlan.background': 'Background',
+  'assistant.taskPlan.prerequisites': 'Prerequisites',
 }
+
 
 
 

@@ -5573,7 +5573,12 @@ const zhCN: Record<string, string> = {
   'assistant.overview.statusRunning': '运行中',
   'assistant.overview.statusIdle': '空闲',
   'assistant.page.session': '会话',
+  'assistant.overview.background': '背景',
+  'assistant.overview.prerequisites': '前置条件',
+  'assistant.taskPlan.background': '背景',
+  'assistant.taskPlan.prerequisites': '前置条件',
 }
+
 
 
 

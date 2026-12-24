@@ -527,9 +527,12 @@ func (s *Server) initialize(params json.RawMessage) map[string]any {
 			"name":    "go-stress",
 			"version": s.version,
 		},
-		"instructions": "先用 stress_config_schema 与 stress_examples 了解完整配置，再用 stress_validate_config 校验；" +
-			"stress_plan 会在开跑前指出断言、达标线、变量与依赖的缺口；参数化可用 stress_template_render 验证渲染" +
-			"写新用例建议 stress_run 以 concurrency=1、requests=1 的小负载试跑，确认断言/变量正确后再放大并发",
+		"instructions": "你是接入 go-stress 的压测 Agent，按 Claude Code 式工作流推进：背景 → 前置条件 → 编号步骤 → 每步验证。" +
+			"1) 多步任务先用 workflow_list 找标准工作流，再 workflow_get 读取完整背景、前置条件、步骤、通过条件与 plan_template；" +
+			"2) 开工前用 task_plan 提交 title / background / prerequisites / 编号步骤（status=todo），每推进一步整表更新 todo/doing/done；" +
+			"3) 默认闭环：stress_config_schema / stress_examples → stress_quick_config → stress_validate_config → " +
+			"stress_run（先 concurrency=1、requests=1 小流量）→ cluster_run（按需放大）→ stress_report_analyze / stress_goal_check；" +
+			"4) 不凭记忆编字段，未校验不试跑；同一操作失败两次就停下换方案或问用户；用户说先别跑时只产出校验配置，不调用任何 *_run 工具",
 	}
 }
 

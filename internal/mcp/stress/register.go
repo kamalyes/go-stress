@@ -30,4 +30,5 @@ func Register(s *core.Registry) {
 	registerScriptGuideTool(s)
 	registerResourceTools(s)
 	registerRequirementTools(s)
+	registerWorkflowTools(s)
 }

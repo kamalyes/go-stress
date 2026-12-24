@@ -5573,7 +5573,12 @@ const zhTW: Record<string, string> = {
   'assistant.overview.statusRunning': '執行中',
   'assistant.overview.statusIdle': '空閒',
   'assistant.page.session': '會話',
+  'assistant.overview.background': '背景',
+  'assistant.overview.prerequisites': '前置條件',
+  'assistant.taskPlan.background': '背景',
+  'assistant.taskPlan.prerequisites': '前置條件',
 }
+
 
 
 

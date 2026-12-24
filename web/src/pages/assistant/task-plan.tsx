@@ -9,7 +9,7 @@ import {
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { useI18n } from '@/lib/i18n'
-import type { TaskPlanItem } from './types'
+import type { TaskPlanData, TaskPlanItem } from './types'
 
 /**
  * 任务清单卡片：显示 AI 通过 task_plan 提交的步骤与进度
@@ -18,10 +18,16 @@ import type { TaskPlanItem } from './types'
  */
 export function TaskPlanCard({
   items,
+  title,
+  background,
+  prerequisites = [],
   planKey = '',
   settled = false,
 }: {
   items: TaskPlanItem[]
+  title?: string
+  background?: string
+  prerequisites?: string[]
   /** 清单所属消息：换到新的一轮就重新弹开 */
   planKey?: string
   /** 本轮是否已结束：结束后即使没标完成也收起 */
@@ -33,7 +39,10 @@ export function TaskPlanCard({
   // 历史里已结束的清单直接收起，避免刷新后先展开再收起闪一下
   const [open, setOpen] = useState(!(settled || allDone))
   // 清单身份只看步骤文本：同一份清单里状态刷新不反复弹开
-  const signature = useMemo(() => items.map(item => item.text).join('\n'), [items])
+  const signature = useMemo(
+    () => [title ?? '', background ?? '', prerequisites.join('|'), ...items.map(item => item.text)].join('\n'),
+    [items, title, background, prerequisites],
+  )
 
   // 每出现一份新清单（新的一轮，或步骤有变化）先弹出来一下
   useEffect(() => {
@@ -48,7 +57,27 @@ export function TaskPlanCard({
   return (
     <div className="overflow-hidden rounded-[10px] border border-border bg-surface">
       {open ? (
-        <ul className="max-h-[280px] space-y-1.5 overflow-y-auto px-2.5 py-2">
+        <div className="max-h-[320px] space-y-2 overflow-y-auto px-2.5 py-2">
+          {background ? (
+            <div className="rounded-[8px] bg-muted/60 px-2 py-1.5">
+              <div className="mb-0.5 text-[10.5px] font-medium text-subtle">{t('assistant.taskPlan.background')}</div>
+              <p className="whitespace-pre-wrap break-words text-[12px] leading-relaxed text-muted-fg">{background}</p>
+            </div>
+          ) : null}
+          {prerequisites.length > 0 ? (
+            <div>
+              <div className="mb-1 text-[10.5px] font-medium text-subtle">{t('assistant.taskPlan.prerequisites')}</div>
+              <ul className="space-y-1">
+                {prerequisites.map((item, index) => (
+                  <li key={`${index}-${item}`} className="flex items-start gap-1.5 text-[12px] leading-relaxed text-muted-fg">
+                    <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-primary/70" />
+                    <span className="min-w-0 flex-1">{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <ul className="space-y-1.5">
           {items.map((item, index) => (
             <li key={`${index}-${item.text}`} className="flex items-start gap-2">
               <span className="mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center">
@@ -59,6 +88,9 @@ export function TaskPlanCard({
                 ) : (
                   <IconCircle size={15} className="text-subtle/60" stroke={1.6} />
                 )}
+              </span>
+              <span className="mt-[1px] w-4 shrink-0 text-right font-mono text-[11px] text-subtle">
+                {index + 1}.
               </span>
               <span
                 className={clsx(
@@ -74,7 +106,8 @@ export function TaskPlanCard({
               </span>
             </li>
           ))}
-        </ul>
+          </ul>
+        </div>
       ) : null}
 
       <div
@@ -100,9 +133,12 @@ export function TaskPlanCard({
             allDone ? 'text-success' : 'text-muted-fg',
           )}
         >
-          {allDone
+          {title || (allDone
             ? t('assistant.taskPlan.allDone')
-            : t('assistant.taskPlan.progress', { done, total: items.length })}
+            : t('assistant.taskPlan.progress', { done, total: items.length }))}
+        </span>
+        <span className="shrink-0 font-mono text-[11px] text-subtle">
+          {done}/{items.length}
         </span>
         <span className="shrink-0 text-subtle">
           {open ? t('assistant.taskPlan.collapse') : t('assistant.taskPlan.expand')}
@@ -117,12 +153,18 @@ export function TaskPlanCard({
   )
 }
 
-/** 从 task_plan 的入参里取出步骤清单：参数不合法就返回空，交给调用方忽略 */
-export function parseTaskPlan(args: string): TaskPlanItem[] {
+/** 从 task_plan 的入参里取出计划（背景/前置/步骤）：参数不合法返回空计划 */
+export function parseTaskPlan(args: string): TaskPlanData {
+  const empty: TaskPlanData = { prerequisites: [], items: [] }
   try {
-    const parsed = JSON.parse(args) as { items?: unknown }
-    if (!Array.isArray(parsed.items)) return []
-    return parsed.items
+    const parsed = JSON.parse(args) as {
+      title?: unknown
+      background?: unknown
+      prerequisites?: unknown
+      items?: unknown
+    }
+    if (!Array.isArray(parsed.items)) return empty
+    const items = parsed.items
       .map(item => {
         const record = item as { text?: unknown; status?: unknown }
         const text = typeof record.text === 'string' ? record.text.trim() : ''
@@ -132,7 +174,20 @@ export function parseTaskPlan(args: string): TaskPlanItem[] {
         return { text, status }
       })
       .filter((item): item is TaskPlanItem => item !== null)
+    const title = typeof parsed.title === 'string' ? parsed.title.trim() : ''
+    const background = typeof parsed.background === 'string' ? parsed.background.trim() : ''
+    const prerequisites = Array.isArray(parsed.prerequisites)
+      ? parsed.prerequisites
+          .map(item => (typeof item === 'string' ? item.trim() : ''))
+          .filter(Boolean)
+      : []
+    return {
+      title: title || undefined,
+      background: background || undefined,
+      prerequisites,
+      items,
+    }
   } catch {
-    return []
+    return empty
   }
 }

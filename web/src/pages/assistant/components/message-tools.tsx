@@ -1,6 +1,6 @@
 import { ToolCard } from '../tool-card'
 import { parseTaskPlan } from '../task-plan'
-import type { TaskPlanItem, ToolRun } from '../types'
+import type { TaskPlanData, ToolRun } from '../types'
 export function MessageTools({
   tools,
   onUseConfig,
@@ -21,15 +21,15 @@ export function MessageTools({
   )
 }
 
-/** 取最近一次 task_plan 提交的清单：后一次整表覆盖前一次 */
-export function latestPlan(tools: ToolRun[]): TaskPlanItem[] {
+/** 取最近一次 task_plan 提交的计划：后一次整表覆盖前一次 */
+export function latestPlan(tools: ToolRun[]): TaskPlanData | null {
   for (let index = tools.length - 1; index >= 0; index -= 1) {
     const tool = tools[index]
     if (tool.name !== TASK_PLAN_TOOL) continue
-    const items = parseTaskPlan(tool.args)
-    if (items.length > 0) return items
+    const plan = parseTaskPlan(tool.args)
+    if (plan.items.length > 0) return plan
   }
-  return []
+  return null
 }
 
 /** 命令面板里显示命令原文，取不到就退回工具名 + 参数摘要 */

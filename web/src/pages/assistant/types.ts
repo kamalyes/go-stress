@@ -55,6 +55,14 @@ export interface TaskPlanItem {
   status: TaskPlanStatus
 }
 
+/** Agent 任务计划：背景 → 前置条件 → 编号步骤 */
+export interface TaskPlanData {
+  title?: string
+  background?: string
+  prerequisites: string[]
+  items: TaskPlanItem[]
+}
+
 /** 会话里的一条消息；assistant 消息会带上它这轮的工具卡片 */
 export interface ChatMessage {
   id: string
