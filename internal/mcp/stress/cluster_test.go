@@ -225,6 +225,34 @@ func TestClusterRunTool(t *testing.T) {
 }
 
 // 进度与性能：已运行 12s / 总时长 60s，进度约 20%，并带出每节点 QPS
+// Master 单任务接口返回 {"task": {...}}，解析任务字段时必须解包，否则状态全是空值
+func TestClusterStatusUnwrapsTaskEnvelope(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/tasks/t1":
+			_, _ = w.Write([]byte(`{"task":{"id":"t1","state":"running","protocol":"http","duration":60,` +
+				`"assigned_slaves":["a"],"started_at":"2026-12-24T10:00:00Z"}}`))
+		case "/api/realtime/stats":
+			_, _ = w.Write([]byte(`{"qps":10,"total_requests":20,"success_rate":100}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	out := callTool(t, newClusterRegistry(), "cluster_status", map[string]any{
+		"master":  server.URL,
+		"task_id": "t1",
+	})
+	task := out["task"].(map[string]any)
+	assert.Equal(t, "t1", task["id"])
+	assert.Equal(t, "running", task["state"])
+	assert.Equal(t, "http", task["protocol"])
+	assert.NotEmpty(t, task["assigned_slaves"])
+	assert.EqualValues(t, 10, out["overall"].(map[string]any)["qps"])
+}
+
 func TestClusterStatusTool(t *testing.T) {
 	fake := &fakeMaster{}
 	server := httptest.NewServer(fake.handler())

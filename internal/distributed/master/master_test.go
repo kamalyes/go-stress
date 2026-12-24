@@ -119,3 +119,34 @@ func TestGetSlaveClientRedialsOnAddressChange(t *testing.T) {
 	_, err = m.GetSlaveClient("s1")
 	assert.Error(t, err, "未注册的 Slave 应返回错误")
 }
+
+// TestStopTaskReleasesSlave 停止任务后必须把任务从节点运行队列移除，
+// 否则节点会一直 BUSY，指定节点的重跑/新任务都会被过滤掉
+func TestStopTaskReleasesSlave(t *testing.T) {
+	queue := NewTaskQueue(nil, logger.NewEmptyLogger())
+	pool := &SlavePool{slaves: syncx.NewMap[string, *pb.SlaveInfo]()}
+	pool.slaves.Store("s1", &pb.SlaveInfo{Id: "s1", Ip: "127.0.0.1", GrpcPort: 1, State: pb.AgentState_AGENT_STATE_IDLE})
+	m := &Master{
+		taskQueue:    queue,
+		slavePool:    pool,
+		slaveClients: syncx.NewMap[string, *slaveConn](),
+		logger:       logger.NewEmptyLogger(),
+	}
+
+	task := &pb.Task{Id: "task-1", TotalWorkers: 1}
+	require.NoError(t, queue.Submit(task))
+	require.NoError(t, queue.AssignSlaves("task-1", []string{"s1"}))
+	require.NoError(t, queue.MoveToRunning("task-1"))
+	require.NoError(t, pool.AddTask("s1", "task-1"))
+
+	slave, ok := pool.Get("s1")
+	require.True(t, ok)
+	require.Contains(t, slave.RunningTasks, "task-1")
+
+	require.NoError(t, m.StopTask("task-1"))
+
+	slave, ok = pool.Get("s1")
+	require.True(t, ok)
+	assert.Empty(t, slave.RunningTasks)
+	assert.Equal(t, pb.AgentState_AGENT_STATE_IDLE, slave.State)
+}

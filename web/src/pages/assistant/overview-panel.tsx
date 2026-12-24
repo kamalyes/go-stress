@@ -1,11 +1,13 @@
 import {
   IconBolt,
   IconCircleCheckFilled,
+  IconCopy,
+  IconFileText,
   IconListCheck,
-  IconLoader2,
   IconMessage,
   IconShieldLock,
 } from '@tabler/icons-react'
+import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
 import type { ChatMessage, TaskPlanItem, ToolRun } from './types'
 
@@ -33,6 +35,39 @@ function recentTools(messages: ChatMessage[], limit = 6): ToolRun[] {
   return out
 }
 
+/** 会落盘文件的工具：参数里的 path 作为本次会话产出展示 */
+const ARTIFACT_TOOLS = new Set(['workspace_write', 'workspace_edit', 'stress_save_config'])
+
+interface SessionArtifact {
+  id: string
+  path: string
+}
+
+/** 从工具记录里提取本会话写入的文件，按路径去重、后写的排前面 */
+function sessionArtifacts(messages: ChatMessage[], limit = 6): SessionArtifact[] {
+  const out: SessionArtifact[] = []
+  const seen = new Set<string>()
+  for (let index = messages.length - 1; index >= 0 && out.length < limit; index -= 1) {
+    const message = messages[index]
+    if (message.role !== 'assistant') continue
+    for (let toolIndex = message.tools.length - 1; toolIndex >= 0 && out.length < limit; toolIndex -= 1) {
+      const tool = message.tools[toolIndex]
+      if (!ARTIFACT_TOOLS.has(tool.name) || tool.status === 'error') continue
+      let path = ''
+      try {
+        const parsed = JSON.parse(tool.args) as { path?: unknown }
+        if (typeof parsed.path === 'string') path = parsed.path.trim()
+      } catch {
+        // 参数不是合法 JSON 时跳过这条记录
+      }
+      if (!path || seen.has(path)) continue
+      seen.add(path)
+      out.push({ id: tool.id, path })
+    }
+  }
+  return out
+}
+
 /**
  * 任务面板：右侧贯穿会话的进度总览
  *
@@ -53,6 +88,7 @@ export function OverviewPanel({
   const done = items.filter(item => item.status === 'done').length
   const percent = items.length > 0 ? Math.round((done / items.length) * 100) : 0
   const tools = recentTools(messages)
+  const artifacts = sessionArtifacts(messages)
   const messageCount = messages.length
 
   return (
@@ -104,12 +140,15 @@ export function OverviewPanel({
             </div>
             <ul className="assistant-overview__steps">
               {items.map((item, index) => (
-                <li key={`${index}-${item.text}`} className={item.status === 'done' ? 'is-done' : ''}>
+                <li
+                  key={`${index}-${item.text}`}
+                  className={
+                    item.status === 'done' ? 'is-done' : item.status === 'doing' ? 'is-doing' : ''
+                  }
+                >
                   <span className={`assistant-overview__step-badge is-${item.status}`}>
                     {item.status === 'done' ? (
                       <IconCircleCheckFilled size={15} className="text-success" />
-                    ) : item.status === 'doing' ? (
-                      <IconLoader2 size={12} className="animate-spin" stroke={2.4} />
                     ) : (
                       index + 1
                     )}
@@ -151,6 +190,34 @@ export function OverviewPanel({
           </ul>
         ) : (
           <p className="assistant-overview__empty">{t('assistant.overview.noTools')}</p>
+        )}
+      </section>
+
+      <section className="assistant-overview__section">
+        <div className="assistant-overview__section-head">
+          <span>{t('assistant.overview.artifacts')}</span>
+          {artifacts.length > 0 ? (
+            <span className="assistant-overview__count">{artifacts.length}</span>
+          ) : null}
+        </div>
+        {artifacts.length > 0 ? (
+          <ul className="assistant-overview__artifacts">
+            {artifacts.map(artifact => (
+              <li key={artifact.id}>
+                <button
+                  type="button"
+                  title={t('assistant.overview.copyArtifactPath')}
+                  onClick={() => void copyText(artifact.path, t('assistant.overview.artifactCopied'))}
+                >
+                  <IconFileText size={13} stroke={1.8} />
+                  <span className="assistant-overview__artifact-path">{artifact.path}</span>
+                  <IconCopy size={12} stroke={1.8} className="assistant-overview__artifact-copy" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="assistant-overview__empty">{t('assistant.overview.noArtifacts')}</p>
         )}
       </section>
 

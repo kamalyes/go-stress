@@ -24,16 +24,20 @@ const maxSkillBody = 64 << 10
 
 // toolGroupLabels 工具前缀 → 分组名：前端按这个分组展示，避免 50 多个工具平铺
 var toolGroupLabels = map[string]string{
-	"stress":    "压测用例",
-	"cluster":   "集群与任务",
-	"workspace": "文件",
-	"shell":     "命令",
-	"browser":   "浏览器",
-	"ops":       "系统探测",
-	"pet":       "提醒",
-	"skill":     "技能",
-	"ecosystem": "生态",
-	"task":      "编排",
+	"stress":      "压测用例",
+	"cluster":     "集群与任务",
+	"workflow":    "Agent 工作流",
+	"task":        "编排",
+	"workspace":   "文件",
+	"shell":       "命令",
+	"browser":     "浏览器",
+	"ops":         "系统探测",
+	"pet":         "提醒",
+	"skill":       "技能",
+	"ecosystem":   "生态",
+	"requirement": "需求与用例",
+	"testcase":    "需求与用例",
+	"remote":      "远程 MCP",
 }
 
 // HandleTools GET /api/v1/assistant/tools：工具清单与 MCP 接入信息
@@ -56,9 +60,11 @@ func (s *Service) HandleTools(w http.ResponseWriter, r *http.Request) {
 		group, label := groupOfTool(spec.Name)
 		tools = append(tools, map[string]any{
 			"name":        spec.Name,
+			"title":       spec.Title,
 			"description": spec.Description,
 			"group":       group,
 			"group_label": label,
+			"annotations": spec.Annotations,
 			"schema":      spec.InputSchema,
 		})
 		if !seen[group] {

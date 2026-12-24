@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/kamalyes/go-stress/internal/mcp/core"
@@ -35,8 +36,12 @@ type WorkflowStep struct {
 type Workflow struct {
 	ID            string         `json:"id"`
 	Title         string         `json:"title"`
+	Category      string         `json:"category,omitempty"`
 	Scenario      string         `json:"scenario"`
 	Background    string         `json:"background"`
+	Keywords      []string       `json:"keywords,omitempty"`
+	Aliases       []string       `json:"aliases,omitempty"`
+	NotFor        []string       `json:"not_for,omitempty"`
 	Prerequisites []string       `json:"prerequisites"`
 	Steps         []WorkflowStep `json:"steps"`
 	Guardrails    []string       `json:"guardrails,omitempty"`
@@ -256,15 +261,6 @@ var builtinWorkflows = []Workflow{
 	},
 }
 
-// workflowIndex 按 id 索引
-func workflowIndex() map[string]Workflow {
-	index := make(map[string]Workflow, len(builtinWorkflows))
-	for _, workflow := range builtinWorkflows {
-		index[workflow.ID] = workflow
-	}
-	return index
-}
-
 // workflowSummaries 列表用的精简视图
 func workflowSummaries(list []Workflow) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
@@ -276,8 +272,12 @@ func workflowSummaries(list []Workflow) []map[string]any {
 		out = append(out, map[string]any{
 			"id":                 workflow.ID,
 			"title":              workflow.Title,
+			"category":           workflow.Category,
 			"scenario":           workflow.Scenario,
 			"background":         workflow.Background,
+			"keywords":           workflow.Keywords,
+			"aliases":            workflow.Aliases,
+			"not_for":            workflow.NotFor,
 			"prerequisite_count": len(workflow.Prerequisites),
 			"step_count":         len(workflow.Steps),
 			"step_outline":       outline,
@@ -328,15 +328,30 @@ func registerWorkflowTools(s *core.Registry) {
 					filtered = append(filtered, workflow)
 					continue
 				}
-				haystack := strings.ToLower(workflow.ID + " " + workflow.Title + " " + workflow.Scenario + " " + workflow.Background)
+				// 同时匹配正文与触发词/别名/分类，并按命中强度排序，便于按关键词快速定位工作流
+				haystack := strings.ToLower(workflow.ID + " " + workflow.Title + " " + workflow.Category + " " +
+					workflow.Scenario + " " + workflow.Background + " " + strings.Join(workflow.Keywords, " ") + " " +
+					strings.Join(workflow.Aliases, " "))
 				if strings.Contains(haystack, query) {
 					filtered = append(filtered, workflow)
 				}
 			}
+			// 有 query 时按匹配分从高到低排，避免只是正文里顺手提了一句的工作流排到前面
+			if query != "" {
+				scores := make(map[string]float64, len(filtered))
+				for _, match := range matchWorkflows(in.Query) {
+					scores[match.Workflow.ID] = match.Score
+				}
+				sort.SliceStable(filtered, func(i, j int) bool {
+					return scores[filtered[i].ID] > scores[filtered[j].ID]
+				})
+			}
 			return map[string]any{
-				"count":     len(filtered),
-				"workflows": workflowSummaries(filtered),
-				"hint":      "拿到 id 后调用 workflow_get 获取完整背景、前置条件、逐步操作与通过条件；开工前把 plan_template 传给 task_plan，并按步骤更新状态。",
+				"schema_version": schemaVersion,
+				"kind":           "workflow_list",
+				"count":          len(filtered),
+				"workflows":      workflowSummaries(filtered),
+				"hint":           "拿到 id 后调用 workflow_get 获取完整背景、前置条件、逐步操作与通过条件；不确定选哪条就先用 workflow_match 让系统按需求打分推荐。",
 			}, nil
 		},
 	})
@@ -357,20 +372,32 @@ func registerWorkflowTools(s *core.Registry) {
 			}
 			id := strings.ToLower(strings.TrimSpace(in.ID))
 			if id == "" {
-				return nil, fmt.Errorf("id 不能为空：先用 workflow_list 查看可用工作流")
+				return nil, fmt.Errorf("id 不能为空：先用 workflow_list 或 workflow_match 查看可用工作流")
 			}
-			index := workflowIndex()
-			workflow, ok := index[id]
+			workflow, ok := findWorkflow(id)
 			if !ok {
+				suggestions := make([]string, 0, 3)
+				for _, match := range matchWorkflows(in.ID) {
+					if len(suggestions) >= 3 {
+						break
+					}
+					suggestions = append(suggestions, match.Workflow.ID)
+				}
 				ids := make([]string, 0, len(builtinWorkflows))
 				for _, item := range builtinWorkflows {
 					ids = append(ids, item.ID)
 				}
-				return nil, fmt.Errorf("工作流不存在: %s；可用 workflow_list 查询，候选：%s", in.ID, strings.Join(ids, ", "))
+				hint := ""
+				if len(suggestions) > 0 {
+					hint = "；按你的描述最接近：" + strings.Join(suggestions, ", ")
+				}
+				return nil, fmt.Errorf("工作流不存在: %s%s；可用 workflow_list 查询，候选：%s", in.ID, hint, strings.Join(ids, ", "))
 			}
 			return map[string]any{
-				"workflow":      workflow,
-				"plan_template": workflowPlanTemplate(workflow),
+				"schema_version": schemaVersion,
+				"kind":           "workflow_get",
+				"workflow":       workflow,
+				"plan_template":  workflowPlanTemplate(workflow),
 				"next_actions": []string{
 					"先按 prerequisites 逐项确认，缺的信息先补齐或问用户",
 					"调用 task_plan 提交 title/background/prerequisites 与编号步骤（全为 todo）",

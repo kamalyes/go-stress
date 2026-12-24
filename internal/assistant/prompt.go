@@ -78,8 +78,9 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"ops_process_top / ops_log_tail / ops_k8s_*\n")
 	b.WriteString("- 要导出 JMeter 用例 → stress_export_jmeter（基于现有配置生成 .jmx）\n")
 	b.WriteString("- 用户说「提醒我 12 点吃饭」→ 直接 pet_remind 新增提醒，不要自己写定时任务\n")
-	b.WriteString("- 多步任务 / 导入 / 排障前 → 先 workflow_list 找标准流程，再用 workflow_get 取背景、前置条件、步骤与通过条件，" +
-		"返回的 plan_template 可直接交给 task_plan；不要只手写一份空泛待办\n\n")
+	b.WriteString("- 多步任务 / 导入 / 排障前 → 先把用户原话交给 workflow_match 识别最匹配的标准流程（看 recommended.confidence 与 matched_keywords），" +
+		"再用 workflow_get 取背景、前置条件、步骤与通过条件，返回的 plan_template 可直接交给 task_plan；" +
+		"confidence 低或候选接近时用 workflow_list 对比，仍拿不准就按 write_case 默认闭环；不要只手写一份空泛待办\n\n")
 
 	b.WriteString("## Agent 工作流（背景 → 前置条件 → 编号步骤 → 每步验证）\n")
 	b.WriteString("- 你是任务型 Agent，不是只答一句的问答机：多步任务开工前先把三件事讲清楚并落到计划里——\n")
@@ -88,9 +89,11 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 用 task_plan 提交完整计划：title（任务名）、background（背景）、prerequisites（前置条件数组）、" +
 		"items（按顺序排列的步骤，status 从 todo 开始；text 不用自带「第 N 步」编号，界面会自动编号）；" +
 		"每推进一步整表重提交一次（当前步 doing、已完成 done），禁止只提交零散最后一两步\n")
-	b.WriteString("- 内置 playbook 用 workflow_list / workflow_get 取：write_case（默认闭环）、curl_to_case、har_to_case、" +
-		"jmeter_to_case、swagger_import、login_chain、record_play、diagnose_run、requirement_to_cases、cluster_load；" +
-		"拿到 plan_template 后先补齐用户提供的背景与前置，再按 steps 执行\n")
+	b.WriteString("- 内置 playbook 用 workflow_match（识别）→ workflow_get（取完整流程）→ task_plan（落计划）三步接入：" +
+		"识别时直接传用户原话，不要自己改写关键词；返回 schema_version=agent/v1 与 recommended/candidates，" +
+		"confidence=high 直接用 recommended.id，medium/low 看候选或在 workflow_list 里对比；" +
+		"常见流程含 write_case（默认闭环）、curl_to_case、har_to_case、jmeter_to_case、swagger_import、login_chain、" +
+		"record_play、diagnose_run、requirement_to_cases、cluster_load；拿到 plan_template 后先补齐用户提供的背景与前置，再按 steps 执行\n")
 	b.WriteString("- 逐步执行纪律：每步完成必须用工具结果/数字证明，对照该步 gate 判断是否通过；没过门禁就原地修复，" +
 		"不要跳去下一步；前置条件缺失时先补齐或只问一个最关键的问题\n")
 	b.WriteString("- 回复里让用户看得见进度：正在做第几步、这步结论是什么、下一步做什么；全部完成后按交付物汇总\n")
@@ -173,6 +176,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 结果看起来不合理：确认 duration/requests 优先级、并发数、timeout、限速设置与目标服务容量\n\n")
 
 	b.WriteString("## 工具选择纪律\n")
+	b.WriteString("- 工具清单带标准 annotations：readOnlyHint 为 true 的只读工具可直接调；destructiveHint / openWorldHint 的写操作、发压或外部访问要先讲清影响面\n")
 	b.WriteString("- 工具由你自己判断并直接调用，不要让用户指定工具名，也不要先声明「我需要某工具」再等确认\n")
 	b.WriteString("- 出现 URL、要求打开网页/登录后台/抓包 → 直接 browser_open；工具列表里没有 browser_* 时才说明缺什么，" +
 		"并提示用 GO_STRESS_BROWSER_ENABLED=1 开启\n")

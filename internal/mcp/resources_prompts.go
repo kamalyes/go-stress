@@ -75,9 +75,9 @@ var builtinPrompts = []mcpPrompt{
 			{"name": "workflow", "description": "可选指定工作流 id（来自 workflow_list，如 write_case / har_to_case / diagnose_run）", "required": false},
 		},
 		Build: func(args map[string]string) string {
-			workflow := firstNonEmptyArg(args["workflow"], "未指定，请先用 workflow_list 按目标筛选")
+			workflow := firstNonEmptyArg(args["workflow"], "未指定：先把目标原文交给 workflow_match 识别（看 recommended.confidence），低置信度再用 workflow_list 对比")
 			return fmt.Sprintf("请按 Agent 工作流完成以下任务：\n目标：%s\n指定工作流：%s\n"+
-				"执行方式：1) workflow_list 筛选并用 workflow_get 读取背景、前置条件、步骤与通过条件；"+
+				"执行方式：1) 先用 workflow_match 把目标原文打分识别工作流，再用 workflow_get 读取背景、前置条件、步骤、gate 与 plan_template；"+
 				"2) 先用 task_plan 提交 title/background/prerequisites/编号步骤（status=todo）；"+
 				"3) 按 steps 顺序执行，每步完成后用 gate 校验并整表更新 task_plan（doing/done），未过 gate 先修复再继续；"+
 				"4) 最终回报：已完成哪些步骤、关键数字（QPS/成功率/P95/退出码）、结论与下一步建议。", args["goal"], workflow)

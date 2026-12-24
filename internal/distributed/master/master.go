@@ -962,9 +962,10 @@ func (m *Master) StopTask(taskID string) error {
 
 	// 仅运行中的任务需要通知 Slave 停止；
 	// pending 任务的 AssignedSlaves 为空，走队列状态机直接取消
-	if len(task.AssignedSlaves) > 0 {
+	assignedSlaves := append([]string(nil), task.AssignedSlaves...)
+	if len(assignedSlaves) > 0 {
 		// 使用 syncx.Parallel 并发向所有分配的 Slave 发送停止指令
-		syncx.NewParallelSliceExecutor[string, bool](task.AssignedSlaves).
+		syncx.NewParallelSliceExecutor[string, bool](assignedSlaves).
 			OnError(func(idx int, slaveID string, err error) {
 				m.logger.ErrorKV("Failed to stop task on slave", "slave_id", slaveID, "error", err)
 			}).
@@ -990,6 +991,14 @@ func (m *Master) StopTask(taskID string) error {
 	// 旧实现直接吞掉，调用方以为停止成功实际任务还在跑
 	if err := m.taskQueue.Cancel(taskID); err != nil {
 		return fmt.Errorf("failed to cancel task %s: %w", taskID, err)
+	}
+	// 被停止的 Slave 不会上报完成通知，必须主动把这些任务从节点运行队列移除：
+	// 否则节点一直占用 RunningTasks 处于 BUSY，之后指定节点的重跑/新任务会被过滤掉
+	for _, slaveID := range assignedSlaves {
+		if err := m.slavePool.RemoveTask(slaveID, taskID); err != nil {
+			m.logger.WarnKV("Failed to release stopped task from slave",
+				"slave_id", slaveID, "task_id", taskID, "error", err)
+		}
 	}
 	// 任务已停止，清理完成等待登记；被停止的 Slave 不会再上报完成
 	m.forgetTaskCompletion(taskID)

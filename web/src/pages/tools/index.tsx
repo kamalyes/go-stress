@@ -297,6 +297,9 @@ export function ToolsPage() {
                   onClick={() => setExpanded(current => (current === tool.name ? '' : tool.name))}
                 >
                   <span className="font-mono text-[12px] text-primary">{tool.name}</span>
+                  {tool.title ? (
+                    <span className="shrink-0 text-[12px] text-foreground">{tool.title}</span>
+                  ) : null}
                   <span className="mt-0.5 shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-fg">
                     {tool.group_label}
                   </span>
@@ -460,9 +463,28 @@ function ToolSchema({ tool }: { tool: AssistantToolSpec }) {
       return t('tools.schema.serializeFailed')
     }
   }, [tool.schema, t])
+  const annotations = tool.annotations ?? {}
+  const flags: string[] = []
+  if (annotations.readOnlyHint) flags.push(t('tools.annotations.readOnly'))
+  if (annotations.destructiveHint) flags.push(t('tools.annotations.destructive'))
+  if (annotations.openWorldHint) flags.push(t('tools.annotations.openWorld'))
   return (
-    <pre className="mt-2 max-h-64 overflow-auto rounded-[8px] border border-border bg-muted px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground">
-      {text}
-    </pre>
+    <>
+      {flags.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {flags.map(flag => (
+            <span
+              key={flag}
+              className="rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-fg"
+            >
+              {flag}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <pre className="mt-2 max-h-64 overflow-auto rounded-[8px] border border-border bg-muted px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground">
+        {text}
+      </pre>
+    </>
   )
 }

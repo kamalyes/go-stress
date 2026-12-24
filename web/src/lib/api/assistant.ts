@@ -845,9 +845,17 @@ export interface AssistantSkillsResponse {
 /** 助手可用的一个工具：按前缀分组展示 */
 export interface AssistantToolSpec {
   name: string
+  title?: string
   description: string
   group: string
   group_label: string
+  annotations?: {
+    title?: string
+    readOnlyHint?: boolean
+    destructiveHint?: boolean
+    idempotentHint?: boolean
+    openWorldHint?: boolean
+  } | null
   schema?: unknown
 }
 

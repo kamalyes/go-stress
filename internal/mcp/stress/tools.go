@@ -75,6 +75,16 @@ func registerTools(s *core.Registry) {
 					"response（提取器后、断言前：可读写 vars）",
 				},
 				"tools": append([]string(nil), s.Names()...),
+				"agent_protocol": map[string]any{
+					"schema_version": schemaVersion,
+					"steps": []string{
+						"workflow_match（识别场景，看 recommended/confidence/matched_keywords）",
+						"workflow_get（读背景/前置/步骤/gate/plan_template）",
+						"task_plan（提交完整计划并逐步整表更新）",
+						"按步骤执行并用工具结果对照 gate",
+					},
+					"workflows": workflowCatalog(),
+				},
 				"limitations": []string{
 					"stress_run 只做单机试跑；分布式执行需要 Master/Slave 集群",
 					"gRPC 发压依赖服务端反射（grpc_reflection），可用 stress_grpc_probe 先确认；" +

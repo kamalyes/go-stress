@@ -336,10 +336,12 @@ func clusterStatusTool(_ *core.Registry, ctx context.Context, args json.RawMessa
 	}
 
 	base := clusterMasterURL(in.Master)
-	task, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/tasks/"+in.TaskID, nil)
+	rawTask, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/tasks/"+in.TaskID, nil)
 	if err != nil {
 		return nil, err
 	}
+	// Master 的单任务接口返回 {"task": {...}}，兼容直接返回任务字段的实现
+	task := clusterTaskPayload(rawTask)
 
 	// 实时指标拿不到不影响任务状态展示：任务可能已经结束，聚合器被清空
 	live, _ := clusterCall(ctx, http.MethodGet,
@@ -453,6 +455,14 @@ func startClusterTask(ctx context.Context, base, yamlText string, slaves []strin
 	return taskID, start, nil
 }
 
+// clusterTaskPayload 解包 Master 单任务接口的 {"task": {...}}，兼容直接平铺字段的返回
+func clusterTaskPayload(raw map[string]any) map[string]any {
+	if nested := clusterMap(raw["task"]); nested != nil {
+		return nested
+	}
+	return raw
+}
+
 // startExistingClusterTask 启动一个已存在的任务（重跑场景用）
 func startExistingClusterTask(ctx context.Context, base, taskID string, slaves []string, region string) (map[string]any, error) {
 	startBody := map[string]any{}
@@ -485,6 +495,7 @@ func waitClusterTask(ctx context.Context, base, taskID string, seconds int) map[
 			last["error"] = err.Error()
 			return last
 		}
+		task = clusterTaskPayload(task)
 		live, _ := clusterCall(ctx, http.MethodGet,
 			base+"/api/realtime/stats?task_id="+taskID, nil)
 

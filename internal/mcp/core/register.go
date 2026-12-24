@@ -24,9 +24,13 @@ const DefaultRunsDir = "runs"
 
 // Tool 一个 MCP 工具
 type Tool struct {
-	Name        string
+	Name string
+	// Title 展示用短标题：客户端工具列表据此识别，不影响调用
+	Title       string
 	Description string
 	InputSchema map[string]any
+	// Annotations 显式声明的 MCP 工具注解（readOnlyHint 等）；为空时由 Server 按工具名推断
+	Annotations map[string]any
 	Call        func(ctx context.Context, args json.RawMessage) (any, error)
 }
 

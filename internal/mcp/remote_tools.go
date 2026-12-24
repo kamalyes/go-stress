@@ -70,13 +70,22 @@ func (s *Server) ReloadRemoteTools(ctx context.Context) {
 			serverCopy := server
 			toolCopy := tool
 			description := toolCopy.Description
+			annotations := map[string]any{
+				"title":           toolCopy.Name,
+				"readOnlyHint":    toolCopy.ReadOnly,
+				"destructiveHint": !toolCopy.ReadOnly,
+				"idempotentHint":  toolCopy.ReadOnly,
+				"openWorldHint":   true,
+			}
 			if toolCopy.ReadOnly {
 				description = "[远程只读] " + description
 			}
 			s.reg.Add(&core.Tool{
 				Name:        remoteToolName(serverCopy.Name, toolCopy.Name),
+				Title:       toolCopy.Name,
 				Description: description,
 				InputSchema: toolCopy.InputSchema,
+				Annotations: annotations,
 				Call: func(callCtx context.Context, args json.RawMessage) (any, error) {
 					text, isErr, callErr := remote.Call(callCtx, serverCopy, toolCopy.Name, args)
 					if callErr != nil {

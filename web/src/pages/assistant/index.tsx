@@ -2040,6 +2040,7 @@ export function AssistantPage() {
         onConfigChange={updatePetConfig}
         clock={statusQuery.data?.pet_clock}
         noticeText={petNotice?.text ?? petCue?.line}
+        suppressed={Boolean(workbench.panel && workbench.mode === 'docked')}
         reserveRight={workbench.panel && workbench.mode === 'docked' ? workbench.width + 20 : 0}
       />
       <RageBurst active={explosionActive} />

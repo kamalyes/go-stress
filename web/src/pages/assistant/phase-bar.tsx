@@ -152,11 +152,9 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
 
 /** 助手统一阶段状态条：流式动效 + 阶段标签，覆盖思考、工具、子 Agent、压缩与自愈 */
 export function PhaseBar({ message }: { message: ChatMessage }) {
-  const { t } = useI18n()
   const phases = useMemo(() => phasesOf(message), [message])
   if (phases.length === 0) return null
   const streaming = message.state === 'streaming'
-  const current = phases.find(item => item.state === 'active')
   return (
     <div className={clsx('phase-bar', streaming && 'is-streaming')} aria-live="polite">
       {streaming ? <span className="phase-shimmer" aria-hidden /> : null}
@@ -184,11 +182,6 @@ export function PhaseBar({ message }: { message: ChatMessage }) {
           )
         })}
       </div>
-      {current ? (
-        <span className="phase-current" title={t('assistant.phase.currentTitle')}>
-          {current.label}
-        </span>
-      ) : null}
     </div>
   )
 }

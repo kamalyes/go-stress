@@ -540,10 +540,12 @@ interface PetDockProps {
   onOpenAssistant?: () => void
   // reserveRight 右侧被停靠面板占用的宽度：宠物默认位置与自动避让都不进入该区域
   reserveRight?: number
+  // suppressed 右侧任务面板停靠时隐藏悬浮宠物，避免挡住聊天内容
+  suppressed?: boolean
 }
 
 // PetDock 悬浮小宠物：任意位置可拖拽、位置记忆，点一下还能改大小/提醒
-export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName, onOpenAssistant, reserveRight = 0 }: PetDockProps) {
+export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName, onOpenAssistant, reserveRight = 0, suppressed = false }: PetDockProps) {
   const { t } = useI18n()
   const dragRef = useRef<{ dx: number; dy: number; moved: boolean; startX: number; startY: number } | null>(null)
   /** 单击延迟计时器：延迟打开设置，以便识别双击进入 AI 助手 */
@@ -637,6 +639,9 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
 
   // 表演期间用 dance/sing 覆盖当前情绪，动画走 CSS，不打断业务状态
   const activeMood: PetMood = perform ?? mood
+
+  // 右侧任务面板停靠时让出内容区，宠物直接收起
+  if (suppressed) return null
 
   // 藏起来时只留一个小爪印，点一下就能叫回来
   if (config.hidden) {

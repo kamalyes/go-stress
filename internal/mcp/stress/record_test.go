@@ -92,6 +92,47 @@ func TestRecordStatusTool(t *testing.T) {
 	assert.NotEmpty(t, out["recent"])
 }
 
+// Master 录制接口返回 {"status": {...}}，解析代理地址/条数时要解包
+func TestRecordStatusUnwrapsEnvelope(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":{"available":true,"enabled":true,"addr":"127.0.0.1:8899",` +
+			`"entries":3,"cert_path":"/tmp/ca.pem","recent":[{"seq":1,"method":"GET","url":"http://example.com/api"}]}}`))
+	}))
+	defer server.Close()
+
+	out := callTool(t, newClusterRegistry(), "stress_record", map[string]any{
+		"action": "status",
+		"master": server.URL,
+	})
+	assert.EqualValues(t, 3, out["entries"])
+	assert.Equal(t, "127.0.0.1:8899", out["proxy"])
+	assert.Equal(t, true, out["enabled"])
+	assert.Equal(t, "/tmp/ca.pem", out["cert_path"])
+	assert.NotEmpty(t, out["recent"])
+}
+
+// Master 快照接口包了一层 {"har":"..."}，analyze/run 前必须解包，否则永远读到 0 条
+func TestRecordAnalyzeUnwrapsSnapshotEnvelope(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/record/snapshot":
+			_ = json.NewEncoder(w).Encode(map[string]string{"har": sampleRecordHAR})
+		default:
+			http.Error(w, "not found", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	out := callTool(t, newClusterRegistry(), "stress_record", map[string]any{
+		"action": "analyze",
+		"master": server.URL,
+	})
+	assert.EqualValues(t, 2, out["steps"])
+	assert.NotNil(t, out["analysis"])
+}
+
 // 分析：把录到的两条请求转成步骤链
 func TestRecordAnalyzeTool(t *testing.T) {
 	server := httptest.NewServer((&fakeRecordMaster{}).handler())

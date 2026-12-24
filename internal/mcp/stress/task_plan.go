@@ -100,12 +100,14 @@ func taskPlanTool(s *core.Registry, _ context.Context, args json.RawMessage) (an
 	}
 
 	result := map[string]any{
-		"ok":            true,
-		"items":         items,
-		"prerequisites": prerequisites,
-		"total":         len(items),
-		"done":          done,
-		"pending":       len(items) - done,
+		"schema_version": schemaVersion,
+		"kind":           "task_plan",
+		"ok":             true,
+		"items":          items,
+		"prerequisites":  prerequisites,
+		"total":          len(items),
+		"done":           done,
+		"pending":        len(items) - done,
 	}
 	if title := strings.TrimSpace(in.Title); title != "" {
 		result["title"] = title

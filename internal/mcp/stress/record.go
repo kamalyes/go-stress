@@ -96,16 +96,25 @@ func recordTool(_ *core.Registry, ctx context.Context, args json.RawMessage) (an
 	}
 }
 
+// recordEnvelope 解包 Master 录制接口的 {"status": {...}}，兼容直接平铺字段的返回
+func recordEnvelope(raw map[string]any) map[string]any {
+	if nested := clusterMap(raw["status"]); nested != nil {
+		return nested
+	}
+	return raw
+}
+
 // recordStatus 录制状态与最近请求
 func recordStatus(ctx context.Context, base string) (any, error) {
-	status, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/record/status", nil)
+	rawStatus, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/record/status", nil)
 	if err != nil {
 		return nil, recordHint(err)
 	}
+	status := recordEnvelope(rawStatus)
 
 	result := map[string]any{
 		"master":    base,
-		"status":    status,
+		"status":    rawStatus,
 		"proxy":     status["addr"],
 		"ca_url":    base + "/api/v1/record/ca",
 		"recent":    status["recent"],
@@ -125,14 +134,15 @@ func recordStatus(ctx context.Context, base string) (any, error) {
 
 // recordControl 开关录制与清空
 func recordControl(ctx context.Context, base, action string) (any, error) {
-	status, err := clusterCall(ctx, http.MethodPost, base+"/api/v1/record/"+action, nil)
+	rawStatus, err := clusterCall(ctx, http.MethodPost, base+"/api/v1/record/"+action, nil)
 	if err != nil {
 		return nil, recordHint(err)
 	}
+	status := recordEnvelope(rawStatus)
 	out := map[string]any{
 		"master":  base,
 		"action":  action,
-		"status":  status,
+		"status":  rawStatus,
 		"entries": status["entries"],
 	}
 	switch action {
@@ -149,10 +159,11 @@ func recordControl(ctx context.Context, base, action string) (any, error) {
 
 // recordCA 返回根证书下载地址与安装步骤
 func recordCA(ctx context.Context, base string) (any, error) {
-	status, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/record/status", nil)
+	rawStatus, err := clusterCall(ctx, http.MethodGet, base+"/api/v1/record/status", nil)
 	if err != nil {
 		return nil, recordHint(err)
 	}
+	status := recordEnvelope(rawStatus)
 	caURL := base + "/api/v1/record/ca"
 	return map[string]any{
 		"master":    base,
@@ -174,6 +185,18 @@ func recordHAR(ctx context.Context, base string) ([]byte, error) {
 	data, err := clusterCallRaw(ctx, http.MethodGet, base+"/api/v1/record/snapshot")
 	if err != nil {
 		return nil, recordHint(err)
+	}
+	// Master 返回 {"har":"<HAR JSON 字符串>"} 或 {"har":{...}}：解包成纯 HAR，
+	// 否则下游按 log.entries 解析会永远读到 0 条，analyze/run 会把已录流量当空
+	var envelope struct {
+		HAR json.RawMessage `json:"har"`
+	}
+	if err := json.Unmarshal(data, &envelope); err == nil && len(envelope.HAR) > 0 {
+		var harText string
+		if err := json.Unmarshal(envelope.HAR, &harText); err == nil && harText != "" {
+			return []byte(harText), nil
+		}
+		return envelope.HAR, nil
 	}
 	return data, nil
 }

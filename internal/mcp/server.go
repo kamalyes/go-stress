@@ -137,8 +137,11 @@ func (s *Server) RunsDir() string { return s.reg.RunsDir() }
 // ToolSpec 工具对外定义（Web 助手据此生成 function 定义）
 type ToolSpec struct {
 	Name        string
+	Title       string
 	Description string
 	InputSchema map[string]any
+	// Annotations MCP 工具注解：只读/破坏性/幂等/外部网络，规范化客户端与模型对工具的识别
+	Annotations map[string]any
 }
 
 // Specs 按注册顺序返回全部工具定义
@@ -152,8 +155,10 @@ func (s *Server) Specs() []ToolSpec {
 		}
 		out = append(out, ToolSpec{
 			Name:        tool.Name,
+			Title:       toolTitle(tool),
 			Description: tool.Description,
 			InputSchema: tool.InputSchema,
+			Annotations: toolAnnotations(tool),
 		})
 	}
 	return out
@@ -472,11 +477,16 @@ func (s *Server) dispatch(ctx context.Context, req *rpcRequest) (any, *rpcErrorB
 			if !ok {
 				continue
 			}
-			tools = append(tools, map[string]any{
+			item := map[string]any{
 				"name":        tool.Name,
 				"description": tool.Description,
 				"inputSchema": tool.InputSchema,
-			})
+				"annotations": toolAnnotations(tool),
+			}
+			if title := toolTitle(tool); title != "" {
+				item["title"] = title
+			}
+			tools = append(tools, item)
 		}
 		return map[string]any{"tools": tools}, nil
 
@@ -528,11 +538,12 @@ func (s *Server) initialize(params json.RawMessage) map[string]any {
 			"version": s.version,
 		},
 		"instructions": "你是接入 go-stress 的压测 Agent，按 Claude Code 式工作流推进：背景 → 前置条件 → 编号步骤 → 每步验证。" +
-			"1) 多步任务先用 workflow_list 找标准工作流，再 workflow_get 读取完整背景、前置条件、步骤、通过条件与 plan_template；" +
+			"1) 多步任务先把用户原话交给 workflow_match 识别最匹配的标准工作流（看 recommended.confidence 与 matched_keywords），再用 workflow_get 读取完整背景、前置条件、步骤、通过条件与 plan_template；不确定时用 workflow_list 浏览；" +
 			"2) 开工前用 task_plan 提交 title / background / prerequisites / 编号步骤（status=todo），每推进一步整表更新 todo/doing/done；" +
 			"3) 默认闭环：stress_config_schema / stress_examples → stress_quick_config → stress_validate_config → " +
 			"stress_run（先 concurrency=1、requests=1 小流量）→ cluster_run（按需放大）→ stress_report_analyze / stress_goal_check；" +
-			"4) 不凭记忆编字段，未校验不试跑；同一操作失败两次就停下换方案或问用户；用户说先别跑时只产出校验配置，不调用任何 *_run 工具",
+			"4) 不凭记忆编字段，未校验不试跑；同一操作失败两次就停下换方案或问用户；用户说先别跑时只产出校验配置，不调用任何 *_run 工具；" +
+			"5) 工具清单里的 annotations 标明了 readOnlyHint / destructiveHint / openWorldHint：写操作与外部发压要先讲清影响，只读探测优先",
 	}
 }
 
