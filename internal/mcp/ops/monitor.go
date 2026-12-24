@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -67,7 +68,7 @@ func registerMonitorTools(s *core.Registry) {
 			"lines": core.Prop("integer", "返回末尾多少行，默认 100，上限 2000"),
 			"grep":  core.Prop("string", "只保留包含该关键字的行"),
 		}, "path"),
-		Call: logTailTool,
+		Call: core.Bind(s, logTailTool),
 	})
 }
 
@@ -226,7 +227,7 @@ func processTopTool(ctx context.Context, args json.RawMessage) (any, error) {
 	}, nil
 }
 
-func logTailTool(_ context.Context, args json.RawMessage) (any, error) {
+func logTailTool(s *core.Registry, _ context.Context, args json.RawMessage) (any, error) {
 	var in struct {
 		Path  string `json:"path"`
 		Lines int    `json:"lines"`
@@ -238,6 +239,13 @@ func logTailTool(_ context.Context, args json.RawMessage) (any, error) {
 	path := strings.TrimSpace(in.Path)
 	if path == "" {
 		return nil, fmt.Errorf("path 不能为空")
+	}
+	if !filepath.IsAbs(path) {
+		resolved, err := s.ResolvePath(path)
+		if err != nil {
+			return nil, fmt.Errorf("解析日志路径失败: %w", err)
+		}
+		path = resolved
 	}
 	lower := strings.ToLower(path)
 	for _, suffix := range strings.Fields(sensitiveSuffixes) {

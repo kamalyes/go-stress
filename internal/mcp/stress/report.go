@@ -175,6 +175,14 @@ func reportListTool(s *core.Registry, _ context.Context, args json.RawMessage) (
 	root := resolveRunsDir(s, in.Dir)
 	entries, err := os.ReadDir(root)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return map[string]any{
+				"dir":   root,
+				"count": 0,
+				"runs":  []map[string]any{},
+				"note":  "产物目录不存在，还没有历史压测运行；跑完一次任务后生成 report.json 再查看",
+			}, nil
+		}
 		return nil, fmt.Errorf("读取产物目录失败（%s）: %w", root, err)
 	}
 

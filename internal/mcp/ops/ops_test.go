@@ -190,3 +190,20 @@ func TestSystemMetricsLocal(t *testing.T) {
 	assert.NotNil(t, report["memory"])
 	assert.NotNil(t, report["cpu_logical"])
 }
+
+// TestLogTailRelativePathUsesWorkDir 相对日志路径按工作目录解析，而不是进程当前目录
+func TestLogTailRelativePathUsesWorkDir(t *testing.T) {
+	workDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(workDir, "logs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(workDir, "logs", "app.log"), []byte("line-1\nline-2\n"), 0o644))
+
+	registry := core.NewRegistry("test", workDir, "")
+	Register(registry)
+	report, err := callTool(t, registry, "ops_log_tail", map[string]any{"path": "logs/app.log"})
+	require.NoError(t, err)
+	assert.Equal(t, true, report["ok"])
+	assert.Equal(t, []any{"line-1", "line-2"}, report["lines"])
+	realWorkDir, err := filepath.EvalSymlinks(workDir)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(realWorkDir, "logs", "app.log"), report["path"])
+}

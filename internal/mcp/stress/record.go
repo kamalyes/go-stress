@@ -49,7 +49,7 @@ func registerRecordTools(s *core.Registry) {
 			"region":       core.Prop("string", "run 时按区域挑节点；与 slaves 二选一"),
 			"wait_seconds": core.Prop("integer", "run 后等待并回收首段指标（QPS/成功率/P95）的秒数，0-60，默认 8"),
 			"dry_run":      core.Prop("boolean", "run 时 true 只返回转换结果，不建任务"),
-		}, "action"),
+		}),
 		Call: core.Bind(s, recordTool),
 	})
 }

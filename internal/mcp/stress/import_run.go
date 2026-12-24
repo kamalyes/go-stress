@@ -101,8 +101,8 @@ func importRunTool(s *core.Registry, ctx context.Context, args json.RawMessage) 
 		result["note"] = "dry_run=true：只做了识别与转换，未在 Master 建任务"
 		return result, nil
 	}
-	if len(cfg.APIs) == 0 {
-		result["error"] = "转换结果没有可用接口，未创建任务"
+	if !hasConfigTarget(cfg) {
+		result["error"] = "转换结果没有可用请求目标（apis/url/host/topic/command 均为空），未创建任务"
 		return result, nil
 	}
 
@@ -162,6 +162,44 @@ func detectImportFormat(text, requested string) string {
 	}
 }
 
+// applyConfigDefaults 给导入得到的裸配置补齐最小可运行负载参数：
+// 不加的话 curl/HAR 等转换结果并发与请求数都是 0，直接建任务会被配置校验拒绝。
+func applyConfigDefaults(cfg *config.Config) {
+	if cfg == nil {
+		return
+	}
+	def := config.DefaultConfig()
+	if strings.TrimSpace(string(cfg.Protocol)) == "" {
+		cfg.Protocol = def.Protocol
+	}
+	if cfg.Concurrency == 0 {
+		cfg.Concurrency = def.Concurrency
+	}
+	if cfg.Requests == 0 && cfg.Duration <= 0 {
+		cfg.Requests = def.Requests
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = def.Timeout
+	}
+	if cfg.Protocol == config.ProtocolHTTP && strings.TrimSpace(cfg.Method) == "" && strings.TrimSpace(cfg.URL) != "" {
+		cfg.Method = def.Method
+	}
+}
+
+// hasConfigTarget 判断配置是否存在可跑的请求目标（单请求或 apis 至少一个）
+func hasConfigTarget(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	if len(cfg.APIs) > 0 {
+		return true
+	}
+	return strings.TrimSpace(cfg.URL) != "" ||
+		strings.TrimSpace(cfg.Host) != "" ||
+		strings.TrimSpace(cfg.Topic) != "" ||
+		strings.TrimSpace(cfg.Command) != ""
+}
+
 // buildImportedConfig 按格式转成 go-stress 配置，并带回转换报告
 func buildImportedConfig(text, format string, in importRunInput) (*config.Config, string, error) {
 	switch format {
@@ -170,12 +208,14 @@ func buildImportedConfig(text, format string, in importRunInput) (*config.Config
 		if err != nil {
 			return nil, "", fmt.Errorf("解析 HAR 失败: %w", err)
 		}
+		applyConfigDefaults(cfg)
 		return cfg, "", nil
 	case "jmx":
 		cfg, report, err := config.LoadJMeterPlanBytes([]byte(text), "inline", in.AllowLossy)
 		if err != nil {
 			return nil, "", err
 		}
+		applyConfigDefaults(cfg)
 		reportText := ""
 		if report != nil {
 			reportText = report.String()
@@ -186,12 +226,14 @@ func buildImportedConfig(text, format string, in importRunInput) (*config.Config
 		if err != nil {
 			return nil, "", fmt.Errorf("解析 curl 失败: %w", err)
 		}
+		applyConfigDefaults(cfg)
 		return cfg, "", nil
 	case "yaml", "yml", "json":
 		cfg, err := loadConfigText(text, formatForLoader(format))
 		if err != nil {
 			return nil, "", err
 		}
+		applyConfigDefaults(cfg)
 		return cfg, "", nil
 	default:
 		return nil, "", fmt.Errorf("不支持的内容格式 %q：请传 har / jmx / yaml / json / curl", format)

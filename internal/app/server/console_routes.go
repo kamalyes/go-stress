@@ -189,8 +189,11 @@ func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/assistant/approval-policies", hs.assistant.HandleApprovalPolicies)
 	// 试跑失败自愈：查看诊断、应用补丁复跑与回滚
 	mux.HandleFunc("/api/v1/assistant/heals/", hs.assistant.HandleHeal)
-	// 远程 MCP 管理：登记服务、工具发现、启停与连通测试
+	// 控制台直接暴露 MCP Streamable HTTP 端点：与「工具与技能」页展示的 /mcp 一致，
+	// 外部客户端不必再额外用 -mcp-port 拉起独立进程
 	if hs.toolbox != nil {
+		mux.Handle("/mcp", hs.toolbox.Handler())
+		mux.Handle("/mcp/", hs.toolbox.Handler())
 		mux.HandleFunc("/api/v1/mcp/remote", hs.toolbox.HandleRemoteMCP)
 		mux.HandleFunc("/api/v1/mcp/remote/test", hs.toolbox.HandleRemoteMCPTest)
 	}

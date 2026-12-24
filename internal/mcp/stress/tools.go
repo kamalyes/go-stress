@@ -170,6 +170,7 @@ func registerTools(s *core.Registry) {
 			if err != nil {
 				return nil, fmt.Errorf("解析 curl 失败: %w", err)
 			}
+			applyConfigDefaults(cfg)
 			yamlText, err := marshalYAML(cfg)
 			if err != nil {
 				return nil, err
@@ -216,11 +217,11 @@ func registerTools(s *core.Registry) {
 			"order": core.ArrayProp("integer", "执行顺序（录制下标，0 起）；留空沿用文件顺序"),
 			"variables": map[string]any{
 				"type": "array",
-				"description": "变量配置；结构见 stress_har_analyze 的返回" +
+				"description": "变量配置（可省略）；结构见 stress_har_analyze 的返回" +
 					"每项：step_index/name/source/jsonpath/header/default/occurrences[]；occurrences 可带 ref_step_index+ref_name 指向更早步骤的变量",
 				"items": map[string]any{"type": "object"},
 			},
-		}, "variables"),
+		}),
 		Call: func(_ context.Context, args json.RawMessage) (any, error) {
 			var in struct {
 				HAR       string                     `json:"har"`
@@ -607,6 +608,18 @@ func summarizeConfig(cfg *config.Config) map[string]any {
 		"apis":        apis,
 		"variables":   variables,
 		"thresholds":  cfg.Thresholds,
+	}
+	if strings.TrimSpace(cfg.URL) != "" {
+		summary["url"] = cfg.URL
+	}
+	if strings.TrimSpace(cfg.Host) != "" {
+		summary["host"] = cfg.Host
+	}
+	if strings.TrimSpace(cfg.Topic) != "" {
+		summary["topic"] = cfg.Topic
+	}
+	if strings.TrimSpace(cfg.Command) != "" {
+		summary["command"] = cfg.Command
 	}
 	if cfg.CSVData != nil {
 		summary["csv_data"] = map[string]any{"path": cfg.CSVData.Path, "variables": cfg.CSVData.Variables}
