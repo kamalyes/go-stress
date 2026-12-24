@@ -15,6 +15,7 @@ import {
 import clsx from 'clsx'
 import { toast } from 'sonner'
 import { api, errorText, type AssistantHeal } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import type { ChatMessage } from './types'
 
 type PhaseState = 'active' | 'done' | 'error' | 'waiting'
@@ -37,9 +38,9 @@ const PHASE_ICON: Record<PhaseItem['key'], typeof IconBrain> = {
 }
 
 const HEAL_STATUS_LABEL: Record<string, string> = {
-  pending: '待确认',
-  applied: '已应用',
-  rolled_back: '已回滚',
+  pending: 'assistant.phase.heal.status.pending',
+  applied: 'assistant.phase.heal.status.applied',
+  rolled_back: 'assistant.phase.heal.status.rolled_back',
 }
 
 /** 从一条助手消息推导统一阶段：思考 / 工具 / 子 Agent / 压缩 / 自愈 / 输出 */
@@ -57,8 +58,8 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
     const active = streaming && !message.text && runningTools.length === 0 && runningAgents.length === 0
     phases.push({
       key: 'thinking',
-      label: active ? '思考中' : '思考完成',
-      detail: `${message.reasoning.length} 字`,
+      label: active ? translate('assistant.phase.thinking.active') : translate('assistant.phase.thinking.done'),
+      detail: translate('assistant.phase.thinking.chars', { count: message.reasoning.length }),
       state: active ? 'active' : 'done',
     })
   }
@@ -71,7 +72,9 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
         : 'done'
     phases.push({
       key: 'tools',
-      label: runningTools.length ? `工具调用 · ${runningTools.length} 个运行中` : `工具调用 ${tools.length} 次`,
+      label: runningTools.length
+        ? translate('assistant.phase.tools.running', { count: runningTools.length })
+        : translate('assistant.phase.tools.done', { count: tools.length }),
       detail: runningTools[0]?.name,
       state,
     })
@@ -85,7 +88,9 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
         : 'done'
     phases.push({
       key: 'agent',
-      label: runningAgents.length ? '子 Agent 运行中' : `子 Agent ${agentTools.length} 个`,
+      label: runningAgents.length
+        ? translate('assistant.phase.agent.running')
+        : translate('assistant.phase.agent.done', { count: agentTools.length }),
       detail: runningAgents[0]?.agent?.role,
       state,
     })
@@ -94,8 +99,12 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
   if (message.context && message.context.compacted_turns > 0) {
     phases.push({
       key: 'context',
-      label: '上下文压缩',
-      detail: `原文 ${message.context.raw_turns} 轮 → 摘要 ${message.context.compacted_turns} 轮 · 共 ${message.context.total_turns} 轮`,
+      label: translate('assistant.phase.context.label'),
+      detail: translate('assistant.phase.context.detail', {
+        raw: message.context.raw_turns,
+        compacted: message.context.compacted_turns,
+        total: message.context.total_turns,
+      }),
       state: 'done',
     })
   }
@@ -104,7 +113,9 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
     const status = message.heal.status
     phases.push({
       key: 'heal',
-      label: `自愈 · ${HEAL_STATUS_LABEL[status] ?? status}`,
+      label: translate('assistant.phase.heal.label', {
+        status: HEAL_STATUS_LABEL[status] ? translate(HEAL_STATUS_LABEL[status]) : status,
+      }),
       detail: message.heal.summary,
       state: status === 'applied' ? 'done' : status === 'rolled_back' ? 'waiting' : 'active',
     })
@@ -113,7 +124,9 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
   if (message.text) {
     phases.push({
       key: 'output',
-      label: streaming ? '生成回答中' : '回答已生成',
+      label: streaming
+        ? translate('assistant.phase.output.streaming')
+        : translate('assistant.phase.output.done'),
       state: streaming ? 'active' : 'done',
     })
   }
@@ -121,7 +134,10 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
   if (streaming && !phases.some(item => item.state === 'active')) {
     phases.push({
       key: 'waiting',
-      label: tools.length > 0 ? '等待工具结果' : '思考中',
+      label:
+        tools.length > 0
+          ? translate('assistant.phase.waiting.tools')
+          : translate('assistant.phase.thinking.active'),
       state: 'active',
     })
   }
@@ -141,6 +157,7 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
 
 /** 助手统一阶段状态条：流式动效 + 阶段标签，覆盖思考、工具、子 Agent、压缩与自愈 */
 export function PhaseBar({ message }: { message: ChatMessage }) {
+  const { t } = useI18n()
   const phases = useMemo(() => phasesOf(message), [message])
   if (phases.length === 0) return null
   const streaming = message.state === 'streaming'
@@ -173,7 +190,7 @@ export function PhaseBar({ message }: { message: ChatMessage }) {
         })}
       </div>
       {current ? (
-        <span className="phase-current" title="当前阶段">
+        <span className="phase-current" title={t('assistant.phase.currentTitle')}>
           {current.label}
         </span>
       ) : null}
@@ -183,6 +200,7 @@ export function PhaseBar({ message }: { message: ChatMessage }) {
 
 /** 自愈卡片：展示诊断依据与补丁，支持应用复跑与回滚 */
 export function HealCard({ heal: initial }: { heal: AssistantHeal }) {
+  const { t } = useI18n()
   const [heal, setHeal] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
@@ -205,9 +223,9 @@ export function HealCard({ heal: initial }: { heal: AssistantHeal }) {
     try {
       const result = await api.applyAssistantHeal(heal.id)
       if (result.heal) setHeal(result.heal)
-      toast.success('已应用自愈补丁并复跑')
+      toast.success(t('assistant.phase.heal.toast.applied'))
     } catch (error) {
-      toast.error(`应用失败：${errorText(error)}`)
+      toast.error(t('assistant.phase.heal.toast.applyFailed', { error: errorText(error) }))
     } finally {
       setBusy(false)
     }
@@ -218,9 +236,9 @@ export function HealCard({ heal: initial }: { heal: AssistantHeal }) {
     try {
       const result = await api.rollbackAssistantHeal(heal.id)
       if (result.heal) setHeal(result.heal)
-      toast.success('已回滚到原配置')
+      toast.success(t('assistant.phase.heal.toast.rolledBack'))
     } catch (error) {
-      toast.error(`回滚失败：${errorText(error)}`)
+      toast.error(t('assistant.phase.heal.toast.rollbackFailed', { error: errorText(error) }))
     } finally {
       setBusy(false)
     }
@@ -230,16 +248,20 @@ export function HealCard({ heal: initial }: { heal: AssistantHeal }) {
     <div className={clsx('heal-card rounded-[8px] border px-2.5 py-2 text-[11.5px]', tone)}>
       <div className="flex flex-wrap items-center gap-2">
         <IconAlertTriangle size={13} stroke={2} className="shrink-0 text-warning" />
-        <span className="font-semibold">自愈建议 · {HEAL_STATUS_LABEL[status] ?? status}</span>
+        <span className="font-semibold">
+          {t('assistant.phase.heal.title', {
+            status: HEAL_STATUS_LABEL[status] ? t(HEAL_STATUS_LABEL[status]) : status,
+          })}
+        </span>
         <span className="min-w-0 flex-1 truncate text-muted-fg">{heal.summary}</span>
         {status === 'pending' && heal.auto_fixable ? (
           <button type="button" className="btn btn-xs btn-primary" disabled={busy} onClick={() => void apply()}>
-            <IconRefresh size={11} stroke={2} /> 应用并复跑
+            <IconRefresh size={11} stroke={2} /> {t('assistant.phase.heal.action.apply')}
           </button>
         ) : null}
         {status === 'applied' ? (
           <button type="button" className="btn btn-xs" disabled={busy} onClick={() => void rollback()}>
-            <IconRefresh size={11} stroke={2} /> 回滚
+            <IconRefresh size={11} stroke={2} /> {t('assistant.phase.heal.action.rollback')}
           </button>
         ) : null}
         {diff ? (
@@ -249,7 +271,7 @@ export function HealCard({ heal: initial }: { heal: AssistantHeal }) {
               stroke={2}
               className={clsx('transition-transform', open && 'rotate-90')}
             />
-            补丁
+            {t('assistant.phase.heal.action.diff')}
           </button>
         ) : null}
       </div>

@@ -13,6 +13,7 @@ package control
 import (
 	"fmt"
 	"net/http"
+	"sync"
 
 	controlpb "github.com/kamalyes/go-stress/apis/control"
 	"google.golang.org/grpc"
@@ -30,6 +31,26 @@ import (
 // [EN] With scope=report only the bare realtime fields are sent, since the report page knows no outer frame.
 func newStreamHandler(masterAddr string) http.HandlerFunc {
 	marshaler := protojson.MarshalOptions{UseProtoNames: true}
+	// 所有订阅共用一条到 master 的连接：ClientConn 并发安全、按流多路复用，master 重启后
+	// 会自动重连。此前每条 SSE 都新拨一次号（新 TCP + HTTP/2 握手），断开即关闭，
+	// 开着几个实时页、或 EventSource 反复重连时，master 端连接数随之抖动
+	var (
+		connMu sync.Mutex
+		shared *grpc.ClientConn
+	)
+	masterConn := func() (*grpc.ClientConn, error) {
+		connMu.Lock()
+		defer connMu.Unlock()
+		if shared != nil {
+			return shared, nil
+		}
+		conn, err := grpc.NewClient(masterAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			return nil, err
+		}
+		shared = conn
+		return conn, nil
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)
 		if !ok {
@@ -46,12 +67,11 @@ func newStreamHandler(masterAddr string) http.HandlerFunc {
 		query := r.URL.Query()
 		scope := query.Get("scope")
 
-		conn, err := grpc.NewClient(masterAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := masterConn()
 		if err != nil {
 			http.Error(w, fmt.Sprintf("connect master failed: %v", err), http.StatusBadGateway)
 			return
 		}
-		defer func() { _ = conn.Close() }()
 
 		stream, err := controlpb.NewControlServiceClient(conn).WatchConsole(r.Context(), &controlpb.WatchConsoleRequest{
 			SlaveId: query.Get("slave_id"),

@@ -8,6 +8,7 @@ import {
   type CustomFunctionDoc,
   type TemplateFunction,
 } from '@/lib/template-functions'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 模板输入框：输入 {{ 时按关键字补全
@@ -58,11 +59,11 @@ export function insertIntoTemplateInput(text: string): boolean {
 
 /** 快捷函数条：常用函数一键插入，不用记写法 */
 const QUICK_FUNCTION_LABELS: Record<string, string> = {
-  randomInt: '随机整数',
-  randomUUID: 'UUID',
-  timestamp: '时间戳',
-  randomPhone: '随机手机号',
-  env: '环境变量',
+  randomInt: 'components.templateInput.quick.randomInt',
+  randomUUID: 'components.templateInput.quick.randomUUID',
+  timestamp: 'components.templateInput.quick.timestamp',
+  randomPhone: 'components.templateInput.quick.randomPhone',
+  env: 'components.templateInput.quick.env',
 }
 const QUICK_FUNCTION_NAMES = Object.keys(QUICK_FUNCTION_LABELS)
 
@@ -87,6 +88,7 @@ function buildSuggestions(
   functions: TemplateFunction[],
   kind: TriggerState['kind'],
   customFunctions: CustomFunctionDoc[] = [],
+  t: (key: string, vars?: Record<string, string | number>) => string = key => key,
 ): Suggestion[] {
   const key = query.toLowerCase()
   const onlyVariables = key.startsWith('.')
@@ -106,15 +108,15 @@ function buildSuggestions(
       kind: 'variable',
       insert: label,
       label,
-      detail: '变量：静态变量 / 提取器 / 处理器输出',
-      group: '变量',
+      detail: t('components.templateInput.varDetail'),
+      group: t('components.templateInput.group.variables'),
     })
   }
 
   const customPart: Suggestion[] = []
   if (!onlyVariables) {
     for (const item of customFunctions) {
-      const summary = item.description || '自定义函数'
+      const summary = item.description || t('components.templateInput.customFunction')
       const matched =
         kind === 'bare'
           ? item.name.toLowerCase().startsWith(key)
@@ -126,7 +128,7 @@ function buildSuggestions(
         insert: customFunctionSnippet(item),
         label: item.name,
         detail: summary,
-        group: '自定义函数',
+        group: t('components.templateInput.group.customFunctions'),
       })
     }
     for (const item of functions) {
@@ -181,6 +183,7 @@ function TemplateField({
   autoFocus = false,
   customFunctions = [],
 }: TemplateFieldProps) {
+  const { t } = useI18n()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -197,9 +200,9 @@ function TemplateField({
   const suggestions = useMemo(
     () =>
       trigger
-        ? buildSuggestions(trigger.query, variables, functions, trigger.kind, customFunctions)
+        ? buildSuggestions(trigger.query, variables, functions, trigger.kind, customFunctions, t)
         : [],
-    [trigger, variables, functions, customFunctions],
+    [trigger, variables, functions, customFunctions, t],
   )
   const open = trigger !== null && suggestions.length > 0
 
@@ -375,11 +378,15 @@ function TemplateField({
           role="listbox"
         >
           <div className="template-pop-head">
-            <span>{trigger?.kind === 'bare' ? '联想词' : '函数与变量'}</span>
+            <span>
+              {trigger?.kind === 'bare'
+                ? t('components.templateInput.popup.suggestions')
+                : t('components.templateInput.popup.functionsAndVariables')}
+            </span>
             <span className="template-pop-keys">
               {trigger?.kind === 'bare'
-                ? '↑↓ 选择 · Tab 补全 · Esc 关闭'
-                : '↑↓ 选择 · Tab / Enter 插入 · Esc 关闭'}
+                ? t('components.templateInput.popup.keysTab')
+                : t('components.templateInput.popup.keysInsert')}
             </span>
           </div>
           {suggestions.map((suggestion, index) => (
@@ -404,7 +411,7 @@ function TemplateField({
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {quickFunctions.length > 0 ? (
             <>
-              <span className="text-[11px] text-subtle">常用函数</span>
+              <span className="text-[11px] text-subtle">{t('components.templateInput.commonFunctions')}</span>
               {quickFunctions.map(item => (
                 <button
                   key={item.name}
@@ -414,19 +421,21 @@ function TemplateField({
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => insertQuick(item.snippet)}
                 >
-                  {QUICK_FUNCTION_LABELS[item.name] ?? item.name}
+                  {QUICK_FUNCTION_LABELS[item.name]
+                    ? t(QUICK_FUNCTION_LABELS[item.name])
+                    : item.name}
                 </button>
               ))}
             </>
           ) : null}
           {quickInsert && customFunctions.length > 0 ? (
             <>
-              <span className="text-[11px] text-subtle">自定义</span>
+              <span className="text-[11px] text-subtle">{t('components.templateInput.custom')}</span>
               {customFunctions.map(item => (
                 <button
                   key={item.name}
                   type="button"
-                  title={`{{${customFunctionSnippet(item)}}} · ${item.description || '自定义函数'}`}
+                  title={`{{${customFunctionSnippet(item)}}} · ${item.description || t('components.templateInput.customFunction')}`}
                   className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary transition hover:bg-primary/15"
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => insertQuick(customFunctionSnippet(item))}
@@ -436,7 +445,7 @@ function TemplateField({
               ))}
             </>
           ) : null}
-          <span className="text-[11px] text-subtle">输入 {'{{'} 或函数名可联想，Tab 补全</span>
+          <span className="text-[11px] text-subtle">{t('components.templateInput.typingHint')}</span>
         </div>
       ) : null}
     </div>

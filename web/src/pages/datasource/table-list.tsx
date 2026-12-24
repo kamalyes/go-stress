@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource, type SQLTable } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** 表清单：按 dbx 的「表」页排版，搜索、schema 过滤、排序、复制名称都在顶部 */
 export function TableList({
@@ -41,6 +42,7 @@ export function TableList({
   onOpenTable: (tableKey: string) => void
   onQuery: (tableKey: string) => void
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [ascending, setAscending] = useState(true)
   const [mode, setMode] = useState<'list' | 'grid'>('list')
@@ -72,13 +74,13 @@ export function TableList({
 
   const copyNames = () => {
     if (visible.length === 0) {
-      toast.error('当前没有可复制的表')
+      toast.error(t('datasource.tables.nothingToCopy'))
       return
     }
     void navigator.clipboard
       ?.writeText(visible.map(item => item.name).join('\n'))
-      .then(() => toast.success(`已复制 ${visible.length} 个表名`))
-      .catch(() => toast.error('复制失败'))
+      .then(() => toast.success(t('datasource.tables.copiedNames', { count: visible.length })))
+      .catch(() => toast.error(t('datasource.common.copyFailed')))
   }
 
   return (
@@ -89,18 +91,18 @@ export function TableList({
           <input
             value={keyword}
             onChange={event => setKeyword(event.target.value)}
-            placeholder="搜索表、视图、函数、序列或存储过程…"
+            placeholder={t('datasource.tables.searchPlaceholder')}
           />
           {keyword ? (
-            <button type="button" title="清空" onClick={() => setKeyword('')}>
+            <button type="button" title={t('datasource.common.clear')} onClick={() => setKeyword('')}>
               <X size={11} strokeWidth={2} />
             </button>
           ) : null}
         </div>
-        <span className="dbt__count">表 {visible.length}</span>
-        <label className="dbt__schema" title="按 schema 过滤">
+        <span className="dbt__count">{t('datasource.tables.count', { count: visible.length })}</span>
+        <label className="dbt__schema" title={t('datasource.tables.schemaFilter')}>
           <Select value={schema} onChange={event => onSchemaChange(event.target.value)}>
-            <option value="">全部 schema</option>
+            <option value="">{t('datasource.tables.allSchemas')}</option>
             {schemas.map(item => (
               <option key={item} value={item}>
                 {item}
@@ -112,7 +114,7 @@ export function TableList({
         <button
           type="button"
           className="dbt__icon"
-          title={ascending ? '名称升序' : '名称降序'}
+          title={ascending ? t('datasource.tables.asc') : t('datasource.tables.desc')}
           onClick={() => setAscending(value => !value)}
         >
           {ascending ? <ArrowUp size={12} strokeWidth={2} /> : <ArrowDown size={12} strokeWidth={2} />}
@@ -120,7 +122,7 @@ export function TableList({
         <button
           type="button"
           className={mode === 'list' ? 'dbt__icon is-active' : 'dbt__icon'}
-          title="列表视图"
+          title={t('datasource.tables.viewList')}
           onClick={() => setMode('list')}
         >
           <Rows3 size={13} strokeWidth={1.9} />
@@ -128,7 +130,7 @@ export function TableList({
         <button
           type="button"
           className={mode === 'grid' ? 'dbt__icon is-active' : 'dbt__icon'}
-          title="卡片视图"
+          title={t('datasource.tables.viewGrid')}
           onClick={() => setMode('grid')}
         >
           <LayoutGrid size={13} strokeWidth={1.9} />
@@ -136,34 +138,38 @@ export function TableList({
         <button
           type="button"
           className="dbt__icon"
-          title="刷新"
+          title={t('datasource.common.refresh')}
           onClick={() => void schemaQuery.refetch()}
         >
           <RefreshCw size={12} strokeWidth={2} />
         </button>
         <button type="button" className="dbt__copy" onClick={copyNames}>
           <Copy size={12} strokeWidth={2} />
-          复制名称
+          {t('datasource.tables.copyNames')}
         </button>
       </div>
 
       {schemaQuery.isLoading ? (
-        <p className="dbt__hint">读取表清单…</p>
+        <p className="dbt__hint">{t('datasource.tables.loading')}</p>
       ) : schemaQuery.isError ? (
         <p className="dbt__hint is-danger">{errorText(schemaQuery.error)}</p>
       ) : visible.length === 0 ? (
-        <p className="dbt__hint">{keyword.trim() ? `没有匹配「${keyword.trim()}」的表` : '这个库里还没有表'}</p>
+        <p className="dbt__hint">
+          {keyword.trim()
+            ? t('datasource.tables.noMatch', { keyword: keyword.trim() })
+            : t('datasource.tables.empty')}
+        </p>
       ) : mode === 'list' ? (
         <div className="dbt__table-wrap">
           <table className="dbt__table">
             <thead>
               <tr>
-                <th className="is-name">名称</th>
-                <th className="is-kind">类型</th>
-                <th className="is-rows">行数</th>
-                <th className="is-comment">注释</th>
-                <th className="is-size">大小</th>
-                <th className="is-updated">更新时间</th>
+                <th className="is-name">{t('datasource.common.name')}</th>
+                <th className="is-kind">{t('datasource.common.type')}</th>
+                <th className="is-rows">{t('datasource.common.rowsLabel')}</th>
+                <th className="is-comment">{t('datasource.common.comment')}</th>
+                <th className="is-size">{t('datasource.common.size')}</th>
+                <th className="is-updated">{t('datasource.tables.updatedAt')}</th>
               </tr>
             </thead>
             <tbody>
@@ -172,7 +178,7 @@ export function TableList({
                 return (
                   <tr
                     key={key}
-                    title={`${key} · 双击查询数据`}
+                    title={t('datasource.tables.rowTitle', { key })}
                     onDoubleClick={() => onQuery(key)}
                   >
                     <td className="is-name">
@@ -183,14 +189,16 @@ export function TableList({
                       <button
                         type="button"
                         className="dbt__row-query"
-                        title={`查询 ${table.name}`}
+                        title={t('datasource.tables.queryTitle', { name: table.name })}
                         onClick={() => onQuery(key)}
                       >
                         <Play size={9} strokeWidth={2.6} />
-                        查询
+                        {t('datasource.tables.query')}
                       </button>
                     </td>
-                    <td className="is-kind">{table.kind === 'view' ? '视图' : '表'}</td>
+                    <td className="is-kind">
+                      {table.kind === 'view' ? t('datasource.tables.kindView') : t('datasource.tables.kindTable')}
+                    </td>
                     <td className="is-num">{formatRows(table)}</td>
                     <td className="is-comment">{table.comment || ''}</td>
                     <td className="is-num">{formatSize(table.size_bytes)}</td>
@@ -211,16 +219,18 @@ export function TableList({
                 type="button"
                 className="dbt__card"
                 onClick={() => onOpenTable(key)}
-                title={`${key} · 查看表信息`}
+                title={t('datasource.tables.cardTitle', { key })}
               >
                 <span className="dbt__card-head">
                   <Table2 size={13} strokeWidth={1.8} />
                   <span className="dbt__card-name">{table.name}</span>
-                  <span className="dbt__card-kind">{table.kind === 'view' ? '视图' : '表'}</span>
+                  <span className="dbt__card-kind">
+                    {table.kind === 'view' ? t('datasource.tables.kindView') : t('datasource.tables.kindTable')}
+                  </span>
                 </span>
                 {table.comment ? <span className="dbt__card-comment">{table.comment}</span> : null}
                 <span className="dbt__card-meta">
-                  <span>{formatRows(table)} 行</span>
+                  <span>{t('datasource.common.rows', { count: formatRows(table) })}</span>
                   <span>{formatSize(table.size_bytes)}</span>
                   <span>{table.updated_at || '—'}</span>
                 </span>

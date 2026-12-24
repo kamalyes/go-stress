@@ -1,4 +1,5 @@
 import type { AssistantSkill } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 
 /** 面板条目：技能来自后端，动作是纯前端命令 */
 export interface PaletteItem {
@@ -9,44 +10,46 @@ export interface PaletteItem {
 }
 
 /** 本地命令：不进后端技能表，直接触发界面动作 */
-export const LOCAL_COMMANDS: PaletteItem[] = [
-  {
-    kind: 'action',
-    name: 'remember',
-    title: '记住一件事',
-    description: '写入长期记忆，后续对话自动召回',
-  },
-  {
-    kind: 'action',
-    name: 'memory',
-    title: '长期记忆',
-    description: '查看召回指标，补录或删除跨会话记忆',
-  },
-  {
-    kind: 'action',
-    name: 'new',
-    title: '新对话',
-    description: '开一个干净的会话',
-  },
-  {
-    kind: 'action',
-    name: 'clear',
-    title: '清空当前对话',
-    description: '只清屏，不删除会话记录',
-  },
-  {
-    kind: 'action',
-    name: 'settings',
-    title: '模型设置',
-    description: '切换端点、模型与超时',
-  },
-  {
-    kind: 'action',
-    name: 'stop',
-    title: '停止生成',
-    description: '中断当前正在跑的会话',
-  },
-]
+export function localCommands(): PaletteItem[] {
+  return [
+    {
+      kind: 'action',
+      name: 'remember',
+      title: translate('assistant.slash.cmd.remember.title'),
+      description: translate('assistant.slash.cmd.remember.desc'),
+    },
+    {
+      kind: 'action',
+      name: 'memory',
+      title: translate('assistant.slash.cmd.memory.title'),
+      description: translate('assistant.slash.cmd.memory.desc'),
+    },
+    {
+      kind: 'action',
+      name: 'new',
+      title: translate('assistant.slash.cmd.new.title'),
+      description: translate('assistant.slash.cmd.new.desc'),
+    },
+    {
+      kind: 'action',
+      name: 'clear',
+      title: translate('assistant.slash.cmd.clear.title'),
+      description: translate('assistant.slash.cmd.clear.desc'),
+    },
+    {
+      kind: 'action',
+      name: 'settings',
+      title: translate('assistant.slash.cmd.settings.title'),
+      description: translate('assistant.slash.cmd.settings.desc'),
+    },
+    {
+      kind: 'action',
+      name: 'stop',
+      title: translate('assistant.slash.cmd.stop.title'),
+      description: translate('assistant.slash.cmd.stop.desc'),
+    },
+  ]
+}
 
 /** 技能转成面板条目 */
 export function skillItems(skills: AssistantSkill[]): PaletteItem[] {
@@ -91,10 +94,11 @@ export function SlashPanel({
   activeIndex: number
   onPick: (item: PaletteItem) => void
 }) {
+  const { t } = useI18n()
   if (items.length === 0) {
     return (
       <div className="slash-panel">
-        <p className="slash-empty">没有匹配的命令</p>
+        <p className="slash-empty">{t('assistant.slash.empty')}</p>
       </div>
     )
   }
@@ -118,7 +122,9 @@ export function SlashPanel({
             <span className="slash-desc">{item.description}</span>
           </span>
           <span className={`slash-kind${item.kind === 'skill' ? ' is-skill' : ''}`}>
-            {item.kind === 'skill' ? '技能' : '命令'}
+            {item.kind === 'skill'
+              ? t('assistant.context.kind.skill')
+              : t('assistant.menu.section.commands')}
           </span>
         </button>
       ))}

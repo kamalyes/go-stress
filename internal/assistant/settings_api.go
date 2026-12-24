@@ -92,6 +92,7 @@ func (s *Service) SettingsView() map[string]any {
 		"approval_mode":       s.ApprovalMode(),
 		"models":              settings.Models,
 		"channels":            maskChannels(settings.Channels),
+		"active_channel_id":   settings.ActiveChannelID,
 		"api_key_set":         strings.TrimSpace(settings.APIKey) != "",
 		"daily_token_limit":   settings.DailyTokenLimit,
 		"monthly_token_limit": settings.MonthlyTokenLimit,
@@ -134,6 +135,7 @@ func (s *Service) updateSettings(w http.ResponseWriter, r *http.Request) {
 			ApprovalMode:      next.ApprovalMode,
 			Models:            next.Models,
 			Channels:          next.Channels,
+			ActiveChannelID:   next.ActiveChannelID,
 			DailyTokenLimit:   next.DailyTokenLimit,
 			MonthlyTokenLimit: next.MonthlyTokenLimit,
 			SessionTokenLimit: next.SessionTokenLimit,
@@ -431,7 +433,8 @@ func (s *Service) HandleModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Model string `json:"model"`
+		Model     string `json:"model"`
+		ChannelID string `json:"channel_id"`
 	}
 	if err := json.Unmarshal(body, &input); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体解析失败: " + err.Error()})
@@ -439,24 +442,62 @@ func (s *Service) HandleModel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	model := strings.TrimSpace(input.Model)
+	channelID := strings.TrimSpace(input.ChannelID)
+	if channelID != "" {
+		settings, _ := s.snapshot()
+		var picked *llm.Channel
+		for i := range settings.Channels {
+			if settings.Channels[i].ID == channelID {
+				picked = &settings.Channels[i]
+				break
+			}
+		}
+		if picked == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "所选模型通道不存在"})
+			return
+		}
+		if !picked.Enabled {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "所选模型通道已停用，请先在 AI 厂商页启用"})
+			return
+		}
+		if strings.TrimSpace(picked.Model) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "所选模型通道未配置模型"})
+			return
+		}
+		model = picked.Model
+	}
 	if model == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "模型名不能为空"})
 		return
 	}
-	if err := s.setModel(model); err != nil {
+	if err := s.setModel(model, channelID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
-	s.log.InfoKV("AI 助手模型已切换", "model", model)
-	writeJSON(w, http.StatusOK, map[string]any{"model": model})
+	s.log.InfoKV("AI 助手模型已切换", "model", model, "channel_id", channelID)
+	writeJSON(w, http.StatusOK, map[string]any{"model": model, "channel_id": channelID})
 }
 
 // setModel 热更新模型并落盘；失败时回滚，避免界面与重启后的配置不一致
-func (s *Service) setModel(model string) error {
+//
+// channelID 非空表示从 AI 厂商列表选定通道，路由时优先使用该通道；
+// 只切模型名时，仅当当前选中通道的模型仍一致才保留，否则清空选中通道。
+func (s *Service) setModel(model, channelID string) error {
 	s.mu.Lock()
-	previous := s.settings.Model
+	previousModel := s.settings.Model
+	previousActive := s.settings.ActiveChannelID
+	active := strings.TrimSpace(channelID)
+	if active == "" {
+		for _, channel := range s.settings.Channels {
+			if channel.ID == previousActive && channel.Enabled && channel.Model == model {
+				active = channel.ID
+				break
+			}
+		}
+	}
 	s.settings.Model = model
+	s.settings.ActiveChannelID = active
 	s.applyModel()
 	s.mu.Unlock()
 
@@ -466,21 +507,23 @@ func (s *Service) setModel(model string) error {
 	}
 	stored, _, err := loadStored(path)
 	if err != nil {
-		s.rollbackModel(previous)
+		s.rollbackModel(previousModel, previousActive)
 		return err
 	}
 	stored.Model = model
+	stored.ActiveChannelID = active
 	stored.UpdatedAt = s.now()
 	if err := saveStored(path, stored); err != nil {
-		s.rollbackModel(previous)
+		s.rollbackModel(previousModel, previousActive)
 		return err
 	}
 	return nil
 }
 
-func (s *Service) rollbackModel(previous string) {
+func (s *Service) rollbackModel(previousModel, previousActive string) {
 	s.mu.Lock()
-	s.settings.Model = previous
+	s.settings.Model = previousModel
+	s.settings.ActiveChannelID = previousActive
 	s.applyModel()
 	s.mu.Unlock()
 }

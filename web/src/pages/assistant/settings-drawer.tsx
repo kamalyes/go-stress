@@ -9,6 +9,7 @@ import {
   type AssistantStatus,
 } from '@/lib/api'
 import { Field } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import { ChannelSettingsPanel } from './channel-settings'
 
 /**
@@ -26,6 +27,7 @@ export function AssistantSettingsDrawer({
   onClose: () => void
   onSaved: (status: AssistantStatus) => void
 }) {
+  const { t } = useI18n()
   const settingsQuery = useQuery({
     queryKey: ['assistant-settings'],
     queryFn: api.assistantSettings,
@@ -77,13 +79,17 @@ export function AssistantSettingsDrawer({
       void queryClient.invalidateQueries({ queryKey: ['assistant-models'] })
       void queryClient.invalidateQueries({ queryKey: ['assistant-settings'] })
       if (result.verified) {
-        toast.success('模型配置已保存，连接验证通过')
+        toast.success(t('assistant.settings.toast.saved'))
       } else {
-        toast.warning(`配置已保存，但连接验证失败：${result.verify_error ?? '未知错误'}`)
+        toast.warning(
+          t('assistant.settings.toast.savedUnverified', {
+            error: result.verify_error ?? t('assistant.settings.toast.unknownError'),
+          }),
+        )
       }
       onClose()
     },
-    onError: error => toast.error(`保存失败：${errorText(error)}`),
+    onError: error => toast.error(t('assistant.settings.toast.saveFailed', { error: errorText(error) })),
   })
 
   if (!open) return null
@@ -95,28 +101,35 @@ export function AssistantSettingsDrawer({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="drawer" role="dialog" aria-modal="true" aria-label="模型设置">
+      <div className="drawer" role="dialog" aria-modal="true" aria-label={t('assistant.settings.title')}>
         <div className="drawer-head">
           <div>
-            <h3>模型设置</h3>
-            <p className="text-xs text-muted-fg">保存后立即生效，不需要重启 Master</p>
+            <h3>{t('assistant.settings.title')}</h3>
+            <p className="text-xs text-muted-fg">{t('assistant.settings.subtitle')}</p>
           </div>
-          <button type="button" className="btn-remove" onClick={onClose} aria-label="关闭">
+          <button
+            type="button"
+            className="btn-remove"
+            onClick={onClose}
+            aria-label={t('components.common.close')}
+          >
             <IconX size={14} stroke={1.8} />
           </button>
         </div>
 
         <div className="drawer-body">
           {settingsQuery.isPending ? (
-            <p className="text-sm text-subtle">加载中…</p>
+            <p className="text-sm text-subtle">{t('assistant.settings.loading')}</p>
           ) : settingsQuery.isError ? (
-            <p className="text-sm text-[var(--danger)]">读取配置失败：{errorText(settingsQuery.error)}</p>
+            <p className="text-sm text-[var(--danger)]">
+              {t('assistant.settings.loadFailed', { error: errorText(settingsQuery.error) })}
+            </p>
           ) : (
             <>
               <Field
-                label="端点地址"
+                label={t('assistant.settings.field.baseUrl.label')}
                 required
-                hint="OpenAI 兼容地址，以 /v1 结尾，例如 https://api.deepseek.com/v1"
+                hint={t('assistant.settings.field.baseUrl.hint')}
               >
                 <input
                   className="input mono"
@@ -127,7 +140,11 @@ export function AssistantSettingsDrawer({
                 />
               </Field>
 
-              <Field label="模型名" required hint="如 deepseek-v4.1-flash、gpt-4o-mini、qwen2.5:14b">
+              <Field
+                label={t('assistant.settings.field.model.label')}
+                required
+                hint={t('assistant.settings.field.model.hint')}
+              >
                 <input
                   className="input mono"
                   value={model}
@@ -138,8 +155,8 @@ export function AssistantSettingsDrawer({
               </Field>
 
               <Field
-                label="模型列表"
-                hint="每行一个，输入框的模型胶囊按这份清单展示；留空则从端点 /models 自动拉取"
+                label={t('assistant.settings.field.models.label')}
+                hint={t('assistant.settings.field.models.hint')}
               >
                 <textarea
                   className="textarea mono"
@@ -153,14 +170,16 @@ export function AssistantSettingsDrawer({
 
               <Field
                 label="API Key"
-                hint="只写不读；留空表示保持已保存的密钥，本地模型可以留空"
+                hint={t('assistant.settings.field.apiKey.hint')}
               >
                 <input
                   className="input mono"
                   type="password"
                   autoComplete="off"
                   value={apiKey}
-                  placeholder={data?.api_key_set ? '已配置，留空保持不变' : 'sk-…'}
+                  placeholder={
+                    data?.api_key_set ? t('assistant.settings.field.apiKey.placeholderSet') : 'sk-…'
+                  }
                   onChange={event => setAPIKey(event.target.value)}
                 />
               </Field>
@@ -172,12 +191,12 @@ export function AssistantSettingsDrawer({
                     checked={clearKey}
                     onChange={event => setClearKey(event.target.checked)}
                   />
-                  清除已保存的密钥
+                  {t('assistant.settings.field.clearKey')}
                 </label>
               ) : null}
 
               <div className="grid grid-cols-2 gap-3">
-                <Field label="最大工具轮数" hint="1-64">
+                <Field label={t('assistant.settings.field.maxSteps.label')} hint="1-64">
                   <input
                     className="input"
                     type="number"
@@ -187,7 +206,7 @@ export function AssistantSettingsDrawer({
                     onChange={event => setMaxSteps(Number(event.target.value))}
                   />
                 </Field>
-                <Field label="单次超时（秒）" hint="10-600">
+                <Field label={t('assistant.settings.field.timeout.label')} hint="10-600">
                   <input
                     className="input"
                     type="number"
@@ -197,7 +216,10 @@ export function AssistantSettingsDrawer({
                     onChange={event => setTimeoutSeconds(Number(event.target.value))}
                   />
                 </Field>
-                <Field label="助手回复语言" hint="与界面语言解耦，支持简 / 繁 / 英">
+                <Field
+                  label={t('assistant.settings.field.language.label')}
+                  hint={t('assistant.settings.field.language.hint')}
+                >
                   <select
                     className="input"
                     value={language}
@@ -211,9 +233,13 @@ export function AssistantSettingsDrawer({
               </div>
 
               <div className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-subtle">
-                <p>当前来源：{sourceLabel(data?.source)}</p>
+                <p>
+                  {t('assistant.settings.info.source', {
+                    source: t(sourceLabelKey(data?.source)),
+                  })}
+                </p>
                 {data?.config_path ? <p className="mono mt-1 break-all">{data.config_path}</p> : null}
-                <p className="mt-1">保存会写这个文件（权限 600），环境变量作为兜底</p>
+                <p className="mt-1">{t('assistant.settings.info.saveNote')}</p>
               </div>
             </>
           )}
@@ -227,7 +253,7 @@ export function AssistantSettingsDrawer({
 
         <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('components.common.cancel')}
           </button>
           <button
             type="button"
@@ -235,7 +261,9 @@ export function AssistantSettingsDrawer({
             disabled={saveMutation.isPending || !baseURL.trim() || !model.trim()}
             onClick={() => saveMutation.mutate()}
           >
-            {saveMutation.isPending ? '保存并验证…' : '保存并应用'}
+            {saveMutation.isPending
+              ? t('assistant.settings.action.saving')
+              : t('assistant.settings.action.save')}
           </button>
         </div>
       </div>
@@ -243,13 +271,13 @@ export function AssistantSettingsDrawer({
   )
 }
 
-function sourceLabel(source?: string): string {
+function sourceLabelKey(source?: string): string {
   switch (source) {
     case 'file':
-      return 'Web 设置（本地文件）'
+      return 'assistant.settings.info.source.file'
     case 'env':
-      return '环境变量'
+      return 'assistant.settings.info.source.env'
     default:
-      return '未配置'
+      return 'assistant.settings.info.source.unset'
   }
 }

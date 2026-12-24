@@ -22,11 +22,11 @@ export interface VariableDraft {
   occurrences: OccurrenceDraft[]
 }
 
-export const PHASES: Array<{ key: Phase; label: string }> = [
-  { key: 'source', label: '导入 HAR' },
-  { key: 'order', label: '确认顺序' },
-  { key: 'variables', label: '配置变量' },
-  { key: 'preview', label: '生成配置' },
+export const PHASES: Array<{ key: Phase; labelKey: string }> = [
+  { key: 'source', labelKey: 'task.har.phase.source' },
+  { key: 'order', labelKey: 'task.har.phase.order' },
+  { key: 'variables', labelKey: 'task.har.phase.variables' },
+  { key: 'preview', labelKey: 'task.har.phase.preview' },
 ]
 
 export const VAR_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/

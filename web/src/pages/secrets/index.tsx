@@ -14,6 +14,7 @@ import { Drawer } from '@/components/drawer'
 import { EmptyState, Panel, PanelHead, TableSkeleton } from '@/components/ui'
 import { api, errorText, type SecretMeta } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 interface SecretForm {
   key: string
@@ -37,6 +38,7 @@ function SecretDialog({
   onClose: () => void
   onSubmit: (input: SecretForm) => void
 }) {
+  const { t } = useI18n()
   const [form, setForm] = useState<SecretForm>(EMPTY_FORM)
 
   useEffect(() => {
@@ -54,13 +56,13 @@ function SecretDialog({
     <Drawer
       open={open}
       width={520}
-      title={editing ? '更新凭证' : '新增凭证'}
-      subtitle={editing ? editing.key : '值加密落盘，界面不回传明文'}
+      title={editing ? t('secrets.dialog.titleEdit') : t('secrets.dialog.titleCreate')}
+      subtitle={editing ? editing.key : t('secrets.dialog.subtitleNew')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('secrets.dialog.cancel')}
           </button>
           <button
             type="button"
@@ -68,7 +70,7 @@ function SecretDialog({
             disabled={pending || !keyValid || !form.value.trim()}
             onClick={() => onSubmit(form)}
           >
-            {pending ? '保存中…' : '保存'}
+            {pending ? t('secrets.dialog.saving') : t('secrets.dialog.save')}
           </button>
         </>
       }
@@ -79,17 +81,17 @@ function SecretDialog({
           value={form.key}
           disabled={Boolean(editing)}
           onChange={event => setForm(previous => ({ ...previous, key: event.target.value }))}
-          placeholder="名称，如 LINMI_STRESS_ACCOUNT"
+          placeholder={t('secrets.dialog.keyPlaceholder')}
           autoFocus={!editing}
         />
         {form.key && !keyValid ? (
-          <span className="text-xs text-danger">只支持字母、数字与下划线，且不能以数字开头</span>
+          <span className="text-xs text-danger">{t('secrets.dialog.keyInvalid')}</span>
         ) : null}
         <textarea
           className="input min-h-[96px] font-mono text-xs"
           value={form.value}
           onChange={event => setForm(previous => ({ ...previous, value: event.target.value }))}
-          placeholder={editing ? '输入新值（保存会覆盖旧值）' : '凭证值，例如密码或访问令牌'}
+          placeholder={editing ? t('secrets.dialog.valuePlaceholderEdit') : t('secrets.dialog.valuePlaceholderNew')}
           spellCheck={false}
           autoFocus={Boolean(editing)}
         />
@@ -97,10 +99,10 @@ function SecretDialog({
           className="input"
           value={form.description}
           onChange={event => setForm(previous => ({ ...previous, description: event.target.value }))}
-          placeholder="说明（可选），如：测试环境登录密码"
+          placeholder={t('secrets.dialog.descriptionPlaceholder')}
         />
         <p className="text-xs text-muted-fg">
-          值使用 AES-GCM 加密后写入 Master 的 cases/secrets.json（权限 0600），列表与接口都不会回传明文
+          {t('secrets.dialog.encryptNote')}
         </p>
       </div>
     </Drawer>
@@ -108,6 +110,7 @@ function SecretDialog({
 }
 
 export function SecretsPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -125,21 +128,21 @@ export function SecretsPage() {
         description: input.description.trim(),
       }),
     onSuccess: ({ secret }) => {
-      toast.success('凭证已保存', { description: secret.key })
+      toast.success(t('secrets.toast.saved'), { description: secret.key })
       setDialogOpen(false)
       setEditing(null)
       void queryClient.invalidateQueries({ queryKey: ['secrets'] })
     },
-    onError: error => toast.error('保存失败', { description: errorText(error) }),
+    onError: error => toast.error(t('secrets.toast.saveFailed'), { description: errorText(error) }),
   })
 
   const remove = useMutation({
     mutationFn: (key: string) => api.deleteSecret(key),
     onSuccess: () => {
-      toast.success('凭证已删除')
+      toast.success(t('secrets.toast.deleted'))
       void queryClient.invalidateQueries({ queryKey: ['secrets'] })
     },
-    onError: error => toast.error('删除失败', { description: errorText(error) }),
+    onError: error => toast.error(t('secrets.toast.deleteFailed'), { description: errorText(error) }),
   })
 
   const secrets = secretsQuery.data?.secrets ?? []
@@ -147,11 +150,11 @@ export function SecretsPage() {
   return (
     <Panel>
       <PanelHead
-        title="凭证库"
+        title={t('secrets.list.title')}
         subtitle={
           secrets.length > 0
-            ? `${secrets.length} 个凭证 · 构建任务时替换 {{env "X"}} / {{.Env.X}}`
-            : '用例里的账号、密码、令牌在这里配一次，Slave 无需环境变量'
+            ? t('secrets.list.subtitleCount', { count: secrets.length })
+            : t('secrets.list.subtitle')
         }
         actions={
           <>
@@ -163,12 +166,12 @@ export function SecretsPage() {
                 setDialogOpen(true)
               }}
             >
-              <IconPlus size={15} stroke={1.8} /> 新增凭证
+              <IconPlus size={15} stroke={1.8} /> {t('secrets.actions.create')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title="刷新"
+              title={t('secrets.actions.refresh')}
               onClick={() => void secretsQuery.refetch()}
             >
               <IconRefresh size={15} stroke={1.8} />
@@ -185,11 +188,11 @@ export function SecretsPage() {
         <div className="p-5">
           <EmptyState
             icon="!"
-            title="加载凭证失败"
+            title={t('secrets.loadFailed')}
             hint={errorText(secretsQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void secretsQuery.refetch()}>
-                重试
+                {t('secrets.retry')}
               </button>
             }
           />
@@ -198,8 +201,8 @@ export function SecretsPage() {
         <div className="p-5">
           <EmptyState
             icon="⌘"
-            title="还没有凭证"
-            hint='用例里写 {{env "ACCOUNT_PWD"}} 后，在这里配置实际值；预检会提示缺哪些凭证'
+            title={t('secrets.emptyTitle')}
+            hint={t('secrets.emptyHint')}
             action={
               <button
                 type="button"
@@ -209,7 +212,7 @@ export function SecretsPage() {
                   setDialogOpen(true)
                 }}
               >
-                新增第一个凭证
+                {t('secrets.createFirst')}
               </button>
             }
           />
@@ -219,11 +222,11 @@ export function SecretsPage() {
           <table className="gs-table">
             <thead>
               <tr>
-                <th>名称</th>
-                <th>说明</th>
-                <th>更新时间</th>
-                <th>状态</th>
-                <th className="cell-actions">操作</th>
+                <th>{t('secrets.col.name')}</th>
+                <th>{t('secrets.col.description')}</th>
+                <th>{t('secrets.col.updatedAt')}</th>
+                <th>{t('secrets.col.status')}</th>
+                <th className="cell-actions">{t('secrets.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -231,7 +234,7 @@ export function SecretsPage() {
                 <tr
                   key={secret.key}
                   className="is-clickable"
-                  title="点击更新凭证值"
+                  title={t('secrets.rowTitle')}
                   onClick={() => {
                     setEditing(secret)
                     setDialogOpen(true)
@@ -246,7 +249,7 @@ export function SecretsPage() {
                   <td className="text-muted-fg">{secret.description || '—'}</td>
                   <td className="text-muted-fg">{formatDateTime(secret.updated_at)}</td>
                   <td>
-                    <span className="badge badge-good">已配置</span>
+                    <span className="badge badge-good">{t('secrets.status.configured')}</span>
                   </td>
                   <td className="cell-actions" onClick={event => event.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
@@ -258,22 +261,22 @@ export function SecretsPage() {
                           setDialogOpen(true)
                         }}
                       >
-                        更新值
+                        {t('secrets.updateValue')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-xs btn-ghost"
                         onClick={async () => {
                           const ok = await confirm({
-                            title: '删除凭证',
-                            message: `删除「${secret.key}」后，引用它的用例在预检时会重新提示缺失`,
+                            title: t('secrets.delete.title'),
+                            message: t('secrets.delete.message', { key: secret.key }),
                             danger: true,
-                            confirmText: '删除',
+                            confirmText: t('secrets.delete.confirm'),
                           })
                           if (ok) remove.mutate(secret.key)
                         }}
                       >
-                        <IconTrash size={13} stroke={1.8} /> 删除
+                        <IconTrash size={13} stroke={1.8} /> {t('secrets.delete.action')}
                       </button>
                     </div>
                   </td>
@@ -285,9 +288,13 @@ export function SecretsPage() {
       )}
 
       <div className="border-t border-border px-5 py-3 text-xs text-muted-fg">
-        用法：用例配置里写 <code>{'{{env "ACCOUNT_PWD"}}'}</code> 或 <code>{'{{.Env.ACCOUNT_PWD}}'}</code>，
-        Master 在构建任务时替换为这里配置的值并随任务下发；加密密钥与连接信息共用
-        <code>GO_STRESS_CONN_KEY</code>，更换密钥后需要重新填写
+        {t('secrets.footnote.part1')}
+        <code>{'{{env "ACCOUNT_PWD"}}'}</code>
+        {t('secrets.footnote.part2')}
+        <code>{'{{.Env.ACCOUNT_PWD}}'}</code>
+        {t('secrets.footnote.part3')}
+        <code>GO_STRESS_CONN_KEY</code>
+        {t('secrets.footnote.part4')}
       </div>
 
       <SecretDialog

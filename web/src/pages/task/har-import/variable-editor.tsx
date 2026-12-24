@@ -1,5 +1,6 @@
 import { Select } from '@/components/select'
 import { Field } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import { buildRefOptions, locationText, sourceText } from './helpers'
 import type { OccurrenceDraft, VariableDraft } from './types'
 
@@ -21,6 +22,7 @@ export function VariableEditor({
   onCancel: () => void
   onSave: () => void
 }) {
+  const { t } = useI18n()
   const updateOccurrence = (index: number, patch: Partial<OccurrenceDraft>) => {
     onChange({
       ...draft,
@@ -34,14 +36,18 @@ export function VariableEditor({
     <div className="panel-section flex flex-col gap-4 rounded-lg border border-border px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold">
-          配置变量：{draft.stepName}
-          {!isConfigured && !primaryKey ? '（主变量）' : ''}
+          {t('task.har.editor.title', { step: draft.stepName })}
+          {!isConfigured && !primaryKey ? t('task.har.editor.primarySuffix') : ''}
         </span>
         <span className="hint">{sourceText(draft)}</span>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Field label="变量名" required hint="后续请求里用 {{.步骤名.变量名}} 引用">
+        <Field
+          label={t('task.har.editor.nameLabel')}
+          required
+          hint={t('task.har.editor.nameHint', { example: '{{.步骤名.变量名}}' })}
+        >
           <input
             className="input mono"
             value={draft.name}
@@ -49,7 +55,7 @@ export function VariableEditor({
             onChange={event => onChange({ ...draft, name: event.target.value })}
           />
         </Field>
-        <Field label="默认值" hint="提取失败时使用，留空则保留占位符原样">
+        <Field label={t('task.har.editor.defaultLabel')} hint={t('task.har.editor.defaultHint')}>
           <input
             className="input mono"
             value={draft.defaultValue}
@@ -60,9 +66,9 @@ export function VariableEditor({
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-semibold">注入位置</span>
+        <span className="text-sm font-semibold">{t('task.har.editor.injectTitle')}</span>
         {draft.occurrences.length === 0 ? (
-          <span className="hint">该值没有被后续步骤携带，只会生成提取器</span>
+          <span className="hint">{t('task.har.editor.noOccurrences')}</span>
         ) : null}
         {draft.occurrences.map((occurrence, index) => (
           <div
@@ -81,7 +87,7 @@ export function VariableEditor({
 
             {occurrence.enabled ? (
               <label className="flex flex-wrap items-center gap-2 text-xs text-subtle">
-                引用提取器
+                {t('task.har.editor.refExtractor')}
                 <Select
                   className="select"
                   value={occurrence.refKey}
@@ -101,10 +107,10 @@ export function VariableEditor({
 
       <div className="flex justify-end gap-2">
         <button type="button" className="btn btn-sm" onClick={onCancel}>
-          取消
+          {t('task.action.cancel')}
         </button>
         <button type="button" className="btn btn-sm btn-primary" onClick={onSave}>
-          保存变量
+          {t('task.har.editor.save')}
         </button>
       </div>
     </div>

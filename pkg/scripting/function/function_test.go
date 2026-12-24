@@ -41,6 +41,8 @@ functions:
   pyJoin:
     lang: python
     params: [a, b]
+    # 每次调用都要冷启动解释器，Windows CI 上会超过默认的 1s
+    timeout: 15s
     code: |
       vars["__result"] = vars["prefix"] + vars["a"] + ":" + vars["b"]
   goJoin:

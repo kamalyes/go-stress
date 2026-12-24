@@ -10,6 +10,7 @@ import { IconClock } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { Select } from '@/components/select'
 import { Field } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import {
   CRON_PRESETS,
   describeCron,
@@ -24,7 +25,15 @@ const HOURS = Array.from({ length: 24 }, (_, index) => index)
 const MINUTES = Array.from({ length: 60 }, (_, index) => index)
 const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1)
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
-const WEEK_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const WEEK_LABEL = [
+  'lib.cron.weekday.sun',
+  'lib.cron.weekday.mon',
+  'lib.cron.weekday.tue',
+  'lib.cron.weekday.wed',
+  'lib.cron.weekday.thu',
+  'lib.cron.weekday.fri',
+  'lib.cron.weekday.sat',
+]
 
 type BuilderMode = 'interval' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'custom'
 
@@ -53,12 +62,12 @@ const DEFAULT_BUILDER: CronBuilder = {
 }
 
 const MODES: Array<{ value: BuilderMode; label: string }> = [
-  { value: 'interval', label: '按间隔' },
-  { value: 'hourly', label: '每小时' },
-  { value: 'daily', label: '每天' },
-  { value: 'weekly', label: '每周' },
-  { value: 'monthly', label: '每月' },
-  { value: 'custom', label: '自定义' },
+  { value: 'interval', label: 'components.cronField.mode.interval' },
+  { value: 'hourly', label: 'components.cronField.mode.hourly' },
+  { value: 'daily', label: 'components.cronField.mode.daily' },
+  { value: 'weekly', label: 'components.cronField.mode.weekly' },
+  { value: 'monthly', label: 'components.cronField.mode.monthly' },
+  { value: 'custom', label: 'components.cronField.mode.custom' },
 ]
 
 function two(value: number): string {
@@ -173,6 +182,7 @@ function CronQuickConfig({
   value: string
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   const [builder, setBuilder] = useState<CronBuilder>(
     () => decodeCron(value) ?? { ...DEFAULT_BUILDER, mode: 'custom' },
   )
@@ -197,14 +207,15 @@ function CronQuickConfig({
     [value, valid],
   )
   const summary = valid ? describeCron(value.trim()) : ''
-  const summaryText = summary && summary !== value.trim() ? summary : '按自定义 cron 规则触发'
+  const summaryText =
+    summary && summary !== value.trim() ? summary : t('components.cronField.customRule')
   const timeZone = useMemo(() => {
     try {
-      return Intl.DateTimeFormat().resolvedOptions().timeZone || '本地时区'
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || t('components.cronField.localTimezone')
     } catch {
-      return '本地时区'
+      return t('components.cronField.localTimezone')
     }
-  }, [])
+  }, [t])
 
   const emit = (nextExpr: string) => {
     selfValueRef.current = nextExpr
@@ -244,7 +255,7 @@ function CronQuickConfig({
 
   const timeSelects = (gridClass = 'grid grid-cols-2 gap-2') => (
     <div className={gridClass}>
-      <Field label="小时">
+      <Field label={t('components.cronField.hour')}>
         <Select
           className="select"
           value={String(builder.hour)}
@@ -257,7 +268,7 @@ function CronQuickConfig({
           ))}
         </Select>
       </Field>
-      <Field label="分钟">
+      <Field label={t('components.cronField.minute')}>
         <Select
           className="select"
           value={String(builder.minute)}
@@ -279,7 +290,7 @@ function CronQuickConfig({
         return (
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
-              <Field label="每隔">
+              <Field label={t('components.cronField.every')}>
                 <input
                   type="number"
                   min={1}
@@ -289,7 +300,7 @@ function CronQuickConfig({
                   onChange={event => updateStep(event.target.value)}
                 />
               </Field>
-              <Field label="单位">
+              <Field label={t('components.cronField.unit')}>
                 <Select
                   className="select"
                   value={builder.unit}
@@ -297,22 +308,22 @@ function CronQuickConfig({
                     updateBuilder({ unit: event.target.value as CronBuilder['unit'] })
                   }
                 >
-                  <option value="minutes">分钟</option>
-                  <option value="hours">小时</option>
+                  <option value="minutes">{t('components.cronField.unitMinutes')}</option>
+                  <option value="hours">{t('components.cronField.unitHours')}</option>
                 </Select>
               </Field>
             </div>
             <span className="hint">
               {builder.unit === 'hours'
-                ? '每 N 小时在整点触发；上一次跑完才开始下一轮'
-                : '每 N 分钟触发一次；上一次跑完才开始下一轮'}
+                ? t('components.cronField.intervalHoursHint')
+                : t('components.cronField.intervalMinutesHint')}
             </span>
           </div>
         )
       case 'hourly':
         return (
           <div className="flex flex-col gap-2">
-            <Field label="每小时的第几分钟">
+            <Field label={t('components.cronField.minuteOfHour')}>
               <Select
                 className="select"
                 value={String(builder.minute)}
@@ -325,7 +336,9 @@ function CronQuickConfig({
                 ))}
               </Select>
             </Field>
-            <span className="hint">每个小时的第 {two(builder.minute)} 分钟触发</span>
+            <span className="hint">
+              {t('components.cronField.hourlyHint', { minute: two(builder.minute) })}
+            </span>
           </div>
         )
       case 'daily':
@@ -334,8 +347,8 @@ function CronQuickConfig({
         return (
           <div className="flex flex-col gap-3">
             <Field
-              label="星期"
-              hint={builder.days.length === 0 ? '至少选择一天' : undefined}
+              label={t('components.cronField.weekday')}
+              hint={builder.days.length === 0 ? t('components.cronField.weekdayRequired') : undefined}
             >
               <div className="flex flex-wrap gap-1.5">
                 {WEEK_ORDER.map(day => {
@@ -352,7 +365,7 @@ function CronQuickConfig({
                       )}
                       onClick={() => toggleDay(day)}
                     >
-                      {WEEK_LABEL[day]}
+                      {t(WEEK_LABEL[day])}
                     </button>
                   )
                 })}
@@ -364,21 +377,21 @@ function CronQuickConfig({
                 className="btn btn-xs"
                 onClick={() => updateBuilder({ days: [1, 2, 3, 4, 5] })}
               >
-                工作日
+                {t('components.cronField.workdays')}
               </button>
               <button
                 type="button"
                 className="btn btn-xs"
                 onClick={() => updateBuilder({ days: [0, 6] })}
               >
-                周末
+                {t('components.cronField.weekend')}
               </button>
               <button
                 type="button"
                 className="btn btn-xs"
                 onClick={() => updateBuilder({ days: [0, 1, 2, 3, 4, 5, 6] })}
               >
-                每天
+                {t('components.cronField.mode.daily')}
               </button>
             </div>
             {timeSelects()}
@@ -388,7 +401,7 @@ function CronQuickConfig({
         return (
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-3 gap-2">
-              <Field label="日期">
+              <Field label={t('components.cronField.dayOfMonth')}>
                 <Select
                   className="select"
                   value={String(builder.monthDay)}
@@ -396,12 +409,12 @@ function CronQuickConfig({
                 >
                   {MONTH_DAYS.map(day => (
                     <option key={day} value={day}>
-                      {day} 日
+                      {t('components.cronField.dayOfMonthOption', { day })}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="小时">
+              <Field label={t('components.cronField.hour')}>
                 <Select
                   className="select"
                   value={String(builder.hour)}
@@ -414,7 +427,7 @@ function CronQuickConfig({
                   ))}
                 </Select>
               </Field>
-              <Field label="分钟">
+              <Field label={t('components.cronField.minute')}>
                 <Select
                   className="select"
                   value={String(builder.minute)}
@@ -428,15 +441,15 @@ function CronQuickConfig({
                 </Select>
               </Field>
             </div>
-            <span className="hint">遇到没有该日期的小月会自动跳过</span>
+            <span className="hint">{t('components.cronField.monthlyHint')}</span>
           </div>
         )
       default:
         return (
           <Field
-            label="Cron 表达式"
+            label={t('components.cronField.cronExpr')}
             required
-            hint="5 段：分 时 日 月 周；支持 *、*/n、a-b、逗号列表，如 0 */6 * * *"
+            hint={t('components.cronField.cronHint')}
           >
             <input
               className="input mono"
@@ -454,7 +467,7 @@ function CronQuickConfig({
     <div className="mt-2 flex flex-col gap-3 rounded-[10px] border border-border bg-muted/30 p-3">
       <div className="flex flex-col gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-          执行频率
+          {t('components.cronField.frequency')}
         </span>
         <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-border p-1 sm:grid-cols-6">
           {MODES.map(mode => (
@@ -469,7 +482,7 @@ function CronQuickConfig({
               )}
               onClick={() => switchMode(mode.value)}
             >
-              {mode.label}
+              {t(mode.label)}
             </button>
           ))}
         </div>
@@ -478,26 +491,24 @@ function CronQuickConfig({
 
       {builder.mode === 'custom' ? null : (
         <div className="flex items-center justify-between gap-3 rounded-[8px] border border-border bg-card px-3 py-2">
-          <span className="text-xs text-muted-fg">生成的表达式</span>
+          <span className="text-xs text-muted-fg">{t('components.cronField.generatedExpr')}</span>
           <code className="font-mono text-xs">{value || '—'}</code>
         </div>
       )}
 
       <div className="flex flex-col gap-2 rounded-[10px] border border-border bg-card p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold">下次触发预览</span>
-          <span className="text-[11px] text-subtle">时区 {timeZone}</span>
+          <span className="text-xs font-semibold">{t('components.cronField.nextPreview')}</span>
+          <span className="text-[11px] text-subtle">
+            {t('components.cronField.timezone', { timeZone })}
+          </span>
         </div>
         {!value.trim() ? (
-          <span className="text-xs text-[color:var(--danger)]">请先完成配置，生成有效的 cron 表达式</span>
+          <span className="text-xs text-[color:var(--danger)]">{t('components.cronField.emptyConfig')}</span>
         ) : !valid ? (
-          <span className="text-xs text-[color:var(--danger)]">
-            表达式格式不正确：需要 5 段（分 时 日 月 周），如 0 2 * * *
-          </span>
+          <span className="text-xs text-[color:var(--danger)]">{t('components.cronField.invalidFormat')}</span>
         ) : occurrences.length === 0 ? (
-          <span className="text-xs text-[color:var(--danger)]">
-            该表达式在一年内没有可执行时间（例如 2 月 30 日），Master 保存时也会拒绝
-          </span>
+          <span className="text-xs text-[color:var(--danger)]">{t('components.cronField.noOccurrences')}</span>
         ) : (
           <>
             <p className="text-xs text-muted-fg">{summaryText}</p>
@@ -515,9 +526,7 @@ function CronQuickConfig({
                 </li>
               ))}
             </ol>
-            <span className="text-[11px] text-subtle">
-              预览按当前浏览器时区计算，实际以 Master 所在时区触发；修改会立即写入上面的表达式
-            </span>
+            <span className="text-[11px] text-subtle">{t('components.cronField.previewHint')}</span>
           </>
         )}
       </div>
@@ -529,25 +538,31 @@ function CronQuickConfig({
 export function CronField({
   value,
   onChange,
-  label = 'Cron 表达式',
+  label,
 }: {
   value: string
   onChange: (value: string) => void
   label?: string
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const valid = isValidCron(value)
   const next = useMemo(() => (valid ? nextCronTimes(value, 1)[0] : undefined), [value, valid])
   const summary = valid ? describeCron(value.trim()) : ''
-  const summaryText = summary && summary !== value.trim() ? summary : '按 cron 规则触发'
+  const summaryText =
+    summary && summary !== value.trim() ? summary : t('components.cronField.customRuleShort')
   const hint = valid
     ? next
-      ? `${summaryText} · 下次触发 ${formatCronDateTime(next)}（${relativeCronDay(next)}） · 按 Master 所在时区解析`
-      : `${summaryText} · 该表达式在一年内没有可执行时间`
-    : '需要 5 段 cron：分 时 日 月 周，如 0 2 * * *'
+      ? t('components.cronField.nextTriggerHint', {
+          summary: summaryText,
+          time: formatCronDateTime(next),
+          relative: relativeCronDay(next),
+        })
+      : t('components.cronField.noOccurrencesShort', { summary: summaryText })
+    : t('components.cronField.requiredFormat')
 
   return (
-    <Field label={label} required hint={hint}>
+    <Field label={label ?? t('components.cronField.cronExpr')} required hint={hint}>
       <div className="flex items-center gap-2">
         <input
           className="input mono min-w-0 flex-1"
@@ -560,10 +575,11 @@ export function CronField({
           type="button"
           className={clsx('btn btn-sm shrink-0', open && 'btn-primary')}
           aria-expanded={open}
-          title="按频率与时间组合，并预览接下来几次触发"
+          title={t('components.cronField.quickConfigTitle')}
           onClick={() => setOpen(previous => !previous)}
         >
-          <IconClock size={14} stroke={1.8} /> {open ? '收起配置' : '快捷配置'}
+          <IconClock size={14} stroke={1.8} />{' '}
+          {open ? t('components.cronField.collapseConfig') : t('components.cronField.quickConfig')}
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-1 pt-1">
@@ -574,7 +590,7 @@ export function CronField({
             className={clsx('btn btn-xs', value.trim() === preset.expr && 'btn-primary')}
             onClick={() => onChange(preset.expr)}
           >
-            {preset.label}
+            {t(preset.label)}
           </button>
         ))}
       </div>

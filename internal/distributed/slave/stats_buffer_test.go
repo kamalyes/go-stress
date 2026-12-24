@@ -118,3 +118,25 @@ func TestAggregateBuildsLatencyHistogram(t *testing.T) {
 	assert.InDelta(t, 10.0, float64(ps[0])/float64(time.Millisecond), 0.5, "P50 应落在 10ms 附近")
 	assert.InDelta(t, 100.0, float64(ps[1])/float64(time.Millisecond), 1.0, "P95 应落在 100ms 附近")
 }
+
+// TestAggregateRecordsRequestSpan 窗口带上最早请求开始与最晚请求完成，Master 据此求施压时长
+func TestAggregateRecordsRequestSpan(t *testing.T) {
+	sb := NewStatsBuffer("slave-span", 10, nil)
+	base := time.UnixMilli(1_700_000_000_000)
+	results := []*types.RequestResult{
+		// 完成于 base+300ms、耗时 200ms → 开始于 base+100ms
+		{Success: true, Timestamp: base.Add(300 * time.Millisecond), Duration: 200 * time.Millisecond},
+		// 完成于 base+900ms、耗时 50ms
+		{Success: true, Timestamp: base.Add(900 * time.Millisecond), Duration: 50 * time.Millisecond},
+		// 没有时间戳的记录不参与
+		{Success: false, Duration: time.Millisecond},
+	}
+
+	stats := sb.aggregate(results, "task-1", 1.0)
+	assert.Equal(t, base.Add(100*time.Millisecond).UnixMilli(), stats.FirstRequestMs)
+	assert.Equal(t, base.Add(900*time.Millisecond).UnixMilli(), stats.LastRequestMs)
+
+	data := sb.buildStatsData(stats)
+	assert.Equal(t, stats.FirstRequestMs, data.FirstRequestMs, "请求区间必须随上报透传")
+	assert.Equal(t, stats.LastRequestMs, data.LastRequestMs)
+}

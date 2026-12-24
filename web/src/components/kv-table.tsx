@@ -6,6 +6,7 @@
  */
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { TemplateInput } from '@/components/template-input'
+import { useI18n } from '@/lib/i18n'
 
 export interface KVRow {
   key: string
@@ -17,9 +18,9 @@ export function KVTable({
   rows,
   onChange,
   withDescription = true,
-  keyPlaceholder = '名称',
-  valuePlaceholder = '值',
-  emptyHint = '暂无内容，点下面「添加一行」',
+  keyPlaceholder,
+  valuePlaceholder,
+  emptyHint,
   templateValues = false,
   variables,
 }: {
@@ -34,6 +35,9 @@ export function KVTable({
   templateValues?: boolean
   variables?: string[]
 }) {
+  const { t } = useI18n()
+  const keyPlaceholderText = keyPlaceholder ?? t('components.kvTable.keyPlaceholder')
+  const valuePlaceholderText = valuePlaceholder ?? t('components.kvTable.valuePlaceholder')
   const patchRow = (index: number, part: Partial<KVRow>) => {
     const next = rows.map((row, i) => (i === index ? { ...row, ...part } : row))
     onChange(next)
@@ -59,17 +63,17 @@ export function KVTable({
         </colgroup>
         <thead>
           <tr>
-            <th>名称</th>
-            <th>值</th>
-            {withDescription ? <th>说明</th> : null}
-            <th aria-label="操作" />
+            <th>{t('components.kvTable.key')}</th>
+            <th>{t('components.kvTable.value')}</th>
+            {withDescription ? <th>{t('components.kvTable.description')}</th> : null}
+            <th aria-label={t('components.kvTable.actions')} />
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 ? (
             <tr>
               <td colSpan={withDescription ? 4 : 3} className="def-kv-empty">
-                {emptyHint}
+                {emptyHint ?? t('components.kvTable.emptyHint')}
               </td>
             </tr>
           ) : (
@@ -80,7 +84,7 @@ export function KVTable({
                     className="def-kv-input font-mono"
                     value={row.key}
                     onChange={event => patchRow(index, { key: event.target.value })}
-                    placeholder={keyPlaceholder}
+                    placeholder={keyPlaceholderText}
                   />
                 </td>
                 <td>
@@ -89,7 +93,7 @@ export function KVTable({
                       className="def-kv-input font-mono"
                       value={row.value}
                       onChange={value => patchRow(index, { value })}
-                      placeholder={valuePlaceholder}
+                      placeholder={valuePlaceholderText}
                       variables={variables}
                       mono
                     />
@@ -98,7 +102,7 @@ export function KVTable({
                       className="def-kv-input font-mono"
                       value={row.value}
                       onChange={event => patchRow(index, { value: event.target.value })}
-                      placeholder={valuePlaceholder}
+                      placeholder={valuePlaceholderText}
                     />
                   )}
                 </td>
@@ -108,7 +112,7 @@ export function KVTable({
                       className="def-kv-input"
                       value={row.description ?? ''}
                       onChange={event => patchRow(index, { description: event.target.value })}
-                      placeholder="说明（可选）"
+                      placeholder={t('components.kvTable.descriptionPlaceholder')}
                     />
                   </td>
                 ) : null}
@@ -116,8 +120,8 @@ export function KVTable({
                   <button
                     type="button"
                     className="def-kv-remove"
-                    title="删除该行"
-                    aria-label="删除该行"
+                    title={t('components.kvTable.deleteRow')}
+                    aria-label={t('components.kvTable.deleteRow')}
                     onClick={() => onChange(rows.filter((_, i) => i !== index))}
                   >
                     <IconTrash size={13} stroke={1.8} />
@@ -130,14 +134,16 @@ export function KVTable({
       </table>
       <div className="def-kv-foot">
         <span className="text-[11px] text-subtle">
-          {rows.length > 0 ? `共 ${rows.length} 行` : '支持按行增删'}
+          {rows.length > 0
+            ? t('components.kvTable.rowCount', { count: rows.length })
+            : t('components.kvTable.rowsHint')}
         </span>
         <button
           type="button"
           className="btn btn-xs"
           onClick={() => onChange([...rows, { key: '', value: '', description: '' }])}
         >
-          <IconPlus size={12} stroke={2} /> 添加一行
+          <IconPlus size={12} stroke={2} /> {t('components.kvTable.addRow')}
         </button>
       </div>
     </div>

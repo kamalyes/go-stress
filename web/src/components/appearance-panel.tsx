@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { IconCheck, IconRefresh, IconX } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme-provider'
 import {
   COLOR_PRESETS,
@@ -14,21 +15,21 @@ import {
 } from '@/lib/theme'
 
 const MODES: Array<{ value: ThemeMode; label: string }> = [
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: 'components.appearance.mode.light' },
+  { value: 'dark', label: 'components.appearance.mode.dark' },
+  { value: 'system', label: 'components.appearance.mode.system' },
 ]
 
 const SIDEBAR_VARIANTS: Array<{ value: SidebarVariant; label: string }> = [
-  { value: 'inset', label: '内嵌' },
-  { value: 'floating', label: '悬浮' },
-  { value: 'attached', label: '贴边' },
+  { value: 'inset', label: 'components.appearance.sidebar.inset' },
+  { value: 'floating', label: 'components.appearance.sidebar.floating' },
+  { value: 'attached', label: 'components.appearance.sidebar.attached' },
 ]
 
 const LAYOUT_MODES: Array<{ value: LayoutMode; label: string }> = [
-  { value: 'default', label: '展开' },
-  { value: 'compact', label: '紧凑' },
-  { value: 'full', label: '全屏' },
+  { value: 'default', label: 'components.appearance.layout.default' },
+  { value: 'compact', label: 'components.appearance.layout.compact' },
+  { value: 'full', label: 'components.appearance.layout.full' },
 ]
 
 function PanelSection({
@@ -56,6 +57,7 @@ function PanelSection({
 
 /** 外观设置抽屉：明暗模式、侧边栏样式、布局、主题色与全局字号 */
 export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n()
   const {
     mode,
     dark,
@@ -95,21 +97,27 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="drawer" role="dialog" aria-modal="true" aria-label="外观设置">
+      <div className="drawer" role="dialog" aria-modal="true" aria-label={t('components.appearance.title')}>
         <div className="drawer-head">
           <div>
-            <h3>外观设置</h3>
-            <p className="text-xs text-muted-fg">控制台与报告页共用同一套主题</p>
+            <h3>{t('components.appearance.title')}</h3>
+            <p className="text-xs text-muted-fg">{t('components.appearance.subtitle')}</p>
           </div>
-          <button type="button" className="btn-remove" onClick={onClose} aria-label="关闭">
+          <button type="button" className="btn-remove" onClick={onClose} aria-label={t('components.common.close')}>
             <IconX size={14} stroke={1.8} />
           </button>
         </div>
 
         <div className="drawer-body">
           <PanelSection
-            title="主题模式"
-            hint={mode === 'system' ? `当前跟随系统：${dark ? '深色' : '浅色'}` : undefined}
+            title={t('components.appearance.themeMode')}
+            hint={
+              mode === 'system'
+                ? t('components.appearance.followSystem', {
+                    mode: dark ? t('components.appearance.mode.dark') : t('components.appearance.mode.light'),
+                  })
+                : undefined
+            }
           >
             <div className="option-grid grid-cols-3">
               {MODES.map(item => (
@@ -124,13 +132,13 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
                     <i />
                     <i />
                   </span>
-                  <span className="option-label">{item.label}</span>
+                  <span className="option-label">{t(item.label)}</span>
                 </button>
               ))}
             </div>
           </PanelSection>
 
-          <PanelSection title="侧边栏样式">
+          <PanelSection title={t('components.appearance.sidebarStyle')}>
             <div className="option-grid grid-cols-3">
               {SIDEBAR_VARIANTS.map(item => (
                 <button
@@ -144,13 +152,13 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
                     <i />
                     <i />
                   </span>
-                  <span className="option-label">{item.label}</span>
+                  <span className="option-label">{t(item.label)}</span>
                 </button>
               ))}
             </div>
           </PanelSection>
 
-          <PanelSection title="布局">
+          <PanelSection title={t('components.appearance.layout')}>
             <div className="option-grid grid-cols-3">
               {LAYOUT_MODES.map(item => (
                 <button
@@ -164,16 +172,16 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
                     <i />
                     <i />
                   </span>
-                  <span className="option-label">{item.label}</span>
+                  <span className="option-label">{t(item.label)}</span>
                 </button>
               ))}
             </div>
           </PanelSection>
 
           <PanelSection
-            title="主题色"
+            title={t('components.appearance.primaryColor')}
             side={<span className="font-mono text-xs uppercase text-muted-fg">{normalized ?? primaryColor}</span>}
-            hint="主色会派生按钮、选中态与图表配色，明暗两套自动计算前景对比度"
+            hint={t('components.appearance.primaryColorHint')}
           >
             <div className="color-grid">
               {COLOR_PRESETS.map(item => {
@@ -184,8 +192,8 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
                     key={item.id}
                     className={clsx('color-dot', active && 'is-active')}
                     style={{ backgroundColor: item.color }}
-                    title={item.label}
-                    aria-label={item.label}
+                    title={t(item.label)}
+                    aria-label={t(item.label)}
                     aria-pressed={active}
                     onClick={() => setPrimaryColor(item.color)}
                   >
@@ -200,7 +208,7 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
                 className="color-picker"
                 value={normalized ?? primaryColor}
                 onChange={event => setPrimaryColor(event.target.value.toUpperCase())}
-                aria-label="自定义主色"
+                aria-label={t('components.appearance.customColor')}
               />
               <input
                 className="input font-mono"
@@ -219,9 +227,9 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
           </PanelSection>
 
           <PanelSection
-            title="全局字号"
+            title={t('components.appearance.fontSize')}
             side={<span className="font-mono text-xs text-muted-fg">{fontSizePx}px</span>}
-            hint="影响控制台与报告页的正文字号，表格与卡片高度保持不变"
+            hint={t('components.appearance.fontSizeHint')}
           >
             <input
               type="range"
@@ -242,7 +250,7 @@ export function AppearancePanel({ open, onClose }: { open: boolean; onClose: () 
         <div className="border-t border-border px-5 py-3.5">
           <button type="button" className="btn btn-sm w-full" onClick={reset} disabled={unchanged}>
             <IconRefresh size={14} stroke={1.8} />
-            恢复默认外观
+            {t('components.appearance.reset')}
           </button>
         </div>
       </div>

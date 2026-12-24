@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, errorText, TASK_STATE, type Slave, type Task } from '@/lib/api'
 import { formatNumber, formatTimeAgo, toNumber, truncate } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { slaveStateLabel, slaveStateTone, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
@@ -69,6 +70,7 @@ function ResourceBar({ label, percent }: { label: string; percent: number | null
 }
 
 function NodeRow({ slave }: { slave: Slave }) {
+  const { t } = useI18n()
   const usage = slave.resource_usage
 
   return (
@@ -82,11 +84,11 @@ function NodeRow({ slave }: { slave: Slave }) {
       </Link>
       <div className="flex shrink-0 items-center gap-1.5">
         <StatusBadge tone={slaveStateTone(slave.state)}>{slaveStateLabel(slave.state)}</StatusBadge>
-        {slave.draining ? <StatusBadge tone="warn">已驱逐</StatusBadge> : null}
+        {slave.draining ? <StatusBadge tone="warn">{t('dashboard.evicted')}</StatusBadge> : null}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <ResourceBar label="CPU" percent={usage?.cpu_percent ?? null} />
-        <ResourceBar label="内存" percent={usage?.memory_percent ?? null} />
+        <ResourceBar label={t('dashboard.resource.memory')} percent={usage?.memory_percent ?? null} />
       </div>
     </div>
   )
@@ -111,6 +113,7 @@ function buildFeed(tasks: Task[]): FeedItem[] {
 
 /** 总览：集群实时吞吐、节点资源与任务动态 */
 export function DashboardPage() {
+  const { t } = useI18n()
   const { enabled, interval } = useRefresh()
   // 总览数据走实时通道；推送不可用时才回退到轮询
   const { frame, status } = useConsoleStream({ enabled })
@@ -153,17 +156,19 @@ export function DashboardPage() {
       const goalStatus = plan.goal?.status || ''
       const alerts: string[] = []
       if (plan.paused_reason) alerts.push(plan.paused_reason)
-      if ((plan.consecutive_failures ?? 0) > 0) alerts.push(`连续失败 ${plan.consecutive_failures} 次`)
-      if (goalStatus === 'unmet') alerts.push('最近一次目标未达标')
+      if ((plan.consecutive_failures ?? 0) > 0) {
+        alerts.push(t('dashboard.plans.consecutiveFailures', { count: plan.consecutive_failures ?? 0 }))
+      }
+      if (goalStatus === 'unmet') alerts.push(t('dashboard.plans.goalUnmet'))
       return {
         id: plan.id ?? '',
-        name: plan.name || plan.id || '未命名计划',
+        name: plan.name || plan.id || t('dashboard.plans.unnamed'),
         goalStatus,
         nextRunAt: plan.next_run_at || '',
         alerts,
       }
     })
-  }, [plansQuery.data])
+  }, [plansQuery.data, t])
   const planAlerts = planRows.filter(item => item.alerts.length > 0)
 
   const live = frame?.realtime ?? liveQuery.data
@@ -195,49 +200,50 @@ export function DashboardPage() {
     <>
       <div className="kpi-grid">
         <Kpi
-          label="当前 QPS"
+          label={t('dashboard.kpi.qps')}
           value={formatNumber(qps, 1)}
           tone="info"
-          foot={hasTraffic ? '所有节点聚合吞吐' : '等待压测流量'}
+          foot={hasTraffic ? t('dashboard.kpi.qpsFootActive') : t('dashboard.kpi.qpsFootIdle')}
         />
         <Kpi
-          label="累计请求"
+          label={t('dashboard.kpi.totalRequests')}
           value={formatNumber(totalRequests)}
           foot={
             live
-              ? `成功 ${formatNumber(toNumber(live.success_requests))} · 失败 ${formatNumber(
-                  toNumber(live.failed_requests),
-                )}`
-              : '暂无统计'
+              ? t('dashboard.kpi.requestsFoot', {
+                  success: formatNumber(toNumber(live.success_requests)),
+                  failed: formatNumber(toNumber(live.failed_requests)),
+                })
+              : t('dashboard.kpi.noStats')
           }
         />
         <Kpi
-          label="成功率"
+          label={t('dashboard.kpi.successRate')}
           value={`${successRate.toFixed(1)}%`}
           tone={successRate >= 99 ? 'good' : successRate > 0 ? 'bad' : undefined}
-          foot={live ? `平均 ${formatNumber(live.avg_latency, 1)} ms` : '—'}
+          foot={live ? t('dashboard.kpi.avgLatency', { ms: formatNumber(live.avg_latency, 1) }) : '—'}
         />
         <Kpi
-          label="P95 延迟"
+          label={t('dashboard.kpi.p95')}
           value={`${Math.round(p95)} ms`}
           foot={live ? `P50 ${formatNumber(live.p50_latency, 0)} · P99 ${formatNumber(live.p99_latency, 0)}` : '—'}
         />
         <Kpi
-          label="在线节点"
+          label={t('dashboard.kpi.onlineNodes')}
           value={`${online}/${slaves.length}`}
           tone={online > 0 ? 'good' : 'bad'}
-          foot={`运行任务 ${running}`}
+          foot={t('dashboard.kpi.runningTasks', { count: running })}
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>
           <PanelHead
-            title="目标进度与告警"
-            subtitle={`${planRows.length} 个计划 · ${planAlerts.length} 条告警 · 目标未达标或自动暂停会在这里提示`}
+            title={t('dashboard.plans.title')}
+            subtitle={t('dashboard.plans.subtitle', { plans: planRows.length, alerts: planAlerts.length })}
             actions={
               <Link to="/plans" className="text-xs text-primary hover:underline">
-                查看计划
+                {t('dashboard.plans.view')}
               </Link>
             }
           />
@@ -245,7 +251,11 @@ export function DashboardPage() {
             {plansQuery.isLoading ? (
               <TableSkeleton rows={3} />
             ) : planRows.length === 0 ? (
-              <EmptyState icon="◇" title="暂无压测计划" hint="创建计划并设置目标闸门后，这里展示目标进度与异常" />
+              <EmptyState
+                icon="◇"
+                title={t('dashboard.plans.emptyTitle')}
+                hint={t('dashboard.plans.emptyHint')}
+              />
             ) : (
               planRows.slice(0, 8).map(plan => (
                 <div key={plan.id} className="rounded-lg border border-border px-3 py-2">
@@ -265,19 +275,21 @@ export function DashboardPage() {
                       }
                     >
                       {plan.goalStatus === 'met'
-                        ? '目标达标'
+                        ? t('dashboard.plans.status.met')
                         : plan.goalStatus === 'unmet'
-                          ? '目标未达标'
+                          ? t('dashboard.plans.status.unmet')
                           : plan.alerts.length > 0
-                            ? '有告警'
-                            : '未设置目标'}
+                            ? t('dashboard.plans.status.alert')
+                            : t('dashboard.plans.status.none')}
                     </StatusBadge>
                   </div>
                   {plan.alerts.length > 0 && (
                     <div className="mt-1 text-xs text-danger">{plan.alerts.join(' · ')}</div>
                   )}
                   {plan.nextRunAt && (
-                    <div className="mt-1 text-[11px] text-muted-fg">下次运行：{plan.nextRunAt}</div>
+                    <div className="mt-1 text-[11px] text-muted-fg">
+                      {t('dashboard.plans.nextRun', { time: plan.nextRunAt })}
+                    </div>
                   )}
                 </div>
               ))
@@ -287,29 +299,42 @@ export function DashboardPage() {
 
         <Panel>
           <PanelHead
-            title="资产与回归"
-            subtitle="接口资产图、证据回归库与长稳断点一屏汇总"
+            title={t('dashboard.assets.title')}
+            subtitle={t('dashboard.assets.subtitle')}
             actions={
               <Link to="/operations" className="text-xs text-primary hover:underline">
-                进入资产与治理
+                {t('dashboard.assets.enter')}
               </Link>
             }
           />
           <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
-            <Kpi label="接口节点" value={String(graphQuery.data?.summary.apis ?? 0)} />
-            <Kpi label="用例节点" value={String(graphQuery.data?.summary.cases ?? 0)} />
-            <Kpi label="计划节点" value={String(graphQuery.data?.summary.plans ?? 0)} />
-            <Kpi label="回归规格" value={String(regressionsQuery.data?.specs.length ?? 0)} />
-            <Kpi label="长稳断点" value={String(checkpointsQuery.data?.checkpoints.length ?? 0)} />
-            <Kpi label="孤立节点" value={String(graphQuery.data?.summary.orphans ?? 0)} />
+            <Kpi label={t('dashboard.assets.apis')} value={String(graphQuery.data?.summary.apis ?? 0)} />
+            <Kpi label={t('dashboard.assets.cases')} value={String(graphQuery.data?.summary.cases ?? 0)} />
+            <Kpi label={t('dashboard.assets.plans')} value={String(graphQuery.data?.summary.plans ?? 0)} />
+            <Kpi
+              label={t('dashboard.assets.regressions')}
+              value={String(regressionsQuery.data?.specs.length ?? 0)}
+            />
+            <Kpi
+              label={t('dashboard.assets.checkpoints')}
+              value={String(checkpointsQuery.data?.checkpoints.length ?? 0)}
+            />
+            <Kpi
+              label={t('dashboard.assets.orphans')}
+              value={String(graphQuery.data?.summary.orphans ?? 0)}
+            />
           </div>
         </Panel>
       </div>
 
       <Panel>
         <PanelHead
-          title="实时吞吐"
-          subtitle={live?.task_id ? `任务 ${live.task_id}` : '集群聚合视图 · 实时推送'}
+          title={t('dashboard.live.title')}
+          subtitle={
+            live?.task_id
+              ? t('dashboard.live.subtitleTask', { id: live.task_id })
+              : t('dashboard.live.subtitleAgg')
+          }
           actions={
             <span className={hasTraffic ? 'flow-live' : 'flow-live is-idle'}>
               <span className="flow-live-dot" aria-hidden />
@@ -319,26 +344,30 @@ export function DashboardPage() {
         />
         <div className="flex flex-col gap-2 p-5">
           {liveQuery.isError ? (
-            <div className="text-xs text-subtle">实时统计加载失败：{errorText(liveQuery.error)}</div>
+            <div className="text-xs text-subtle">
+              {t('dashboard.live.loadFailed', { error: errorText(liveQuery.error) })}
+            </div>
           ) : hasCurve ? (
             <>
               <TrendChart
                 points={points.map(point => ({ t: toNumber(point.t), value: point.qps ?? 0 }))}
                 height={180}
-                emptyText="压测开始后这里会实时采样，曲线会自动“刷”起来"
+                emptyText={t('dashboard.live.chartEmpty')}
               />
               {points.length >= 2 ? (
                 <div className="flex flex-wrap gap-4 text-[11px] text-subtle">
                   <span>
-                    峰值 {formatNumber(Math.max(...points.map(point => point.qps ?? 0)), 1)} QPS
+                    {t('dashboard.live.peak', {
+                      value: formatNumber(Math.max(...points.map(point => point.qps ?? 0)), 1),
+                    })}
                   </span>
                   <span>
-                    均值{' '}
-                    {formatNumber(
-                      points.reduce((sum, point) => sum + (point.qps ?? 0), 0) / points.length,
-                      1,
-                    )}{' '}
-                    QPS
+                    {t('dashboard.live.mean', {
+                      value: formatNumber(
+                        points.reduce((sum, point) => sum + (point.qps ?? 0), 0) / points.length,
+                        1,
+                      ),
+                    })}
                   </span>
                   <span>
                     {clockOf(toNumber(points[0].t))} → {clockOf(toNumber(points[points.length - 1].t))}
@@ -348,8 +377,8 @@ export function DashboardPage() {
             </>
           ) : (
             <div className="flex h-[92px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border text-xs text-subtle">
-              <span>当前没有流量</span>
-              <span>发起压测后，这里会实时刷新吞吐曲线</span>
+              <span>{t('dashboard.live.idleTitle')}</span>
+              <span>{t('dashboard.live.idleHint')}</span>
             </div>
           )}
         </div>
@@ -358,18 +387,22 @@ export function DashboardPage() {
       <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
         <Panel>
           <PanelHead
-            title="节点资源"
-            subtitle={`${slaves.length} 个节点 · 按 CPU 使用率排序`}
+            title={t('dashboard.nodes.title')}
+            subtitle={t('dashboard.nodes.subtitle', { count: slaves.length })}
             actions={
               <Link className="btn btn-xs" to="/nodes">
-                管理节点
+                {t('dashboard.nodes.manage')}
               </Link>
             }
           />
           {slavesQuery.isPending ? (
-            <div className="p-5 text-xs text-subtle">加载节点资源…</div>
+            <div className="p-5 text-xs text-subtle">{t('dashboard.nodes.loading')}</div>
           ) : slaves.length === 0 ? (
-            <EmptyState icon="◇" title="暂无节点" hint="Slave 注册后这里会实时显示 CPU 与内存占用" />
+            <EmptyState
+              icon="◇"
+              title={t('dashboard.nodes.emptyTitle')}
+              hint={t('dashboard.nodes.emptyHint')}
+            />
           ) : (
             <div className="flex flex-col">
               {nodeRows.map(slave => (
@@ -381,8 +414,8 @@ export function DashboardPage() {
 
         <Panel>
           <PanelHead
-            title="动态"
-            subtitle={`${tasks.length} 个任务 · 最近 ${feed.length} 条`}
+            title={t('dashboard.feed.title')}
+            subtitle={t('dashboard.feed.subtitle', { tasks: tasks.length, recent: feed.length })}
             actions={
               <span className={enabled ? 'flow-live' : 'flow-live is-idle'}>
                 <span className="flow-live-dot" aria-hidden />
@@ -391,15 +424,15 @@ export function DashboardPage() {
             }
           />
           {tasksQuery.isPending ? (
-            <div className="p-5 text-xs text-subtle">加载任务动态…</div>
+            <div className="p-5 text-xs text-subtle">{t('dashboard.feed.loading')}</div>
           ) : feed.length === 0 ? (
             <EmptyState
               icon="▤"
-              title="还没有任务"
-              hint="新建并启动一次压测，任务状态变化会实时出现在这里"
+              title={t('dashboard.feed.emptyTitle')}
+              hint={t('dashboard.feed.emptyHint')}
               action={
                 <Link className="btn btn-sm btn-primary" to="/quick-start">
-                  快速压测
+                  {t('dashboard.feed.quickStart')}
                 </Link>
               }
             />

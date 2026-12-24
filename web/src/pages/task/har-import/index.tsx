@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, errorText, type HARAnalysis, type HARStep } from '@/lib/api'
-import { Panel, PanelHead } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
+import { Drawer } from '@/components/drawer'
 import { OrderStep } from './order-step'
 import { PreviewStep } from './preview-step'
 import { SourceStep } from './source-step'
@@ -12,7 +13,7 @@ import { buildVariablePayload } from './helpers'
 import { PHASES, VAR_NAME_PATTERN, type Phase, type VariableDraft } from './types'
 
 /**
- * HAR 导入向导
+ * HAR 导入向导（抽屉）
  *
  * HAR 记录的是浏览器发出的请求，文件顺序并不等于真实业务流程：同一页面的并发
  * 请求可能后发先记，登录与查列表也可能被记反因此这里先让用户把步骤排成真实
@@ -22,16 +23,43 @@ import { PHASES, VAR_NAME_PATTERN, type Phase, type VariableDraft } from './type
  * 选下一个每个注入位置还能改引用前面已配置的其它提取器，对应配置里的
  * {{.步骤名.变量名}}
  */
-export function HARImportPage() {
-  const navigate = useNavigate()
-  const location = useLocation()
+export function HARImportDrawer({
+  open,
+  initialHarText,
+  onClose,
+}: {
+  open: boolean
+  initialHarText?: string
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  if (!open) return null
+  return (
+    <Drawer
+      open
+      width={1000}
+      title={t('task.har.title')}
+      subtitle={t('task.har.subtitle')}
+      onClose={onClose}
+    >
+      <HARImportContent initialHarText={initialHarText} onClose={onClose} />
+    </Drawer>
+  )
+}
 
-  // 录制页导出 HAR 后跳到这里：自动带内容并开始解析
-  const importedHAR = (location.state as { harText?: string } | null)?.harText ?? ''
+function HARImportContent({
+  initialHarText,
+  onClose,
+}: {
+  initialHarText?: string
+  onClose: () => void
+}) {
+  const navigate = useNavigate()
+  const { t } = useI18n()
 
   const [phase, setPhase] = useState<Phase>('source')
-  const [harText, setHarText] = useState(importedHAR)
-  const [fileName, setFileName] = useState(importedHAR ? '录制导出' : '')
+  const [harText, setHarText] = useState(initialHarText ?? '')
+  const [fileName, setFileName] = useState(initialHarText ? t('task.har.recordedExport') : '')
 
   // recordedSteps 保持录制顺序，用于排序阶段展示；analysis.steps 是排定后的顺序
   const [recordedSteps, setRecordedSteps] = useState<HARStep[]>([])
@@ -60,7 +88,7 @@ export function HARImportPage() {
         setPrimaryKey('')
         setDraft(null)
         setPhase('order')
-        toast.success(`已解析 ${data.steps.length} 个请求，请先确认执行顺序`)
+        toast.success(t('task.har.toast.parsed', { count: data.steps.length }))
         return
       }
       // 顺序变了，之前的变量配置与注入位置都不再成立
@@ -68,9 +96,9 @@ export function HARImportPage() {
       setPrimaryKey('')
       setDraft(null)
       setPhase('variables')
-      toast.success(`已按新顺序分析，发现 ${data.variables.length} 个可注入变量`)
+      toast.success(t('task.har.toast.analyzed', { count: data.variables.length }))
     },
-    onError: error => toast.error(`解析 HAR 失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.har.toast.analyzeFailed', { error: errorText(error) })),
   })
 
   const buildMutation = useMutation({
@@ -78,19 +106,20 @@ export function HARImportPage() {
     onSuccess: data => {
       setYamlText(data.yaml)
       setPhase('preview')
-      toast.success(`已生成 ${data.steps} 个步骤的配置`)
+      toast.success(t('task.har.toast.built', { count: data.steps }))
     },
-    onError: error => toast.error(`生成配置失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.har.toast.buildFailed', { error: errorText(error) })),
   })
 
-  // 从录制页带进来的 HAR：直接解析，并清掉 history state 避免刷新重复触发
+  // 从录制抽屉带进来的 HAR：直接解析
+  const startedRef = useRef(false)
   useEffect(() => {
-    if (!importedHAR) return
-    analyzeMutation.mutate({ har: importedHAR })
-    navigate(location.pathname, { replace: true, state: null })
-    // analyzeMutation / navigate 每次渲染都是新引用，这里只按内容触发一次
+    if (!initialHarText || startedRef.current) return
+    startedRef.current = true
+    analyzeMutation.mutate({ har: initialHarText })
+    // analyzeMutation 每次渲染都是新引用，这里只按内容触发一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importedHAR])
+  }, [initialHarText])
 
   const resetAll = () => {
     setPhase('source')
@@ -119,7 +148,7 @@ export function HARImportPage() {
       setDraft(null)
       analyzeMutation.mutate({ har: text })
     } catch (error) {
-      toast.error(`读取文件失败：${errorText(error)}`)
+      toast.error(t('task.har.toast.readFailed', { error: errorText(error) }))
     }
   }
 
@@ -147,14 +176,14 @@ export function HARImportPage() {
     if (!draft) return
     const name = draft.name.trim()
     if (!VAR_NAME_PATTERN.test(name)) {
-      toast.error('变量名只能使用字母、数字、下划线，且不能以数字开头')
+      toast.error(t('task.har.toast.invalidName'))
       return
     }
     const duplicated = configured.some(
       item => item.key !== draft.key && item.stepIndex === draft.stepIndex && item.name === name,
     )
     if (duplicated) {
-      toast.error(`第 ${draft.stepIndex} 步已经有同名变量 ${name}`)
+      toast.error(t('task.har.toast.duplicate', { step: draft.stepIndex, name }))
       return
     }
 
@@ -191,36 +220,68 @@ export function HARImportPage() {
     }
   }
 
+  /** 不可达阶段的引导文案：点击时用 toast 告诉用户下一步该做什么 */
+  const phaseHint = (key: Phase): string => {
+    switch (key) {
+      case 'order':
+        return t('task.har.hint.order')
+      case 'variables':
+        return t('task.har.hint.variables')
+      case 'preview':
+        return t('task.har.hint.preview')
+      default:
+        return ''
+    }
+  }
+
   return (
-    <Panel>
-      <PanelHead
-        title="从 HAR 导入"
-        subtitle="先排真实执行顺序，再逐个确认要注入的变量，最后生成可提交的配置"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="segmented">
-              {PHASES.map(item => (
-                <button
-                  type="button"
-                  key={item.key}
-                  className={phase === item.key ? 'is-active' : undefined}
-                  disabled={!phaseReachable(item.key)}
-                  onClick={() => {
-                    if (item.key === phase) return
-                    if (item.key === 'source') {
-                      resetAll()
-                      return
-                    }
-                    setPhase(item.key)
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        }
-      />
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="segmented">
+          {PHASES.map((item, index) => {
+            const reachable = phaseReachable(item.key)
+            return (
+              <button
+                type="button"
+                key={item.key}
+                className={
+                  phase === item.key
+                    ? 'is-active'
+                    : !reachable
+                      ? 'opacity-55'
+                      : undefined
+                }
+                aria-disabled={!reachable}
+                title={reachable ? undefined : phaseHint(item.key)}
+                onClick={() => {
+                  if (item.key === phase) return
+                  // 回到第一步只切换视图，不清空已导入内容
+                  if (item.key === 'source') {
+                    setPhase('source')
+                    return
+                  }
+                  if (!reachable) {
+                    toast.info(t('task.har.toast.unreachable', { phase: t(item.labelKey) }), {
+                      description: phaseHint(item.key),
+                    })
+                    return
+                  }
+                  setPhase(item.key)
+                }}
+              >
+                <span className="mr-1 text-[10px] opacity-70">{index + 1}</span>
+                {t(item.labelKey)}
+              </button>
+            )
+          })}
+        </div>
+        <span className="text-[11px] text-subtle">
+          {t('task.har.stepCounter', {
+            current: PHASES.findIndex(item => item.key === phase) + 1,
+            total: PHASES.length,
+          })}
+        </span>
+      </div>
 
       {phase === 'source' ? (
         <SourceStep
@@ -267,9 +328,12 @@ export function HARImportPage() {
         <PreviewStep
           yamlText={yamlText}
           onBack={() => setPhase('variables')}
-          onCreate={() => navigate('/plans/new', { state: { configText: yamlText } })}
+          onCreate={() => {
+            onClose()
+            navigate('/plans/new', { state: { configText: yamlText } })
+          }}
         />
       ) : null}
-    </Panel>
+    </div>
   )
 }

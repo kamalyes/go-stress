@@ -7,6 +7,7 @@ import {
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { copyText } from '@/lib/clipboard'
+import { translate, useI18n } from '@/lib/i18n'
 import { RoleAvatar } from './avatars'
 import type { AgentTrace, ToolRun, ToolStatus } from './types'
 
@@ -31,6 +32,7 @@ function PlainToolCard({
   onUseConfig: (yaml: string) => void
   onCancel?: (id: string) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(tool.status === 'running')
 
   useEffect(() => {
@@ -66,8 +68,8 @@ function PlainToolCard({
           <span
             role="button"
             tabIndex={0}
-            aria-label="停止这条工具调用"
-            title="只停这一条，不影响整轮对话"
+            aria-label={t('assistant.tool.action.cancelAria')}
+            title={t('assistant.tool.action.cancelTip')}
             className="shrink-0 rounded px-1 py-0.5 text-[11px] text-subtle transition hover:bg-muted hover:text-danger"
             onClick={event => {
               // 卡片本身是可折叠按钮，停止不能顺带把卡片收起
@@ -81,7 +83,7 @@ function PlainToolCard({
               onCancel(tool.id)
             }}
           >
-            停止
+            {t('assistant.tool.action.stop')}
           </span>
         ) : null}
         {open ? (
@@ -94,7 +96,9 @@ function PlainToolCard({
       {open ? (
         <div className="space-y-2 border-t border-border px-2.5 py-2">
           <div>
-            <div className="mb-1 text-[10.5px] uppercase tracking-wider text-subtle">参数</div>
+            <div className="mb-1 text-[10.5px] uppercase tracking-wider text-subtle">
+              {t('assistant.tool.section.args')}
+            </div>
             <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-[11.5px] text-muted-fg">
               {prettyJSON(tool.args)}
             </pre>
@@ -103,21 +107,23 @@ function PlainToolCard({
           {tool.content ? (
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10.5px] uppercase tracking-wider text-subtle">结果</span>
+                <span className="text-[10.5px] uppercase tracking-wider text-subtle">
+                  {t('assistant.tool.section.result')}
+                </span>
                 <button
                   type="button"
                   className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-subtle transition hover:bg-muted hover:text-foreground"
                   onClick={() => void copyText(tool.content ?? '')}
                 >
                   <IconCopy size={11} stroke={1.8} />
-                  复制
+                  {t('components.common.copy')}
                 </button>
               </div>
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all font-mono text-[11.5px] text-foreground">
                 {tool.content}
               </pre>
               {tool.truncated ? (
-                <p className="mt-1 text-[11px] text-warning/80">结果过长已截断</p>
+                <p className="mt-1 text-[11px] text-warning/80">{t('assistant.tool.truncated')}</p>
               ) : null}
             </div>
           ) : null}
@@ -128,7 +134,7 @@ function PlainToolCard({
               onClick={() => onUseConfig(yaml)}
               className="flex items-center gap-1.5 rounded-[6px] border border-primary/40 bg-primary/10 px-2 py-1 text-[11.5px] text-primary transition hover:bg-primary/20"
             >
-              用这份配置新建压测
+              {t('assistant.tool.action.useConfig')}
             </button>
           ) : null}
         </div>
@@ -147,6 +153,7 @@ const ROLE_TONE: Record<string, string> = {
 
 /** 子 agent 卡片：角色徽章 + 可折叠过程时间线 + 结论 */
 function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) => void }) {
+  const { t } = useI18n()
   const agent = tool.agent
   const running = agent?.state === 'running'
   const [open, setOpen] = useState(running)
@@ -183,14 +190,16 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
         >
           {agent.role}
         </span>
-        <span className="min-w-0 flex-1 truncate text-subtle">{agent.task || '子 agent'}</span>
+        <span className="min-w-0 flex-1 truncate text-subtle">
+          {agent.task || t('assistant.tool.agent.fallbackName')}
+        </span>
         <span className="shrink-0 text-[11px] text-subtle">{agentMeta(agent)}</span>
         {running && onCancel ? (
           <span
             role="button"
             tabIndex={0}
-            aria-label="停止这个子 agent"
-            title="停掉这个子 agent，不影响其他并行任务"
+            aria-label={t('assistant.tool.agent.cancelAria')}
+            title={t('assistant.tool.agent.cancelTip')}
             className="shrink-0 rounded px-1 py-0.5 text-[11px] text-subtle transition hover:bg-muted hover:text-danger"
             onClick={event => {
               event.stopPropagation()
@@ -203,7 +212,7 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
               onCancel(tool.id)
             }}
           >
-            停止
+            {t('assistant.tool.action.stop')}
           </span>
         ) : null}
         {open ? (
@@ -217,7 +226,9 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
         <div className="space-y-2 border-t border-border px-2.5 py-2">
           {agent.task ? (
             <div>
-              <div className="mb-1 text-[10.5px] uppercase tracking-wider text-subtle">任务</div>
+              <div className="mb-1 text-[10.5px] uppercase tracking-wider text-subtle">
+                {t('assistant.tool.section.task')}
+              </div>
               <p className="whitespace-pre-wrap break-words font-mono text-[11.5px] text-muted-fg">
                 {agent.task}
               </p>
@@ -227,12 +238,12 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
           <div>
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[10.5px] uppercase tracking-wider text-subtle">
-                过程（{agent.steps.length}）
+                {t('assistant.tool.section.process', { count: agent.steps.length })}
               </span>
               {running ? <IconLoader2 size={11} className="animate-spin text-subtle" /> : null}
             </div>
             {agent.steps.length === 0 ? (
-              <p className="font-mono text-[11.5px] text-subtle">等待角色开始…</p>
+              <p className="font-mono text-[11.5px] text-subtle">{t('assistant.tool.agent.waiting')}</p>
             ) : (
               <ol className="space-y-1">
                 {agent.steps.map(step => (
@@ -256,14 +267,16 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
           {agent.answer ? (
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10.5px] uppercase tracking-wider text-subtle">结论</span>
+                <span className="text-[10.5px] uppercase tracking-wider text-subtle">
+                  {t('assistant.tool.section.answer')}
+                </span>
                 <button
                   type="button"
                   className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-subtle transition hover:bg-muted hover:text-foreground"
                   onClick={() => void copyText(agent.answer ?? '')}
                 >
                   <IconCopy size={11} stroke={1.8} />
-                  复制
+                  {t('components.common.copy')}
                 </button>
               </div>
               <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-foreground">
@@ -282,12 +295,16 @@ function AgentCard({ tool, onCancel }: { tool: ToolRun; onCancel?: (id: string) 
 /** 头部摘要：跑的时候看步数，结束后看总步数、工具次数与耗时 */
 function agentMeta(agent: AgentTrace): string {
   if (agent.state === 'running') {
-    return agent.steps.length > 0 ? `${agent.steps.length} 步` : '启动中'
+    return agent.steps.length > 0
+      ? translate('assistant.tool.agent.meta.steps', { count: agent.steps.length })
+      : translate('assistant.tool.agent.meta.starting')
   }
   const parts: string[] = []
-  if (typeof agent.stepCount === 'number') parts.push(`${agent.stepCount} 步`)
+  if (typeof agent.stepCount === 'number') {
+    parts.push(translate('assistant.tool.agent.meta.steps', { count: agent.stepCount }))
+  }
   if (typeof agent.toolCalls === 'number' && agent.toolCalls > 0) {
-    parts.push(`${agent.toolCalls} 次工具`)
+    parts.push(translate('assistant.tool.agent.meta.tools', { count: agent.toolCalls }))
   }
   if (typeof agent.elapsed === 'number') parts.push(formatElapsed(agent.elapsed))
   return parts.join(' · ')
@@ -303,7 +320,7 @@ function stepTone(status: ToolStatus): string {
 
 function summarizeArgs(args: string): string {
   const compact = args.replace(/\s+/g, ' ').trim()
-  if (compact === '{}' || compact === '') return '无参数'
+  if (compact === '{}' || compact === '') return translate('assistant.tool.args.none')
   return compact.length > 60 ? `${compact.slice(0, 60)}…` : compact
 }
 

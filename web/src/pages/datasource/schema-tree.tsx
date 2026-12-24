@@ -28,6 +28,7 @@ import {
   type SQLIndex,
   type SQLTable,
 } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 const PINNED_KEY = 'go-stress.schema.pinned'
 
@@ -87,6 +88,7 @@ export function SchemaTree({
   /** 浏览表清单：右键分组时按 schema 打开 */
   onBrowseTables?: (schema: string) => void
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   /** 收起的 schema */
   const [collapsed, setCollapsed] = useState<string[]>([])
@@ -188,7 +190,7 @@ export function SchemaTree({
         comment: table.comment ?? '',
       }))
     downloadText(`${schema}-tables.json`, JSON.stringify(rows, null, 2), 'application/json')
-    toast.success(`已导出 ${rows.length} 张表`)
+    toast.success(t('datasource.schema.exportedTables', { count: rows.length }))
   }
 
   /** 复制建表语句：DDL 要走一次表信息接口 */
@@ -197,9 +199,9 @@ export function SchemaTree({
     try {
       const info = await api.sqlTable(source.name, key)
       await navigator.clipboard.writeText(info.ddl)
-      toast.success(`已复制 ${key} 的 DDL`)
+      toast.success(t('datasource.schema.copiedDdl', { key }))
     } catch {
-      toast.error('复制 DDL 失败')
+      toast.error(t('datasource.schema.copyDdlFailed'))
     }
   }
 
@@ -211,9 +213,9 @@ export function SchemaTree({
       const columns = (data.columns ?? []).map(column => column.name)
       const rows = data.rows ?? []
       downloadText(`${table.name}.csv`, toCSV(columns, rows), 'text/csv;charset=utf-8')
-      toast.success(`已导出 ${rows.length} 行`)
+      toast.success(t('datasource.schema.exportedRows', { count: rows.length }))
     } catch (error) {
-      toast.error(`导出失败：${errorText(error)}`)
+      toast.error(t('datasource.common.exportFailed', { error: errorText(error) }))
     }
   }
 
@@ -231,10 +233,10 @@ export function SchemaTree({
           <input
             value={keyword}
             onChange={event => setKeyword(event.target.value)}
-            placeholder="搜索表 / 注释"
+            placeholder={t('datasource.schema.searchPlaceholder')}
           />
           {keyword ? (
-            <button type="button" title="清空" onClick={() => setKeyword('')}>
+            <button type="button" title={t('datasource.common.clear')} onClick={() => setKeyword('')}>
               <X size={11} strokeWidth={2} />
             </button>
           ) : null}
@@ -242,7 +244,7 @@ export function SchemaTree({
         <button
           type="button"
           className="dbx__icon-btn"
-          title="刷新结构"
+          title={t('datasource.schema.refresh')}
           onClick={refreshAll}
         >
           <RefreshCw size={12} strokeWidth={1.9} />
@@ -251,16 +253,18 @@ export function SchemaTree({
 
       <div className="dbx__tree-body">
         {schemaQuery.isLoading ? (
-          <p className="dbx__tree-empty">读取结构…</p>
+          <p className="dbx__tree-empty">{t('datasource.schema.loading')}</p>
         ) : schemaQuery.isError ? (
           <p className="dbx__tree-empty is-danger">{errorText(schemaQuery.error)}</p>
         ) : grouped.length === 0 ? (
-          <p className="dbx__tree-empty">{searching ? `没有匹配「${keyword.trim()}」的表` : '没有读到表'}</p>
+          <p className="dbx__tree-empty">
+            {searching ? t('datasource.tables.noMatch', { keyword: keyword.trim() }) : t('datasource.schema.empty')}
+          </p>
         ) : (
           <>
             {searching ? (
               <p className="dbx__tree-hint">
-                匹配 {visible.length} / {tables.length} 张表
+                {t('datasource.schema.matched', { visible: visible.length, total: tables.length })}
               </p>
             ) : null}
             {grouped.map(([schema, list]) => {
@@ -275,7 +279,7 @@ export function SchemaTree({
                       event.preventDefault()
                       openMenu({ kind: 'schema', schema, x: event.clientX, y: event.clientY })
                     }}
-                    title={folded ? '展开' : '收起'}
+                    title={folded ? t('datasource.schema.expand') : t('datasource.schema.collapse')}
                   >
                     {folded ? (
                       <ChevronRight size={11} strokeWidth={2.2} />
@@ -283,7 +287,9 @@ export function SchemaTree({
                       <ChevronDown size={11} strokeWidth={2.2} />
                     )}
                     <Table2 size={11} strokeWidth={1.8} className="dbx__schema-icon" />
-                    <span className="dbx__schema-name">{schema}</span>
+                    <span className="dbx__schema-name">
+                      {schema === '默认' ? t('datasource.schema.defaultGroup') : schema}
+                    </span>
                     <span className="dbx__schema-count">{list.length}</span>
                   </button>
                   {folded
@@ -334,7 +340,7 @@ export function SchemaTree({
                 disabled={!onBrowseTables}
               >
                 <Table2 size={12} strokeWidth={1.9} />
-                浏览表清单
+                {t('datasource.tables.browse')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -348,7 +354,7 @@ export function SchemaTree({
                 disabled={!grouped.find(([name]) => name === menu.schema)?.length}
               >
                 <Play size={12} strokeWidth={1.9} />
-                新建查询
+                {t('datasource.query.new')}
               </button>
               <button
                 type="button"
@@ -363,7 +369,7 @@ export function SchemaTree({
                 ) : (
                   <Pin size={12} strokeWidth={1.9} />
                 )}
-                {pinned.includes(menu.schema) ? '取消置顶' : '置顶分组'}
+                {pinned.includes(menu.schema) ? t('datasource.schema.unpin') : t('datasource.schema.pin')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -375,7 +381,7 @@ export function SchemaTree({
                 }}
               >
                 <ChevronDown size={12} strokeWidth={1.9} />
-                展开当前分组
+                {t('datasource.schema.expandGroup')}
               </button>
               <button
                 type="button"
@@ -386,7 +392,7 @@ export function SchemaTree({
                 }}
               >
                 <ChevronRight size={12} strokeWidth={1.9} />
-                收起当前分组
+                {t('datasource.schema.collapseGroup')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -398,7 +404,7 @@ export function SchemaTree({
                 }}
               >
                 <Download size={12} strokeWidth={1.9} />
-                导出表清单
+                {t('datasource.schema.exportList')}
               </button>
               <button
                 type="button"
@@ -406,13 +412,13 @@ export function SchemaTree({
                 onClick={() => {
                   void navigator.clipboard
                     ?.writeText(menu.schema)
-                    .then(() => toast.success(`已复制 ${menu.schema}`))
-                    .catch(() => toast.error('复制失败'))
+                    .then(() => toast.success(t('datasource.common.copied', { name: menu.schema })))
+                    .catch(() => toast.error(t('datasource.common.copyFailed')))
                   setMenu(null)
                 }}
               >
                 <Copy size={12} strokeWidth={1.9} />
-                复制分组名
+                {t('datasource.schema.copyGroup')}
               </button>
               <button
                 type="button"
@@ -423,7 +429,7 @@ export function SchemaTree({
                 }}
               >
                 <Search size={12} strokeWidth={1.9} />
-                Schema 过滤器…
+                {t('datasource.schema.filterMenu')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -435,7 +441,7 @@ export function SchemaTree({
                 }}
               >
                 <RefreshCw size={12} strokeWidth={1.9} />
-                刷新结构
+                {t('datasource.schema.refresh')}
               </button>
             </>
           ) : (
@@ -449,7 +455,7 @@ export function SchemaTree({
                 }}
               >
                 <Play size={12} strokeWidth={1.9} />
-                查询数据
+                {t('datasource.tables.queryData')}
               </button>
               <button
                 type="button"
@@ -460,7 +466,7 @@ export function SchemaTree({
                 }}
               >
                 <Table2 size={12} strokeWidth={1.9} />
-                查看表信息
+                {t('datasource.schema.viewTableInfo')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -470,13 +476,13 @@ export function SchemaTree({
                   const name = tableRef(menu.schema, menu.table)
                   void navigator.clipboard
                     ?.writeText(name)
-                    .then(() => toast.success(`已复制 ${name}`))
-                    .catch(() => toast.error('复制失败'))
+                    .then(() => toast.success(t('datasource.common.copied', { name })))
+                    .catch(() => toast.error(t('datasource.common.copyFailed')))
                   setMenu(null)
                 }}
               >
                 <Copy size={12} strokeWidth={1.9} />
-                复制表名
+                {t('datasource.schema.copyTableName')}
               </button>
               <button
                 type="button"
@@ -487,7 +493,7 @@ export function SchemaTree({
                 }}
               >
                 <FileCode2 size={12} strokeWidth={1.9} />
-                复制 DDL
+                {t('datasource.tableInfo.copyDdl')}
               </button>
               <button
                 type="button"
@@ -498,7 +504,7 @@ export function SchemaTree({
                 }}
               >
                 <Download size={12} strokeWidth={1.9} />
-                导出前 1000 行
+                {t('datasource.schema.exportRows')}
               </button>
               <span className="dbx__ctx-sep" />
               <button
@@ -510,7 +516,7 @@ export function SchemaTree({
                 }}
               >
                 <RefreshCw size={12} strokeWidth={1.9} />
-                刷新结构
+                {t('datasource.schema.refresh')}
               </button>
             </>
           )}
@@ -539,6 +545,7 @@ function TableNode({
   onOpen: () => void
   onMenu: (event: ReactMouseEvent) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   /** 展开后哪一组是收起的：字段、索引分别记忆 */
   const [folded, setFolded] = useState<string[]>([])
@@ -597,9 +604,9 @@ function TableNode({
         <span className="dbx__col-name">{column.name}</span>
         <span className="dbx__col-type">({column.type})</span>
         {column.nullable ? (
-          <span className="dbx__col-null">可为空</span>
+          <span className="dbx__col-null">{t('datasource.schema.nullable')}</span>
         ) : (
-          <span className="dbx__col-null is-notnull">非空</span>
+          <span className="dbx__col-null is-notnull">{t('datasource.schema.notNull')}</span>
         )}
         {column.comment ? <span className="dbx__col-comment">{column.comment}</span> : null}
       </div>
@@ -621,7 +628,7 @@ function TableNode({
           type="button"
           className="dbx__tree-toggle"
           onClick={() => setOpen(value => !value)}
-          title={open ? '收起字段' : '展开字段'}
+          title={open ? t('datasource.schema.collapseFields') : t('datasource.schema.expandFields')}
         >
           {open ? <ChevronDown size={11} strokeWidth={2.2} /> : <ChevronRight size={11} strokeWidth={2.2} />}
         </button>
@@ -634,7 +641,7 @@ function TableNode({
           type="button"
           className="dbx__tree-name"
           onClick={onOpen}
-          title={`${tableKey}（${table.kind}）· 查看表信息`}
+          title={t('datasource.schema.tableTitle', { key: tableKey, kind: table.kind })}
         >
           {table.name}
         </button>
@@ -643,26 +650,26 @@ function TableNode({
             {table.comment}
           </span>
         ) : null}
-        <button type="button" className="dbx__tree-query" onClick={onInsert} title="插入 SELECT 语句">
+        <button type="button" className="dbx__tree-query" onClick={onInsert} title={t('datasource.schema.insertSelect')}>
           <Play size={9} strokeWidth={2.6} />
-          查询
+          {t('datasource.tables.query')}
         </button>
       </div>
       {open ? (
         <div className="dbx__tree-cols">
           {infoQuery.isLoading ? (
-            <p className="dbx__tree-empty">读取字段…</p>
+            <p className="dbx__tree-empty">{t('datasource.schema.loadingFields')}</p>
           ) : infoQuery.isError ? (
             <p className="dbx__tree-empty is-danger">{errorText(infoQuery.error)}</p>
           ) : columns.length === 0 ? (
-            <p className="dbx__tree-empty">没有字段信息</p>
+            <p className="dbx__tree-empty">{t('datasource.schema.noFields')}</p>
           ) : (
             <>
               <button
                 type="button"
                 className="dbx__col-group"
                 onClick={() => toggleGroup('columns')}
-                title="字段"
+                title={t('datasource.tableInfo.columns')}
               >
                 {folded.includes('columns') ? (
                   <ChevronRight size={11} strokeWidth={2.2} />
@@ -670,7 +677,7 @@ function TableNode({
                   <ChevronDown size={11} strokeWidth={2.2} />
                 )}
                 <List size={11} strokeWidth={1.9} className="dbx__col-group-icon" />
-                <span className="dbx__col-group-name">字段</span>
+                <span className="dbx__col-group-name">{t('datasource.tableInfo.columns')}</span>
                 <span className="dbx__col-group-count">{columns.length}</span>
               </button>
               {folded.includes('columns') ? null : columns.map(renderColumn)}
@@ -679,7 +686,7 @@ function TableNode({
                 type="button"
                 className="dbx__col-group"
                 onClick={() => toggleGroup('indexes')}
-                title="索引"
+                title={t('datasource.tableInfo.indexes')}
               >
                 {folded.includes('indexes') ? (
                   <ChevronRight size={11} strokeWidth={2.2} />
@@ -687,7 +694,7 @@ function TableNode({
                   <ChevronDown size={11} strokeWidth={2.2} />
                 )}
                 <KeyRound size={11} strokeWidth={2.1} className="dbx__col-group-icon is-pk" />
-                <span className="dbx__col-group-name">索引</span>
+                <span className="dbx__col-group-name">{t('datasource.tableInfo.indexes')}</span>
                 <span className="dbx__col-group-count">{indexes.length}</span>
               </button>
               {folded.includes('indexes') ? null : indexes.map(renderIndex)}

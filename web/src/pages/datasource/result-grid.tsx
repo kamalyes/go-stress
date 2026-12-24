@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'r
 import { Filter, Pencil, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, type SQLQueryResult } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** 每列默认最大展示宽度；拖宽后按用户设定 */
 const DEFAULT_COL_WIDTH = 180
@@ -73,6 +74,7 @@ export function ResultGrid({
   editTarget?: EditTarget | null
   onSaved?: () => void
 }) {
+  const { t } = useI18n()
   const columns = result.columns ?? []
   const rows = useMemo(() => result.rows ?? [], [result.rows])
 
@@ -170,7 +172,7 @@ export function ResultGrid({
       for (const entry of editEntries) {
         const pk = rows[entry.row]?.[pkIndex]
         if (pk === null || pk === undefined) {
-          toast.error('这一行没有主键值，不能按行更新')
+          toast.error(t('datasource.grid.noPk'))
           return
         }
         const data = await api.sqlUpdateRow(sourceName, {
@@ -184,7 +186,7 @@ export function ResultGrid({
       }
       setPreview({ statements, entries: editEntries })
     } catch (error) {
-      toast.error(`生成预览失败：${errorText(error)}`)
+      toast.error(t('datasource.grid.previewFailed', { error: errorText(error) }))
     }
   }
 
@@ -201,13 +203,13 @@ export function ResultGrid({
           changes: { [columns[entry.col].name]: entry.value },
         })
       }
-      toast.success(`已保存 ${preview.entries.length} 处修改`)
+      toast.success(t('datasource.grid.saved', { count: preview.entries.length }))
       setEdits({})
       setPreview(null)
       setEditMode(false)
       onSaved?.()
     } catch (error) {
-      toast.error(`保存失败：${errorText(error)}`)
+      toast.error(t('datasource.common.saveFailed', { error: errorText(error) }))
     } finally {
       setSaving(false)
     }
@@ -224,10 +226,10 @@ export function ResultGrid({
               setSearch(event.target.value)
               setPage(0)
             }}
-            placeholder="在当前结果里搜索"
+            placeholder={t('datasource.grid.searchPlaceholder')}
           />
           {search ? (
-            <button type="button" title="清空搜索" onClick={() => setSearch('')}>
+            <button type="button" title={t('datasource.grid.clearSearch')} onClick={() => setSearch('')}>
               <X size={11} strokeWidth={2} />
             </button>
           ) : null}
@@ -238,7 +240,7 @@ export function ResultGrid({
           onClick={() => setFilterOpen(value => !value)}
         >
           <Filter size={11} strokeWidth={2} />
-          筛选{activeFilters > 0 ? ` · ${activeFilters}` : ''}
+          {activeFilters > 0 ? t('datasource.grid.filterCount', { count: activeFilters }) : t('datasource.grid.filter')}
         </button>
         {editable ? (
           <button
@@ -249,34 +251,34 @@ export function ResultGrid({
               setEdits({})
               setEditing(null)
             }}
-            title={`按主键 ${editTarget?.pkColumn} 更新单行`}
+            title={t('datasource.grid.editHint', { pk: editTarget?.pkColumn ?? '' })}
           >
             <Pencil size={11} strokeWidth={2} />
-            {editMode ? '退出编辑' : '编辑'}
+            {editMode ? t('datasource.grid.exitEdit') : t('datasource.grid.edit')}
           </button>
         ) : null}
         {editEntries.length > 0 ? (
           <button type="button" className="dbw__grid-btn is-active" onClick={() => void previewEdits()}>
-            预览保存 · {editEntries.length}
+            {t('datasource.grid.preview', { count: editEntries.length })}
           </button>
         ) : null}
         <span className="dbw__grid-count">
-          {filtered.length} / {rows.length} 行
+          {t('datasource.grid.count', { filtered: filtered.length, total: rows.length })}
         </span>
         <span className="dbw__grid-pager">
           <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>
-            上一页
+            {t('datasource.grid.prevPage')}
           </button>
           <span>
             {current + 1} / {pageCount}
           </span>
           <button type="button" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)}>
-            下一页
+            {t('datasource.grid.nextPage')}
           </button>
           <Select value={pageSize} onChange={event => setPageSize(Number(event.target.value))}>
             {[50, 100, 200, 500].map(size => (
               <option key={size} value={size}>
-                {size} 行/页
+                {t('datasource.grid.pageSize', { count: size })}
               </option>
             ))}
           </Select>
@@ -329,7 +331,7 @@ export function ResultGrid({
                           setPage(0)
                         }}
                       >
-                        <option value="contains">含</option>
+                        <option value="contains">{t('datasource.grid.op.contains')}</option>
                         <option value="equals">=</option>
                         <option value="not">≠</option>
                       </Select>
@@ -343,7 +345,7 @@ export function ResultGrid({
                           }))
                           setPage(0)
                         }}
-                        placeholder="筛选…"
+                        placeholder={t('datasource.grid.filterPlaceholder')}
                       />
                     </span>
                   </th>
@@ -380,11 +382,13 @@ export function ResultGrid({
                         title={
                           cell === null
                             ? editMode && editable
-                              ? '双击修改'
-                              : 'NULL（双击看详情）'
+                              ? t('datasource.grid.dblEdit')
+                              : t('datasource.grid.nullDetail')
                             : editMode && editable
-                              ? '双击修改'
-                              : `${cell.length > 200 ? cell.slice(0, 200) + '…' : cell}（双击看详情）`
+                              ? t('datasource.grid.dblEdit')
+                              : t('datasource.grid.cellDetailHint', {
+                                  text: cell.length > 200 ? cell.slice(0, 200) + '…' : cell,
+                                })
                         }
                       >
                         {editingThis ? (
@@ -418,14 +422,17 @@ export function ResultGrid({
             })}
           </tbody>
         </table>
-        {view.length === 0 ? <p className="dbw__grid-empty">没有匹配的行，换个筛选条件试试</p> : null}
+        {view.length === 0 ? <p className="dbw__grid-empty">{t('datasource.grid.empty')}</p> : null}
       </div>
 
       {detail ? (
-        <div className="dbw__cell-detail" role="dialog" aria-label="单元格详情">
+        <div className="dbw__cell-detail" role="dialog" aria-label={t('datasource.grid.detailAria')}>
           <div className="dbw__cell-detail-head">
             <span>
-              {columns[detail.col]?.name ?? '列'} · 第 {detail.row + 1} 行
+              {t('datasource.grid.detailHead', {
+                column: columns[detail.col]?.name ?? t('datasource.grid.column'),
+                row: detail.row + 1,
+              })}
               {columns[detail.col]?.type ? ` · ${columns[detail.col]?.type}` : ''}
             </span>
             <span className="dbw__cell-detail-actions">
@@ -434,13 +441,13 @@ export function ResultGrid({
                 onClick={() => {
                   void navigator.clipboard
                     ?.writeText(detailValue ?? '')
-                    .then(() => toast.success('已复制单元格内容'))
-                    .catch(() => toast.error('复制失败'))
+                    .then(() => toast.success(t('datasource.grid.copied')))
+                    .catch(() => toast.error(t('datasource.common.copyFailed')))
                 }}
               >
-                复制
+                {t('datasource.common.copy')}
               </button>
-              <button type="button" title="关闭" onClick={() => setDetail(null)}>
+              <button type="button" title={t('datasource.common.close')} onClick={() => setDetail(null)}>
                 <X size={12} strokeWidth={2} />
               </button>
             </span>
@@ -450,20 +457,20 @@ export function ResultGrid({
       ) : null}
 
       {preview ? (
-        <div className="dbw__write-preview" role="dialog" aria-label="保存前的 SQL 预览">
+        <div className="dbw__write-preview" role="dialog" aria-label={t('datasource.grid.previewAria')}>
           <div className="dbw__write-preview-head">
-            <span>将要执行的 SQL（{preview.statements.length} 条）</span>
-            <button type="button" title="关闭" onClick={() => setPreview(null)}>
+            <span>{t('datasource.grid.previewHead', { count: preview.statements.length })}</span>
+            <button type="button" title={t('datasource.common.close')} onClick={() => setPreview(null)}>
               <X size={12} strokeWidth={2} />
             </button>
           </div>
           <pre className="dbw__write-preview-body">{preview.statements.join('\n')}</pre>
           <div className="dbw__write-preview-foot">
             <button type="button" onClick={() => setPreview(null)}>
-              取消
+              {t('datasource.common.cancel')}
             </button>
             <button type="button" className="is-primary" disabled={saving} onClick={() => void applyEdits()}>
-              {saving ? '保存中…' : '确认执行'}
+              {saving ? t('datasource.common.saving') : t('datasource.grid.confirmRun')}
             </button>
           </div>
         </div>

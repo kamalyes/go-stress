@@ -742,19 +742,6 @@ func swaggerOperationHasBody(op swaggerOperation) bool {
 	return len(op.RequestBody.Content) > 0
 }
 
-// jsonContent 取 application/json 的请求体定义，兼容带 charset 的写法
-func jsonContent(content map[string]swaggerMedia) (swaggerMedia, bool) {
-	if media, ok := content["application/json"]; ok {
-		return media, true
-	}
-	for key, media := range content {
-		if strings.HasPrefix(strings.ToLower(key), "application/json") {
-			return media, true
-		}
-	}
-	return swaggerMedia{}, false
-}
-
 // decodeSwaggerOperation yaml.Node → swaggerOperation
 func decodeSwaggerOperation(node yaml.Node) (swaggerOperation, error) {
 	var op swaggerOperation

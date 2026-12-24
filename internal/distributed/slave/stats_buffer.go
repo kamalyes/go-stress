@@ -66,6 +66,14 @@ type StatsBuffer struct {
 	// 期间缓冲区始终处于「满」状态，每个请求都拉起一个 goroutine 去 Flush，
 	// 几秒钟就能堆出成千上万个空转协程
 	flushing atomic.Bool
+
+	// apdexT 当前任务的 Apdex 满意阈值（纳秒），0 表示取默认值；随任务下发时设置
+	apdexT atomic.Int64
+}
+
+// SetApdexThreshold 设置当前任务的 Apdex 阈值：窗口聚合时逐条归类，Master 只做累加
+func (sb *StatsBuffer) SetApdexThreshold(t time.Duration) {
+	sb.apdexT.Store(int64(t))
 }
 
 // NewStatsBuffer 创建统计缓冲区
@@ -109,8 +117,23 @@ func (sb *StatsBuffer) triggerFlush() {
 	})
 }
 
+// flushAlignOffset 刷新时刻相对整秒的偏移
+//
+// 请求完成后才写入缓冲区，留几毫秒让恰在整秒前完成的请求赶上本窗口
+const flushAlignOffset = 5 * time.Millisecond
+
 // Start 启动缓冲区 - 使用 syncx.PeriodicTask
 func (sb *StatsBuffer) Start(ctx context.Context) {
+	// 刷新对齐到整秒之后一点：每个上报窗口恰好对应一个自然秒 [k, k+1)，
+	// Master 的秒级时序才能与被测服务看到的逐秒流量对上；不对齐时窗口跨两个自然秒，
+	// 各节点的相位又各不相同，逐秒计数会在相邻秒之间来回挪
+	wait := time.Until(time.Now().Truncate(time.Second).Add(time.Second + flushAlignOffset))
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(wait):
+	}
+
 	task := syncx.NewPeriodicTask("stats-flush", 1*time.Second, func(taskCtx context.Context) error {
 		return sb.Flush()
 	}).
@@ -149,12 +172,16 @@ func (sb *StatsBuffer) Flush() error {
 	// 窗口秒数与缓冲区在同一把锁内快照：提前刷新与定时刷新可能并发，
 	// 在锁外读 lastFlush 会让两个批次算出重叠的窗口
 	now := time.Now()
-	windowSec := now.Sub(sb.lastFlush).Seconds()
+	windowStart := sb.lastFlush
+	windowSec := now.Sub(windowStart).Seconds()
 	sb.lastFlush = now
 	sb.bufferMu.Unlock()
 
 	// 聚合数据
 	stats := sb.aggregate(toSend, taskID, windowSec)
+	// 窗口起止随上报一起发出：Master 按窗口中点把它归到时序的某一秒
+	stats.WindowStartMs = windowStart.UnixMilli()
+	stats.WindowEndMs = now.UnixMilli()
 
 	// 没有 taskID 的数据无法归属任务，不上报也不进积压
 	if taskID == "" {
@@ -261,9 +288,15 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 	statusCodes := common.StatusCodesToWire(stats.StatusCodes)
 
 	return &pb.ReportStatsRequest{
-		SlaveId:         sb.slaveID,
-		TaskId:          stats.TaskId,
-		Timestamp:       time.Now().Unix(),
+		SlaveId: sb.slaveID,
+		TaskId:  stats.TaskId,
+		// 线格式约定是毫秒；此前发的是秒，与 proto 文档不符（Master 侧当时没人读这个字段）
+		// 取窗口结束（刷新）时刻，Master 据此把窗口归到时序的某一秒，断线补报也不会错位
+		Timestamp:       windowEndOrNow(stats.WindowEndMs),
+		WindowStartMs:   stats.WindowStartMs,
+		ApdexSatisfied:  stats.ApdexSatisfied,
+		ApdexTolerating: stats.ApdexTolerating,
+		ApdexFrustrated: stats.ApdexFrustrated,
 		TotalRequests:   stats.TotalRequests,
 		SuccessRequests: stats.SuccessRequests,
 		FailedRequests:  stats.FailedRequests,
@@ -279,7 +312,17 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		ErrorTypes:      stats.ErrorTypes,
 		ApiStats:        stats.ApiStats,
 		LatencyBuckets:  stats.LatencyBuckets,
+		FirstRequestMs:  stats.FirstRequestMs,
+		LastRequestMs:   stats.LastRequestMs,
 	}
+}
+
+// windowEndOrNow 窗口结束时刻；未记录时取当前时刻
+func windowEndOrNow(endMs int64) int64 {
+	if endMs > 0 {
+		return endMs
+	}
+	return time.Now().UnixMilli()
 }
 
 // sendToMaster 发送统计数据到 Master
@@ -330,6 +373,15 @@ func (sb *StatsBuffer) SetTaskID(taskID string) {
 	sb.taskID = taskID
 }
 
+// ClearTaskID 仅当当前仍是 taskID 时清空：停止旧任务时不能误清已开始的新任务
+func (sb *StatsBuffer) ClearTaskID(taskID string) {
+	sb.bufferMu.Lock()
+	defer sb.bufferMu.Unlock()
+	if sb.taskID == taskID {
+		sb.taskID = ""
+	}
+}
+
 // CloseStream 关闭上报流
 func (sb *StatsBuffer) CloseStream() error {
 	sb.streamMu.Lock()
@@ -366,8 +418,16 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	var totalNanos int64
 	minNanos := int64(math.MaxInt64)
 	maxNanos := int64(0)
+	// 窗口内最早请求的开始与最晚请求的完成（Unix 毫秒）：Master 据此求施压时长
+	// Timestamp 是完成时刻，开始时刻 = 完成 - 耗时
+	// [EN] Earliest request start and latest completion in the window, for the Master's load duration
+	var firstMs, lastMs int64
+	// Apdex 逐条归类：失败（含跳过，与本窗口的失败计数同口径）一律不满意
+	var apdex statistics.ApdexCounts
+	apdexT := time.Duration(sb.apdexT.Load())
 
 	for _, r := range results {
+		apdex.Record(r.Success, r.Duration, apdexT)
 		stats.TotalRequests++
 		if r.Success {
 			stats.SuccessRequests++
@@ -387,6 +447,16 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 			maxNanos = nanos
 		}
 		latencyHist.Record(r.Duration)
+		if !r.Timestamp.IsZero() {
+			end := r.Timestamp.UnixMilli()
+			start := r.Timestamp.Add(-r.Duration).UnixMilli()
+			if firstMs == 0 || start < firstMs {
+				firstMs = start
+			}
+			if end > lastMs {
+				lastMs = end
+			}
+		}
 		// 状态码 0 表示连接失败、连响应都没拿到，不是一种状态码
 		// 单机报告的 Collector 同样只统计 >0 的码，这里不设条件的话，
 		// 分布式报告会凭空多出一行 "0"，与 Slave 自己的页面互相矛盾
@@ -401,6 +471,11 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	// 原始延迟再另外算一遍百分位
 	// [EN] Min/max/avg come from exact nanos; percentiles come from this window's histogram,
 	// matching how the Master recomputes them from merged buckets
+	stats.FirstRequestMs = firstMs
+	stats.LastRequestMs = lastMs
+	stats.ApdexSatisfied = apdex.Satisfied
+	stats.ApdexTolerating = apdex.Tolerating
+	stats.ApdexFrustrated = apdex.Frustrated
 	if stats.TotalRequests > 0 {
 		stats.MinLatency = float64(minNanos) / 1e6
 		stats.MaxLatency = float64(maxNanos) / 1e6

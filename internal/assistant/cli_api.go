@@ -67,7 +67,7 @@ func (s *Service) SwitchModel(name string) error {
 	if model == "" {
 		return fmt.Errorf("模型名不能为空")
 	}
-	return s.setModel(model)
+	return s.setModel(model, "")
 }
 
 // Agents 列出子 agent 角色，供终端 /agent 选择

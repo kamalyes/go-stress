@@ -155,6 +155,7 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 		e.config.Concurrency,
 		e.config.Requests,
 	)
+	e.collector.SetApdexThreshold(e.config.ApdexT)
 
 	// 1. 创建客户端工厂
 	clientFactory := e.createClientFactory()
@@ -483,7 +484,11 @@ func (e *Executor) Run(ctx context.Context) (report *statistics.Report, err erro
 	if err != nil {
 		// 用户主动取消：不关闭实时服务器，返回当前报告
 		if errors.Is(err, context.Canceled) {
-			e.logger.Warn("⚠️  压测已被用户中断")
+			if cause := context.Cause(ctx); cause != nil && cause != context.Canceled { //nolint:errorlint // 只认「带了自定义 cause」
+				e.logger.Warnf("⏹️  压测已中止：%v", cause)
+			} else {
+				e.logger.Warn("⚠️  压测已被用户中断")
+			}
 			e.logger.Info("📊 正在保存当前统计数据...")
 			return report, fmt.Errorf("执行压测失败: %w", err)
 		}

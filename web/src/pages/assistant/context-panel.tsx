@@ -1,6 +1,7 @@
 /** 输入框 @ 上下文面板：文件、技能与会话三类候选 */
 
 import type { AssistantContextFile, AssistantSessionMeta } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import type { PaletteItem } from './slash'
 
 export type ContextKind = 'file' | 'skill' | 'session'
@@ -16,9 +17,9 @@ export interface ContextItem {
 }
 
 const KIND_LABEL: Record<ContextKind, string> = {
-  file: '文件',
-  skill: '技能',
-  session: '会话',
+  file: 'assistant.context.kind.file',
+  skill: 'assistant.context.kind.skill',
+  session: 'assistant.context.kind.session',
 }
 
 /**
@@ -71,7 +72,7 @@ export function contextItems(
       kind: 'session',
       key: `session-${session.id}`,
       label: session.title,
-      detail: '引用这段会话的结论',
+      detail: translate('assistant.context.sessionDetail'),
       insert: `@session:${session.id}`,
     })
   }
@@ -95,6 +96,7 @@ export function ContextPanel({
   activeIndex: number
   onPick: (item: ContextItem) => void
 }) {
+  const { t } = useI18n()
   if (items.length === 0) return null
 
   return (
@@ -115,7 +117,7 @@ export function ContextPanel({
             <span className="slash-desc">{item.detail}</span>
           </span>
           <span className={`slash-kind${item.kind === 'skill' ? ' is-skill' : ''}`}>
-            {KIND_LABEL[item.kind]}
+            {t(KIND_LABEL[item.kind])}
           </span>
         </button>
       ))}

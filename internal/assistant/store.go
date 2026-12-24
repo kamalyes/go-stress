@@ -44,6 +44,8 @@ type storedSettings struct {
 	Language string `json:"language,omitempty"`
 	// Channels 多模型通道配置
 	Channels []llm.Channel `json:"channels,omitempty"`
+	// ActiveChannelID 当前选中的模型通道：切厂商/模型时记录，重启后仍优先生效
+	ActiveChannelID string `json:"active_channel_id,omitempty"`
 	// DailyTokenLimit / MonthlyTokenLimit / SessionTokenLimit token 预算上限，0 表示不限制
 	DailyTokenLimit   int       `json:"daily_token_limit,omitempty"`
 	MonthlyTokenLimit int       `json:"monthly_token_limit,omitempty"`
@@ -132,6 +134,9 @@ func mergeStored(base Settings, stored storedSettings) Settings {
 	}
 	if len(stored.Channels) > 0 {
 		merged.Channels = append([]llm.Channel(nil), stored.Channels...)
+	}
+	if active := strings.TrimSpace(stored.ActiveChannelID); active != "" {
+		merged.ActiveChannelID = active
 	}
 	if stored.DailyTokenLimit > 0 {
 		merged.DailyTokenLimit = stored.DailyTokenLimit

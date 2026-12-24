@@ -8,6 +8,7 @@ import {
   IconHeartbeat,
 } from '@tabler/icons-react'
 import { api, errorText, type RuntimeHistogram } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import { EmptyState, Kpi, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 import { TrendChart } from '@/components/trend-chart'
 import type { BadgeTone } from '@/lib/labels'
@@ -18,16 +19,18 @@ const POLL_MS = 5000
 /** 窗口文案由秒数动态生成，后端下发可选窗口即可，前端不再维护平行清单 */
 function windowLabel(seconds: number): string {
   if (seconds <= 0) return '—'
-  return seconds % 60 === 0 ? `${seconds / 60} 分钟` : `${seconds} 秒`
+  return seconds % 60 === 0
+    ? translate('observability.window.minutes', { n: seconds / 60 })
+    : translate('observability.window.seconds', { n: seconds })
 }
 
 /** 审批裁决文案：后端记录的是英文枚举，页面统一翻成可读动作 */
 const DECISION_LABEL: Record<string, string> = {
-  allow: '人工放行',
-  deny: '人工拒绝',
-  timeout: '审批超时',
-  auto_allow: '规则放行',
-  auto_deny: '规则拒绝',
+  allow: 'observability.decision.allow',
+  deny: 'observability.decision.deny',
+  timeout: 'observability.decision.timeout',
+  auto_allow: 'observability.decision.auto_allow',
+  auto_deny: 'observability.decision.auto_deny',
 }
 
 function secondsText(seconds: number): string {
@@ -80,6 +83,7 @@ function statusTone(status: string): BadgeTone {
  * 均值用 Count / Sum，P95 由后端插值算好，趋势图只消费后端采样环。
  */
 export function ObservabilityPage() {
+  const { t } = useI18n()
   // 选中的分区与窗口都是空值起步：首次取快照后按后端下发的元数据确定默认值
   const [areaKey, setAreaKey] = useState<string | null>(null)
   const [windowSeconds, setWindowSeconds] = useState<number | null>(null)
@@ -131,7 +135,7 @@ export function ObservabilityPage() {
   if (query.isLoading) {
     return (
       <Panel>
-        <PanelHead title="运行时指标" subtitle="正在读取进程内指标注册表" />
+        <PanelHead title={t('observability.panel.title')} subtitle={t('observability.panel.loading')} />
         <TableSkeleton rows={5} />
       </Panel>
     )
@@ -140,10 +144,10 @@ export function ObservabilityPage() {
   if (query.isError) {
     return (
       <Panel>
-        <PanelHead title="运行时指标" subtitle="读取失败" />
+        <PanelHead title={t('observability.panel.title')} subtitle={t('observability.panel.loadFailed')} />
         <EmptyState
           icon={<IconActivity size={20} stroke={1.7} />}
-          title="拿不到运行时指标"
+          title={t('observability.errorTitle')}
           hint={errorText(query.error)}
         />
       </Panel>
@@ -156,34 +160,65 @@ export function ObservabilityPage() {
         <div className="rounded-[12px] border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
             <IconHeartbeat size={15} stroke={1.8} className="text-primary" />
-            MCP 服务
+            {t('observability.mcp.title')}
           </div>
           <div className="mt-2 flex items-center gap-2">
             <StatusBadge tone={mcpTone}>
-              {!mcp?.Enabled ? '未启用' : mcp.Healthy ? '健康' : '不可用'}
+              {!mcp?.Enabled
+                ? t('observability.mcp.disabled')
+                : mcp.Healthy
+                  ? t('observability.mcp.healthy')
+                  : t('observability.mcp.unavailable')}
             </StatusBadge>
-            <span className="text-[12px] text-subtle">{mcp?.Tools ?? 0} 个工具</span>
+            <span className="text-[12px] text-subtle">
+              {t('observability.mcp.toolCount', { count: mcp?.Tools ?? 0 })}
+            </span>
           </div>
-          <p className="mt-2 text-[11px] text-subtle">最近调用 {timeText(mcp?.LastCallAt ?? '')}</p>
+          <p className="mt-2 text-[11px] text-subtle">
+            {t('observability.mcp.lastCall', { time: timeText(mcp?.LastCallAt ?? '') })}
+          </p>
           {mcp?.LastError ? (
             <p className="mt-1 break-words text-[11px] text-danger">{mcp.LastError}</p>
           ) : null}
         </div>
 
-        <Kpi label="模型调用" value={totals.models} foot={`${models.length} 条通道`} />
-        <Kpi label="助手工具调用" value={totals.tools} foot={`${tools.length} 个工具`} />
-        <Kpi label="审批裁决" value={totals.approvals} foot={`${approvals.length} 种裁决`} />
-        <Kpi label="知识检索" value={totals.knowledge} foot={`${knowledge.length} 种操作`} />
-        <Kpi label="控制面请求" value={totals.http} foot={`${httpRoutes.length} 条路由`} />
+        <Kpi
+          label={t('observability.kpi.models')}
+          value={totals.models}
+          foot={t('observability.kpi.modelsFoot', { count: models.length })}
+        />
+        <Kpi
+          label={t('observability.kpi.tools')}
+          value={totals.tools}
+          foot={t('observability.kpi.toolsFoot', { count: tools.length })}
+        />
+        <Kpi
+          label={t('observability.kpi.approvals')}
+          value={totals.approvals}
+          foot={t('observability.kpi.approvalsFoot', { count: approvals.length })}
+        />
+        <Kpi
+          label={t('observability.kpi.knowledge')}
+          value={totals.knowledge}
+          foot={t('observability.kpi.knowledgeFoot', { count: knowledge.length })}
+        />
+        <Kpi
+          label={t('observability.kpi.http')}
+          value={totals.http}
+          foot={t('observability.kpi.httpFoot', { count: httpRoutes.length })}
+        />
       </div>
 
       <Panel>
         <PanelHead
-          title="P95 趋势"
+          title={t('observability.trend.title')}
           subtitle={
             query.data?.TrendWindowSeconds
-              ? `近 ${windowLabel(query.data.TrendWindowSeconds)} · 每 ${query.data.TrendIntervalSeconds} 秒采样，分区内直方图先合并再求分位`
-              : '等待首次采样'
+              ? t('observability.trend.subtitle', {
+                  window: windowLabel(query.data.TrendWindowSeconds),
+                  interval: query.data.TrendIntervalSeconds,
+                })
+              : t('observability.trend.subtitleWaiting')
           }
           actions={
             <div className="flex flex-wrap items-center gap-1">
@@ -217,31 +252,34 @@ export function ObservabilityPage() {
           <TrendChart
             points={trendPoints}
             height={160}
-            emptyText="采样中：至少需要两个采样点才能画出趋势"
+            emptyText={t('observability.trend.empty')}
           />
         </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-border px-4 py-2 text-[11px] text-subtle">
-          <span>当前 {secondsText(trendCurrent)}</span>
-          <span>窗口峰值 {secondsText(trendPeak)}</span>
-          <span>{trendPoints.length} 个采样点</span>
-          <span className="ml-auto">0 表示该分区暂无调用；走高说明尾延迟在变差</span>
+          <span>{t('observability.trend.current', { value: secondsText(trendCurrent) })}</span>
+          <span>{t('observability.trend.peak', { value: secondsText(trendPeak) })}</span>
+          <span>{t('observability.trend.points', { count: trendPoints.length })}</span>
+          <span className="ml-auto">{t('observability.trend.hint')}</span>
         </div>
       </Panel>
 
       <Panel>
-        <PanelHead title="MCP 工具调用" subtitle="按工具聚合调用次数、错误率、平均延迟与 P95" />
+        <PanelHead
+          title={t('observability.mcpTools.title')}
+          subtitle={t('observability.mcpTools.subtitle')}
+        />
         <div className="overflow-x-auto">
           {mcpTools.length === 0 ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">暂无 MCP 调用，助手执行工具后会在这里沉淀</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.mcpTools.empty')}</p>
           ) : (
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>工具</th>
-                  <th className="cell-num">调用次数</th>
-                  <th className="cell-num">错误次数</th>
-                  <th className="cell-num">错误率</th>
-                  <th className="cell-num">平均延迟</th>
+                  <th>{t('observability.col.tool')}</th>
+                  <th className="cell-num">{t('observability.col.calls')}</th>
+                  <th className="cell-num">{t('observability.col.errors')}</th>
+                  <th className="cell-num">{t('observability.col.errorRate')}</th>
+                  <th className="cell-num">{t('observability.col.avgLatency')}</th>
                   <th className="cell-num">P95</th>
                 </tr>
               </thead>
@@ -263,21 +301,21 @@ export function ObservabilityPage() {
       </Panel>
 
       <Panel>
-        <PanelHead title="模型通道" subtitle="按 provider / model / role 拆分调用量与 token 用量" />
+        <PanelHead title={t('observability.models.title')} subtitle={t('observability.models.subtitle')} />
         <div className="overflow-x-auto">
           {models.length === 0 ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">暂无模型调用，配置模型通道并对话后会出现数据</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.models.empty')}</p>
           ) : (
             <table className="gs-table">
               <thead>
                 <tr>
                   <th>Provider</th>
-                  <th>模型</th>
-                  <th>角色</th>
-                  <th className="cell-num">调用次数</th>
-                  <th className="cell-num">错误率</th>
-                  <th className="cell-num">输入 / 输出 token</th>
-                  <th className="cell-num">平均延迟</th>
+                  <th>{t('observability.models.col.model')}</th>
+                  <th>{t('observability.models.col.role')}</th>
+                  <th className="cell-num">{t('observability.col.calls')}</th>
+                  <th className="cell-num">{t('observability.col.errorRate')}</th>
+                  <th className="cell-num">{t('observability.models.col.tokens')}</th>
+                  <th className="cell-num">{t('observability.col.avgLatency')}</th>
                   <th className="cell-num">P95</th>
                 </tr>
               </thead>
@@ -304,18 +342,18 @@ export function ObservabilityPage() {
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Panel>
-          <PanelHead title="助手工具" subtitle="工具路由裁剪后实际执行到的那部分" />
+          <PanelHead title={t('observability.tools.title')} subtitle={t('observability.tools.subtitle')} />
           <div className="overflow-x-auto">
             {tools.length === 0 ? (
-              <p className="px-4 py-4 text-[12px] text-subtle">暂无助手工具调用</p>
+              <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.tools.empty')}</p>
             ) : (
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th>工具</th>
-                    <th className="cell-num">调用次数</th>
-                    <th className="cell-num">错误率</th>
-                    <th className="cell-num">平均延迟</th>
+                    <th>{t('observability.col.tool')}</th>
+                    <th className="cell-num">{t('observability.col.calls')}</th>
+                    <th className="cell-num">{t('observability.col.errorRate')}</th>
+                    <th className="cell-num">{t('observability.col.avgLatency')}</th>
                     <th className="cell-num">P95</th>
                   </tr>
                 </thead>
@@ -336,17 +374,20 @@ export function ObservabilityPage() {
         </Panel>
 
         <Panel>
-          <PanelHead title="审批裁决" subtitle="人工放行 / 拒绝、规则命中与超时的分布" />
+          <PanelHead
+            title={t('observability.approvals.title')}
+            subtitle={t('observability.approvals.subtitle')}
+          />
           <div className="overflow-x-auto">
             {approvals.length === 0 ? (
-              <p className="px-4 py-4 text-[12px] text-subtle">暂无审批记录</p>
+              <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.approvals.empty')}</p>
             ) : (
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th>裁决</th>
-                    <th className="cell-num">次数</th>
-                    <th className="cell-num">占比</th>
+                    <th>{t('observability.approvals.col.decision')}</th>
+                    <th className="cell-num">{t('observability.approvals.col.count')}</th>
+                    <th className="cell-num">{t('observability.approvals.col.share')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -354,7 +395,7 @@ export function ObservabilityPage() {
                     const share = totals.approvals > 0 ? (item.Count / totals.approvals) * 100 : 0
                     return (
                       <tr key={item.Decision}>
-                        <td>{DECISION_LABEL[item.Decision] ?? item.Decision}</td>
+                        <td>{t(DECISION_LABEL[item.Decision] ?? item.Decision)}</td>
                         <td className="cell-num">{item.Count}</td>
                         <td className="cell-num">
                           <div className="flex items-center justify-end gap-1.5">
@@ -378,19 +419,22 @@ export function ObservabilityPage() {
       </div>
 
       <Panel>
-        <PanelHead title="知识检索" subtitle="召回调用、错误与命中片段数" />
+        <PanelHead
+          title={t('observability.knowledge.title')}
+          subtitle={t('observability.knowledge.subtitle')}
+        />
         <div className="overflow-x-auto">
           {knowledge.length === 0 ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">暂无检索调用，知识库入库后对话即可命中</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.knowledge.empty')}</p>
           ) : (
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>操作</th>
-                  <th className="cell-num">调用次数</th>
-                  <th className="cell-num">错误率</th>
-                  <th className="cell-num">命中片段</th>
-                  <th className="cell-num">平均延迟</th>
+                  <th>{t('observability.knowledge.col.op')}</th>
+                  <th className="cell-num">{t('observability.col.calls')}</th>
+                  <th className="cell-num">{t('observability.col.errorRate')}</th>
+                  <th className="cell-num">{t('observability.knowledge.col.hits')}</th>
+                  <th className="cell-num">{t('observability.col.avgLatency')}</th>
                   <th className="cell-num">P95</th>
                 </tr>
               </thead>
@@ -413,32 +457,32 @@ export function ObservabilityPage() {
 
       <Panel>
         <PanelHead
-          title="控制面 HTTP"
+          title={t('observability.http.title')}
           subtitle={
             <span className="flex items-center gap-1.5">
               <IconClock size={12} stroke={1.8} />
-              与 Prometheus 文本端点同源，每 {POLL_MS / 1000} 秒轮询
+              {t('observability.http.subtitle', { seconds: POLL_MS / 1000 })}
             </span>
           }
           actions={
             <span className="flex items-center gap-1.5 text-[11px] text-subtle">
               <IconChartDots size={13} stroke={1.8} />
-              均值取 Count / Sum，P95 由后端按 histogram_quantile 插值
+              {t('observability.http.actions')}
             </span>
           }
         />
         <div className="overflow-x-auto">
           {httpRoutes.length === 0 ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">暂无控制面请求</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('observability.http.empty')}</p>
           ) : (
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>方法</th>
-                  <th>路由</th>
-                  <th>状态码</th>
-                  <th className="cell-num">调用次数</th>
-                  <th className="cell-num">平均延迟</th>
+                  <th>{t('observability.http.col.method')}</th>
+                  <th>{t('observability.http.col.route')}</th>
+                  <th>{t('observability.http.col.status')}</th>
+                  <th className="cell-num">{t('observability.col.calls')}</th>
+                  <th className="cell-num">{t('observability.col.avgLatency')}</th>
                   <th className="cell-num">P95</th>
                 </tr>
               </thead>

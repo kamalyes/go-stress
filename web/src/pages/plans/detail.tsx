@@ -20,6 +20,7 @@ import { useConfirm } from '@/components/confirm'
 import { EmptyState, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 import { api, errorText, flowApi, type Plan, type PlanStage } from '@/lib/api'
 import { formatDateTime, formatTimeAgo, truncate } from '@/lib/format'
+import { translate, useI18n } from '@/lib/i18n'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { PlanDialog } from './plan-dialog'
 import { StageProgress } from './stage-progress'
@@ -27,20 +28,22 @@ import { triggerLabel } from './plan-shared'
 
 type Tab = 'overview' | 'runs' | 'config'
 
-const TABS: Array<{ value: Tab; label: string }> = [
-  { value: 'overview', label: '概览' },
-  { value: 'runs', label: '压测记录' },
-  { value: 'config', label: '配置' },
+const TABS: Array<{ value: Tab; labelKey: string }> = [
+  { value: 'overview', labelKey: 'plans.tab.overview' },
+  { value: 'runs', labelKey: 'plans.tab.runs' },
+  { value: 'config', labelKey: 'plans.tab.config' },
 ]
 
 /** 阶段里被覆盖掉的执行参数：只展示真正填了的项 */
 function stageOverrides(stage: PlanStage): string[] {
   const items: string[] = []
-  if (stage.concurrency) items.push(`并发 ${stage.concurrency}`)
-  if (stage.requests) items.push(`请求数 ${stage.requests}`)
-  else if (stage.duration_seconds) items.push(`时长 ${stage.duration_seconds}s`)
-  if (stage.continue_on_error) items.push('失败继续')
-  if (stage.pause_seconds) items.push(`间隔 ${stage.pause_seconds}s`)
+  if (stage.concurrency) items.push(translate('plans.override.concurrency', { value: stage.concurrency }))
+  if (stage.requests) items.push(translate('plans.override.requests', { value: stage.requests }))
+  else if (stage.duration_seconds) {
+    items.push(translate('plans.override.duration', { value: stage.duration_seconds }))
+  }
+  if (stage.continue_on_error) items.push(translate('plans.override.continueOnError'))
+  if (stage.pause_seconds) items.push(translate('plans.override.pause', { value: stage.pause_seconds }))
   return items
 }
 
@@ -50,6 +53,7 @@ function nextRunValue(plan: Plan): string {
 }
 
 export function PlanDetailPage() {
+  const { t } = useI18n()
   const { planId = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -79,7 +83,7 @@ export function PlanDetailPage() {
   const cases = casesQuery.data?.cases ?? []
   const caseName = useMemo(() => {
     const map = new Map(cases.map(item => [item.id, item.name]))
-    return (caseId: string) => map.get(caseId) ?? `已删除的用例 ${caseId}`
+    return (caseId: string) => map.get(caseId) ?? translate('plans.deletedCase', { id: caseId })
   }, [cases])
 
   // 计划里每个用例的积木流程摘要：与场景画布共用同一份 Flow IR 查询缓存
@@ -134,7 +138,7 @@ export function PlanDetailPage() {
   const save = useMutation({
     mutationFn: (input: Parameters<typeof api.updatePlan>[1]) => api.updatePlan(planId, input),
     onSuccess: ({ plan: saved }) => {
-      toast.success(`计划已保存：${saved.name}`)
+      toast.success(t('plans.toast.saved', { name: saved.name }))
       setEditOpen(false)
       invalidate()
     },
@@ -143,39 +147,42 @@ export function PlanDetailPage() {
   const run = useMutation({
     mutationFn: () => api.runPlan(planId),
     onSuccess: () => {
-      toast.success('计划已开始执行', { description: '进度会实时刷新在「概览」里' })
+      toast.success(t('plans.toast.runStarted'), {
+        description: t('plans.toast.runStartedDetailDesc'),
+      })
       invalidate()
     },
-    onError: error => toast.error(`触发失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.runFailed', { error: errorText(error) })),
   })
 
   const stop = useMutation({
     mutationFn: () => api.stopPlan(planId),
     onSuccess: () => {
-      toast.warning('计划已停止')
+      toast.warning(t('plans.toast.stopped'))
       invalidate()
     },
-    onError: error => toast.error(`停止失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.stopFailed', { error: errorText(error) })),
   })
 
   const remove = useMutation({
     mutationFn: () => api.deletePlan(planId),
     onSuccess: () => {
-      toast.success('计划已删除')
+      toast.success(t('plans.toast.deleted'))
       navigate('/plans')
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const handleDelete = async (target: Plan) => {
     const ok = await confirm({
-      title: '删除计划',
+      title: t('plans.action.deletePlan'),
       message: (
         <>
-          计划 <strong>{target.name}</strong> 的定义会被删除，已经跑出来的任务与报告不受影响
+          {t('plans.confirm.deleteBefore')} <strong>{target.name}</strong>{' '}
+          {t('plans.confirm.deleteAfter')}
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('plans.action.delete'),
       danger: true,
     })
     if (ok) remove.mutate()
@@ -186,7 +193,7 @@ export function PlanDetailPage() {
   if (detailQuery.isPending) {
     return (
       <Panel>
-        <PanelHead title="计划详情" />
+        <PanelHead title={t('page.planDetail.title')} />
         <div className="p-5">
           <TableSkeleton rows={4} />
         </div>
@@ -199,17 +206,42 @@ export function PlanDetailPage() {
       <Panel>
         <EmptyState
           icon="!"
-          title="计划不存在或已删除"
-          hint={detailQuery.isError ? errorText(detailQuery.error) : `计划 ${planId} 找不到`}
+          title={t('plans.detail.notFoundTitle')}
+          hint={
+            detailQuery.isError
+              ? errorText(detailQuery.error)
+              : t('plans.detail.notFoundHint', { id: planId })
+          }
           action={
             <button type="button" className="btn btn-sm" onClick={() => navigate('/plans')}>
-              返回计划列表
+              {t('plans.detail.backToList')}
             </button>
           }
         />
       </Panel>
     )
   }
+
+  const stagesSubtitle = [
+    t('plans.stages.subtitleMode', {
+      count: plan.stages?.length ?? 0,
+      mode:
+        plan.execution_mode === 'parallel'
+          ? t('plans.stages.modeParallel')
+          : t('plans.stages.modeSequential'),
+    }),
+    plan.slave_ids?.length
+      ? t('plans.stages.subtitleNodes', { count: plan.slave_ids.length })
+      : plan.slave_region
+        ? t('plans.stages.subtitleRegion', { region: plan.slave_region })
+        : '',
+    t('plans.stages.subtitleCases', {
+      count: plan.stages?.reduce((sum, stage) => sum + stage.cases.length, 0) ?? 0,
+    }),
+    totalFlowNodes > 0 ? t('plans.stages.subtitleBlocks', { count: totalFlowNodes }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <>
@@ -218,7 +250,7 @@ export function PlanDetailPage() {
         className="btn btn-sm btn-ghost -ml-2 w-fit"
         onClick={() => navigate('/plans')}
       >
-        <IconArrowLeft size={14} stroke={1.9} /> 计划列表
+        <IconArrowLeft size={14} stroke={1.9} /> {t('plans.detail.back')}
       </button>
 
       <Panel>
@@ -227,28 +259,28 @@ export function PlanDetailPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{plan.name}</h2>
               {plan.running ? (
-                <StatusBadge tone="info">运行中</StatusBadge>
+                <StatusBadge tone="info">{t('plans.status.running')}</StatusBadge>
               ) : plan.last_error ? (
-                <StatusBadge tone="bad">上次失败</StatusBadge>
+                <StatusBadge tone="bad">{t('plans.status.lastFailed')}</StatusBadge>
               ) : (
-                <StatusBadge tone="good">空闲</StatusBadge>
+                <StatusBadge tone="good">{t('plans.status.idle')}</StatusBadge>
               )}
               <span className={badgeClass(plan.enabled ? 'info' : 'muted')}>
                 <span className="dot" />
-                {plan.enabled ? '调度已启用' : '调度已停用'}
+                {plan.enabled ? t('plans.detail.scheduleOn') : t('plans.detail.scheduleOff')}
               </span>
             </div>
             <span className="text-xs text-muted-fg">
-              {plan.description || '未填写说明'} · {triggerLabel(plan)}
-              {plan.environment ? ` · 环境 ${plan.environment}` : ''} · 更新于{' '}
-              {formatTimeAgo(plan.updated_at)}
+              {plan.description || t('plans.detail.noDescription')} · {triggerLabel(plan)}
+              {plan.environment ? ` · ${t('plans.detail.env', { env: plan.environment })}` : ''} ·{' '}
+              {t('plans.detail.updatedAt', { time: formatTimeAgo(plan.updated_at) })}
             </span>
             <span className="text-xs text-subtle">
               {nextRunValue(plan)
-                ? `下次运行：${formatDateTime(nextRunValue(plan))}`
+                ? t('plans.detail.nextRunAt', { time: formatDateTime(nextRunValue(plan)) })
                 : plan.trigger?.mode === 'manual'
-                  ? '手动触发，无自动运行'
-                  : '下次运行时间待计算'}
+                  ? t('plans.detail.manualHint')
+                  : t('plans.detail.nextRunPending')}
             </span>
           </div>
 
@@ -260,7 +292,7 @@ export function PlanDetailPage() {
                 disabled={busy}
                 onClick={() => stop.mutate()}
               >
-                <IconPlayerStop size={13} stroke={1.9} /> 停止
+                <IconPlayerStop size={13} stroke={1.9} /> {t('plans.action.stop')}
               </button>
             ) : (
               <button
@@ -269,16 +301,16 @@ export function PlanDetailPage() {
                 disabled={busy}
                 onClick={() => run.mutate()}
               >
-                <IconPlayerPlay size={13} stroke={1.9} /> 运行
+                <IconPlayerPlay size={13} stroke={1.9} /> {t('plans.action.run')}
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={() => setEditOpen(true)}>
-              <IconPencil size={13} stroke={1.9} /> 编辑
+              <IconPencil size={13} stroke={1.9} /> {t('plans.action.edit')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title={plan.running ? '运行中需先停止' : '删除计划'}
+              title={plan.running ? t('plans.detail.deleteBusyTitle') : t('plans.action.deletePlan')}
               disabled={plan.running || busy}
               onClick={() => void handleDelete(plan)}
             >
@@ -299,7 +331,7 @@ export function PlanDetailPage() {
               }
               onClick={() => setTab(item.value)}
             >
-              {item.label}
+              {t(item.labelKey)}
               {item.value === 'runs' && runs.length > 0 ? (
                 <span className="ml-1 text-subtle">{runs.length}</span>
               ) : null}
@@ -314,8 +346,8 @@ export function PlanDetailPage() {
         {plan.goal ? (
           <Panel>
             <PanelHead
-              title="目标闸门"
-              subtitle={plan.goal.description || '本次计划的可验收标准'}
+              title={t('plans.goal.title')}
+              subtitle={plan.goal.description || t('plans.goal.defaultDesc')}
               actions={
                 plan.goal.status ? (
                   <StatusBadge
@@ -328,10 +360,10 @@ export function PlanDetailPage() {
                     }
                   >
                     {plan.goal.status === 'met'
-                      ? '目标达成'
+                      ? t('plans.goal.met')
                       : plan.goal.status === 'unmet'
-                        ? '目标未达成'
-                        : '未判定'}
+                        ? t('plans.goal.unmet')
+                        : t('plans.goal.undecided')}
                   </StatusBadge>
                 ) : null
               }
@@ -356,7 +388,7 @@ export function PlanDetailPage() {
               ) : null}
               {plan.goal.evaluated_at ? (
                 <span className="text-[11px] text-subtle">
-                  最近判定：{formatDateTime(plan.goal.evaluated_at)}
+                  {t('plans.goal.evaluatedAt', { time: formatDateTime(plan.goal.evaluated_at) })}
                 </span>
               ) : null}
             </div>
@@ -364,20 +396,16 @@ export function PlanDetailPage() {
         ) : null}
         <Panel>
           <PanelHead
-            title="阶段与用例"
-            subtitle={`${plan.stages?.length ?? 0} 个阶段${plan.execution_mode === 'parallel' ? '并行' : '串行'}执行${
-              plan.slave_ids?.length
-                ? ` · 指定 ${plan.slave_ids.length} 个节点`
-                : plan.slave_region
-                  ? ` · 区域 ${plan.slave_region}`
-                  : ''
-            } · 共 ${
-              plan.stages?.reduce((sum, stage) => sum + stage.cases.length, 0) ?? 0
-            } 个用例${totalFlowNodes > 0 ? ` · ${totalFlowNodes} 个积木节点` : ''}`}
+            title={t('plans.stages.title')}
+            subtitle={stagesSubtitle}
           />
           <div className="flex flex-col gap-0 p-4">
             {(plan.stages ?? []).length === 0 ? (
-              <EmptyState icon="⌁" title="还没有阶段" hint="点右上角「编辑」添加阶段并选用例" />
+              <EmptyState
+                icon="⌁"
+                title={t('plans.stages.emptyTitle')}
+                hint={t('plans.stages.emptyHint')}
+              />
             ) : (
               (plan.stages ?? []).map((stage, index) => {
                 const overrides = stageOverrides(stage)
@@ -385,14 +413,16 @@ export function PlanDetailPage() {
                   <div key={`${stage.name}-${index}`} className="flow-stage-row">
                     {index > 0 ? (
                       <div className="flow-stage-connector">
-                        <span>上一阶段完成后串行进入</span>
+                        <span>{t('plans.stages.connector')}</span>
                       </div>
                     ) : null}
                     <div className="flow-stage-card">
                       <div className="flow-stage-head">
                         <span className="flow-stage-index">{index + 1}</span>
                         <span className="text-sm font-semibold">{stage.name}</span>
-                        <span className="badge badge-muted">{stage.cases.length} 个用例</span>
+                        <span className="badge badge-muted">
+                          {t('plans.stages.caseCount', { count: stage.cases.length })}
+                        </span>
                         {overrides.map(item => (
                           <span key={item} className="badge badge-muted">
                             {item}
@@ -400,7 +430,7 @@ export function PlanDetailPage() {
                         ))}
                       </div>
                       {stage.cases.length === 0 ? (
-                        <div className="px-3 py-3 text-xs text-subtle">该阶段还没有选用例</div>
+                        <div className="px-3 py-3 text-xs text-subtle">{t('plans.stages.stageEmpty')}</div>
                       ) : (
                         <div className="flow-stage-cases">
                           {stage.cases.map((caseId, caseIndex) => {
@@ -413,23 +443,25 @@ export function PlanDetailPage() {
                                 </span>
                                 {summary ? (
                                   <span className="badge badge-muted">
-                                    {summary.nodes} 积木
-                                    {summary.controls > 0 ? ` · ${summary.controls} 控制块` : ''}
+                                    {t('plans.stages.blocks', { count: summary.nodes })}
+                                    {summary.controls > 0
+                                      ? ` · ${t('plans.stages.controls', { count: summary.controls })}`
+                                      : ''}
                                   </span>
                                 ) : null}
                                 {plan.running && plan.current_case === caseId ? (
                                   <span className={badgeClass('info')}>
                                     <span className="dot" />
-                                    执行中
+                                    {t('plans.stageState.running')}
                                   </span>
                                 ) : null}
                                 <button
                                   type="button"
                                   className="btn btn-xs"
-                                  title="在积木画布中查看这份用例的流程"
+                                  title={t('plans.stages.viewFlowTitle')}
                                   onClick={() => navigate(`/cases?caseId=${encodeURIComponent(caseId)}`)}
                                 >
-                                  <IconLayoutGrid size={12} stroke={1.8} /> 积木
+                                  <IconLayoutGrid size={12} stroke={1.8} /> {t('plans.stages.blocksButton')}
                                 </button>
                               </div>
                             )
@@ -448,28 +480,34 @@ export function PlanDetailPage() {
         <>
         <Panel>
           <PanelHead
-            title="运行趋势"
-            subtitle={`${trendQuery.data?.summary.runs ?? 0} 次运行 · 平均成功率 ${
-              trendQuery.data?.summary.avg_success_rate !== undefined
-                ? `${trendQuery.data.summary.avg_success_rate.toFixed(1)}%`
-                : '—'
-            } · 平均 QPS ${trendQuery.data?.summary.avg_qps?.toFixed(1) ?? '—'} · 平均 P95 ${
-              trendQuery.data?.summary.avg_p95_ms?.toFixed(0) ?? '—'
-            } ms`}
+            title={t('plans.trend.title')}
+            subtitle={t('plans.trend.subtitle', {
+              runs: trendQuery.data?.summary.runs ?? 0,
+              successRate:
+                trendQuery.data?.summary.avg_success_rate !== undefined
+                  ? `${trendQuery.data.summary.avg_success_rate.toFixed(1)}%`
+                  : '—',
+              qps: trendQuery.data?.summary.avg_qps?.toFixed(1) ?? '—',
+              p95: trendQuery.data?.summary.avg_p95_ms?.toFixed(0) ?? '—',
+            })}
           />
           <div className="overflow-x-auto p-4">
             {(trendQuery.data?.points ?? []).length === 0 ? (
-              <EmptyState icon="◇" title="暂无趋势数据" hint="计划运行完成后会按轮次聚合成功率、QPS 与 P95" />
+              <EmptyState
+                icon="◇"
+                title={t('plans.trend.emptyTitle')}
+                hint={t('plans.trend.emptyHint')}
+              />
             ) : (
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th>运行</th>
-                    <th>成功率</th>
-                    <th>QPS</th>
-                    <th>P95</th>
-                    <th>失败请求</th>
-                    <th>目标</th>
+                    <th>{t('run.col.run')}</th>
+                    <th>{t('run.col.successRate')}</th>
+                    <th>{t('run.col.qps')}</th>
+                    <th>{t('run.col.p95')}</th>
+                    <th>{t('plans.trend.col.failedRequests')}</th>
+                    <th>{t('run.col.target')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -487,7 +525,11 @@ export function PlanDetailPage() {
                       <td>
                         {point.goal_status ? (
                           <StatusBadge tone={point.goal_status === 'met' ? 'good' : point.goal_status === 'unmet' ? 'bad' : 'info'}>
-                            {point.goal_status === 'met' ? '达标' : point.goal_status === 'unmet' ? '未达标' : '未设置'}
+                            {point.goal_status === 'met'
+                              ? t('run.passed')
+                              : point.goal_status === 'unmet'
+                                ? t('run.failed')
+                                : t('plans.trend.goalUnset')}
                           </StatusBadge>
                         ) : (
                           '—'
@@ -510,22 +552,22 @@ export function PlanDetailPage() {
           </div>
         </Panel>
         <Panel>
-          <PanelHead title="压测记录" subtitle="只保留计划最近若干次运行的任务摘要" />
+          <PanelHead title={t('run.title')} subtitle={t('plans.runs.subtitle')} />
           {runs.length === 0 ? (
             <EmptyState
               icon="⇢"
-              title="还没有运行记录"
-              hint="点右上角「运行」手动触发，或等定时调度到点"
+              title={t('plans.runs.emptyTitle')}
+              hint={t('plans.runs.emptyHint')}
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th>任务</th>
-                    <th>状态</th>
-                    <th>目标</th>
-                    <th>报告</th>
+                    <th>{t('plans.runs.col.task')}</th>
+                    <th>{t('run.col.state')}</th>
+                    <th>{t('run.col.target')}</th>
+                    <th>{t('run.col.report')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -550,7 +592,7 @@ export function PlanDetailPage() {
                             rel="noreferrer"
                             className="text-primary hover:underline"
                           >
-                            查看报告
+                            {t('plans.runs.viewReport')}
                           </a>
                         ) : (
                           <span className="text-subtle">—</span>
@@ -566,7 +608,7 @@ export function PlanDetailPage() {
         </>
       ) : (
         <Panel>
-          <PanelHead title="配置原文" subtitle="计划定义原样展示，便于对照排查" />
+          <PanelHead title={t('plans.config.title')} subtitle={t('plans.config.subtitle')} />
           <pre className="max-h-[480px] overflow-auto p-4 text-xs">
             {JSON.stringify(plan, null, 2)}
           </pre>

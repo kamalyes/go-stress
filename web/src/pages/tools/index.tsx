@@ -10,6 +10,7 @@ import {
   IconSparkles,
 } from '@tabler/icons-react'
 import { api, type AssistantToolSpec } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 function errorText(error: unknown): string {
   if (error instanceof Error) return error.message
@@ -23,6 +24,7 @@ function errorText(error: unknown): string {
  * 导入 / 新建都复用 MCP 的 skill_import / skill_create，规则只有一份
  */
 export function ToolsPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [keyword, setKeyword] = useState('')
   const [group, setGroup] = useState('')
@@ -35,10 +37,10 @@ export function ToolsPage() {
   const resetRouterMutation = useMutation({
     mutationFn: api.resetToolRouter,
     onSuccess: () => {
-      toast.success('工具路由统计已重置')
+      toast.success(t('tools.toast.routerReset'))
       void queryClient.invalidateQueries({ queryKey: ['assistant-tool-router'] })
     },
-    onError: error => toast.error(`重置失败：${errorText(error)}`),
+    onError: error => toast.error(t('tools.toast.resetFailed', { error: errorText(error) })),
   })
 
   const tools = toolsQuery.data?.tools ?? []
@@ -66,20 +68,20 @@ export function ToolsPage() {
   const importMutation = useMutation({
     mutationFn: api.importAssistantSkill,
     onSuccess: data => {
-      toast.success('导入成功，下一轮对话即可按触发词命中')
+      toast.success(t('tools.toast.imported'))
       if (data.result) toast.info(data.result, { duration: 6000 })
       void queryClient.invalidateQueries({ queryKey: ['assistant-skills'] })
     },
-    onError: error => toast.error(`导入失败：${errorText(error)}`),
+    onError: error => toast.error(t('tools.toast.importFailed', { error: errorText(error) })),
   })
 
   const createMutation = useMutation({
     mutationFn: api.createAssistantSkill,
     onSuccess: () => {
-      toast.success('技能已保存，下一轮对话可用 /技能名 或触发词启用')
+      toast.success(t('tools.toast.created'))
       void queryClient.invalidateQueries({ queryKey: ['assistant-skills'] })
     },
-    onError: error => toast.error(`新建失败：${errorText(error)}`),
+    onError: error => toast.error(t('tools.toast.createFailed', { error: errorText(error) })),
   })
 
   const [importForm, setImportForm] = useState({ source: '', name: '', overwrite: false })
@@ -94,7 +96,7 @@ export function ToolsPage() {
   const submitImport = () => {
     const source = importForm.source.trim()
     if (!source) {
-      toast.error('填一个本地路径或 URL')
+      toast.error(t('tools.toast.sourceRequired'))
       return
     }
     const payload = {
@@ -109,7 +111,7 @@ export function ToolsPage() {
 
   const submitCreate = () => {
     if (!createForm.name.trim() || !createForm.instructions.trim()) {
-      toast.error('技能名与规则正文必填')
+      toast.error(t('tools.toast.required'))
       return
     }
     createMutation.mutate({
@@ -131,13 +133,13 @@ export function ToolsPage() {
         <div className="rounded-[12px] border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
             <IconPlugConnected size={15} stroke={1.8} className="text-primary" />
-            MCP 接入
+            {t('tools.mcp.title')}
           </div>
           <p className="mt-2 font-mono text-[12px] text-muted-fg">
-            {mcp ? `${mcp.endpoint} · ${mcp.protocol}` : '加载中…'}
+            {mcp ? `${mcp.endpoint} · ${mcp.protocol}` : t('tools.loading')}
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-subtle">
-            {mcp?.hint ?? 'MCP 客户端按 Streamable HTTP 连接 Master 的 /mcp 端点'}
+            {mcp?.hint ?? t('tools.mcp.defaultHint')}
           </p>
           <button
             type="button"
@@ -145,63 +147,65 @@ export function ToolsPage() {
             onClick={() => {
               const url = `${window.location.origin}${mcp?.endpoint ?? '/mcp'}`
               void navigator.clipboard?.writeText(url)
-              toast.success('MCP 地址已复制')
+              toast.success(t('tools.toast.mcpCopied'))
             }}
           >
             <IconCopy size={13} stroke={1.8} />
-            复制地址
+            {t('tools.mcp.copy')}
           </button>
         </div>
 
         <div className="rounded-[12px] border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
             <IconSparkles size={15} stroke={1.8} className="text-primary" />
-            可用工具
+            {t('tools.tools.title')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-foreground">{tools.length}</p>
-          <p className="text-[11px] text-subtle">{groups.length} 个分组，与助手实际可用的一致</p>
+          <p className="text-[11px] text-subtle">{t('tools.tools.groups', { count: groups.length })}</p>
         </div>
 
         <div className="rounded-[12px] border border-border bg-surface p-4">
           <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
             <IconDownload size={15} stroke={1.8} className="text-primary" />
-            技能
+            {t('tools.skills.title')}
           </div>
           <p className="mt-2 text-[22px] font-semibold text-foreground">{skills.length}</p>
           <p className="text-[11px] text-subtle">
-            内置 {skills.filter(item => item.source === 'builtin').length} · 自建{' '}
-            {skills.filter(item => item.source !== 'builtin').length}
+            {t('tools.skills.builtin', {
+              builtin: skills.filter(item => item.source === 'builtin').length,
+              custom: skills.filter(item => item.source !== 'builtin').length,
+            })}
           </p>
         </div>
       </div>
 
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-          <h3 className="text-[13px] font-medium text-foreground">工具路由表现</h3>
-          <span className="text-[11px] text-subtle">按调用成功率与耗时计算权重，对话时优先注入高权重工具</span>
+          <h3 className="text-[13px] font-medium text-foreground">{t('tools.router.title')}</h3>
+          <span className="text-[11px] text-subtle">{t('tools.router.subtitle')}</span>
           <button
             type="button"
             className="btn btn-xs ml-auto"
             disabled={resetRouterMutation.isPending || (routerQuery.data?.stats?.length ?? 0) === 0}
             onClick={() => resetRouterMutation.mutate()}
           >
-            重置统计
+            {t('tools.router.reset')}
           </button>
         </div>
         <div className="overflow-x-auto">
           {routerQuery.isLoading ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">加载中…</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('tools.loading')}</p>
           ) : (routerQuery.data?.stats?.length ?? 0) === 0 ? (
-            <p className="px-4 py-4 text-[12px] text-subtle">暂无调用统计，助手执行工具后会在这里沉淀成功率与延迟</p>
+            <p className="px-4 py-4 text-[12px] text-subtle">{t('tools.router.empty')}</p>
           ) : (
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>工具</th>
-                  <th className="cell-num">调用次数</th>
-                  <th className="cell-num">成功率</th>
-                  <th className="cell-num">平均耗时</th>
-                  <th className="cell-num">权重</th>
+                  <th>{t('tools.router.col.tool')}</th>
+                  <th className="cell-num">{t('tools.router.col.calls')}</th>
+                  <th className="cell-num">{t('tools.router.col.successRate')}</th>
+                  <th className="cell-num">{t('tools.router.col.avgLatency')}</th>
+                  <th className="cell-num">{t('tools.router.col.weight')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -239,14 +243,14 @@ export function ToolsPage() {
 
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-          <h3 className="text-[13px] font-medium text-foreground">工具</h3>
+          <h3 className="text-[13px] font-medium text-foreground">{t('tools.tools.sectionTitle')}</h3>
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <div className="relative">
               <IconSearch size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-subtle" />
               <input
                 value={keyword}
                 onChange={event => setKeyword(event.target.value)}
-                placeholder="搜工具名或描述"
+                placeholder={t('tools.tools.searchPlaceholder')}
                 className="input h-8 w-48 pl-7 text-[12px]"
               />
             </div>
@@ -262,7 +266,7 @@ export function ToolsPage() {
                 : 'rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-fg transition hover:bg-muted'
             }
           >
-            全部
+            {t('tools.tools.all')}
           </button>
           {groups.map(([key, label]) => (
             <button
@@ -282,7 +286,7 @@ export function ToolsPage() {
         <div className="divide-y divide-border border-t border-border">
           {visibleTools.length === 0 ? (
             <p className="px-4 py-6 text-center text-[12px] text-subtle">
-              {toolsQuery.isLoading ? '加载中…' : '没有匹配的工具'}
+              {toolsQuery.isLoading ? t('tools.loading') : t('tools.tools.empty')}
             </p>
           ) : (
             visibleTools.map(tool => (
@@ -312,7 +316,9 @@ export function ToolsPage() {
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="rounded-[12px] border border-border bg-surface">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h3 className="text-[13px] font-medium text-foreground">技能（{skills.length}）</h3>
+            <h3 className="text-[13px] font-medium text-foreground">
+              {t('tools.skills.sectionTitle', { count: skills.length })}
+            </h3>
             <span className="font-mono text-[11px] text-subtle">{skillsQuery.data?.dir ?? ''}</span>
           </div>
           <div className="divide-y divide-border">
@@ -328,7 +334,7 @@ export function ToolsPage() {
                         : 'rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary'
                     }
                   >
-                    {skill.source === 'builtin' ? '内置' : '自建'}
+                    {skill.source === 'builtin' ? t('tools.skills.source.builtin') : t('tools.skills.source.custom')}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">{skill.description}</p>
@@ -347,27 +353,27 @@ export function ToolsPage() {
               </div>
             ))}
             {skills.length === 0 ? (
-              <p className="px-4 py-6 text-center text-[12px] text-subtle">还没有技能</p>
+              <p className="px-4 py-6 text-center text-[12px] text-subtle">{t('tools.skills.empty')}</p>
             ) : null}
           </div>
         </div>
 
         <div className="flex flex-col gap-4">
           <div className="rounded-[12px] border border-border bg-surface p-4">
-            <h3 className="text-[13px] font-medium text-foreground">导入技能</h3>
+            <h3 className="text-[13px] font-medium text-foreground">{t('tools.import.title')}</h3>
             <p className="mt-1 text-[11px] leading-relaxed text-subtle">
-              支持本地路径或 URL（SKILL.md / YAML / 规则文件），导入后按触发词自动命中
+              {t('tools.import.subtitle')}
             </p>
             <div className="mt-2 flex flex-col gap-2">
               <input
                 className="input h-8 text-[12px]"
-                placeholder="路径或 https://..."
+                placeholder={t('tools.import.sourcePlaceholder')}
                 value={importForm.source}
                 onChange={event => setImportForm({ ...importForm, source: event.target.value })}
               />
               <input
                 className="input h-8 text-[12px]"
-                placeholder="技能名（留空用文件里的）"
+                placeholder={t('tools.import.namePlaceholder')}
                 value={importForm.name}
                 onChange={event => setImportForm({ ...importForm, name: event.target.value })}
               />
@@ -377,7 +383,7 @@ export function ToolsPage() {
                   checked={importForm.overwrite}
                   onChange={event => setImportForm({ ...importForm, overwrite: event.target.checked })}
                 />
-                同名时覆盖
+                {t('tools.import.overwrite')}
               </label>
               <button
                 type="button"
@@ -386,44 +392,44 @@ export function ToolsPage() {
                 onClick={submitImport}
               >
                 <IconDownload size={13} stroke={1.8} />
-                {importMutation.isPending ? '导入中…' : '导入'}
+                {importMutation.isPending ? t('tools.import.submitting') : t('tools.import.submit')}
               </button>
             </div>
           </div>
 
           <div className="rounded-[12px] border border-border bg-surface p-4">
-            <h3 className="text-[13px] font-medium text-foreground">新建技能</h3>
+            <h3 className="text-[13px] font-medium text-foreground">{t('tools.create.title')}</h3>
             <p className="mt-1 text-[11px] leading-relaxed text-subtle">
-              把一套可复用的做法固化下来，用 /技能名 或触发词启用
+              {t('tools.create.subtitle')}
             </p>
             <div className="mt-2 flex flex-col gap-2">
               <input
                 className="input h-8 text-[12px]"
-                placeholder="name（小写/连字符，如 jira-sync）"
+                placeholder={t('tools.create.namePlaceholder')}
                 value={createForm.name}
                 onChange={event => setCreateForm({ ...createForm, name: event.target.value })}
               />
               <input
                 className="input h-8 text-[12px]"
-                placeholder="标题"
+                placeholder={t('tools.create.titlePlaceholder')}
                 value={createForm.title}
                 onChange={event => setCreateForm({ ...createForm, title: event.target.value })}
               />
               <input
                 className="input h-8 text-[12px]"
-                placeholder="一句话说明适用场景"
+                placeholder={t('tools.create.descriptionPlaceholder')}
                 value={createForm.description}
                 onChange={event => setCreateForm({ ...createForm, description: event.target.value })}
               />
               <input
                 className="input h-8 text-[12px]"
-                placeholder="触发词，逗号或空格分隔"
+                placeholder={t('tools.create.triggersPlaceholder')}
                 value={createForm.triggers}
                 onChange={event => setCreateForm({ ...createForm, triggers: event.target.value })}
               />
               <textarea
                 className="textarea min-h-24 text-[12px]"
-                placeholder="规则正文：步骤顺序、判断标准、禁止事项"
+                placeholder={t('tools.create.instructionsPlaceholder')}
                 value={createForm.instructions}
                 onChange={event => setCreateForm({ ...createForm, instructions: event.target.value })}
               />
@@ -434,7 +440,7 @@ export function ToolsPage() {
                 onClick={submitCreate}
               >
                 <IconPlus size={13} stroke={1.8} />
-                {createMutation.isPending ? '保存中…' : '保存技能'}
+                {createMutation.isPending ? t('tools.create.saving') : t('tools.create.submit')}
               </button>
             </div>
           </div>
@@ -446,13 +452,14 @@ export function ToolsPage() {
 
 /** 工具的入参 schema：展开时才渲染，避免 50 多个 JSON 一起塞进 DOM */
 function ToolSchema({ tool }: { tool: AssistantToolSpec }) {
+  const { t } = useI18n()
   const text = useMemo(() => {
     try {
       return JSON.stringify(tool.schema ?? {}, null, 2)
     } catch {
-      return '无法序列化 schema'
+      return t('tools.schema.serializeFailed')
     }
-  }, [tool.schema])
+  }, [tool.schema, t])
   return (
     <pre className="mt-2 max-h-64 overflow-auto rounded-[8px] border border-border bg-muted px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground">
       {text}

@@ -1,5 +1,6 @@
 import { IconBolt, IconClock, IconLoader2, IconPlayerPlay, IconSparkles } from '@tabler/icons-react'
 import { toast } from 'sonner'
+import { useI18n } from '@/lib/i18n'
 import type { ChatMessage, ToolRun } from '../types'
 import { EXAMPLES } from '../examples'
 import { RichText } from '../rich-text'
@@ -37,37 +38,35 @@ export function MessageList({
   onRetry: retryLast,
   onEdit: editLast,
 }: MessageListProps) {
+  const { t } = useI18n()
   return (
     <>
           {booting ? (
             <div className="flex items-center gap-2 text-subtle">
               <IconLoader2 size={13} className="animate-spin" stroke={1.8} />
-              正在载入会话…
+              {t('assistant.chat.loadingSession')}
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col gap-5">
               <div className="text-subtle">❯ go-stress ai</div>
               <div className="max-w-[640px] text-foreground">
-                写用例 → 小流量试跑 → 读结果归因，一条对话里做完
-                <span className="text-subtle">
-                  {' '}
-                  它会调用 stress_validate_config / stress_run / stress_report_analyze，工具调用过程会展开成卡片
-                </span>
+                {t('assistant.chat.tagline')}
+                <span className="text-subtle"> {t('assistant.chat.taglineTools')}</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {EXAMPLES.map(example => (
                   <button
-                    key={example.title}
+                    key={example.titleKey}
                     type="button"
                     disabled={!configured}
-                    onClick={() => void send(example.prompt)}
+                    onClick={() => void send(t(example.promptKey))}
                     className="group rounded-[10px] border border-border bg-surface px-3 py-2.5 text-left transition hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <div className="flex items-center gap-1.5 text-[13px] text-foreground">
                       <IconPlayerPlay size={12} stroke={2} className="text-primary" />
-                      {example.title}
+                      {t(example.titleKey)}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-subtle">{example.hint}</div>
+                    <div className="mt-0.5 text-[11px] text-subtle">{t(example.hintKey)}</div>
                   </button>
                 ))}
               </div>
@@ -84,7 +83,7 @@ export function MessageList({
                       ) : null}
                       {message.steering ? (
                         <span className="mt-1 inline-block rounded-full bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] text-primary">
-                          中途插话
+                          {t('assistant.chat.steering')}
                         </span>
                       ) : null}
                       {message.images && message.images.length > 0 ? (
@@ -99,7 +98,7 @@ export function MessageList({
                             >
                               <img
                                 src={src}
-                                alt={`附件 ${index + 1}`}
+                                alt={t('assistant.chat.attachmentAlt', { index: index + 1 })}
                                 className="h-20 w-20 object-cover transition hover:opacity-80"
                               />
                             </a>
@@ -158,27 +157,34 @@ export function MessageList({
                           {message.elapsedMs ? (
                             <span className="flex items-center gap-1">
                               <IconClock size={11} stroke={1.8} />
-                              任务耗时 {formatTurnDuration(message.elapsedMs)}
+                              {t('assistant.chat.elapsed', {
+                                duration: formatTurnDuration(message.elapsedMs),
+                              })}
                             </span>
                           ) : null}
                           {message.steps || message.toolCalls ? (
                             <span>
                               {message.elapsedMs ? '· ' : ''}
-                              {message.steps ?? 0} 步 · {message.toolCalls ?? 0} 次工具调用
+                              {t('assistant.chat.stepsAndCalls', {
+                                steps: message.steps ?? 0,
+                                calls: message.toolCalls ?? 0,
+                              })}
                             </span>
                           ) : null}
                           {message.direct ? (
                             <span
                               className="ml-auto flex items-center gap-1"
-                              title="这条回答由内置工具直接产出，没有调用模型"
+                              title={t('assistant.chat.directTitle')}
                             >
                               <IconBolt size={11} stroke={1.8} />
-                              内置回答 · 未消耗 token
+                              {t('assistant.chat.directLabel')}
                             </span>
                           ) : message.usage ? (
                             <span className="ml-auto flex items-center gap-1">
                               <IconSparkles size={11} stroke={1.8} />
-                              消耗 {formatTokens(message.usage.total_tokens)}
+                              {t('assistant.chat.tokensUsed', {
+                                tokens: formatTokens(message.usage.total_tokens),
+                              })}
                             </span>
                           ) : null}
                         </div>
@@ -192,25 +198,25 @@ export function MessageList({
                             onClick={() => {
                               void navigator.clipboard
                                 ?.writeText(message.text)
-                                .then(() => toast.success('已复制这条回答'))
-                                .catch(() => toast.error('复制失败，浏览器拒绝了剪贴板权限'))
+                                .then(() => toast.success(t('assistant.chat.toast.copied')))
+                                .catch(() => toast.error(t('assistant.chat.toast.copyFailed')))
                             }}
                           >
-                            复制
+                            {t('components.common.copy')}
                           </button>
                           <button
                             type="button"
                             className="transition hover:text-foreground"
                             onClick={retryLast}
                           >
-                            重试
+                            {t('components.common.retry')}
                           </button>
                           <button
                             type="button"
                             className="transition hover:text-foreground"
                             onClick={editLast}
                           >
-                            编辑提问重发
+                            {t('assistant.chat.action.editResend')}
                           </button>
                         </div>
                       ) : null}
@@ -226,13 +232,19 @@ export function MessageList({
 
 /** 目标闸门卡片：展示压测验收项达成情况 */
 function GoalCard({ goal }: { goal: NonNullable<ChatMessage['goal']> }) {
+  const { t } = useI18n()
   const tone =
     goal.status === 'met'
       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
       : goal.status === 'unmet'
         ? 'border-danger/40 bg-danger/10 text-danger'
         : 'border-border bg-surface text-muted-fg'
-  const label = goal.status === 'met' ? '目标达成' : goal.status === 'unmet' ? '目标未达成' : '未判定'
+  const label =
+    goal.status === 'met'
+      ? t('assistant.goal.met')
+      : goal.status === 'unmet'
+        ? t('assistant.goal.unmet')
+        : t('assistant.goal.undetermined')
   return (
     <div className={`rounded-[8px] border px-2.5 py-2 text-[11.5px] ${tone}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -248,7 +260,9 @@ function GoalCard({ goal }: { goal: NonNullable<ChatMessage['goal']> }) {
               <span className="font-mono">
                 {item.metric} {item.condition}
               </span>
-              <span className="ml-auto font-mono opacity-70">实际 {Number(item.actual).toFixed(3)}</span>
+              <span className="ml-auto font-mono opacity-70">
+                {t('assistant.goal.actual', { value: Number(item.actual).toFixed(3) })}
+              </span>
             </div>
           ))}
         </div>

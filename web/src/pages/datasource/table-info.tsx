@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Copy, KeyRound, Play, RefreshCw, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 type Tab = 'columns' | 'indexes' | 'ddl'
 
@@ -23,6 +24,7 @@ export function TableInfo({
   onQuery: () => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const [tab, setTab] = useState<Tab>('columns')
   const [keyword, setKeyword] = useState('')
   const infoQuery = useQuery({
@@ -48,19 +50,19 @@ export function TableInfo({
   const copyColumnNames = () => {
     const names = columns.map(column => column.name).join(', ')
     if (!names) {
-      toast.error('这张表没有字段')
+      toast.error(t('datasource.tableInfo.noColumns'))
       return
     }
     void navigator.clipboard
       ?.writeText(names)
-      .then(() => toast.success(`已复制 ${columns.length} 个列名`))
-      .catch(() => toast.error('复制失败'))
+      .then(() => toast.success(t('datasource.tableInfo.copiedColumns', { count: columns.length })))
+      .catch(() => toast.error(t('datasource.common.copyFailed')))
   }
 
   return (
     <div className="dbx__tableinfo">
       <div className="dbx__tableinfo-crumb">
-        <button type="button" className="dbx__crumb-link" onClick={onBack} title="回到欢迎页">
+        <button type="button" className="dbx__crumb-link" onClick={onBack} title={t('datasource.tableInfo.backHome')}>
           {source.name}
         </button>
         <ChevronRight size={11} strokeWidth={2} className="dbx__crumb-sep" />
@@ -76,34 +78,34 @@ export function TableInfo({
           <button
             type="button"
             className="dbx__icon-btn"
-            title="刷新"
+            title={t('datasource.common.refresh')}
             onClick={() => void infoQuery.refetch()}
           >
             <RefreshCw size={12} strokeWidth={2} />
           </button>
           <button type="button" className="dbx__tableinfo-query" onClick={onQuery}>
             <Play size={11} strokeWidth={2.4} />
-            查询数据
+            {t('datasource.tables.queryData')}
           </button>
         </span>
       </div>
 
       {infoQuery.isLoading ? (
-        <p className="dbx__hint">读取表信息…</p>
+        <p className="dbx__hint">{t('datasource.tableInfo.loading')}</p>
       ) : infoQuery.isError ? (
         <p className="dbx__hint is-danger">{errorText(infoQuery.error)}</p>
       ) : !info ? (
-        <p className="dbx__hint">没有读到表信息</p>
+        <p className="dbx__hint">{t('datasource.tableInfo.empty')}</p>
       ) : (
         <>
           <div className="dbx__structure-bar">
             <div className="dbx__seg">
               <SegItem active={tab === 'columns'} onClick={() => setTab('columns')}>
-                字段
+                {t('datasource.tableInfo.columns')}
                 <em>{columns.length}</em>
               </SegItem>
               <SegItem active={tab === 'indexes'} onClick={() => setTab('indexes')}>
-                索引
+                {t('datasource.tableInfo.indexes')}
                 <em>{indexes.length}</em>
               </SegItem>
               <SegItem active={tab === 'ddl'} onClick={() => setTab('ddl')}>
@@ -118,17 +120,17 @@ export function TableInfo({
                     <input
                       value={keyword}
                       onChange={event => setKeyword(event.target.value)}
-                      placeholder="搜索字段 / 注释"
+                      placeholder={t('datasource.tableInfo.searchPlaceholder')}
                     />
                     {keyword ? (
-                      <button type="button" title="清空" onClick={() => setKeyword('')}>
+                      <button type="button" title={t('datasource.common.clear')} onClick={() => setKeyword('')}>
                         <X size={11} strokeWidth={2} />
                       </button>
                     ) : null}
                   </span>
                   <button type="button" className="dbx__structure-btn" onClick={copyColumnNames}>
                     <Copy size={11} strokeWidth={2} />
-                    复制列名
+                    {t('datasource.tableInfo.copyColumns')}
                   </button>
                 </>
               ) : null}
@@ -139,12 +141,12 @@ export function TableInfo({
                   onClick={() => {
                     void navigator.clipboard
                       ?.writeText(info.ddl)
-                      .then(() => toast.success('DDL 已复制'))
-                      .catch(() => toast.error('复制失败'))
+                      .then(() => toast.success(t('datasource.tableInfo.ddlCopied')))
+                      .catch(() => toast.error(t('datasource.common.copyFailed')))
                   }}
                 >
                   <Copy size={11} strokeWidth={2} />
-                  复制 DDL
+                  {t('datasource.tableInfo.copyDdl')}
                 </button>
               ) : null}
             </span>
@@ -156,12 +158,12 @@ export function TableInfo({
                 <thead>
                   <tr>
                     <th className="dbx__fields-index">#</th>
-                    <th>字段名</th>
-                    <th>类型</th>
-                    <th className="dbx__fields-center">可空</th>
-                    <th className="dbx__fields-center">主键</th>
-                    <th>默认值</th>
-                    <th>注释</th>
+                    <th>{t('datasource.tableInfo.field.name')}</th>
+                    <th>{t('datasource.common.type')}</th>
+                    <th className="dbx__fields-center">{t('datasource.tableInfo.field.nullable')}</th>
+                    <th className="dbx__fields-center">{t('datasource.tableInfo.field.primary')}</th>
+                    <th>{t('datasource.tableInfo.field.default')}</th>
+                    <th>{t('datasource.common.comment')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -172,7 +174,9 @@ export function TableInfo({
                         <td className="dbx__fields-index">{index + 1}</td>
                         <td className="dbx__fields-name">{column.name}</td>
                         <td className="dbx__fields-type">{column.type}</td>
-                        <td className="dbx__fields-center">{column.nullable ? '是' : '否'}</td>
+                        <td className="dbx__fields-center">
+                          {column.nullable ? t('datasource.common.yes') : t('datasource.common.no')}
+                        </td>
                         <td className="dbx__fields-center">
                           {primary ? <KeyRound size={10} strokeWidth={2.2} className="dbx__fields-pk" /> : null}
                         </td>
@@ -185,14 +189,14 @@ export function TableInfo({
               </table>
             ) : tab === 'indexes' ? (
               indexes.length === 0 ? (
-                <p className="dbx__tableinfo-empty">这张表没有索引</p>
+                <p className="dbx__tableinfo-empty">{t('datasource.tableInfo.noIndexes')}</p>
               ) : (
                 <table className="dbx__fields is-dense">
                   <thead>
                     <tr>
-                      <th>名称</th>
-                      <th>类型</th>
-                      <th>列</th>
+                      <th>{t('datasource.common.name')}</th>
+                      <th>{t('datasource.common.type')}</th>
+                      <th>{t('datasource.tableInfo.indexColumns')}</th>
                     </tr>
                   </thead>
                   <tbody>

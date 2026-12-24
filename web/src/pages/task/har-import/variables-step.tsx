@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { HARAnalysis } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { EmptyState } from '@/components/ui'
 import { candidateKey, cloneDraft, draftFromCandidate, sourceText } from './helpers'
 import { VariableEditor } from './variable-editor'
@@ -31,6 +32,7 @@ export function VariablesStep({
   onBack: () => void
   onBuild: () => void
 }) {
+  const { t } = useI18n()
   const configuredByKey = useMemo(() => {
     const map = new Map<string, VariableDraft>()
     for (const item of configured) map.set(item.key, item)
@@ -53,7 +55,7 @@ export function VariablesStep({
 
       {configured.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-semibold">已配置变量</span>
+          <span className="text-sm font-semibold">{t('task.har.vars.configured')}</span>
           {configured.map(item => (
             <div
               key={item.key}
@@ -63,14 +65,16 @@ export function VariablesStep({
               {primaryKey === item.key ? (
                 <span className="badge badge-good">
                   <span className="dot" />
-                  主变量
+                  {t('task.har.vars.primary')}
                 </span>
               ) : null}
               <span className="text-xs text-subtle">
-                来自第 {item.stepIndex} 步 · {sourceText(item)}
+                {t('task.har.vars.from', { step: item.stepIndex, source: sourceText(item) })}
               </span>
               <span className="text-xs text-subtle">
-                {item.occurrences.filter(occurrence => occurrence.enabled).length} 处注入
+                {t('task.har.vars.injections', {
+                  count: item.occurrences.filter(occurrence => occurrence.enabled).length,
+                })}
               </span>
               <div className="ml-auto flex gap-1">
                 <button
@@ -79,13 +83,13 @@ export function VariablesStep({
                   disabled={primaryKey === item.key}
                   onClick={() => onSetPrimary(item.key)}
                 >
-                  设为主变量
+                  {t('task.har.vars.setPrimary')}
                 </button>
                 <button type="button" className="btn btn-xs" onClick={() => onDraftChange(cloneDraft(item))}>
-                  编辑
+                  {t('task.har.vars.edit')}
                 </button>
                 <button type="button" className="btn btn-xs" onClick={() => onRemove(item.key)}>
-                  删除
+                  {t('task.har.vars.delete')}
                 </button>
               </div>
             </div>
@@ -94,20 +98,17 @@ export function VariablesStep({
       ) : null}
 
       {analysis.variables.length === 0 ? (
-        <EmptyState
-          title="没有发现可注入的变量"
-          hint="当前顺序下，没有任何响应值被后续请求原样携带可以直接生成配置，或返回上一步调整顺序"
-        />
+        <EmptyState title={t('task.har.vars.emptyTitle')} hint={t('task.har.vars.emptyHint')} />
       ) : (
         <div className="overflow-x-auto">
           <table className="gs-table">
             <thead>
               <tr>
-                <th>来源步骤</th>
-                <th>建议变量</th>
-                <th>提取方式</th>
-                <th>脱敏值</th>
-                <th>可注入位置</th>
+                <th>{t('task.har.vars.col.source')}</th>
+                <th>{t('task.har.vars.col.suggested')}</th>
+                <th>{t('task.har.vars.col.extract')}</th>
+                <th>{t('task.har.vars.col.masked')}</th>
+                <th>{t('task.har.vars.col.injectable')}</th>
                 <th />
               </tr>
             </thead>
@@ -118,16 +119,20 @@ export function VariablesStep({
                   <tr key={candidateKey(candidate)}>
                     <td>
                       <div className="text-sm">{candidate.step_name}</div>
-                      <div className="text-xs text-subtle">第 {candidate.step_index} 步</div>
+                      <div className="text-xs text-subtle">
+                        {t('task.har.order.step', { step: candidate.step_index })}
+                      </div>
                     </td>
                     <td className="mono text-sm">{configuredItem?.name ?? candidate.name}</td>
                     <td className="text-xs text-subtle">
                       {candidate.source === 'jsonpath'
                         ? `JSONPath ${candidate.jsonpath}`
-                        : `响应头 ${candidate.header}`}
+                        : t('task.har.source.header', { header: candidate.header })}
                     </td>
                     <td className="mono text-xs">{candidate.value_preview}</td>
-                    <td className="text-xs text-subtle">{candidate.occurrences.length} 处</td>
+                    <td className="text-xs text-subtle">
+                      {t('task.har.vars.count', { count: candidate.occurrences.length })}
+                    </td>
                     <td className="text-right">
                       <button
                         type="button"
@@ -138,7 +143,11 @@ export function VariablesStep({
                           )
                         }
                       >
-                        {configuredItem ? '编辑' : primaryKey ? '配置该变量' : '设为主变量'}
+                        {configuredItem
+                          ? t('task.har.vars.edit')
+                          : primaryKey
+                            ? t('task.har.vars.configure')
+                            : t('task.har.vars.setPrimary')}
                       </button>
                     </td>
                   </tr>
@@ -162,13 +171,17 @@ export function VariablesStep({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="hint">先配一个主变量，再逐个配置其余变量；注入位置可以改引用前面步骤的提取器</span>
+        <span className="hint">{t('task.har.vars.hint')}</span>
         <div className="flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onBack}>
-            上一步：调整顺序
+            {t('task.har.vars.back')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={onBuild}>
-            {pending ? '生成中…' : configured.length > 0 ? '生成配置' : '跳过变量，直接生成'}
+            {pending
+              ? t('task.har.vars.generating')
+              : configured.length > 0
+                ? t('task.har.vars.generate')
+                : t('task.har.vars.skipAndGenerate')}
           </button>
         </div>
       </div>

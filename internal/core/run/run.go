@@ -84,6 +84,18 @@ type RunStore struct {
 	// masterConfig 当前 Master 运行配置，用于写入交付报告的 Master 配置信息
 	masterConfig *MasterRuntimeConfig
 
+	// histogramSource 按任务取全部节点合并后的累计延迟直方图（未注入时不画分布、不算 Apdex）
+	histogramSource func(taskID string) []uint64
+	// apdexSource 按任务取各节点累加的 Apdex 精确计数；返回 nil 时由直方图估算
+	apdexSource func(taskID string) *statistics.ApdexCounts
+	// seriesSource 按任务取秒级时序（未注入时终态报告不带趋势数据）
+	seriesSource func(taskID string) *proto.TimeSeriesData
+
+	// aborts 被阈值熔断的任务：判定时记下原因，终态报告生成时写入
+	aborts sync.Map // taskID -> *statistics.AbortInfo
+	// abortCfgs 运行中任务解析后的配置缓存：熔断每秒判定一次，不必每次反序列化
+	abortCfgs sync.Map // taskID -> *config.Config（未开启熔断时存 nil）
+
 	logger logger.ILogger
 }
 
@@ -161,6 +173,23 @@ func (s *RunStore) Location() string { return s.repo.location() }
 // SetFactSink 注入入仓钩子：接上数据库后，终态结果会落进 dw 层
 func (s *RunStore) SetFactSink(fn func(task *proto.Task, stats *proto.AggregatedStats, rec *proto.RunRecord)) {
 	s.factSink = fn
+}
+
+// SetHistogramSource 注入累计延迟直方图来源：终态报告据此绘制延迟分布并计算 Apdex
+func (s *RunStore) SetHistogramSource(fn func(taskID string) []uint64) {
+	s.histogramSource = fn
+}
+
+// SetApdexSource 注入 Apdex 精确计数来源
+func (s *RunStore) SetApdexSource(fn func(taskID string) *statistics.ApdexCounts) {
+	s.apdexSource = fn
+}
+
+// SetSeriesSource 注入秒级时序来源：终态报告据此绘制趋势图
+//
+// 不注入时报告页的趋势图只能退化为「最近请求耗时」
+func (s *RunStore) SetSeriesSource(fn func(taskID string) *proto.TimeSeriesData) {
+	s.seriesSource = fn
 }
 
 // persist 落库一条记录；失败只告警，压测流程不能因为一次写库失败中断
@@ -290,14 +319,26 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 	if rec == nil {
 		return nil, fmt.Errorf("任务为空")
 	}
+	// 熔断配置缓存只在运行期有用，无论报告是否生成成功都清掉
+	defer s.abortCfgs.Delete(task.Id)
 	if stats == nil || stats.TotalRequests == 0 {
 		return rec, fmt.Errorf("暂无统计数据，无法生成报告")
 	}
 
 	report := buildReportFromStats(stats, task)
+	if s.seriesSource != nil {
+		report.Timeseries = timeSeriesFromProto(s.seriesSource(task.Id))
+	}
 	applyMasterConfig(report, s.getMasterConfig())
-	report.Thresholds = evaluateTaskThresholds(task, report)
+	cfg := taskConfigOf(task)
+	s.applyDistribution(report, task.Id, cfg)
+	if cfg != nil {
+		report.Thresholds = statistics.EvaluateThresholds(cfg.Thresholds, report)
+	}
 	report.Goal = statistics.BuildGoalResult(report.Thresholds)
+	if info, ok := s.aborts.LoadAndDelete(task.Id); ok {
+		report.Aborted = info.(*statistics.AbortInfo)
+	}
 
 	// 产物目录按 taskID 划分：同一个 run 的所有文件都在一处，便于整体打包/清理
 	dir := s.Dir(task.Id)
@@ -486,6 +527,24 @@ func buildReportFromStats(stats *proto.AggregatedStats, task *proto.Task) *stati
 	return report
 }
 
+// timeSeriesFromProto 把聚合器的时序转成报告结构
+func timeSeriesFromProto(ts *proto.TimeSeriesData) *statistics.TimeSeriesData {
+	if ts == nil || len(ts.Points) == 0 {
+		return nil
+	}
+	out := &statistics.TimeSeriesData{IntervalSec: ts.IntervalSec, Points: make([]statistics.TimeSeriesPoint, 0, len(ts.Points))}
+	for _, p := range ts.Points {
+		if p == nil {
+			continue
+		}
+		out.Points = append(out.Points, statistics.TimeSeriesPoint{
+			T: p.T, Req: p.Req, Err: p.Err, QPS: p.Qps,
+			Avg: p.Avg, P50: p.P50, P95: p.P95, P99: p.P99,
+		})
+	}
+	return out
+}
+
 // buildTaskExecutionInfo 汇总分布式任务的 Worker 拓扑与运行参数
 //
 // [EN] Summarizes distributed worker topology and runtime parameters for reports.
@@ -547,19 +606,36 @@ func applyMasterConfig(report *statistics.Report, cfg *MasterRuntimeConfig) {
 	report.Execution.MaxFailures = cfg.MaxFailures
 }
 
-// evaluateTaskThresholds 按任务配置里的达标线评估
+// taskConfigOf 解析任务下发的压测配置；没有或解析失败返回 nil
 //
 // 配置随任务一起下发，Master 侧手中始终有原始 spec；解析失败不阻塞报告生成，
 // 只是没有门禁结论
-func evaluateTaskThresholds(task *proto.Task, report *statistics.Report) []statistics.ThresholdResult {
-	if len(task.ConfigData) == 0 {
+func taskConfigOf(task *proto.Task) *config.Config {
+	if task == nil || len(task.ConfigData) == 0 {
 		return nil
 	}
 	var cfg config.Config
 	if err := json.Unmarshal(task.ConfigData, &cfg); err != nil {
 		return nil
 	}
-	return statistics.EvaluateThresholds(cfg.Thresholds, report)
+	return &cfg
+}
+
+// applyDistribution 用合并直方图补上延迟分布与 Apdex（须在阈值判定之前，apdex 阈值依赖它）
+func (s *RunStore) applyDistribution(report *statistics.Report, taskID string, cfg *config.Config) {
+	var hist []uint64
+	if s.histogramSource != nil {
+		hist = s.histogramSource(taskID)
+	}
+	var exact *statistics.ApdexCounts
+	if s.apdexSource != nil {
+		exact = s.apdexSource(taskID)
+	}
+	var apdexT time.Duration
+	if cfg != nil {
+		apdexT = cfg.ApdexT
+	}
+	report.ApplyDistribution(hist, apdexT, exact)
 }
 
 // summarize 从报告提取列表页需要的摘要
@@ -631,4 +707,54 @@ func thresholdsToProto(in []statistics.ThresholdResult) []*proto.ThresholdResult
 		})
 	}
 	return out
+}
+
+// JudgeAbort 阈值熔断判定：Master 对每个运行中的任务每秒调用一次
+//
+// 用全局聚合数据判定，而不是让每个 Slave 各看自己那一份：各节点数据量不同，
+// 各自判定会出现一部分节点停了、另一部分还在压的情况
+// 触发时记下原因，终态报告据此写入 aborted；返回的原因供 Master 打日志与停任务
+//
+// [EN] Abort-on-threshold judge called by the master once per second per running task.
+func (s *RunStore) JudgeAbort(task *proto.Task, stats *proto.AggregatedStats) (string, bool) {
+	if task == nil || stats == nil {
+		return "", false
+	}
+	if _, done := s.aborts.Load(task.Id); done {
+		return "", false
+	}
+	cfg := s.abortConfigOf(task)
+	if cfg == nil {
+		return "", false
+	}
+	started := TimeOf(task.StartedAt)
+	if started.IsZero() {
+		return "", false
+	}
+	elapsed := time.Since(started)
+	report := buildReportFromStats(stats, task)
+	s.applyDistribution(report, task.Id, cfg)
+	info := statistics.CheckAbort(cfg.Thresholds, report, elapsed,
+		statistics.AbortPolicy{Delay: cfg.AbortOnFail.Delay, MinRequests: cfg.AbortOnFail.MinRequests})
+	if info == nil {
+		return "", false
+	}
+	if _, loaded := s.aborts.LoadOrStore(task.Id, info); loaded {
+		return "", false
+	}
+	return info.Reason, true
+}
+
+// abortConfigOf 取任务配置（带缓存）；未开启熔断返回 nil
+func (s *RunStore) abortConfigOf(task *proto.Task) *config.Config {
+	if v, ok := s.abortCfgs.Load(task.Id); ok {
+		cfg, _ := v.(*config.Config)
+		return cfg
+	}
+	cfg := taskConfigOf(task)
+	if cfg != nil && !cfg.AbortActive() {
+		cfg = nil
+	}
+	s.abortCfgs.Store(task.Id, cfg)
+	return cfg
 }

@@ -51,3 +51,17 @@ func (m *Master) SetRunRecorder(r RunRecorder) {
 func (m *Master) SetSecretApplier(s SecretApplier) {
 	m.secretApplier = s
 }
+
+// AbortJudge 阈值熔断判定端口：返回需要中止的原因
+//
+// 判定口径（达标线解析、报告构建）在运行记录层，调度层只负责按时巡检与停任务
+//
+// [EN] Abort-on-threshold judge port; returns the reason when the task should be stopped.
+type AbortJudge func(task *proto.Task, stats *proto.AggregatedStats) (reason string, abort bool)
+
+// SetAbortJudge 注入阈值熔断判定
+//
+// [EN] Injects the abort-on-threshold judge.
+func (m *Master) SetAbortJudge(j AbortJudge) {
+	m.abortJudge = j
+}

@@ -2,6 +2,7 @@ import { Select } from '@/components/select'
 import { useState } from 'react'
 import { Play, X } from 'lucide-react'
 import type { SQLColumn } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 服务端筛选 / 排序：套一层子查询再拼 WHERE / ORDER BY
@@ -22,6 +23,7 @@ export function SqlFilterBuilder({
   onApply: (sql: string) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const [column, setColumn] = useState(columns[0]?.name ?? '')
   const [operator, setOperator] = useState('=')
   const [value, setValue] = useState('')
@@ -71,14 +73,14 @@ export function SqlFilterBuilder({
         <input
           value={value}
           onChange={event => setValue(event.target.value)}
-          placeholder="值"
+          placeholder={t('datasource.builder.value')}
           disabled={operator === 'IS NULL' || operator === 'IS NOT NULL'}
         />
       </div>
       <div className="dbw__builder-row">
         <span className="dbw__builder-label">ORDER BY</span>
         <Select value={orderColumn} onChange={event => setOrderColumn(event.target.value)}>
-          <option value="">不排序</option>
+          <option value="">{t('datasource.builder.noOrder')}</option>
           {columns.map(item => (
             <option key={item.name} value={item.name}>
               {item.name}
@@ -86,8 +88,8 @@ export function SqlFilterBuilder({
           ))}
         </Select>
         <Select value={orderDir} onChange={event => setOrderDir(event.target.value as 'ASC' | 'DESC')}>
-          <option value="ASC">升序</option>
-          <option value="DESC">降序</option>
+          <option value="ASC">{t('datasource.builder.asc')}</option>
+          <option value="DESC">{t('datasource.builder.desc')}</option>
         </Select>
         <span className="dbw__builder-label">LIMIT</span>
         <input
@@ -100,9 +102,9 @@ export function SqlFilterBuilder({
         />
         <button type="button" className="dbw__run" onClick={() => onApply(sql)}>
           <Play size={11} strokeWidth={2.4} />
-          应用
+          {t('datasource.builder.apply')}
         </button>
-        <button type="button" className="dbw__icon-btn" title="关闭" onClick={onClose}>
+        <button type="button" className="dbw__icon-btn" title={t('datasource.common.close')} onClick={onClose}>
           <X size={13} strokeWidth={2} />
         </button>
       </div>

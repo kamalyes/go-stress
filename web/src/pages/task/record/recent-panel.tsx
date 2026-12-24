@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, errorText, type RecordEntryView } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { useConfirm } from '@/components/confirm'
 import { EmptyState, Panel, PanelHead, SearchInput } from '@/components/ui'
 import { EntryDialog } from './entry-dialog'
@@ -15,6 +16,7 @@ export function RecentPanel({
   recording: boolean
   entries: RecordEntryView[]
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const [filter, setFilter] = useState('')
@@ -38,18 +40,18 @@ export function RecentPanel({
   const removeMutation = useMutation({
     mutationFn: (seq: number) => api.deleteRecordEntry(seq),
     onSuccess: data => {
-      toast.success('已删除该条录制记录')
+      toast.success(t('task.record.toast.deleted'))
       queryClient.setQueryData(['record-status'], data)
       queryClient.removeQueries({ queryKey: ['record-entry'] })
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.record.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const onRemove = (entry: RecordEntryView) => {
     void confirm({
-      title: '删除录制记录',
-      message: `${entry.method} ${entry.url}\n删除后不会进入后续生成的 HAR`,
-      confirmText: '删除',
+      title: t('task.record.confirm.delete.title'),
+      message: t('task.record.confirm.delete.message', { method: entry.method, url: entry.url }),
+      confirmText: t('task.record.confirm.delete.confirm'),
       danger: true,
     }).then(ok => {
       if (ok) removeMutation.mutate(entry.seq)
@@ -64,29 +66,35 @@ export function RecentPanel({
   return (
     <Panel>
       <PanelHead
-        title="最近录制"
+        title={t('task.record.recent.title')}
         subtitle={
           recording
-            ? `实时流入中 · 本次已录 ${entries.length} 条`
-            : '每 2 秒自动刷新；只展示最近 50 条'
+            ? t('task.record.recent.subtitleRecording', { count: entries.length })
+            : t('task.record.recent.subtitleIdle')
         }
-        actions={<SearchInput value={filter} onChange={setFilter} placeholder="过滤 URL…" />}
+        actions={
+          <SearchInput
+            value={filter}
+            onChange={setFilter}
+            placeholder={t('task.record.recent.searchPlaceholder')}
+          />
+        }
       />
       {visible.length === 0 ? (
         <EmptyState
           title={
             entries.length === 0
               ? recording
-                ? '还没有录到请求'
-                : '尚未开始录制'
-              : '没有匹配过滤条件的请求'
+                ? t('task.record.recent.empty.noRequests')
+                : t('task.record.recent.empty.notStarted')
+              : t('task.record.recent.empty.noMatch')
           }
           hint={
             entries.length === 0
               ? recording
-                ? '确认浏览器代理已指向上面的地址，并触发一次接口请求'
-                : '点击「开始录制」后再操作被测系统'
-              : '换个关键字试试'
+                ? t('task.record.recent.empty.noRequestsHint')
+                : t('task.record.recent.empty.notStartedHint')
+              : t('task.record.recent.empty.noMatchHint')
           }
         />
       ) : (
@@ -94,11 +102,11 @@ export function RecentPanel({
           <table className="gs-table">
             <thead>
               <tr>
-                <th>时间</th>
-                <th>方法</th>
+                <th>{t('task.record.col.time')}</th>
+                <th>{t('task.record.col.method')}</th>
                 <th>URL</th>
-                <th>状态码</th>
-                <th className="cell-actions">操作</th>
+                <th>{t('task.record.col.status')}</th>
+                <th className="cell-actions">{t('task.record.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -122,16 +130,16 @@ export function RecentPanel({
                   <td className="cell-actions">
                     <div className="cell-actions-inner">
                       <button type="button" className="btn" onClick={() => setDetailEntry(entry)}>
-                        详情
+                        {t('task.record.action.detail')}
                       </button>
                       <button
                         type="button"
                         className="btn text-[var(--danger)]"
-                        title="删除该条"
+                        title={t('task.record.action.deleteOne')}
                         disabled={removeMutation.isPending}
                         onClick={() => onRemove(entry)}
                       >
-                        删除
+                        {t('task.record.action.delete')}
                       </button>
                     </div>
                   </td>

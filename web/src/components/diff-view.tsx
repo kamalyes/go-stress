@@ -5,6 +5,7 @@
  * 按行首字符着色（+ 新增 / - 删除 / @@ 与文件头灰），支持卡片与裸两种外观
  */
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 
 /** 差异行着色：只在前缀上做判断，避免把正文里的 +/- 误判 */
 function diffLineClass(line: string): string {
@@ -31,8 +32,9 @@ export function DiffView({
   emptyText?: string
   className?: string
 }) {
+  const { t } = useI18n()
   if (!diff.trim()) {
-    return <p className="text-xs text-subtle">{emptyText ?? '（没有差异）'}</p>
+    return <p className="text-xs text-subtle">{emptyText ?? t('components.diffView.empty')}</p>
   }
   const lines = diff.split('\n')
   return (

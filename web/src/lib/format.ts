@@ -1,4 +1,5 @@
 /** 时间、字节、时长等展示格式化 */
+import { translate } from './i18n'
 
 const MINUTE = 60
 const HOUR = 3600
@@ -11,10 +12,10 @@ export function formatTimeAgo(value?: string | null): string {
 
   const diff = (Date.now() - date.getTime()) / 1000
   if (diff < 0) return date.toLocaleString('zh-CN', { hour12: false })
-  if (diff < MINUTE) return '刚刚'
-  if (diff < HOUR) return `${Math.floor(diff / MINUTE)} 分钟前`
-  if (diff < DAY) return `${Math.floor(diff / HOUR)} 小时前`
-  return `${Math.floor(diff / DAY)} 天前`
+  if (diff < MINUTE) return translate('lib.format.justNow')
+  if (diff < HOUR) return translate('lib.format.minutesAgo', { n: Math.floor(diff / MINUTE) })
+  if (diff < DAY) return translate('lib.format.hoursAgo', { n: Math.floor(diff / HOUR) })
+  return translate('lib.format.daysAgo', { n: Math.floor(diff / DAY) })
 }
 
 export function formatDateTime(value?: string | null): string {
@@ -34,13 +35,13 @@ export function formatDateTime(value?: string | null): string {
 export function formatDuration(startAt?: string | null, endAt?: string | null, configured?: number): string {
   const started = startAt ? new Date(startAt) : null
   if (!started || Number.isNaN(started.getTime()) || started.getFullYear() < 2000) {
-    return configured && configured > 0 ? `${configured}s（计划）` : '—'
+    return configured && configured > 0 ? translate('lib.format.plannedDuration', { seconds: configured }) : '—'
   }
 
   const finished = endAt ? new Date(endAt) : null
   const end = finished && !Number.isNaN(finished.getTime()) && finished.getFullYear() >= 2000 ? finished : new Date()
   const seconds = Math.max(0, Math.round((end.getTime() - started.getTime()) / 1000))
-  const suffix = finished && finished.getFullYear() >= 2000 ? '' : '（运行中）'
+  const suffix = finished && finished.getFullYear() >= 2000 ? '' : translate('lib.format.runningSuffix')
   return `${seconds}s${suffix}`
 }
 

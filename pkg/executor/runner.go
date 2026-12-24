@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kamalyes/go-logger"
@@ -245,16 +246,33 @@ func RunTask(opts RunOptions) *RunResult {
 		}
 	}
 
+	// === 6.5 阈值熔断（仅单机；分布式由 Master 用全局聚合数据统一判定） ===
+	var abortInfo atomic.Pointer[statistics.AbortInfo]
+	if cfg.AbortActive() && !opts.IsDistributed {
+		// 带 cause 取消：执行器据此把收尾日志写成「已熔断」而不是「用户中断」
+		abortCtx, cancelCause := context.WithCancelCause(ctx)
+		defer cancelCause(nil)
+		ctx = abortCtx
+		go watchAbort(ctx, cfg, exec.GetCollector(), func() { cancelCause(statistics.ErrAborted) }, &abortInfo, opts.Logger)
+	}
+
 	// === 7. 执行压测 ===
 	report, err = exec.Run(ctx)
 	result.Report = report
 	if report != nil {
 		report.RunID = runID
 	}
+	aborted := abortInfo.Load()
+	if aborted != nil && report != nil {
+		report.Aborted = aborted
+	}
 
 	if err != nil {
-		// 如果是用户中断（context canceled），不视为错误
-		if errors.Is(err, context.Canceled) {
+		// 如果是用户中断或阈值熔断（context canceled），不视为执行错误；
+		// 熔断的结论由下面的达标线判定给出（进程以 99 退出）
+		if errors.Is(err, context.Canceled) && aborted != nil {
+			// 熔断原因已在触发时打印过，这里不重复
+		} else if errors.Is(err, context.Canceled) {
 			opts.Logger.Warn("⚠️  用户已中断压测")
 		} else {
 			result.Error = fmt.Errorf("压测执行失败: %w", err)
@@ -840,4 +858,35 @@ func buildNotifyMessage(cfg *config.Config, report *statistics.Report, runErr er
 		fmt.Fprintf(&b, "\n> 目标：%s\n", target)
 	}
 	return title, b.String()
+}
+
+// abortCheckInterval 熔断判定间隔
+var abortCheckInterval = time.Second
+
+// watchAbort 运行中每秒评估达标线，未通过即取消执行上下文
+//
+// 用与最终报告相同的收集器与口径构建快照，熔断原因与报告里的达标线结论一致
+func watchAbort(ctx context.Context, cfg *config.Config, collector *statistics.Collector,
+	cancel context.CancelFunc, out *atomic.Pointer[statistics.AbortInfo], log logger.ILogger) {
+	policy := statistics.AbortPolicy{Delay: cfg.AbortOnFail.Delay, MinRequests: cfg.AbortOnFail.MinRequests}
+	builder := statistics.NewReportBuilder(collector)
+	start := time.Now()
+	ticker := time.NewTicker(abortCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			elapsed := time.Since(start)
+			info := statistics.CheckAbort(cfg.Thresholds, builder.BuildSummary(elapsed), elapsed, policy)
+			if info == nil {
+				continue
+			}
+			out.Store(info)
+			log.Warnf("🧯 %s", info.Reason)
+			cancel()
+			return
+		}
+	}
 }

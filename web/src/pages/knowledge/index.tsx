@@ -11,10 +11,12 @@ import { useConfirm } from '@/components/confirm'
 import { EmptyState, Field, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 import { api, errorText, type AssistantKnowledgeInput } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 type AddMode = 'text' | 'url' | 'file'
 
 export function KnowledgePage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const [mode, setMode] = useState<AddMode>('text')
@@ -36,7 +38,7 @@ export function KnowledgePage() {
   const addMutation = useMutation({
     mutationFn: () => {
       if (mode === 'file') {
-        if (!file) throw new Error('请选择要上传的文件')
+        if (!file) throw new Error(t('knowledge.noFile'))
         const form = new FormData()
         form.append('file', file)
         if (title.trim()) form.append('title', title.trim())
@@ -60,24 +62,24 @@ export function KnowledgePage() {
       return api.addAssistantKnowledge(input)
     },
     onSuccess: () => {
-      toast.success('文档已入库')
+      toast.success(t('knowledge.toast.added'))
       setTitle('')
       setContent('')
       setUrl('')
       setFile(null)
       void queryClient.invalidateQueries({ queryKey: ['assistant-knowledge'] })
     },
-    onError: error => toast.error(`入库失败：${errorText(error)}`),
+    onError: error => toast.error(t('knowledge.toast.addFailed', { error: errorText(error) })),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteAssistantKnowledge(id),
     onSuccess: () => {
-      toast.success('文档已删除')
+      toast.success(t('knowledge.toast.deleted'))
       void queryClient.invalidateQueries({ queryKey: ['assistant-knowledge'] })
       void queryClient.invalidateQueries({ queryKey: ['assistant-knowledge-search'] })
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('knowledge.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const documents = listQuery.data?.documents ?? []
@@ -86,9 +88,9 @@ export function KnowledgePage() {
 
   const handleDelete = async (id: string, docTitle: string) => {
     const ok = await confirm({
-      title: '删除知识库文档',
-      message: `确定删除《${docTitle}》吗？助手后续对话将不再召回它的内容。`,
-      confirmText: '删除',
+      title: t('knowledge.delete.title'),
+      message: t('knowledge.delete.message', { title: docTitle }),
+      confirmText: t('knowledge.delete.confirm'),
       danger: true,
     })
     if (ok) deleteMutation.mutate(id)
@@ -98,20 +100,24 @@ export function KnowledgePage() {
     <div className="flex flex-col gap-4">
       <Panel>
         <PanelHead
-          title="知识库"
+          title={t('knowledge.panel.title')}
           subtitle={
             stats
-              ? `${stats.documents} 篇文档 · ${stats.chunks} 个分块 · ${stats.embeddings} 个向量`
-              : '管理团队文档，助手对话时自动混合检索并标注来源'
+              ? t('knowledge.panel.stats', {
+                  documents: stats.documents,
+                  chunks: stats.chunks,
+                  embeddings: stats.embeddings,
+                })
+              : t('knowledge.panel.subtitle')
           }
         />
         <div className="flex flex-col gap-3 p-4">
           <div className="flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-0.5 w-fit">
             {(
               [
-                { value: 'text', label: '粘贴文本', icon: IconFileText },
-                { value: 'url', label: '导入 URL', icon: IconLink },
-                { value: 'file', label: '上传文件', icon: IconUpload },
+                { value: 'text', label: t('knowledge.mode.text'), icon: IconFileText },
+                { value: 'url', label: t('knowledge.mode.url'), icon: IconLink },
+                { value: 'file', label: t('knowledge.mode.file'), icon: IconUpload },
               ] as const
             ).map(item => (
               <button
@@ -131,15 +137,15 @@ export function KnowledgePage() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="标题" hint="留空时使用文件名或 URL">
+            <Field label={t('knowledge.field.title')} hint={t('knowledge.field.titleHint')}>
               <input
                 className="input"
                 value={title}
-                placeholder="如 压测规范说明"
+                placeholder={t('knowledge.field.titlePlaceholder')}
                 onChange={event => setTitle(event.target.value)}
               />
             </Field>
-            <Field label="作用域" hint="global 全局共享">
+            <Field label={t('knowledge.field.scope')} hint={t('knowledge.field.scopeHint')}>
               <input
                 className="input"
                 value={scope}
@@ -147,28 +153,28 @@ export function KnowledgePage() {
                 onChange={event => setScope(event.target.value)}
               />
             </Field>
-            <Field label="标签" hint="逗号分隔">
+            <Field label={t('knowledge.field.tags')} hint={t('knowledge.field.tagsHint')}>
               <input
                 className="input"
                 value={tags}
-                placeholder="规范,压测"
+                placeholder={t('knowledge.field.tagsPlaceholder')}
                 onChange={event => setTags(event.target.value)}
               />
             </Field>
           </div>
 
           {mode === 'text' ? (
-            <Field label="文档内容" required>
+            <Field label={t('knowledge.field.content')} required>
               <textarea
                 className="textarea"
                 rows={5}
                 value={content}
-                placeholder="粘贴文档正文，入库后自动分块并尽力向量化"
+                placeholder={t('knowledge.field.contentPlaceholder')}
                 onChange={event => setContent(event.target.value)}
               />
             </Field>
           ) : mode === 'url' ? (
-            <Field label="文档地址" required hint="服务端抓取并解析 HTML / 纯文本">
+            <Field label={t('knowledge.field.url')} required hint={t('knowledge.field.urlHint')}>
               <input
                 className="input mono"
                 value={url}
@@ -178,7 +184,7 @@ export function KnowledgePage() {
               />
             </Field>
           ) : (
-            <Field label="选择文件" required hint="支持 md / txt / html / docx / xlsx / pdf，上限 20MB">
+            <Field label={t('knowledge.field.file')} required hint={t('knowledge.field.fileHint')}>
               <input
                 type="file"
                 className="input"
@@ -199,7 +205,7 @@ export function KnowledgePage() {
               }
               onClick={() => addMutation.mutate()}
             >
-              {addMutation.isPending ? '入库中…' : '导入知识库'}
+              {addMutation.isPending ? t('knowledge.submitting') : t('knowledge.submit')}
             </button>
           </div>
         </div>
@@ -207,8 +213,8 @@ export function KnowledgePage() {
 
       <Panel>
         <PanelHead
-          title="检索测试"
-          subtitle="输入问题查看混合检索命中的分块，验证知识召回效果"
+          title={t('knowledge.search.title')}
+          subtitle={t('knowledge.search.subtitle')}
         />
         <div className="flex flex-col gap-3 p-4">
           <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-3">
@@ -216,14 +222,14 @@ export function KnowledgePage() {
             <input
               className="h-9 w-full bg-transparent text-sm outline-none"
               value={query}
-              placeholder="输入检索问题，如 并发压测怎么配置"
+              placeholder={t('knowledge.search.placeholder')}
               onChange={event => setQuery(event.target.value)}
             />
           </div>
           {searchQuery.isFetching ? (
-            <p className="text-xs text-subtle">检索中…</p>
+            <p className="text-xs text-subtle">{t('knowledge.search.searching')}</p>
           ) : query.trim() && hits.length === 0 ? (
-            <p className="text-xs text-subtle">没有命中任何分块</p>
+            <p className="text-xs text-subtle">{t('knowledge.search.empty')}</p>
           ) : (
             <div className="flex flex-col gap-2">
               {hits.map((hit, index) => (
@@ -233,12 +239,15 @@ export function KnowledgePage() {
                 >
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-medium">
-                      《{hit.title}》#{hit.chunk_index + 1}
+                      {t('knowledge.search.hit', { title: hit.title, index: hit.chunk_index + 1 })}
                     </span>
                     {hit.scope ? <span className="badge badge-muted">{hit.scope}</span> : null}
                     <span className="ml-auto font-mono text-subtle">
-                      综合 {formatNumber(hit.score, 3)} · 关键词 {formatNumber(hit.keyword_score, 3)} · 向量{' '}
-                      {formatNumber(hit.vector_score, 3)}
+                      {t('knowledge.search.scores', {
+                        score: formatNumber(hit.score, 3),
+                        keyword: formatNumber(hit.keyword_score, 3),
+                        vector: formatNumber(hit.vector_score, 3),
+                      })}
                     </span>
                   </div>
                   <p className="mt-1.5 whitespace-pre-wrap break-words text-[12px] text-muted-fg">{hit.text}</p>
@@ -250,34 +259,38 @@ export function KnowledgePage() {
       </Panel>
 
       <Panel>
-        <PanelHead title="文档列表" subtitle="已入库文档与分块向量化情况" />
+        <PanelHead title={t('knowledge.docs.title')} subtitle={t('knowledge.docs.subtitle')} />
         {listQuery.isPending ? (
           <TableSkeleton rows={3} />
         ) : listQuery.isError ? (
           <EmptyState
             icon="!"
-            title="加载知识库失败"
+            title={t('knowledge.docs.loadFailed')}
             hint={errorText(listQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void listQuery.refetch()}>
-                重新加载
+                {t('knowledge.docs.reload')}
               </button>
             }
           />
         ) : documents.length === 0 ? (
-          <EmptyState icon="▤" title="知识库为空" hint="在上方粘贴文本、导入 URL 或上传文件" />
+          <EmptyState
+            icon="▤"
+            title={t('knowledge.docs.emptyTitle')}
+            hint={t('knowledge.docs.emptyHint')}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>标题</th>
-                  <th>作用域</th>
-                  <th>标签</th>
-                  <th className="cell-num">大小</th>
-                  <th className="cell-num">分块 / 向量</th>
-                  <th>更新时间</th>
-                  <th className="cell-actions">操作</th>
+                  <th>{t('knowledge.docs.col.title')}</th>
+                  <th>{t('knowledge.docs.col.scope')}</th>
+                  <th>{t('knowledge.docs.col.tags')}</th>
+                  <th className="cell-num">{t('knowledge.docs.col.size')}</th>
+                  <th className="cell-num">{t('knowledge.docs.col.chunks')}</th>
+                  <th>{t('knowledge.docs.col.updatedAt')}</th>
+                  <th className="cell-actions">{t('knowledge.docs.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -306,7 +319,7 @@ export function KnowledgePage() {
                         className="btn btn-xs btn-ghost text-danger"
                         onClick={() => void handleDelete(doc.id, doc.title)}
                       >
-                        <IconTrash size={12} stroke={1.8} /> 删除
+                        <IconTrash size={12} stroke={1.8} /> {t('knowledge.docs.delete')}
                       </button>
                     </td>
                   </tr>

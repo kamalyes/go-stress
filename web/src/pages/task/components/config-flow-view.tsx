@@ -13,6 +13,7 @@ import { useMemo } from 'react'
 import yaml from 'js-yaml'
 import type { V1Flow, V1FlowEdge, V1FlowNode, V1FlowNodeType } from '@/lib/api/business'
 import { V1FlowNodeType as NodeTypeEnum } from '@/lib/api/business'
+import { useI18n } from '@/lib/i18n'
 import { FlowChain } from '@/pages/cases/scenario/flow-chain'
 
 function shortToNodeType(raw: unknown): V1FlowNodeType {
@@ -226,6 +227,7 @@ export function flowFromTaskConfig(config: unknown): V1Flow | null {
 }
 
 export function ConfigFlowView({ configText }: { configText: string }) {
+  const { t } = useI18n()
   const flow = useMemo(() => {
     // 任务配置可能是 JSON，也可能是 YAML（YAML 是 JSON 超集，先按 JSON 解析失败再按 YAML）
     // [EN] Task config may be JSON or YAML; try JSON first and fall back to YAML.
@@ -245,7 +247,7 @@ export function ConfigFlowView({ configText }: { configText: string }) {
   if (!flow) {
     return (
       <p className="text-xs text-subtle">
-        当前任务配置无法解析为流程积木，可在下方「任务配置」查看原文
+        {t('task.flowView.unparsable')}
       </p>
     )
   }

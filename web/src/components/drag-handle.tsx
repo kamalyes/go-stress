@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 可拖拽的分栏宽度
@@ -70,17 +71,18 @@ export function useDragWidth({
 /** 竖直分隔条：平时一条细线，hover / 拖动时亮成主色 */
 export function DragHandle({
   onPointerDown,
-  title = '拖动调整宽度',
+  title,
 }: {
   onPointerDown: (event: ReactPointerEvent) => void
   title?: string
 }) {
+  const { t } = useI18n()
   return (
     <div
       className="gs-split-handle"
       role="separator"
       aria-orientation="vertical"
-      title={title}
+      title={title ?? t('components.dragHandle.title')}
       onPointerDown={onPointerDown}
     />
   )

@@ -6,13 +6,14 @@
  * 支持勾选后批量移动目录 / 批量删除，列出栏可按需隐藏并记住选择
  */
 import { Select } from '@/components/select'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconFileCode, IconLayoutGrid, IconSettings, IconTrash } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { FloatingPanel } from '@/components/floating-panel'
 import { EmptyState, TableSkeleton } from '@/components/ui'
 import type { CaseItem, Folder } from '@/lib/api'
 import { formatTimeAgo } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 const PAGE_SIZE_OPTIONS = [12, 20, 50, 100]
 const PAGE_SIZE_STORAGE_KEY = 'go-stress.case-page-size'
@@ -66,15 +67,15 @@ const DEFAULT_COLUMNS: ColumnState = {
   updatedAt: true,
 }
 
-const COLUMN_LABELS: Array<{ key: keyof ColumnState; label: string }> = [
-  { key: 'protocol', label: '协议' },
-  { key: 'method', label: '方法' },
-  { key: 'path', label: '路径' },
-  { key: 'apiCount', label: '接口数' },
-  { key: 'folder', label: '目录' },
-  { key: 'tags', label: '标签' },
-  { key: 'lastRun', label: '最近执行' },
-  { key: 'updatedAt', label: '更新时间' },
+const COLUMN_LABELS: Array<{ key: keyof ColumnState; labelKey: string }> = [
+  { key: 'protocol', labelKey: 'cases.table.col.protocol' },
+  { key: 'method', labelKey: 'cases.table.col.method' },
+  { key: 'path', labelKey: 'cases.table.col.path' },
+  { key: 'apiCount', labelKey: 'cases.table.col.apiCount' },
+  { key: 'folder', labelKey: 'cases.table.col.folder' },
+  { key: 'tags', labelKey: 'cases.table.col.tags' },
+  { key: 'lastRun', labelKey: 'cases.table.col.lastRun' },
+  { key: 'updatedAt', labelKey: 'cases.table.col.updatedAt' },
 ]
 
 /** 列设置存本地：换页回来仍保持上次的浏览习惯 */
@@ -105,6 +106,8 @@ interface CaseTableProps {
   loading: boolean
   /** 当前目录范围为空时的提示语 */
   emptyHint: string
+  /** 用例库完全为空时的起步路径（有用例但筛选为空时不显示） */
+  emptyActions?: ReactNode
   onOpen: (item: CaseItem) => void
   onDelete: (item: CaseItem) => void
   onBatchDelete: (ids: string[]) => void
@@ -117,11 +120,13 @@ export function CaseTable({
   selectedId,
   loading,
   emptyHint,
+  emptyActions,
   onOpen,
   onDelete,
   onBatchDelete,
   onBatchMove,
 }: CaseTableProps) {
+  const { t } = useI18n()
   const [page, setPage] = useState(1)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [columns, setColumns] = useState<ColumnState>(loadColumns)
@@ -190,7 +195,7 @@ export function CaseTable({
       const folder = folderById.get(item.folder_id)
       if (folder) return folder.path
     }
-    return item.folder || '未分组'
+    return item.folder || t('cases.table.ungrouped')
   }
 
   const pageIds = paged.map(item => item.id)
@@ -228,7 +233,7 @@ export function CaseTable({
   if (cases.length === 0) {
     return (
       <div className="grid min-h-0 flex-1 place-items-center p-6">
-        <EmptyState icon="⌘" title="这里还没有用例" hint={emptyHint} />
+        <EmptyState icon="⌘" title={t('cases.table.emptyTitle')} hint={emptyHint} action={emptyActions} />
       </div>
     )
   }
@@ -239,7 +244,7 @@ export function CaseTable({
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1.5 text-xs">
         {checked.size > 0 ? (
           <>
-            <span className="text-muted-fg">已选 {checked.size} 项</span>
+            <span className="text-muted-fg">{t('cases.table.selectedCount', { count: checked.size })}</span>
             <Select
               className="input h-7 w-40"
               value=""
@@ -251,8 +256,8 @@ export function CaseTable({
                 event.target.value = ''
               }}
             >
-              <option value="">移动到目录…</option>
-              <option value="__none__">未分组</option>
+              <option value="">{t('cases.table.moveToFolder')}</option>
+              <option value="__none__">{t('cases.table.ungrouped')}</option>
               {folders.map(folder => (
                 <option key={folder.id} value={folder.id}>
                   {folder.path}
@@ -264,14 +269,14 @@ export function CaseTable({
               className="btn btn-xs btn-danger"
               onClick={() => onBatchDelete([...checked])}
             >
-              <IconTrash size={12} stroke={1.8} /> 批量删除
+              <IconTrash size={12} stroke={1.8} /> {t('cases.table.batchDelete')}
             </button>
             <button type="button" className="btn btn-xs btn-ghost" onClick={() => setChecked(new Set())}>
-              取消选择
+              {t('cases.table.clearSelection')}
             </button>
           </>
         ) : (
-          <span className="text-subtle">点击任意行进入积木工作台；勾选后支持批量移动或删除</span>
+          <span className="text-subtle">{t('cases.table.rowHint')}</span>
         )}
 
         <button
@@ -282,7 +287,7 @@ export function CaseTable({
           aria-expanded={columnOpen}
           onClick={() => setColumnOpen(previous => !previous)}
         >
-          <IconSettings size={12} stroke={1.8} /> 列设置（{visibleColumnCount}/{COLUMN_LABELS.length}）
+          <IconSettings size={12} stroke={1.8} /> {t('cases.table.columnSettings', { visible: visibleColumnCount, total: COLUMN_LABELS.length })}
         </button>
         <FloatingPanel
           anchorRef={columnTriggerRef}
@@ -292,9 +297,9 @@ export function CaseTable({
           width={252}
         >
           <div className="column-menu-head">
-            <span>显示列</span>
+            <span>{t('cases.table.showColumns')}</span>
             <button type="button" onClick={() => setColumns(DEFAULT_COLUMNS)}>
-              恢复默认
+              {t('cases.table.restoreDefaults')}
             </button>
           </div>
           <div className="column-menu-grid">
@@ -307,13 +312,13 @@ export function CaseTable({
                     setColumns(previous => ({ ...previous, [item.key]: event.target.checked }))
                   }
                 />
-                {item.label}
+                {t(item.labelKey)}
               </label>
             ))}
           </div>
           <div className="column-menu-divider" />
           <div className="column-menu-row">
-            <span>行高密度</span>
+            <span>{t('cases.table.density')}</span>
             <div className="segmented">
               {(['comfortable', 'compact'] as Density[]).map(value => (
                 <button
@@ -322,7 +327,7 @@ export function CaseTable({
                   className={clsx(density === value && 'is-active')}
                   onClick={() => setDensity(value)}
                 >
-                  {value === 'comfortable' ? '舒适' : '紧凑'}
+                  {value === 'comfortable' ? t('cases.table.densityComfortable') : t('cases.table.densityCompact')}
                 </button>
               ))}
             </div>
@@ -335,30 +340,30 @@ export function CaseTable({
           <thead>
             <tr>
               <th style={{ width: '3%' }}>
-                <input type="checkbox" checked={allChecked} onChange={togglePage} title="选中本页" />
+                <input type="checkbox" checked={allChecked} onChange={togglePage} title={t('cases.table.selectPage')} />
               </th>
-              <th style={{ width: columns.folder || columns.tags ? '22%' : '32%' }}>用例名称</th>
-              {columns.protocol ? <th style={{ width: '6%' }}>协议</th> : null}
-              {columns.method ? <th style={{ width: '7%' }}>方法</th> : null}
-              {columns.path ? <th style={{ width: '16%' }}>路径</th> : null}
-              {columns.apiCount ? <th style={{ width: '6%' }} className="cell-num">接口数</th> : null}
-              {columns.folder ? <th style={{ width: '14%' }}>目录</th> : null}
-              {columns.tags ? <th style={{ width: '12%' }}>标签</th> : null}
-              {columns.lastRun ? <th style={{ width: '10%' }}>最近执行</th> : null}
+              <th style={{ width: columns.folder || columns.tags ? '22%' : '32%' }}>{t('cases.table.col.name')}</th>
+              {columns.protocol ? <th style={{ width: '6%' }}>{t('cases.table.col.protocol')}</th> : null}
+              {columns.method ? <th style={{ width: '7%' }}>{t('cases.table.col.method')}</th> : null}
+              {columns.path ? <th style={{ width: '16%' }}>{t('cases.table.col.path')}</th> : null}
+              {columns.apiCount ? <th style={{ width: '6%' }} className="cell-num">{t('cases.table.col.apiCount')}</th> : null}
+              {columns.folder ? <th style={{ width: '14%' }}>{t('cases.table.col.folder')}</th> : null}
+              {columns.tags ? <th style={{ width: '12%' }}>{t('cases.table.col.tags')}</th> : null}
+              {columns.lastRun ? <th style={{ width: '10%' }}>{t('cases.table.col.lastRun')}</th> : null}
               {columns.updatedAt ? (
                 <th style={{ width: '11%' }}>
                   <button
                     type="button"
                     className="inline-flex items-center gap-1"
-                    title="按更新时间排序"
+                    title={t('cases.table.sortByUpdated')}
                     onClick={() => setSortDesc(previous => !previous)}
                   >
-                    更新时间 {sortDesc ? '↓' : '↑'}
+                    {t('cases.table.col.updatedAt')} {sortDesc ? '↓' : '↑'}
                   </button>
                 </th>
               ) : null}
               <th style={{ width: '6%' }} className="cell-actions">
-                操作
+                {t('cases.table.col.actions')}
               </th>
             </tr>
           </thead>
@@ -371,7 +376,7 @@ export function CaseTable({
                   item.id === selectedId && 'bg-muted',
                   checked.has(item.id) && 'bg-muted',
                 )}
-                title="打开积木工作台"
+                title={t('cases.table.openWorkbench')}
                 onClick={() => onOpen(item)}
               >
                 <td onClick={event => event.stopPropagation()}>
@@ -379,7 +384,7 @@ export function CaseTable({
                     type="checkbox"
                     checked={checked.has(item.id)}
                     onChange={() => toggleOne(item.id)}
-                    title="选择该用例"
+                    title={t('cases.table.selectCase')}
                   />
                 </td>
                 <td>
@@ -390,7 +395,7 @@ export function CaseTable({
                   </div>
                   <div className="mt-0.5 truncate text-[11px] text-subtle">
                     {item.entry}
-                    {item.last_run_at ? ` · 最近运行 ${formatTimeAgo(item.last_run_at)}` : ''}
+                    {item.last_run_at ? t('cases.table.lastRunAgo', { time: formatTimeAgo(item.last_run_at) }) : ''}
                   </div>
                 </td>
                 {columns.protocol ? (
@@ -432,7 +437,7 @@ export function CaseTable({
                 {columns.lastRun ? (
                   <td>
                     <span className={execClass(item.last_execute_result)}>
-                      {item.last_execute_result || '未执行'}
+                      {item.last_execute_result || t('cases.table.notExecuted')}
                     </span>
                   </td>
                 ) : null}
@@ -442,18 +447,18 @@ export function CaseTable({
                     <button
                       type="button"
                       className="btn btn-xs"
-                      title="打开积木工作台编排流程"
+                      title={t('cases.table.openWorkbenchHint')}
                       onClick={event => {
                         event.stopPropagation()
                         onOpen(item)
                       }}
                     >
-                      <IconLayoutGrid size={13} stroke={1.8} /> 编排
+                      <IconLayoutGrid size={13} stroke={1.8} /> {t('cases.table.compose')}
                     </button>
                     <button
                       type="button"
                       className="btn btn-xs btn-danger"
-                      title="删除用例"
+                      title={t('cases.table.deleteCase')}
                       onClick={event => {
                         event.stopPropagation()
                         onDelete(item)
@@ -471,13 +476,13 @@ export function CaseTable({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2 text-xs text-muted-fg">
         <span>
-          共 {cases.length} 个用例
-          {pageCount > 1 ? ` · 第 ${currentPage}/${pageCount} 页` : ''}
-          {checked.size > 0 ? ` · 已选 ${checked.size}` : ''}
+          {t('cases.table.total', { count: cases.length })}
+          {pageCount > 1 ? t('cases.table.pageInfo', { page: currentPage, pages: pageCount }) : ''}
+          {checked.size > 0 ? t('cases.table.selectedSuffix', { count: checked.size }) : ''}
         </span>
         <span className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1">
-            每页
+            {t('cases.table.perPage')}
             <Select
               className="input h-7 w-[92px]"
               value={pageSize}
@@ -492,7 +497,7 @@ export function CaseTable({
                 </option>
               ))}
             </Select>
-            条
+            {t('cases.table.perPageUnit')}
           </label>
           {pageCount > 1 ? (
             <>
@@ -502,10 +507,10 @@ export function CaseTable({
                 disabled={currentPage <= 1}
                 onClick={() => setPage(currentPage - 1)}
               >
-                上一页
+                {t('cases.table.prevPage')}
               </button>
               <span className="flex items-center gap-1">
-                跳到
+                {t('cases.table.jumpTo')}
                 <input
                   className="input h-7 w-14 text-center"
                   value={jumpText}
@@ -521,7 +526,7 @@ export function CaseTable({
                     }
                   }}
                 />
-                页
+                {t('cases.table.pageUnit')}
               </span>
               <button
                 type="button"
@@ -529,7 +534,7 @@ export function CaseTable({
                 disabled={currentPage >= pageCount}
                 onClick={() => setPage(currentPage + 1)}
               >
-                下一页
+                {t('cases.table.nextPage')}
               </button>
             </>
           ) : null}

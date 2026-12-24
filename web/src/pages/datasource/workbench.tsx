@@ -25,6 +25,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { MySQL, PostgreSQL, sql as sqlLanguage } from '@codemirror/lang-sql'
 import type { EditorView } from '@codemirror/view'
 import { api, errorText, type DataSource, type SQLQueryResult, type SQLTable } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme-provider'
 import { AISqlPanel } from './ai-panel'
 import { EDITOR_THEMES, resolveEditorTheme } from './editor-themes'
@@ -51,7 +52,6 @@ interface SQLHistoryItem {
 /** 一次执行对应一个结果标签，便于对比两条 SQL 的结果 */
 interface ResultTab {
   id: string
-  title: string
   sql: string
   at: string
   result?: SQLQueryResult
@@ -151,10 +151,10 @@ async function parseSheet(file: File): Promise<{ columns: string[]; rows: (strin
   const buffer = await file.arrayBuffer()
   const book = XLSX.read(buffer)
   const first = book.SheetNames[0]
-  if (!first) throw new Error('文件里没有工作表')
+  if (!first) throw new Error(translate('datasource.import.noSheet'))
   const sheet = book.Sheets[first]
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: '' })
-  if (matrix.length === 0) throw new Error('工作表是空的')
+  if (matrix.length === 0) throw new Error(translate('datasource.import.emptySheet'))
   const columns = (matrix[0] ?? []).map(cell => String(cell ?? '').trim()).filter(Boolean)
   const rows = matrix.slice(1).map(row =>
     columns.map((_, index) => {
@@ -171,7 +171,7 @@ async function copyText(text: string, hint: string): Promise<void> {
     await navigator.clipboard.writeText(text)
     toast.success(hint)
   } catch {
-    toast.error('复制失败，浏览器拒绝了剪贴板权限')
+    toast.error(translate('datasource.common.copyFailedPermission'))
   }
 }
 
@@ -209,6 +209,7 @@ export function SQLWorkbench({
   openHistorySeq?: number
 }) {
   const { dark } = useTheme()
+  const { t } = useI18n()
   const [draft, setDraft] = useState('')
   const [limit, setLimit] = useState(200)
   const [tabs, setTabs] = useState<ResultTab[]>([])
@@ -311,7 +312,6 @@ export function SQLWorkbench({
     tabSeq.current += 1
     const tab: ResultTab = {
       id: `r-${tabSeq.current}`,
-      title: `结果 ${tabSeq.current}`,
       sql,
       at: new Date().toISOString(),
       result,
@@ -362,13 +362,13 @@ export function SQLWorkbench({
     (statement: string) => {
       const text = statement.trim()
       if (!text) {
-        toast.error('写点 SQL 再执行')
+        toast.error(t('datasource.workbench.emptySql'))
         return
       }
       rememberDraft(text)
       runMutation.mutate(text)
     },
-    [rememberDraft, runMutation],
+    [rememberDraft, runMutation, t],
   )
 
   // 有选区只跑选中的一段：和 dbx 一样，长脚本里试一句不用整段跑
@@ -416,10 +416,10 @@ export function SQLWorkbench({
           ),
         )
       } catch (error) {
-        toast.error(`刷新结果失败：${errorText(error)}`)
+        toast.error(t('datasource.workbench.refreshFailed', { error: errorText(error) }))
       }
     },
-    [limit, source.name],
+    [limit, source.name, t],
   )
 
   const closeTab = (id: string) => {
@@ -451,7 +451,7 @@ export function SQLWorkbench({
 
   const confirmImport = async () => {
     if (!importData || !importData.table.trim()) {
-      toast.error('先填目标表名')
+      toast.error(t('datasource.import.tableRequired'))
       return
     }
     setImporting(true)
@@ -461,23 +461,23 @@ export function SQLWorkbench({
         columns: importData.columns,
         rows: importData.rows,
       })
-      toast.success(`已导入 ${data.affected_rows} 行`)
+      toast.success(t('datasource.import.done', { count: data.affected_rows }))
       setImportData(null)
       if (activeTab) void refreshTab(activeTab)
     } catch (error) {
-      toast.error(`导入失败：${errorText(error)}`)
+      toast.error(t('datasource.import.failed', { error: errorText(error) }))
     } finally {
       setImporting(false)
     }
   }
 
   const summary = failure
-    ? '执行失败'
+    ? t('datasource.result.failed')
     : result
       ? result.statement === 'query'
-        ? `${result.row_count} 行`
-        : `影响 ${result.affected_rows} 行`
-      : '未执行'
+        ? t('datasource.common.rows', { count: result.row_count })
+        : t('datasource.result.affected', { count: result.affected_rows })
+      : t('datasource.result.notRun')
 
   return (
     <div className="dbw__editor-area">
@@ -493,20 +493,20 @@ export function SQLWorkbench({
             if (!file) return
             void parseSheet(file)
               .then(parsed => setImportData({ ...parsed, table: editTable ?? '' }))
-              .catch(error => toast.error(`解析文件失败：${errorText(error)}`))
+              .catch(error => toast.error(t('datasource.import.parseFailed', { error: errorText(error) })))
           }}
         />
         <div className="dbw__tabbar">
           <span className="dbw__tab is-active">
             <span className="dbw__tab-dot" />
-            查询
+            {t('datasource.workbench.query')}
           </span>
           <span className="dbw__tools">
             <button
               type="button"
               className="dbw__tool is-run"
-              title={runMutation.isPending ? '执行中…' : '执行（Ctrl / ⌘ + Enter，有选区时只跑选中）'}
-              aria-label="执行 SQL"
+              title={runMutation.isPending ? t('datasource.workbench.running') : t('datasource.workbench.runTitle')}
+              aria-label={t('datasource.workbench.runAria')}
               disabled={runMutation.isPending}
               onClick={run}
             >
@@ -520,8 +520,8 @@ export function SQLWorkbench({
             <button
               type="button"
               className="dbw__tool"
-              title="格式化 SQL"
-              aria-label="格式化 SQL"
+              title={t('datasource.workbench.format')}
+              aria-label={t('datasource.workbench.format')}
               onClick={() => rememberDraft(formatSQL(draft))}
             >
               <Braces size={13} strokeWidth={2} />
@@ -529,8 +529,8 @@ export function SQLWorkbench({
             <button
               type="button"
               className={historyOpen ? 'dbw__tool is-active' : 'dbw__tool'}
-              title="查询历史"
-              aria-label="查询历史"
+              title={t('datasource.workbench.historyTitle')}
+              aria-label={t('datasource.workbench.historyTitle')}
               onClick={() => setHistoryOpen(value => !value)}
             >
               <History size={13} strokeWidth={2} />
@@ -538,8 +538,8 @@ export function SQLWorkbench({
             <button
               type="button"
               className={builderOpen ? 'dbw__tool is-active' : 'dbw__tool'}
-              title="服务端筛选与排序"
-              aria-label="服务端筛选与排序"
+              title={t('datasource.workbench.builder')}
+              aria-label={t('datasource.workbench.builder')}
               disabled={!result?.columns?.length}
               onClick={() => setBuilderOpen(value => !value)}
             >
@@ -548,8 +548,8 @@ export function SQLWorkbench({
             <button
               type="button"
               className="dbw__tool"
-              title="从 CSV / XLSX 导入数据"
-              aria-label="导入数据"
+              title={t('datasource.workbench.importTitle')}
+              aria-label={t('datasource.import.title')}
               onClick={() => fileRef.current?.click()}
             >
               <Upload size={13} strokeWidth={2} />
@@ -558,8 +558,8 @@ export function SQLWorkbench({
             <button
               type="button"
               className={aiOpen ? 'dbw__tool is-ai is-active' : 'dbw__tool is-ai'}
-              title="AI SQL：生成 / 解释 / 优化"
-              aria-label="AI SQL"
+              title={t('datasource.workbench.aiTitle')}
+              aria-label={t('datasource.ai.title')}
               onClick={() => setAiOpen(value => !value)}
             >
               <Sparkles size={13} strokeWidth={2} />
@@ -567,7 +567,7 @@ export function SQLWorkbench({
           </span>
           <span className="dbw__tabbar-right">
             <span className="dbw__tab-hint">⌘ / Ctrl + Enter</span>
-            <label className="dbw__picker" title="编辑器主题">
+            <label className="dbw__picker" title={t('datasource.workbench.editorTheme')}>
               <Palette size={11} strokeWidth={2} />
               <Select
                 value={themeKey}
@@ -582,17 +582,17 @@ export function SQLWorkbench({
               >
                 {EDITOR_THEMES.map(theme => (
                   <option key={theme.key} value={theme.key}>
-                    {theme.label}
+                    {theme.key === 'auto' ? t('datasource.workbench.themeAuto') : theme.label}
                   </option>
                 ))}
               </Select>
             </label>
-            <label className="dbw__picker" title="单次返回行数上限">
+            <label className="dbw__picker" title={t('datasource.workbench.limitHint')}>
               <Rows3 size={11} strokeWidth={2} />
               <Select value={limit} onChange={event => setLimit(Number(event.target.value))}>
                 {[50, 200, 500, 1000].map(value => (
                   <option key={value} value={value}>
-                    {value} 行
+                    {t('datasource.common.rows', { count: value })}
                   </option>
                 ))}
               </Select>
@@ -603,7 +603,7 @@ export function SQLWorkbench({
         {historyOpen ? (
           <div className="dbw__history-drawer">
             <div className="dbw__history-drawer-head">
-              <span>最近的查询（{history.length}）</span>
+              <span>{t('datasource.history.recent', { count: history.length })}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -611,12 +611,12 @@ export function SQLWorkbench({
                   saveHistory([])
                 }}
               >
-                清空
+                {t('datasource.common.clear')}
               </button>
             </div>
             <div className="dbw__history-drawer-list">
               {history.length === 0 ? (
-                <p className="dbw__tree-empty">还没有执行记录</p>
+                <p className="dbw__tree-empty">{t('datasource.history.empty')}</p>
               ) : (
                 history.map((item, index) => (
                   <button
@@ -628,7 +628,7 @@ export function SQLWorkbench({
                     <span className={item.ok ? 'dbw__history-dot' : 'dbw__history-dot is-bad'} />
                     <span className="dbw__history-sql">{item.sql.replace(/\s+/g, ' ')}</span>
                     <span className="dbw__history-meta">
-                      {item.ok ? `${item.rows ?? 0} 行` : '失败'}
+                      {item.ok ? t('datasource.common.rows', { count: item.rows ?? 0 }) : t('datasource.common.failed')}
                       {item.elapsedMs !== undefined ? ` · ${item.elapsedMs}ms` : ''}
                     </span>
                   </button>
@@ -691,7 +691,7 @@ export function SQLWorkbench({
               {tabs.length === 0 ? (
                 <span className="dbw__result-tab is-active">
                   <Table2 size={11} strokeWidth={2} />
-                  结果
+                  {t('datasource.result.title')}
                 </span>
               ) : (
                 tabs.map(tab => (
@@ -703,22 +703,29 @@ export function SQLWorkbench({
                       type="button"
                       className="dbw__result-tab-main"
                       onClick={() => setActiveId(tab.id)}
-                      title={`${tab.title} · ${tab.error ? '执行失败' : `${tab.result?.row_count ?? 0} 行`}`}
+                      title={t('datasource.result.tabTitleMeta', {
+                        title: t('datasource.result.tabTitle', { index: tab.id.slice(2) }),
+                        meta: tab.error
+                          ? t('datasource.result.failed')
+                          : t('datasource.common.rows', { count: tab.result?.row_count ?? 0 }),
+                      })}
                     >
                       {tab.result?.statement === 'query' && !tab.error ? (
                         <Table2 size={11} strokeWidth={2} />
                       ) : (
                         <FileCode2 size={11} strokeWidth={2} />
                       )}
-                      <span className="dbw__result-tab-name">{tab.title}</span>
+                      <span className="dbw__result-tab-name">
+                        {t('datasource.result.tabTitle', { index: tab.id.slice(2) })}
+                      </span>
                       <span className={tab.error ? 'dbw__result-tab-rows is-bad' : 'dbw__result-tab-rows'}>
-                        {tab.error ? '失败' : tab.result?.row_count ?? 0}
+                        {tab.error ? t('datasource.common.failed') : tab.result?.row_count ?? 0}
                       </span>
                     </button>
                     <button
                       type="button"
                       className="dbw__result-tab-close"
-                      title="关闭结果"
+                      title={t('datasource.result.close')}
                       onClick={() => closeTab(tab.id)}
                     >
                       <X size={10} strokeWidth={2.4} />
@@ -729,14 +736,16 @@ export function SQLWorkbench({
             </div>
             <span className={failure ? 'dbw__badge is-danger' : 'dbw__badge'}>{summary}</span>
             {result ? <span className="dbw__badge">{Math.round(result.elapsed_ms)} ms</span> : null}
-            {result?.truncated ? <span className="dbw__badge is-warning">截断到 {limit} 行</span> : null}
+            {result?.truncated ? (
+              <span className="dbw__badge is-warning">{t('datasource.result.truncated', { limit })}</span>
+            ) : null}
             {result ? (
               <span className="dbw__result-actions">
                 <button
                   type="button"
                   className="dbw__tool"
-                  title="重新执行这条 SQL"
-                  aria-label="刷新结果"
+                  title={t('datasource.result.rerun')}
+                  aria-label={t('datasource.result.refresh')}
                   onClick={() => {
                     if (activeTab) void refreshTab(activeTab)
                   }}
@@ -747,17 +756,17 @@ export function SQLWorkbench({
                   <button
                     type="button"
                     className="dbw__export-main"
-                    title="复制为 Markdown 表格"
-                    onClick={() => void copyText(toMarkdown(result), '已复制为 Markdown 表格')}
+                    title={t('datasource.result.copyMarkdownTitle')}
+                    onClick={() => void copyText(toMarkdown(result), t('datasource.result.copiedMarkdown'))}
                   >
                     <Copy size={11} strokeWidth={2} />
-                    复制
+                    {t('datasource.common.copy')}
                   </button>
                   <button
                     type="button"
                     className="dbw__export-caret"
-                    title="导出为文件"
-                    aria-label="导出"
+                    title={t('datasource.result.exportTitle')}
+                    aria-label={t('datasource.result.exportAria')}
                     aria-expanded={exportOpen}
                     onClick={() => setExportOpen(value => !value)}
                   >
@@ -774,7 +783,7 @@ export function SQLWorkbench({
                         }}
                       >
                         <Download size={11} strokeWidth={2} />
-                        下载 CSV
+                        {t('datasource.result.downloadCsv')}
                       </button>
                       <button
                         type="button"
@@ -785,7 +794,7 @@ export function SQLWorkbench({
                         }}
                       >
                         <Download size={11} strokeWidth={2} />
-                        下载 JSON
+                        {t('datasource.result.downloadJson')}
                       </button>
                       <button
                         type="button"
@@ -796,7 +805,7 @@ export function SQLWorkbench({
                         }}
                       >
                         <Download size={11} strokeWidth={2} />
-                        下载 Markdown
+                        {t('datasource.result.downloadMarkdown')}
                       </button>
                       <button
                         type="button"
@@ -807,7 +816,7 @@ export function SQLWorkbench({
                         }}
                       >
                         <FileCode2 size={11} strokeWidth={2} />
-                        下载 INSERT
+                        {t('datasource.result.downloadInsert')}
                       </button>
                       <button
                         type="button"
@@ -818,7 +827,7 @@ export function SQLWorkbench({
                         }}
                       >
                         <Download size={11} strokeWidth={2} />
-                        下载 XLSX
+                        {t('datasource.result.downloadXlsx')}
                       </button>
                     </div>
                   ) : null}
@@ -833,11 +842,11 @@ export function SQLWorkbench({
             ) : !result ? (
               <div className="dbw__empty">
                 <Table2 size={18} strokeWidth={1.5} />
-                <p>写一句 SQL，按 Ctrl / ⌘ + Enter 执行</p>
+                <p>{t('datasource.workbench.emptyHint')}</p>
               </div>
             ) : result.statement !== 'query' ? (
               <div className="dbw__empty">
-                <p>语句已执行，影响 {result.affected_rows} 行</p>
+                <p>{t('datasource.workbench.affectedHint', { count: result.affected_rows })}</p>
               </div>
             ) : (
               <ResultGrid
@@ -855,9 +864,11 @@ export function SQLWorkbench({
           <div className="dbw__statusbar">
             <span>{source.driver || 'mysql'}</span>
             <span>{source.name}</span>
-            <span>{result ? `server · ${Math.round(result.elapsed_ms)} ms` : '就绪'}</span>
+            <span>{result ? `server · ${Math.round(result.elapsed_ms)} ms` : t('datasource.workbench.ready')}</span>
             <span className="dbw__statusbar-right">
-              {result?.statement === 'query' ? `${result.row_count} / ${limit} 行` : ''}
+              {result?.statement === 'query'
+                ? t('datasource.workbench.rowsOfLimit', { rows: result.row_count, limit })
+                : ''}
             </span>
           </div>
         </div>
@@ -877,16 +888,16 @@ export function SQLWorkbench({
 
       {importData ? (
         <div className="dbw__import-mask">
-          <div className="dbw__import" role="dialog" aria-label="导入数据">
+          <div className="dbw__import" role="dialog" aria-label={t('datasource.import.title')}>
             <div className="dbw__import-head">
-              <span>导入数据</span>
-              <button type="button" title="关闭" onClick={() => setImportData(null)}>
+              <span>{t('datasource.import.title')}</span>
+              <button type="button" title={t('datasource.common.close')} onClick={() => setImportData(null)}>
                 <X size={13} strokeWidth={2} />
               </button>
             </div>
             <div className="dbw__import-body">
               <label className="dbw__import-field">
-                目标表
+                {t('datasource.import.targetTable')}
                 <input
                   value={importData.table}
                   onChange={event => setImportData({ ...importData, table: event.target.value })}
@@ -894,7 +905,11 @@ export function SQLWorkbench({
                 />
               </label>
               <p className="dbw__import-meta">
-                {importData.rows.length} 行 · {importData.columns.length} 列：{importData.columns.join(', ')}
+                {t('datasource.import.meta', {
+                  rows: importData.rows.length,
+                  columns: importData.columns.length,
+                  list: importData.columns.join(', '),
+                })}
               </p>
               <div className="dbw__import-preview">
                 <table>
@@ -919,7 +934,7 @@ export function SQLWorkbench({
             </div>
             <div className="dbw__import-foot">
               <button type="button" onClick={() => setImportData(null)}>
-                取消
+                {t('datasource.common.cancel')}
               </button>
               <button
                 type="button"
@@ -927,7 +942,7 @@ export function SQLWorkbench({
                 disabled={importing || !importData.table.trim()}
                 onClick={() => void confirmImport()}
               >
-                {importing ? '导入中…' : '确认导入'}
+                {importing ? t('datasource.common.importing') : t('datasource.import.confirm')}
               </button>
             </div>
           </div>

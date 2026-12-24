@@ -9,6 +9,7 @@ import { IconClock, IconExternalLink } from '@tabler/icons-react'
 import { api, errorText } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { EmptyState, TableSkeleton } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 
 /** 任务状态配色：完成/失败一眼区分，运行中继续用提示色 */
 function stateClass(state: string): string {
@@ -28,6 +29,7 @@ function stateClass(state: string): string {
 }
 
 export function CaseRuns({ caseId }: { caseId: string }) {
+  const { t } = useI18n()
   const query = useQuery({
     queryKey: ['case-runs', caseId],
     queryFn: () => api.caseRuns(caseId),
@@ -38,11 +40,11 @@ export function CaseRuns({ caseId }: { caseId: string }) {
     return (
       <EmptyState
         icon="!"
-        title="加载执行历史失败"
+        title={t('cases.runs.loadFailed')}
         hint={errorText(query.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -54,8 +56,8 @@ export function CaseRuns({ caseId }: { caseId: string }) {
     return (
       <EmptyState
         icon="◷"
-        title="还没有执行记录"
-        hint="从用例发起试跑（或计划里引用它）之后，这里会按时间倒序列出每一轮结果"
+        title={t('cases.runs.emptyTitle')}
+        hint={t('cases.runs.emptyHint')}
       />
     )
   }
@@ -63,19 +65,19 @@ export function CaseRuns({ caseId }: { caseId: string }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="flex items-center gap-1.5 text-xs text-subtle">
-        <IconClock size={13} stroke={1.7} /> 执行历史（{runs.length}） · 最近 50 条，按开始时间倒序
+        <IconClock size={13} stroke={1.7} /> {t('cases.runs.summary', { count: runs.length })}
       </p>
       <div className="overflow-x-auto">
         <table className="gs-table">
           <thead>
             <tr>
-              <th>任务</th>
-              <th>状态</th>
-              <th className="cell-num">请求数</th>
-              <th className="cell-num">成功率</th>
+              <th>{t('cases.runs.col.task')}</th>
+              <th>{t('cases.runs.col.state')}</th>
+              <th className="cell-num">{t('cases.runs.col.requests')}</th>
+              <th className="cell-num">{t('cases.runs.col.successRate')}</th>
               <th className="cell-num">P95</th>
-              <th>开始时间</th>
-              <th className="cell-actions">报告</th>
+              <th>{t('cases.runs.col.startedAt')}</th>
+              <th className="cell-actions">{t('cases.runs.col.report')}</th>
             </tr>
           </thead>
           <tbody>
@@ -104,12 +106,12 @@ export function CaseRuns({ caseId }: { caseId: string }) {
                       href={run.report_url}
                       target="_blank"
                       rel="noreferrer"
-                      title="打开报告"
+                      title={t('cases.runs.openReport')}
                     >
                       <IconExternalLink size={13} stroke={1.8} />
                     </a>
                   ) : (
-                    <span className="text-[11px] text-subtle">未生成</span>
+                    <span className="text-[11px] text-subtle">{t('cases.runs.notGenerated')}</span>
                   )}
                 </td>
               </tr>

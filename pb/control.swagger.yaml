@@ -2158,6 +2158,38 @@ definitions:
           format: uint64
         title: 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency
           histogram bucket counts (layout matches statistics.LatencyHistogram)
+      first_request_ms:
+        type: string
+        format: int64
+        title: 最早请求的开始时间（Unix 毫秒） | EN Start time of the earliest request (Unix ms)
+      last_request_ms:
+        type: string
+        format: int64
+        title: 最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request (Unix
+          ms)
+      window_end_ms:
+        type: string
+        format: int64
+        title: 上报窗口的结束（刷新）时刻（Unix 毫秒），时序据此归属秒 | EN End (flush) time of the report
+          window (Unix ms), used to place it in the time series
+      window_start_ms:
+        type: string
+        format: int64
+        title: 上报窗口的开始时刻（Unix 毫秒） | EN Start of the report window (Unix ms)
+      apdex_satisfied:
+        type: string
+        format: uint64
+        title: 'Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T'
+      apdex_tolerating:
+        type: string
+        format: uint64
+        title: 'Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within
+          (T, 4T]'
+      apdex_frustrated:
+        type: string
+        format: uint64
+        title: 'Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than
+          4T'
     title: SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report
       window
   v1SparseLatencyHistogram:

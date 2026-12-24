@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Drawer } from '@/components/drawer'
 import { SearchInput } from '@/components/ui'
 import { insertIntoTemplateInput } from '@/components/template-input'
+import { useI18n } from '@/lib/i18n'
 import {
   customFunctionSnippet,
   filterFunctions,
@@ -51,6 +52,7 @@ export function FunctionPalette({
   /** 配置里自定义的函数：与内置函数一样可填参数、一键插入 */
   customFunctions?: CustomFunctionDoc[]
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [selectedName, setSelectedName] = useState('')
   const catalog = useFunctionCatalog()
@@ -75,8 +77,8 @@ export function FunctionPalette({
         name: item.name.trim(),
         args: (item.params ?? []).join(' '),
         snippet: customFunctionSnippet(item),
-        summary: item.description?.trim() || '自定义函数',
-        group: '我的函数',
+        summary: item.description?.trim() || t('components.templateInput.customFunction'),
+        group: t('components.functionPalette.myFunctionsGroup'),
         scope: 'template',
         go_name: '',
       }))
@@ -84,21 +86,21 @@ export function FunctionPalette({
         item =>
           !key || item.name.toLowerCase().includes(key) || item.summary.toLowerCase().includes(key),
       )
-  }, [customFunctions, keyword])
+  }, [customFunctions, keyword, t])
 
   const copySnippet = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(`已复制 ${text}`)
+      toast.success(t('components.functionPalette.copied', { text }))
     } catch {
-      toast.error('复制失败，请手动选中复制')
+      toast.error(t('lib.clipboard.copyFailed'))
     }
   }
 
   /** 优先插入最近聚焦的模板输入框；没有可插入的目标就退回复制 */
   const insertOrCopy = async (text: string) => {
     if (insertIntoTemplateInput(text)) {
-      toast.success(`已插入 ${text}`)
+      toast.success(t('components.functionPalette.inserted', { text }))
       onClose()
       return
     }
@@ -109,21 +111,21 @@ export function FunctionPalette({
     <Drawer
       open={open}
       width={820}
-      title="函数助手"
+      title={t('components.functionPalette.title')}
       subtitle={
         <>
-          函数写 <code className="mono">{'{{randomInt 1 100}}'}</code>
-          ，变量写 <code className="mono">{variableTemplate('token')}</code>
+          {t('components.functionPalette.subtitleFunction')}{' '}
+          <code className="mono">{'{{randomInt 1 100}}'}</code>
+          {t('components.functionPalette.subtitleVariable')}{' '}
+          <code className="mono">{variableTemplate('token')}</code>
         </>
       }
       onClose={onClose}
       footer={
         <>
-          <span className="mr-auto text-xs text-subtle">
-            点开函数填参数即可生成表达式；先聚焦输入框，再点「插入」可直接插入光标处
-          </span>
+          <span className="mr-auto text-xs text-subtle">{t('components.functionPalette.footerHint')}</span>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            关闭
+            {t('components.common.close')}
           </button>
         </>
       }
@@ -132,28 +134,28 @@ export function FunctionPalette({
         <SearchInput
           value={keyword}
           onChange={setKeyword}
-          placeholder="搜索函数名或用途，如 随机 / 时间戳 / uuid"
+          placeholder={t('components.functionPalette.searchPlaceholder')}
         />
         {customFunctions.length === 0 ? (
-          <p className="hint">
-            还没定义自定义函数：在「自定义函数」区块写好后，这里会自动出现，支持模板、JS、Lua、Go、Python 并可在编辑器里直接调试
-          </p>
+          <p className="hint">{t('components.functionPalette.noCustomHint')}</p>
         ) : null}
 
         {catalog.status === 'error' ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="hint">函数助手加载失败：{catalog.error}</p>
+            <p className="hint">
+              {t('components.functionPalette.loadFailed', { error: catalog.error })}
+            </p>
             <button type="button" className="btn btn-sm" onClick={() => void loadFunctionCatalog(true)}>
-              重试
+              {t('components.common.retry')}
             </button>
           </div>
         ) : functions.length === 0 ? (
-          <p className="hint">正在加载函数手册…</p>
+          <p className="hint">{t('components.functionPalette.loading')}</p>
         ) : (
           <div className="flex flex-col gap-4">
             {customItems.length > 0 ? (
               <div className="flex flex-col gap-1.5">
-                <span className="fn-group-label">我的函数（自定义）</span>
+                <span className="fn-group-label">{t('components.functionPalette.myFunctions')}</span>
                 {customItems.map(item => (
                   <FunctionRow
                     key={paletteKey(item)}
@@ -170,7 +172,7 @@ export function FunctionPalette({
             ) : null}
             {grouped.length === 0 ? (
               customItems.length === 0 ? (
-                <p className="hint">没有匹配的函数，换个关键字试试</p>
+                <p className="hint">{t('components.functionPalette.noMatch')}</p>
               ) : null
             ) : (
               grouped.map(section => (
@@ -277,15 +279,16 @@ function FunctionRow({
   onInsert: (text: string) => void
   onCopy: (text: string) => void
 }) {
+  const { t } = useI18n()
   const [args, setArgs] = useState<ArgField[]>(() => parseFunctionArgs(item))
   const expression = buildExpression(item, args)
 
   return (
     <div className={clsx('fn-item', active && 'is-active')}>
-      <button type="button" className="fn-row" onClick={onToggle} title="点击填写参数并插入">
+      <button type="button" className="fn-row" onClick={onToggle} title={t('components.functionPalette.row.title')}>
         <code>{functionTemplate(item)}</code>
         <span className="fn-row-summary">{item.summary}</span>
-        <span className="fn-row-args">{item.args || '无参'}</span>
+        <span className="fn-row-args">{item.args || t('components.functionPalette.noArgs')}</span>
       </button>
       {active ? (
         <div className="fn-helper">
@@ -297,7 +300,7 @@ function FunctionRow({
                   <input
                     className="input mono"
                     value={arg.value}
-                    placeholder={`参数 ${arg.name}`}
+                    placeholder={t('components.functionPalette.argPlaceholder', { name: arg.name })}
                     spellCheck={false}
                     onChange={event =>
                       setArgs(prev =>
@@ -317,18 +320,18 @@ function FunctionRow({
               ))}
             </div>
           ) : (
-            <p className="hint">这个函数不需要参数，直接插入即可</p>
+            <p className="hint">{t('components.functionPalette.noParamsNeeded')}</p>
           )}
           <div className="fn-helper-preview">
-            <span className="hint">生成结果</span>
+            <span className="hint">{t('components.functionPalette.generated')}</span>
             <code>{expression}</code>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-sm btn-primary" onClick={() => onInsert(expression)}>
-              插入到输入框
+              {t('components.functionPalette.insertToInput')}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => onCopy(expression)}>
-              复制
+              {t('components.common.copy')}
             </button>
           </div>
         </div>
@@ -345,20 +348,21 @@ function VariablesPanel({
   variables: string[]
   onInsert: (text: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="fn-var-hint">
-      <span className="fn-group-label">我的变量（点击插入）</span>
+      <span className="fn-group-label">{t('components.functionPalette.myVariables')}</span>
       <div className="flex flex-col gap-1.5">
         {variables.map(name => (
           <div key={name} className="fn-var-row">
             <code>{variableTemplate(name)}</code>
-            <span className="hint">静态变量 / 提取器 / 处理器输出</span>
+            <span className="hint">{t('components.functionPalette.varSource')}</span>
             <button
               type="button"
               className="btn btn-xs ml-auto"
               onClick={() => onInsert(variableTemplate(name))}
             >
-              插入
+              {t('components.functionPalette.insert')}
             </button>
           </div>
         ))}
@@ -369,20 +373,21 @@ function VariablesPanel({
 
 /** 变量引用说明：花括号里带点的写法最容易写错 */
 function VariablesHint() {
-  const examples: Array<{ name: string; from: string }> = [
-    { name: 'token', from: '提取器（JSON 路径 / 正则 / 响应头）' },
-    { name: 'user_id', from: '前置处理器的 output_variables' },
-    { name: 'cache_reply', from: '任意处理器的 output' },
-    { name: 'response_body', from: '后置处理器内置：本次响应体' },
+  const { t } = useI18n()
+  const examples: Array<{ name: string; fromKey: string }> = [
+    { name: 'token', fromKey: 'components.functionPalette.varFrom.extractor' },
+    { name: 'user_id', fromKey: 'components.functionPalette.varFrom.preProcessor' },
+    { name: 'cache_reply', fromKey: 'components.functionPalette.varFrom.anyProcessor' },
+    { name: 'response_body', fromKey: 'components.functionPalette.varFrom.postProcessorBuiltin' },
   ]
   return (
     <div className="fn-var-hint">
-      <span className="fn-group-label">变量怎么引用</span>
+      <span className="fn-group-label">{t('components.functionPalette.variablesHintTitle')}</span>
       <div className="flex flex-col gap-1.5">
         {examples.map(item => (
           <div key={item.name} className="fn-var-row">
             <code>{variableTemplate(item.name)}</code>
-            <span className="hint">{item.from}</span>
+            <span className="hint">{t(item.fromKey)}</span>
           </div>
         ))}
       </div>
@@ -392,14 +397,12 @@ function VariablesHint() {
 
 /** 脚本钩子的函数说明：模板函数同名可用，另有几个专用函数 */
 function ScriptFunctionsHint({ items }: { items: TemplateFunction[] }) {
+  const { t } = useI18n()
   if (items.length === 0) return null
   return (
     <div className="fn-var-hint">
-      <span className="fn-group-label">脚本钩子里也能用</span>
-      <p className="hint">
-        上面全部模板函数在脚本里同名可用（`var` 除外，脚本直接读写 vars 表）；Go 引擎用导出名，如
-        randomInt → rt.RandomInt
-      </p>
+      <span className="fn-group-label">{t('components.functionPalette.scriptTitle')}</span>
+      <p className="hint">{t('components.functionPalette.scriptHint')}</p>
       <div className="flex flex-col gap-1.5">
         {items.map(item => (
           <div key={item.name} className="fn-var-row">
@@ -408,7 +411,7 @@ function ScriptFunctionsHint({ items }: { items: TemplateFunction[] }) {
             </code>
             <span className="hint">
               {item.summary}
-              {item.go_name ? `（Go: ${item.go_name}）` : ''}
+              {item.go_name ? t('components.functionPalette.goName', { name: item.go_name }) : ''}
             </span>
           </div>
         ))}

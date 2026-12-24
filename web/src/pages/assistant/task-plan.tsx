@@ -8,6 +8,7 @@ import {
   IconLoader2,
 } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 import type { TaskPlanItem } from './types'
 
 /**
@@ -26,6 +27,7 @@ export function TaskPlanCard({
   /** 本轮是否已结束：结束后即使没标完成也收起 */
   settled?: boolean
 }) {
+  const { t } = useI18n()
   const done = items.filter(item => item.status === 'done').length
   const allDone = items.length > 0 && done === items.length
   // 历史里已结束的清单直接收起，避免刷新后先展开再收起闪一下
@@ -85,7 +87,7 @@ export function TaskPlanCard({
             setOpen(value => !value)
           }
         }}
-        title={open ? '收起任务清单' : '展开任务清单'}
+        title={open ? t('assistant.taskPlan.collapseTitle') : t('assistant.taskPlan.expandTitle')}
         className={clsx(
           'flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-[12px] transition hover:bg-muted/60',
           open && 'border-t border-border',
@@ -98,9 +100,13 @@ export function TaskPlanCard({
             allDone ? 'text-success' : 'text-muted-fg',
           )}
         >
-          {allDone ? '任务已完成！' : `进行中 ${done}/${items.length}`}
+          {allDone
+            ? t('assistant.taskPlan.allDone')
+            : t('assistant.taskPlan.progress', { done, total: items.length })}
         </span>
-        <span className="shrink-0 text-subtle">{open ? '收起' : '展开'}</span>
+        <span className="shrink-0 text-subtle">
+          {open ? t('assistant.taskPlan.collapse') : t('assistant.taskPlan.expand')}
+        </span>
         {open ? (
           <IconChevronDown size={13} className="shrink-0 text-subtle" />
         ) : (

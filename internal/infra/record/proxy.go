@@ -400,9 +400,10 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request, base string) {
 		return
 	}
 
+	// 先记录再回写：客户端收到响应时这条记录已经可查
+	p.appendEntry(r, target, resp, requestBody, data, mimeType)
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(data)
-	p.appendEntry(r, target, resp, requestBody, data, mimeType)
 }
 
 // recording 当前是否在录制

@@ -105,6 +105,10 @@ func (rb *ReportBuilder) calculateStats(report *Report, totalReqs uint64, totalT
 	p := rb.collector.latency.Percentiles(50, 90, 95, 99)
 	report.P50Latency, report.P90Latency = p[0], p[1]
 	report.P95Latency, report.P99Latency = p[2], p[3]
+
+	// 延迟分布与 Apdex 来自同一份直方图，与百分位口径一致
+	counts := rb.collector.ApdexCounts()
+	report.ApplyDistribution(rb.collector.latency.Snapshot(), time.Duration(rb.collector.apdexT.Load()), &counts)
 }
 
 // BuildSummary 构建摘要（不包含明细，最快）

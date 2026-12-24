@@ -1,4 +1,5 @@
 import { copyText } from '@/lib/clipboard'
+import { useI18n } from '@/lib/i18n'
 
 /** 第四步：预览生成的 YAML，可复制或直接带去新建任务 */
 export function PreviewStep({
@@ -10,19 +11,24 @@ export function PreviewStep({
   onBack: () => void
   onCreate: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-col gap-4 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-semibold">生成的配置</span>
+        <span className="text-sm font-semibold">{t('task.har.preview.title')}</span>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-sm" onClick={() => void copyText(yamlText, '已复制 YAML')}>
-            复制 YAML
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void copyText(yamlText, t('task.har.preview.copied'))}
+          >
+            {t('task.har.preview.copyYaml')}
           </button>
           <button type="button" className="btn btn-sm" onClick={onBack}>
-            返回调整
+            {t('task.har.preview.back')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={onCreate}>
-            去创建任务
+            {t('task.har.preview.create')}
           </button>
         </div>
       </div>

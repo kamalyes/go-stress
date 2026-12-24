@@ -13,15 +13,16 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import clsx from 'clsx'
 import { api, errorText, type APIDefinition, type CaseItem, type CaseStepInput } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { Drawer } from '@/components/drawer'
 import { TableSkeleton } from '@/components/ui'
 
 type Source = 'def' | 'case' | 'manual'
 
 const SOURCE_TABS: Array<{ value: Source; label: string; hint: string }> = [
-  { value: 'def', label: '从接口定义', hint: '引用定义：定义更新后可在用例里一键同步' },
-  { value: 'case', label: '从其它用例', hint: '复制一份接口配置到当前用例，之后各改各的' },
-  { value: 'manual', label: '手写一条', hint: '只有名称、方法、地址，其余到 YAML 里补' },
+  { value: 'def', label: 'components.addSteps.source.def', hint: 'components.addSteps.source.defHint' },
+  { value: 'case', label: 'components.addSteps.source.case', hint: 'components.addSteps.source.caseHint' },
+  { value: 'manual', label: 'components.addSteps.source.manual', hint: 'components.addSteps.source.manualHint' },
 ]
 
 export function AddStepsDialog({
@@ -36,6 +37,7 @@ export function AddStepsDialog({
   onClose: () => void
   onAdded?: () => void
 }) {
+  const { t } = useI18n()
   const [source, setSource] = useState<Source>('def')
   const [keyword, setKeyword] = useState('')
   const [pickedDefs, setPickedDefs] = useState<string[]>([])
@@ -78,7 +80,7 @@ export function AddStepsDialog({
     return [
       {
         kind: 'manual' as const,
-        name: manualName.trim() || '新接口',
+        name: manualName.trim() || t('components.addSteps.defaultName'),
         method: manualMethod,
         url: manualURL.trim(),
       },
@@ -88,23 +90,23 @@ export function AddStepsDialog({
   const submit = async () => {
     const steps = composeSteps()
     if (steps.length === 0) {
-      toast.error('先选要添加的接口')
+      toast.error(t('components.addSteps.pickFirst'))
       return
     }
     if (source === 'manual' && !manualURL.trim()) {
-      toast.error('手写步骤需要填地址')
+      toast.error(t('components.addSteps.urlRequired'))
       return
     }
     setSaving(true)
     try {
       const result = await api.addCaseSteps(caseId, { steps, link_depends: true })
-      toast.success(`已添加 ${result.added.length} 个步骤`, {
+      toast.success(t('components.addSteps.added', { count: result.added.length }), {
         description: result.added.join('、'),
       })
       onAdded?.()
       onClose()
     } catch (error) {
-      toast.error('添加步骤失败', { description: errorText(error) })
+      toast.error(t('components.addSteps.addFailed'), { description: errorText(error) })
     } finally {
       setSaving(false)
     }
@@ -116,13 +118,13 @@ export function AddStepsDialog({
     <Drawer
       open
       width={720}
-      title="添加步骤"
-      subtitle="从接口定义引用、从其它用例复制，或手写一条请求"
+      title={t('components.addSteps.title')}
+      subtitle={t('components.addSteps.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('components.common.cancel')}
           </button>
           <button
             type="button"
@@ -130,7 +132,7 @@ export function AddStepsDialog({
             disabled={saving}
             onClick={() => void submit()}
           >
-            {saving ? '添加中…' : '添加'}
+            {saving ? t('components.addSteps.adding') : t('components.addSteps.add')}
           </button>
         </div>
       }
@@ -145,11 +147,11 @@ export function AddStepsDialog({
               className={clsx(source === item.value && 'is-active')}
               onClick={() => setSource(item.value)}
             >
-              {item.label}
+              {t(item.label)}
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-subtle">{currentTab.hint}</p>
+        <p className="text-[11px] text-subtle">{t(currentTab.hint)}</p>
 
         {source === 'def' ? (
           <div className="flex flex-col gap-2">
@@ -157,15 +159,15 @@ export function AddStepsDialog({
               className="input h-8"
               value={keyword}
               onChange={event => setKeyword(event.target.value)}
-              placeholder="搜索接口名 / 路径 / 模块"
+              placeholder={t('components.common.searchInterfacePlaceholder')}
             />
             {defsQuery.isPending ? (
               <TableSkeleton rows={4} />
             ) : filteredDefs.length === 0 ? (
               <p className="rounded-[8px] border border-dashed border-border p-3 text-xs text-subtle">
                 {defs.length === 0
-                  ? '还没有接口定义：先到「定义」页新建，或用 Swagger 导入'
-                  : '没有匹配的定义'}
+                  ? t('components.common.noDefsHint')
+                  : t('components.common.noMatchingDefs')}
               </p>
             ) : (
               <div className="max-h-[42vh] overflow-auto rounded-[8px] border border-border">
@@ -189,7 +191,7 @@ export function AddStepsDialog({
                 ))}
               </div>
             )}
-            <span className="text-[11px] text-subtle">已选 {pickedDefs.length} 个定义</span>
+            <span className="text-[11px] text-subtle">{t('components.addSteps.pickedDefs', { count: pickedDefs.length })}</span>
           </div>
         ) : null}
 
@@ -203,7 +205,7 @@ export function AddStepsDialog({
                 setPickedApis([])
               }}
             >
-              <option value="">选择来源用例…</option>
+              <option value="">{t('components.addSteps.chooseSourceCase')}</option>
               {otherCases.map(item => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -211,12 +213,12 @@ export function AddStepsDialog({
               ))}
             </Select>
             {fromCase === '' ? (
-              <p className="text-[11px] text-subtle">先用例里挑一份，再勾要复制的接口</p>
+              <p className="text-[11px] text-subtle">{t('components.addSteps.chooseCaseHint')}</p>
             ) : sourcePreview.isPending ? (
               <TableSkeleton rows={3} />
             ) : sourceApis.length === 0 ? (
               <p className="rounded-[8px] border border-dashed border-border p-3 text-xs text-subtle">
-                该用例没有 apis 段，没有可复制的接口
+                {t('components.addSteps.noApis')}
               </p>
             ) : (
               <div className="max-h-[42vh] overflow-auto rounded-[8px] border border-border">
@@ -240,7 +242,7 @@ export function AddStepsDialog({
                 ))}
               </div>
             )}
-            <span className="text-[11px] text-subtle">已选 {pickedApis.length} 个接口</span>
+            <span className="text-[11px] text-subtle">{t('components.addSteps.pickedApis', { count: pickedApis.length })}</span>
           </div>
         ) : null}
 
@@ -250,7 +252,7 @@ export function AddStepsDialog({
               className="input h-8"
               value={manualName}
               onChange={event => setManualName(event.target.value)}
-              placeholder="接口名称，例如「查订单列表」"
+              placeholder={t('components.addSteps.namePlaceholder')}
             />
             <div className="flex gap-2">
               <Select
@@ -272,7 +274,7 @@ export function AddStepsDialog({
               />
             </div>
             <p className="text-[11px] text-subtle">
-              请求头、请求体、断言等细节添加后到「用例 → 编辑」里补，或改用「从接口定义」引入
+              {t('components.addSteps.manualHint')}
             </p>
           </div>
         ) : null}

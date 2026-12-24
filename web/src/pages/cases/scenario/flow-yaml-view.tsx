@@ -14,6 +14,7 @@ import { ConfigEditor } from '@/components/code-editor'
 import { EmptyState, TableSkeleton } from '@/components/ui'
 import { api, errorText, flowApi, type CaseDetailResponse } from '@/lib/api'
 import type { V1FlowIssue, V1FlowValidateResponse } from '@/lib/api/business'
+import { useI18n } from '@/lib/i18n'
 
 export function FlowYamlView({
   caseId,
@@ -24,6 +25,7 @@ export function FlowYamlView({
   onIssues: (issues: V1FlowIssue[]) => void
 }) {
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const detailQuery = useQuery({
     queryKey: ['case', caseId],
     queryFn: () => api.getCase(caseId),
@@ -50,15 +52,15 @@ export function FlowYamlView({
       setIssues(list)
       setValidated(true)
       onIssues(list)
-      if (result.ok) toast.success('YAML 校验通过')
-      else toast.error(`YAML 有 ${list.length} 个问题`, { description: list[0]?.message })
+      if (result.ok) toast.success(t('cases.yaml.validated'))
+      else toast.error(t('cases.yaml.issuesToast', { count: list.length }), { description: list[0]?.message })
     },
-    onError: error => toast.error('校验失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.yaml.validateFailed'), { description: errorText(error) }),
   })
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!detail) throw new Error('用例尚未加载完成')
+      if (!detail) throw new Error(t('cases.yaml.notLoaded'))
       const item = detail.case
       return api.commitCase(caseId, {
         content,
@@ -66,12 +68,12 @@ export function FlowYamlView({
         folder: item.folder,
         folder_id: item.folder_id ?? '',
         tags: item.tags ?? [],
-        message: '积木流程：YAML 源码修改',
+        message: t('cases.yaml.commitMessage'),
       })
     },
     onSuccess: () => {
-      toast.success('YAML 已保存为新版本', {
-        description: '切回画布会重新加载最新流程',
+      toast.success(t('cases.yaml.saved'), {
+        description: t('cases.yaml.savedDesc'),
       })
       setBaseline(content)
       void queryClient.invalidateQueries({ queryKey: ['case-flow', caseId] })
@@ -79,7 +81,7 @@ export function FlowYamlView({
       void queryClient.invalidateQueries({ queryKey: ['case-preview', caseId] })
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
     },
-    onError: error => toast.error('保存 YAML 失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.yaml.saveFailed'), { description: errorText(error) }),
   })
 
   if (detailQuery.isPending) return <TableSkeleton rows={6} />
@@ -87,11 +89,11 @@ export function FlowYamlView({
     return (
       <EmptyState
         icon="!"
-        title="用例正文加载失败"
+        title={t('cases.yaml.loadFailed')}
         hint={errorText(detailQuery.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void detailQuery.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -109,7 +111,7 @@ export function FlowYamlView({
           disabled={validate.isPending}
           onClick={() => validate.mutate()}
         >
-          {validate.isPending ? '校验中…' : '校验 YAML'}
+          {validate.isPending ? t('cases.yaml.validating') : t('cases.yaml.validate')}
         </button>
         <button
           type="button"
@@ -118,12 +120,12 @@ export function FlowYamlView({
           onClick={() => save.mutate()}
         >
           <IconDeviceFloppy size={14} stroke={1.8} />
-          {save.isPending ? '保存中…' : '保存 YAML'}
+          {save.isPending ? t('cases.yaml.saving') : t('cases.yaml.save')}
         </button>
         <button
           type="button"
           className="btn btn-sm btn-ghost"
-          title="放弃修改"
+          title={t('cases.yaml.discard')}
           disabled={!dirty}
           onClick={() => {
             setContent(baseline)
@@ -131,19 +133,19 @@ export function FlowYamlView({
             setValidated(false)
           }}
         >
-          重置
+          {t('cases.yaml.reset')}
         </button>
         <button
           type="button"
           className="btn btn-sm btn-ghost"
-          title="重新加载用例正文"
+          title={t('cases.yaml.reloadTitle')}
           onClick={() => void detailQuery.refetch()}
         >
           <IconRefresh size={14} stroke={1.8} />
         </button>
-        {dirty ? <span className="text-[11px] text-warning">有未保存的 YAML 修改</span> : null}
+        {dirty ? <span className="text-[11px] text-warning">{t('cases.yaml.unsaved')}</span> : null}
         <span className="ml-auto text-[11px] text-subtle">
-          YAML 与画布共用同一份流程 IR：apis 是请求节点，flow 段是控制块与显式边
+          {t('cases.yaml.irHint')}
         </span>
       </div>
 
@@ -159,12 +161,12 @@ export function FlowYamlView({
           <div className="mt-3 rounded-[10px] border border-border bg-background p-3">
             {issues.length === 0 ? (
               <p className="flex items-center gap-1.5 text-xs text-success">
-                <IconCircleCheck size={14} stroke={1.8} /> 校验通过，没有发现问题
+                <IconCircleCheck size={14} stroke={1.8} /> {t('cases.yaml.validNoIssues')}
               </p>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <p className="flex items-center gap-1.5 text-xs text-danger">
-                  <IconAlertTriangle size={14} stroke={1.8} /> 发现 {issues.length} 个问题
+                  <IconAlertTriangle size={14} stroke={1.8} /> {t('cases.yaml.issuesFound', { count: issues.length })}
                 </p>
                 {issues.map((issue, index) => (
                   <div key={index} className="flex items-start gap-1.5 text-[11px] text-muted-fg">

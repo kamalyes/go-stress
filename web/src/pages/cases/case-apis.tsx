@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconAlertTriangle, IconLayoutGrid, IconPlayerPlay, IconPlugConnected } from '@tabler/icons-react'
 import { api, errorText, flowApi } from '@/lib/api'
 import { EmptyState, TableSkeleton } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import { DefSyncDialog } from './api-defs'
 import { FlowChain } from './scenario/flow-chain'
 import { metaOf } from './scenario/node-catalog'
@@ -29,6 +30,7 @@ export function CaseApis({
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const query = useQuery({
     queryKey: ['case-preview', caseId],
     queryFn: () => api.previewCase(caseId),
@@ -45,11 +47,11 @@ export function CaseApis({
     return (
       <EmptyState
         icon="!"
-        title="流程与接口清单加载失败"
+        title={t('cases.apis.loadFailed')}
         hint={errorText(query.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void query.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -59,11 +61,11 @@ export function CaseApis({
     return (
       <EmptyState
         icon="!"
-        title="积木流程加载失败"
+        title={t('cases.apis.flowLoadFailed')}
         hint={errorText(flowQuery.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void flowQuery.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -86,26 +88,30 @@ export function CaseApis({
     <div className="flex flex-col gap-3">
       {dirty ? (
         <p className="rounded-[8px] border border-border bg-background px-3 py-2 text-xs text-warning">
-          当前有未提交的修改：流程积木来自已提交内容，提交后自动刷新
+          {t('cases.apis.uncommittedHint')}
         </p>
       ) : null}
 
       {!validation.ok ? (
         <p className="flex items-start gap-1.5 rounded-[8px] border border-border px-3 py-2 text-xs text-danger">
           <IconAlertTriangle size={14} stroke={1.8} className="mt-0.5 shrink-0" />
-          配置未通过校验，积木链可能不完整：{validation.error || '请到「编辑」页签检查 YAML'}
+          {t('cases.apis.invalidHint', { error: validation.error || t('cases.apis.invalidFallback') })}
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold">
           <IconPlugConnected size={15} stroke={1.7} className="text-subtle" />
-          流程积木（{nodes.length} 个节点 · {requestCount} 个请求 · {flow?.edges?.length ?? 0} 条依赖）
+          {t('cases.apis.title', {
+            nodes: nodes.length,
+            requests: requestCount,
+            edges: flow?.edges?.length ?? 0,
+          })}
         </h3>
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-subtle">按依赖顺序排列，点请求积木可调试或压测</span>
+          <span className="text-[11px] text-subtle">{t('cases.apis.orderHint')}</span>
           <button type="button" className="btn btn-xs btn-primary" onClick={onOpenScenario}>
-            <IconLayoutGrid size={13} stroke={1.8} /> 积木画布编排
+            <IconLayoutGrid size={13} stroke={1.8} /> {t('cases.apis.openCanvas')}
           </button>
         </div>
       </div>
@@ -113,11 +119,11 @@ export function CaseApis({
       {nodes.length === 0 ? (
         <EmptyState
           icon="∅"
-          title="还没有积木节点"
-          hint="进入积木画布添加请求节点与控制块，或先到「编辑」页签检查配置"
+          title={t('cases.apis.emptyTitle')}
+          hint={t('cases.apis.emptyHint')}
           action={
             <button type="button" className="btn btn-sm btn-primary" onClick={onOpenScenario}>
-              打开积木画布
+              {t('cases.apis.openCanvasButton')}
             </button>
           }
         />
@@ -127,7 +133,7 @@ export function CaseApis({
           actions={node => {
             const meta = metaOf(node.type)
             if (!meta.request) {
-              return <span className="badge badge-muted">{meta.group}</span>
+              return <span className="badge badge-muted">{t(`cases.palette.group.${meta.group}`)}</span>
             }
             const name = node.name ?? ''
             const apiInfo = requestApis.get(name)
@@ -136,10 +142,10 @@ export function CaseApis({
               <>
                 {apiInfo?.ref ? (
                   apiInfo.ref_deleted ? (
-                    <span className="badge badge-bad">定义已删除</span>
+                    <span className="badge badge-bad">{t('cases.apis.defDeleted')}</span>
                   ) : apiInfo.ref_stale ? (
                     <span className="badge badge-warn">
-                      <span className="dot" /> {apiInfo.ref_name} 有更新
+                      <span className="dot" /> {t('cases.apis.defUpdated', { name: apiInfo.ref_name })}
                     </span>
                   ) : (
                     <span className="badge badge-muted">{apiInfo.ref_name}</span>
@@ -149,22 +155,22 @@ export function CaseApis({
                   <button
                     type="button"
                     className="btn btn-xs"
-                    title="定义已更新：查看差异并同步"
+                    title={t('cases.apis.syncTitle')}
                     onClick={() => setSyncApi({ name, refName: apiInfo.ref_name ?? '' })}
                   >
-                    同步
+                    {t('cases.apis.sync')}
                   </button>
                 ) : null}
                 <button type="button" className="btn btn-xs" onClick={() => openDebug(name)}>
-                  调试
+                  {t('cases.apis.debug')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-xs btn-primary"
-                  title="只对这个接口发起压测"
+                  title={t('cases.apis.runTitle')}
                   onClick={() => onRunApi(name)}
                 >
-                  <IconPlayerPlay size={12} stroke={2} /> 压测
+                  <IconPlayerPlay size={12} stroke={2} /> {t('cases.apis.run')}
                 </button>
               </>
             )

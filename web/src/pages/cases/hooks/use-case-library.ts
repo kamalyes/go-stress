@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, errorText, type CaseCommitInput, type CaseValidation } from '@/lib/api'
+import { translate } from '@/lib/i18n'
 import {
   EMPTY_DRAFT,
   NEW_CASE_TEMPLATE,
@@ -85,74 +86,74 @@ export function useCaseLibrary() {
   const create = useMutation({
     mutationFn: () =>
       api.createCase({
-        name: '新建用例',
+        name: translate('cases.lib.newCaseName'),
         folder: '',
         folder_id: folderSelection || undefined,
         content: NEW_CASE_TEMPLATE,
         filename: 'case.yaml',
       }),
     onSuccess: ({ case: created }) => {
-      toast.success('用例已创建', { description: '编辑后提交，历史会从初始版本开始' })
+      toast.success(translate('cases.lib.created'), { description: translate('cases.lib.createdDesc') })
       setSelectedId(created.id)
       invalidate()
     },
-    onError: error => toast.error('创建失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.createFailed'), { description: errorText(error) }),
   })
 
   const commit = useMutation({
     mutationFn: (message: string) => {
-      if (!selectedId) throw new Error('未选择用例')
+      if (!selectedId) throw new Error(translate('cases.lib.noCase'))
       return api.commitCase(selectedId, buildCommit(message))
     },
     onSuccess: ({ case: saved }) => {
-      toast.success('提交成功', { description: `${saved.name} · ${saved.entry}` })
+      toast.success(translate('cases.lib.committed'), { description: `${saved.name} · ${saved.entry}` })
       // 用刚提交的内容回填缓存，避免立刻重拉把编辑器光标位置冲掉
       queryClient.setQueryData(['case', saved.id], { case: saved, content: draft.content })
       invalidate()
       void queryClient.invalidateQueries({ queryKey: ['case-revisions', saved.id] })
       void queryClient.invalidateQueries({ queryKey: ['case-preview', saved.id] })
     },
-    onError: error => toast.error('提交失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.commitFailed'), { description: errorText(error) }),
   })
 
   // 只保存用例信息（名称/目录/标签）：正文传空串让后端沿用当前内容，
   // 避免覆盖画布里尚未保存的流程改动
   const saveMeta = useMutation({
     mutationFn: async () => {
-      if (!selectedId) throw new Error('未选择用例')
+      if (!selectedId) throw new Error(translate('cases.lib.noCase'))
       const name = draft.name.trim()
-      if (!name) throw new Error('用例名称不能为空')
+      if (!name) throw new Error(translate('cases.lib.nameRequired'))
       return api.commitCase(selectedId, {
         name,
         folder: draft.folder.trim(),
         folder_id: draft.folderId,
         tags: parseTags(draft.tags),
         content: '',
-        message: '更新用例信息',
+        message: translate('cases.lib.metaCommitMessage'),
       })
     },
     onSuccess: ({ case: saved }) => {
-      toast.success('用例信息已保存', { description: saved.name })
+      toast.success(translate('cases.lib.metaSaved'), { description: saved.name })
       invalidate()
       void queryClient.invalidateQueries({ queryKey: ['case-revisions', saved.id] })
     },
-    onError: error => toast.error('保存用例信息失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.metaSaveFailed'), { description: errorText(error) }),
   })
 
   const validate = useMutation({
     mutationFn: async () => {
-      if (!selectedId) throw new Error('未选择用例')
+      if (!selectedId) throw new Error(translate('cases.lib.noCase'))
       // 未提交的修改先落盘：预检必须针对用户眼前这份内容
-      if (dirty) await api.commitCase(selectedId, buildCommit('保存并预检'))
+      if (dirty) await api.commitCase(selectedId, buildCommit(translate('cases.lib.commitAndValidate')))
       return api.validateCase(selectedId)
     },
     onSuccess: result => {
       setValidation(result)
       if (dirty) invalidate()
-      if (result.ok) toast.success('预检通过')
-      else toast.error('预检未通过', { description: result.error })
+      if (result.ok) toast.success(translate('cases.lib.validPassed'))
+      else toast.error(translate('cases.lib.validFailed'), { description: result.error })
     },
-    onError: error => toast.error('预检失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.validateFailed'), { description: errorText(error) }),
   })
 
   // 预检缺失变量时就地配置凭证：保存后立即重跑预检，缺变量提示随之消失
@@ -160,25 +161,25 @@ export function useCaseLibrary() {
     mutationFn: (values: Record<string, string>) =>
       Promise.all(
         Object.entries(values).map(([key, value]) =>
-          api.saveSecret(key, { value, description: '用例凭证' }),
+          api.saveSecret(key, { value, description: translate('cases.lib.secretDesc') }),
         ),
       ),
     onSuccess: () => {
-      toast.success('凭证已保存')
+      toast.success(translate('cases.lib.secretSaved'))
       void queryClient.invalidateQueries({ queryKey: ['secrets'] })
       validate.mutate()
     },
-    onError: error => toast.error('凭证保存失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.secretSaveFailed'), { description: errorText(error) }),
   })
 
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteCase(id),
     onSuccess: () => {
-      toast.success('用例已删除')
+      toast.success(translate('cases.lib.deleted'))
       setSelectedId(null)
       invalidate()
     },
-    onError: error => toast.error('删除失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.deleteFailed'), { description: errorText(error) }),
   })
 
   // 批量删除 / 批量移动：成功多少算多少，失败项把第一条原因带出来
@@ -188,15 +189,15 @@ export function useCaseLibrary() {
       const count = result.deleted?.length ?? 0
       const failed = Object.values(result.failed ?? {})
       if (failed.length > 0) {
-        toast.warning(`已删除 ${count} 个用例，${failed.length} 个失败`, { description: failed[0] })
+        toast.warning(translate('cases.lib.batchDeletedPartial', { count, failed: failed.length }), { description: failed[0] })
       } else {
-        toast.success(`已删除 ${count} 个用例`)
+        toast.success(translate('cases.lib.batchDeleted', { count }))
       }
       if (selectedId && result.deleted?.includes(selectedId)) setSelectedId(null)
       invalidate()
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error('批量删除失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.batchDeleteFailed'), { description: errorText(error) }),
   })
 
   const batchMove = useMutation({
@@ -206,33 +207,33 @@ export function useCaseLibrary() {
       const count = result.moved?.length ?? 0
       const failed = Object.values(result.failed ?? {})
       if (failed.length > 0) {
-        toast.warning(`已移动 ${count} 个用例，${failed.length} 个失败`, { description: failed[0] })
+        toast.warning(translate('cases.lib.batchMovedPartial', { count, failed: failed.length }), { description: failed[0] })
       } else {
-        toast.success(`已移动 ${count} 个用例`)
+        toast.success(translate('cases.lib.batchMoved', { count }))
       }
       invalidate()
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error('批量移动失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.batchMoveFailed'), { description: errorText(error) }),
   })
 
   const run = useMutation({
     mutationFn: async (options: CaseRunOptions) => {
-      if (!selectedId) throw new Error('未选择用例')
-      if (dirty) await api.commitCase(selectedId, buildCommit('保存并试跑'))
+      if (!selectedId) throw new Error(translate('cases.lib.noCase'))
+      if (dirty) await api.commitCase(selectedId, buildCommit(translate('cases.lib.commitAndRun')))
       return api.runCase(selectedId, options)
     },
     onSuccess: result => {
       if (dirty) invalidate()
       if (result.warning) {
-        toast.warning('任务已创建，但未启动', { description: result.warning })
+        toast.warning(translate('cases.lib.createdNotStarted'), { description: result.warning })
       } else {
-        toast.success(result.started ? '任务已启动' : '任务已创建', {
+        toast.success(result.started ? translate('cases.lib.taskStarted') : translate('cases.lib.taskCreated'), {
           description: `task ${result.task_id}`,
         })
       }
     },
-    onError: error => toast.error('试跑失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.runFailed'), { description: errorText(error) }),
   })
 
   const importZip = useMutation({
@@ -241,14 +242,17 @@ export function useCaseLibrary() {
     onSuccess: result => {
       const count = result.cases?.length ?? 0
       const skipped = result.skipped?.length ?? 0
-      toast.success(`导入 ${count} 个用例`, {
-        description: skipped > 0 ? `另有 ${skipped} 个文件未识别为压测配置` : `扫描 ${result.scanned} 个配置文件`,
+      toast.success(translate('cases.lib.zipImported', { count }), {
+        description:
+          skipped > 0
+            ? translate('cases.lib.zipSkipped', { skipped })
+            : translate('cases.lib.zipScanned', { scanned: result.scanned }),
       })
       invalidate()
       const first = result.cases?.[0]
       if (first) setSelectedId(first.id)
     },
-    onError: error => toast.error('导入失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.importFailed'), { description: errorText(error) }),
   })
 
   const importGit = useMutation({
@@ -261,22 +265,22 @@ export function useCaseLibrary() {
         tags: ['git'],
       }),
     onSuccess: result => {
-      toast.success(`导入 ${result.cases?.length ?? 0} 个用例`, { description: result.workspace })
+      toast.success(translate('cases.lib.zipImported', { count: result.cases?.length ?? 0 }), { description: result.workspace })
       invalidate()
       const first = result.cases?.[0]
       if (first) setSelectedId(first.id)
     },
-    onError: error => toast.error('导入失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.importFailed'), { description: errorText(error) }),
   })
 
   const fromRun = useMutation({
     mutationFn: (taskId: string) => api.createCaseFromRun(taskId),
     onSuccess: ({ case: created }) => {
-      toast.success('已从运行记录生成用例')
+      toast.success(translate('cases.lib.fromRunGenerated'))
       invalidate()
       setSelectedId(created.id)
     },
-    onError: error => toast.error('生成失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.fromRunFailed'), { description: errorText(error) }),
   })
 
   // Swagger / OpenAPI：文件、地址或原文都走同一个接口；
@@ -299,14 +303,20 @@ export function useCaseLibrary() {
       }),
     onSuccess: result => {
       if (result.case) {
-        toast.success(`已导入 ${result.api_count} 个接口`, {
+        toast.success(translate('cases.lib.swaggerImported', { count: result.api_count }), {
           description: result.schedule
-            ? `用例「${result.case.name}」，已开启每 ${result.schedule.interval_minutes} 分钟同步`
-            : `用例「${result.case.name}」`,
+            ? translate('cases.lib.swaggerCaseScheduleDesc', {
+                name: result.case.name,
+                minutes: result.schedule.interval_minutes,
+              })
+            : translate('cases.lib.swaggerCaseDesc', { name: result.case.name }),
         })
       } else {
-        toast.success(`已导入 ${result.api_count} 个接口定义`, {
-          description: `新增 ${result.created ?? 0} 个，更新 ${result.updated ?? 0} 个（覆盖模式）`,
+        toast.success(translate('cases.lib.swaggerDefsImported', { count: result.api_count }), {
+          description: translate('cases.lib.swaggerDefsDesc', {
+            created: result.created ?? 0,
+            updated: result.updated ?? 0,
+          }),
         })
       }
       invalidate()
@@ -318,7 +328,7 @@ export function useCaseLibrary() {
         if (result.folder_id) setFolderSelection(result.folder_id)
       }
     },
-    onError: error => toast.error('导入失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.importFailed'), { description: errorText(error) }),
   })
 
   const importPostman = useMutation({
@@ -340,12 +350,15 @@ export function useCaseLibrary() {
       }),
     onSuccess: result => {
       if (result.case) {
-        toast.success(`已导入 ${result.api_count} 个请求`, {
-          description: `用例「${result.case.name}」`,
+        toast.success(translate('cases.lib.postmanImported', { count: result.api_count }), {
+          description: translate('cases.lib.swaggerCaseDesc', { name: result.case.name }),
         })
       } else {
-        toast.success(`已导入 ${result.api_count} 个接口定义`, {
-          description: `新增 ${result.created ?? 0} 个，更新 ${result.updated ?? 0} 个`,
+        toast.success(translate('cases.lib.postmanDefsImported', { count: result.api_count }), {
+          description: translate('cases.lib.postmanDefsDesc', {
+            created: result.created ?? 0,
+            updated: result.updated ?? 0,
+          }),
         })
       }
       invalidate()
@@ -356,7 +369,7 @@ export function useCaseLibrary() {
         if (result.folder_id) setFolderSelection(result.folder_id)
       }
     },
-    onError: error => toast.error('导入 Postman Collection 失败', { description: errorText(error) }),
+    onError: error => toast.error(translate('cases.lib.postmanFailed'), { description: errorText(error) }),
   })
 
   // 目录：新建 / 改名 / 删除都走目录接口，用例只保存 folder_id
@@ -364,29 +377,29 @@ export function useCaseLibrary() {
     mutationFn: (input: { parentId: string; name: string }) =>
       api.createFolder({ name: input.name, parent_id: input.parentId }),
     onSuccess: ({ folder }) => {
-      toast.success(`目录已创建：${folder.path}`)
+      toast.success(translate('cases.lib.folderCreated', { path: folder.path }))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error(`新建目录失败：${errorText(error)}`),
+    onError: error => toast.error(translate('cases.lib.folderCreateFailed', { message: errorText(error) })),
   })
 
   const renameFolder = useMutation({
     mutationFn: (input: { id: string; name: string }) => api.updateFolder(input.id, { name: input.name }),
     onSuccess: ({ folder }) => {
-      toast.success(`目录已改名：${folder.path}`)
+      toast.success(translate('cases.lib.folderRenamed', { path: folder.path }))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error(`改名失败：${errorText(error)}`),
+    onError: error => toast.error(translate('cases.lib.folderRenameFailed', { message: errorText(error) })),
   })
 
   const removeFolder = useMutation({
     mutationFn: (id: string) => api.deleteFolder(id),
     onSuccess: () => {
-      toast.success('目录已删除')
+      toast.success(translate('cases.lib.folderDeleted'))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
     },
-    onError: error => toast.error(`删除目录失败：${errorText(error)}`),
+    onError: error => toast.error(translate('cases.lib.folderDeleteFailed', { message: errorText(error) })),
   })
 
   return {

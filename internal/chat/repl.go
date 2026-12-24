@@ -142,6 +142,8 @@ type repl struct {
 	activeAgent string
 	// inputHistory 交互终端里输入过的行，供 ↑↓ 召回
 	inputHistory []string
+	// historyLoaded 已从历史文件读入；只有交互行编辑器才读写文件，测试与管道输入不落盘
+	historyLoaded bool
 	// sessionID 当前落盘的会话；为空时下一轮问答自动新建
 	sessionID string
 	// sessionChoices /sessions 列出的会话，编号给 /open 用

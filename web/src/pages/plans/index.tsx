@@ -26,6 +26,7 @@ import { RowMenu } from '@/components/row-menu'
 import { EmptyState, Kpi, Panel, PanelHead, SearchInput, Segmented, StatusBadge, TableSkeleton } from '@/components/ui'
 import { api, errorText, type Folder, type Plan, type PlanInput, type RunRecord } from '@/lib/api'
 import { formatDateTime, formatTimeAgo, shortId, truncate } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { TaskListPage } from '@/pages/task'
@@ -35,11 +36,11 @@ import { PlanTree, type FolderSelection } from './plan-tree'
 
 type Filter = 'all' | 'running' | 'scheduled' | 'disabled'
 
-const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'running', label: '运行中' },
-  { value: 'scheduled', label: '定时' },
-  { value: 'disabled', label: '已停用' },
+const FILTERS: Array<{ value: Filter; labelKey: string }> = [
+  { value: 'all', labelKey: 'run.all' },
+  { value: 'running', labelKey: 'plans.status.running' },
+  { value: 'scheduled', labelKey: 'plans.filter.scheduled' },
+  { value: 'disabled', labelKey: 'plans.filter.disabled' },
 ]
 
 /** 后端零值时间表示「没有下次运行」，不要渲染成 0001 年 */
@@ -49,6 +50,7 @@ function nextRunValue(plan: Plan): string {
 }
 
 export function PlansPage() {
+  const { t } = useI18n()
   const { enabled, interval } = useRefresh()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
@@ -168,9 +170,14 @@ export function PlansPage() {
       return { plan: saved.plan, runAfter: input.runAfter, editing: Boolean(editing) }
     },
     onSuccess: ({ plan, runAfter, editing: isEdit }) => {
-      toast.success(isEdit ? `计划已保存：${plan.name}` : `计划已创建：${plan.name}`, {
-        description: runAfter ? '已开始执行第一个阶段' : '可在列表中随时手动触发',
-      })
+      toast.success(
+        isEdit
+          ? t('plans.toast.saved', { name: plan.name })
+          : t('plans.toast.created', { name: plan.name }),
+        {
+          description: runAfter ? t('plans.toast.runAfterOn') : t('plans.toast.runAfterOff'),
+        },
+      )
       setDialogOpen(false)
       setEditing(null)
       invalidate()
@@ -180,28 +187,28 @@ export function PlansPage() {
   const run = useMutation({
     mutationFn: (planId: string) => api.runPlan(planId),
     onSuccess: () => {
-      toast.success('计划已开始执行', { description: '阶段与用例进度会实时显示在列表里' })
+      toast.success(t('plans.toast.runStarted'), { description: t('plans.toast.runStartedDesc') })
       invalidate()
     },
-    onError: error => toast.error(`触发失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.runFailed', { error: errorText(error) })),
   })
 
   const stop = useMutation({
     mutationFn: (planId: string) => api.stopPlan(planId),
     onSuccess: () => {
-      toast.warning('计划已停止', { description: '正在执行的任务会一并停止' })
+      toast.warning(t('plans.toast.stopped'), { description: t('plans.toast.stoppedDesc') })
       invalidate()
     },
-    onError: error => toast.error(`停止失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.stopFailed', { error: errorText(error) })),
   })
 
   const remove = useMutation({
     mutationFn: (planId: string) => api.deletePlan(planId),
     onSuccess: () => {
-      toast.success('计划已删除')
+      toast.success(t('plans.toast.deleted'))
       invalidate()
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.deleteFailed', { error: errorText(error) })),
   })
 
   // 单个启用/停用也走整体更新：后端不接受只改字段
@@ -209,10 +216,14 @@ export function PlansPage() {
     mutationFn: ({ plan, input }: { plan: Plan; input: PlanInput }) =>
       api.updatePlan(plan.id, input),
     onSuccess: ({ plan }) => {
-      toast.success(plan.enabled ? `已启用：${plan.name}` : `已停用：${plan.name}`)
+      toast.success(
+        plan.enabled
+          ? t('plans.toast.enabled', { name: plan.name })
+          : t('plans.toast.disabled', { name: plan.name }),
+      )
       invalidate()
     },
-    onError: error => toast.error(`更新失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.updateFailed', { error: errorText(error) })),
   })
 
   // 复制：保留阶段与用例，名称加副本、默认不参与定时，避免复制完立刻双跑
@@ -220,14 +231,21 @@ export function PlansPage() {
     mutationFn: (plan: Plan) => {
       const draft = draftFromPlan(plan)
       return api.createPlan(
-        toPlanInput({ ...draft, name: `${plan.name} 副本`, enabled: false, mode: 'manual' }),
+        toPlanInput({
+          ...draft,
+          name: t('plans.duplicate.name', { name: plan.name }),
+          enabled: false,
+          mode: 'manual',
+        }),
       )
     },
     onSuccess: ({ plan }) => {
-      toast.success(`已复制为「${plan.name}」`, { description: '复制出来的计划默认只手动触发' })
+      toast.success(t('plans.toast.duplicated', { name: plan.name }), {
+        description: t('plans.toast.duplicatedDesc'),
+      })
       invalidate()
     },
-    onError: error => toast.error(`复制失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.duplicateFailed', { error: errorText(error) })),
   })
 
   // 目录：新建 / 改名 / 删除都走目录接口，计划只保存 folder_id
@@ -235,41 +253,41 @@ export function PlansPage() {
     mutationFn: (input: { parentId: string; name: string }) =>
       api.createFolder({ name: input.name, parent_id: input.parentId }),
     onSuccess: ({ folder }) => {
-      toast.success(`目录已创建：${folder.path}`)
+      toast.success(t('plans.toast.folderCreated', { path: folder.path }))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error(`新建目录失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.folderCreateFailed', { error: errorText(error) })),
   })
 
   const renameFolder = useMutation({
     mutationFn: (input: { id: string; name: string }) =>
       api.updateFolder(input.id, { name: input.name }),
     onSuccess: ({ folder }) => {
-      toast.success(`目录已改名：${folder.path}`)
+      toast.success(t('plans.toast.folderRenamed', { path: folder.path }))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error(`改名失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.folderRenameFailed', { error: errorText(error) })),
   })
 
   const removeFolder = useMutation({
     mutationFn: (id: string) => api.deleteFolder(id),
     onSuccess: () => {
-      toast.success('目录已删除')
+      toast.success(t('plans.toast.folderDeleted'))
       void queryClient.invalidateQueries({ queryKey: ['folders'] })
     },
-    onError: error => toast.error(`删除目录失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.folderDeleteFailed', { error: errorText(error) })),
   })
 
   const handleDeleteFolder = async (folder: Folder) => {
     const ok = await confirm({
-      title: '删除目录',
+      title: t('plans.confirm.deleteFolderTitle'),
       message: (
         <>
-          目录 <strong>{folder.path}</strong> 会被删除。只有空目录能删，
-          底下还有子目录或计划时会提示先搬走
+          {t('plans.confirm.deleteFolderBefore')} <strong>{folder.path}</strong>{' '}
+          {t('plans.confirm.deleteFolderAfter')}
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('plans.action.delete'),
       danger: true,
     })
     if (ok) removeFolder.mutate(folder.id)
@@ -289,24 +307,29 @@ export function PlansPage() {
       return input
     },
     onSuccess: ({ ids, action }) => {
-      const verb =
-        action === 'delete' ? '删除' : action === 'enable' ? '启用' : '停用'
-      toast.success(`已${verb} ${ids.length} 个计划`)
+      const key =
+        action === 'delete'
+          ? 'plans.toast.batchDelete'
+          : action === 'enable'
+            ? 'plans.toast.batchEnable'
+            : 'plans.toast.batchDisable'
+      toast.success(t(key, { count: ids.length }))
       setSelected([])
       invalidate()
     },
-    onError: error => toast.error(`批量操作失败：${errorText(error)}`),
+    onError: error => toast.error(t('plans.toast.batchFailed', { error: errorText(error) })),
   })
 
   const handleBatchDelete = async () => {
     const ok = await confirm({
-      title: '批量删除计划',
+      title: t('plans.confirm.batchDeleteTitle'),
       message: (
         <>
-          将删除 <strong>{selected.length}</strong> 个计划，已经跑出来的任务与报告不受影响
+          {t('plans.confirm.batchBefore')} <strong>{selected.length}</strong>{' '}
+          {t('plans.confirm.batchAfter')}
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('plans.action.delete'),
       danger: true,
     })
     if (ok) batch.mutate({ ids: selected, action: 'delete' })
@@ -336,13 +359,14 @@ export function PlansPage() {
 
   const handleDelete = async (plan: Plan) => {
     const ok = await confirm({
-      title: '删除计划',
+      title: t('plans.action.deletePlan'),
       message: (
         <>
-          计划 <strong>{plan.name}</strong> 的定义会被删除，已经跑出来的任务与报告不受影响
+          {t('plans.confirm.deleteBefore')} <strong>{plan.name}</strong>{' '}
+          {t('plans.confirm.deleteAfter')}
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('plans.action.delete'),
       danger: true,
     })
     if (ok) remove.mutate(plan.id)
@@ -353,13 +377,13 @@ export function PlansPage() {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Segmented
           options={[
-            { value: 'plans', label: '压测计划' },
-            { value: 'tasks', label: '压测任务' },
+            { value: 'plans', label: t('plans.list.title') },
+            { value: 'tasks', label: t('plans.tab.tasks') },
           ]}
           value={tab}
           onChange={value => setTab(String(value))}
         />
-        <span className="text-xs text-subtle">压测计划包含压测任务：计划按阶段编排，每次执行生成一条压测任务</span>
+        <span className="text-xs text-subtle">{t('plans.tabsHint')}</span>
       </div>
 
       {tab === 'tasks' ? (
@@ -367,24 +391,29 @@ export function PlansPage() {
       ) : (
         <>
       <div className="kpi-grid">
-        <Kpi label="计划总数" value={plans.length} foot="阶段化编排的用例集合" />
-        <Kpi label="运行中" value={runningCount} tone="info" foot="同一计划同时只跑一份" />
-        <Kpi label="定时启用" value={scheduledCount} foot="按间隔或 cron 到点自动触发" />
+        <Kpi label={t('plans.kpi.total')} value={plans.length} foot={t('plans.kpi.totalFoot')} />
         <Kpi
-          label="有错误"
+          label={t('plans.status.running')}
+          value={runningCount}
+          tone="info"
+          foot={t('plans.kpi.runningFoot')}
+        />
+        <Kpi label={t('plans.kpi.scheduled')} value={scheduledCount} foot={t('plans.kpi.scheduledFoot')} />
+        <Kpi
+          label={t('plans.kpi.errors')}
           value={errorCount}
           tone={errorCount > 0 ? 'bad' : 'good'}
-          foot={errorCount > 0 ? '查看最近一次失败原因' : '最近执行无失败'}
+          foot={errorCount > 0 ? t('plans.kpi.errorsFoot') : t('plans.kpi.noErrorsFoot')}
         />
       </div>
 
       <Panel className="flex h-[calc(100dvh-20rem)] min-h-[520px] flex-col">
         <PanelHead
-          title="压测计划"
+          title={t('plans.list.title')}
           subtitle={
             plans.length > 0
-              ? `共 ${plans.length} 个 · 当前显示 ${filtered.length} 个`
-              : '把用例按阶段串起来，手动或按间隔触发'
+              ? t('plans.list.subtitleCount', { total: plans.length, visible: filtered.length })
+              : t('plans.list.subtitleEmpty')
           }
           actions={
             <>
@@ -394,10 +423,10 @@ export function PlansPage() {
                   setKeyword(value)
                   setPage(1)
                 }}
-                placeholder="搜索计划名称 / 阶段"
+                placeholder={t('plans.list.searchPlaceholder')}
               />
               <Segmented
-                options={FILTERS}
+                options={FILTERS.map(item => ({ value: item.value, label: t(item.labelKey) }))}
                 value={filter}
                 onChange={value => {
                   setFilter(value)
@@ -407,14 +436,14 @@ export function PlansPage() {
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                title="刷新"
+                title={t('shell.refresh')}
                 onClick={() => void plansQuery.refetch()}
               >
                 <IconRefresh size={15} stroke={1.8} />
               </button>
               <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
                 <IconPlus size={14} stroke={1.9} />
-                新建计划
+                {t('plans.new')}
               </button>
             </>
           }
@@ -434,11 +463,7 @@ export function PlansPage() {
             loading={foldersQuery.isPending}
             error={foldersQuery.isError ? errorText(foldersQuery.error) : ''}
             onRetry={() => void foldersQuery.refetch()}
-            unavailable={
-              folderDatabase
-                ? undefined
-                : '目录服务暂时不可用：请检查 Master 是否正常运行或存储目录是否可写'
-            }
+            unavailable={folderDatabase ? undefined : t('plans.folders.unavailable')}
             onCreatePlan={openCreate}
             onCreateFolder={(parentId, name) => createFolder.mutateAsync({ parentId, name })}
             onRenameFolder={(id, name) => renameFolder.mutateAsync({ id, name })}
@@ -448,14 +473,14 @@ export function PlansPage() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {selected.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-5 py-2 text-xs">
-            <span className="font-medium">已选 {selected.length} 个</span>
+            <span className="font-medium">{t('plans.selectedCount', { count: selected.length })}</span>
             <button
               type="button"
               className="btn btn-xs"
               disabled={batch.isPending}
               onClick={() => batch.mutate({ ids: selected, action: 'enable' })}
             >
-              批量启用
+              {t('plans.batch.enable')}
             </button>
             <button
               type="button"
@@ -463,7 +488,7 @@ export function PlansPage() {
               disabled={batch.isPending}
               onClick={() => batch.mutate({ ids: selected, action: 'disable' })}
             >
-              批量停用
+              {t('plans.batch.disable')}
             </button>
             <button
               type="button"
@@ -471,14 +496,14 @@ export function PlansPage() {
               disabled={batch.isPending}
               onClick={() => void handleBatchDelete()}
             >
-              批量删除
+              {t('plans.batch.delete')}
             </button>
             <button
               type="button"
               className="btn btn-xs btn-ghost ml-auto"
               onClick={() => setSelected([])}
             >
-              取消选择
+              {t('plans.batch.cancel')}
             </button>
           </div>
         ) : null}
@@ -488,11 +513,11 @@ export function PlansPage() {
         ) : plansQuery.isError ? (
           <EmptyState
             icon="!"
-            title="加载计划失败"
+            title={t('plans.loadFailed')}
             hint={errorText(plansQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void plansQuery.refetch()}>
-                重新加载
+                {t('run.reload')}
               </button>
             }
           />
@@ -501,27 +526,27 @@ export function PlansPage() {
             icon="⌁"
             title={
               plans.length === 0
-                ? '还没有计划'
+                ? t('plans.empty.title')
                 : keyword
-                  ? `没有匹配「${keyword}」的计划`
-                  : '该筛选下暂无计划'
+                  ? t('plans.empty.noMatch', { keyword })
+                  : t('plans.empty.filtered')
             }
             hint={
               plans.length === 0
                 ? cases.length === 0
-                  ? '先在用例库准备至少一份配置，再回来把它们编排成阶段'
-                  : '把用例按「基线 → 峰值 → 收尾」编成阶段，一键触发整条流水线'
-                : '调整筛选条件或清空搜索词后重试'
+                  ? t('plans.empty.hintNoCases')
+                  : t('plans.empty.hintNoPlans')
+                : t('plans.empty.hintFiltered')
             }
             action={
               plans.length === 0 ? (
                 cases.length === 0 ? (
                   <button type="button" className="btn btn-sm" onClick={() => navigate('/cases')}>
-                    去用例库
+                    {t('plans.empty.goCases')}
                   </button>
                 ) : (
                   <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
-                    新建计划
+                    {t('plans.new')}
                   </button>
                 )
               ) : undefined
@@ -535,7 +560,7 @@ export function PlansPage() {
                   <th className="w-9">
                     <input
                       type="checkbox"
-                      aria-label="全选当前页"
+                      aria-label={t('plans.list.selectAll')}
                       checked={paged.length > 0 && paged.every(plan => selected.includes(plan.id))}
                       onChange={event => {
                         const ids = paged.map(plan => plan.id)
@@ -547,13 +572,13 @@ export function PlansPage() {
                       }}
                     />
                   </th>
-                  <th>计划</th>
-                  <th>阶段</th>
-                  <th>触发</th>
-                  <th>状态</th>
-                  <th>最近运行</th>
-                  <th>更新时间</th>
-                  <th className="cell-actions">操作</th>
+                  <th>{t('plans.col.plan')}</th>
+                  <th>{t('plans.col.stages')}</th>
+                  <th>{t('plans.col.trigger')}</th>
+                  <th>{t('run.col.state')}</th>
+                  <th>{t('plans.col.lastRun')}</th>
+                  <th>{t('plans.col.updatedAt')}</th>
+                  <th className="cell-actions">{t('plans.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -569,7 +594,7 @@ export function PlansPage() {
                       <td onClick={event => event.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={`选择 ${plan.name}`}
+                          aria-label={t('plans.list.selectPlan', { name: plan.name })}
                           checked={selected.includes(plan.id)}
                           onChange={() =>
                             setSelected(previous =>
@@ -592,14 +617,16 @@ export function PlansPage() {
                                 className={badgeClass(plan.enabled ? 'info' : 'muted')}
                                 title={
                                   plan.enabled
-                                    ? `下次执行：${
-                                        nextRunValue(plan) ? formatDateTime(nextRunValue(plan)) : '待计算'
-                                      }`
-                                    : '定时调度已停用'
+                                    ? t('plans.nextRunAt', {
+                                        time: nextRunValue(plan)
+                                          ? formatDateTime(nextRunValue(plan))
+                                          : t('plans.nextRunPending'),
+                                      })
+                                    : t('plans.scheduleDisabled')
                                 }
                               >
                                 <span className="dot" />
-                                {plan.trigger.mode === 'cron' ? 'cron' : '间隔'}
+                                {plan.trigger.mode === 'cron' ? 'cron' : t('plans.trigger.intervalBadge')}
                               </span>
                             ) : null}
                           </span>
@@ -616,7 +643,7 @@ export function PlansPage() {
                               </span>
                             ) : null}
                             <span className="truncate">
-                              {truncate(plan.description, 40) || `计划 ${shortId(plan.id)}`}
+                              {truncate(plan.description, 40) || t('plans.list.planFallback', { id: shortId(plan.id) })}
                             </span>
                           </span>
                         </div>
@@ -627,26 +654,26 @@ export function PlansPage() {
                           <span>
                             {triggerLabel(plan)}
                             {plan.trigger?.mode !== 'manual' && !plan.enabled ? (
-                              <span className="ml-1 text-xs text-subtle">（已停用）</span>
+                              <span className="ml-1 text-xs text-subtle">{t('plans.disabledSuffix')}</span>
                             ) : null}
                           </span>
                           {nextRunValue(plan) ? (
                             <span className="text-xs text-subtle">
-                              下次 {formatDateTime(nextRunValue(plan))}
+                              {t('plans.nextRun', { time: formatDateTime(nextRunValue(plan)) })}
                             </span>
                           ) : plan.trigger?.mode !== 'manual' && plan.enabled ? (
-                            <span className="text-xs text-subtle">下次时间待计算</span>
+                            <span className="text-xs text-subtle">{t('plans.nextRunPendingText')}</span>
                           ) : null}
                         </div>
                       </td>
                       <td>
                         <div className="flex flex-col gap-1">
                           {plan.running ? (
-                            <StatusBadge tone="info">运行中</StatusBadge>
+                            <StatusBadge tone="info">{t('plans.status.running')}</StatusBadge>
                           ) : plan.last_error ? (
-                            <StatusBadge tone="bad">上次失败</StatusBadge>
+                            <StatusBadge tone="bad">{t('plans.status.lastFailed')}</StatusBadge>
                           ) : (
-                            <StatusBadge tone="good">空闲</StatusBadge>
+                            <StatusBadge tone="good">{t('plans.status.idle')}</StatusBadge>
                           )}
                           {plan.running && (plan.current_stage || plan.current_case) ? (
                             <span className="text-xs text-subtle">
@@ -691,7 +718,7 @@ export function PlansPage() {
                             </span>
                           </button>
                         ) : (
-                          <span className="text-subtle">从未运行</span>
+                          <span className="text-subtle">{t('plans.neverRun')}</span>
                         )}
                       </td>
                       <td className="cell-muted">{formatTimeAgo(plan.updated_at)}</td>
@@ -704,7 +731,7 @@ export function PlansPage() {
                               disabled={busyPlanId === plan.id}
                               onClick={() => stop.mutate(plan.id)}
                             >
-                              <IconPlayerStop size={12} stroke={1.9} /> 停止
+                              <IconPlayerStop size={12} stroke={1.9} /> {t('plans.action.stop')}
                             </button>
                           ) : (
                             <button
@@ -713,23 +740,25 @@ export function PlansPage() {
                               disabled={busyPlanId === plan.id}
                               onClick={() => run.mutate(plan.id)}
                             >
-                              <IconPlayerPlay size={12} stroke={1.9} /> 运行
+                              <IconPlayerPlay size={12} stroke={1.9} /> {t('plans.action.run')}
                             </button>
                           )}
                           <RowMenu
                             items={[
                               {
-                                label: '编辑',
+                                label: t('plans.action.edit'),
                                 icon: <IconPencil size={13} stroke={1.9} />,
                                 onSelect: () => openEdit(plan),
                               },
                               {
-                                label: '复制',
+                                label: t('plans.action.duplicate'),
                                 icon: <IconCopy size={13} stroke={1.9} />,
                                 onSelect: () => duplicate.mutate(plan),
                               },
                               {
-                                label: plan.enabled ? '停用调度' : '启用调度',
+                                label: plan.enabled
+                                  ? t('plans.action.disableSchedule')
+                                  : t('plans.action.enableSchedule'),
                                 icon: <IconPower size={13} stroke={1.9} />,
                                 onSelect: () =>
                                   updateOne.mutate({
@@ -741,7 +770,7 @@ export function PlansPage() {
                                   }),
                               },
                               {
-                                label: '删除',
+                                label: t('plans.action.delete'),
                                 icon: <IconTrash size={13} stroke={1.9} />,
                                 danger: true,
                                 disabled: plan.running || busyPlanId === plan.id,
@@ -762,11 +791,15 @@ export function PlansPage() {
         {filtered.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-2.5 text-xs text-muted-fg">
             <span>
-              第 {currentPage} / {pageCount} 页 · 共 {filtered.length} 个
+              {t('plans.pagination.pageInfo', {
+                page: currentPage,
+                pages: pageCount,
+                total: filtered.length,
+              })}
             </span>
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1">
-                每页
+                {t('plans.pagination.perPage')}
                 <Select
                   className="select h-7 w-[92px] px-1 text-xs"
                   value={pageSize}
@@ -779,7 +812,7 @@ export function PlansPage() {
                   <option value={20}>20</option>
                   <option value={50}>50</option>
                 </Select>
-                条
+                {t('plans.pagination.unit')}
               </label>
               <button
                 type="button"
@@ -787,7 +820,7 @@ export function PlansPage() {
                 disabled={currentPage <= 1}
                 onClick={() => setPage(currentPage - 1)}
               >
-                上一页
+                {t('plans.pagination.prev')}
               </button>
               <button
                 type="button"
@@ -795,15 +828,14 @@ export function PlansPage() {
                 disabled={currentPage >= pageCount}
                 onClick={() => setPage(currentPage + 1)}
               >
-                下一页
+                {t('plans.pagination.next')}
               </button>
             </div>
           </div>
         ) : null}
 
         <div className="border-t border-border px-5 py-3 text-xs text-muted-fg">
-          计划只保存用例 ID：用例更新后，下次运行自动用上新版本；阶段覆盖项留空时沿用用例自身配置。
-          目录、计划与阶段存放在 PostgreSQL 的 ops 层，运行结果汇总在 dw 层
+          {t('plans.list.footNote')}
         </div>
           </div>
         </div>

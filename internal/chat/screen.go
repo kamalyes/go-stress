@@ -49,7 +49,23 @@ const (
 	keyPageUp
 	keyPageDown
 	keyMouse
+	// 以下是行编辑器用到的按键：多行输入、粘贴与 Emacs 风格编辑
+	keyNewline   // Ctrl+J / Alt+Enter / Shift+Enter(kitty)：在光标处换行而不发送
+	keyPaste     // 括号粘贴的完整文本，Text 字段携带内容
+	keyDelete    // Delete / Ctrl+D（非空时）：删除光标后一个字符
+	keyWordLeft  // Alt+← / Ctrl+← / Alt+B
+	keyWordRight // Alt+→ / Ctrl+→ / Alt+F
+	keyWordBack  // Ctrl+W / Alt+Backspace：删除光标前一个词
+	keyLineStart // Ctrl+A
+	keyLineEnd   // Ctrl+E
+	keyKillLeft  // Ctrl+U：删到行首
+	keyKillRight // Ctrl+K：删到行尾
+	keyCtrlD
+	keyCtrlL
 )
+
+// maxPasteBytes 单次粘贴上限，防止误粘超大文件把内存吃满
+const maxPasteBytes = 4 << 20
 
 // mouseEvent 一次鼠标动作（SGR 扩展，1 基坐标）
 type mouseEvent struct {
@@ -64,6 +80,8 @@ type keyEvent struct {
 	Kind  keyKind
 	Rune  rune
 	Mouse mouseEvent
+	// Text 仅 keyPaste 使用：粘贴的完整文本
+	Text string
 }
 
 // keyReader 终端输入的唯一消费者
@@ -125,19 +143,45 @@ func (k *keyReader) readKey() (keyEvent, bool) {
 	switch first {
 	case 0x03:
 		return keyEvent{Kind: keyCtrlC}, true
-	case '\r', '\n':
+	case '\r':
 		return keyEvent{Kind: keyEnter}, true
+	case '\n':
+		// raw 模式下回车发 \r，单独的 \n 来自 Ctrl+J：约定为换行
+		return keyEvent{Kind: keyNewline}, true
 	case 0x7f, 0x08:
 		return keyEvent{Kind: keyBackspace}, true
 	case '\t':
 		return keyEvent{Kind: keyTab}, true
+	case 0x01:
+		return keyEvent{Kind: keyLineStart}, true
+	case 0x05:
+		return keyEvent{Kind: keyLineEnd}, true
+	case 0x15:
+		return keyEvent{Kind: keyKillLeft}, true
+	case 0x0b:
+		return keyEvent{Kind: keyKillRight}, true
+	case 0x17:
+		return keyEvent{Kind: keyWordBack}, true
+	case 0x04:
+		return keyEvent{Kind: keyCtrlD}, true
+	case 0x0c:
+		return keyEvent{Kind: keyCtrlL}, true
 	case 0x1b:
 		next, hasNext := k.next(escDelay)
 		if !hasNext {
 			return keyEvent{Kind: keyEsc}, true
 		}
-		if next == '[' || next == 'O' {
+		switch next {
+		case '[', 'O':
 			return k.readSequence(), true
+		case '\r', '\n':
+			return keyEvent{Kind: keyNewline}, true
+		case 'b', 'B':
+			return keyEvent{Kind: keyWordLeft}, true
+		case 'f', 'F':
+			return keyEvent{Kind: keyWordRight}, true
+		case 0x7f, 0x08:
+			return keyEvent{Kind: keyWordBack}, true
 		}
 		// Alt+其它键：按 Esc 处理，终端界面里不需要单独区分
 		return keyEvent{Kind: keyEsc}, true
@@ -182,6 +226,9 @@ func (k *keyReader) readSequence() keyEvent {
 			return keyEvent{Kind: keyEsc}
 		}
 		if next >= 0x40 && next <= 0x7e {
+			if next == '~' && params.String() == "200" {
+				return k.readPaste()
+			}
 			return decodeCSI(params.String(), next)
 		}
 		// 参数串不会很长，兜底防止异常终端把界面卡死
@@ -193,6 +240,15 @@ func (k *keyReader) readSequence() keyEvent {
 
 // decodeCSI 把参数串 + 终止符翻译成按键
 func decodeCSI(params string, final byte) keyEvent {
+	// 带修饰键的方向键：1;3 是 Alt，1;5 是 Ctrl，1;9 是 iTerm 的 Option
+	if params == "1;3" || params == "1;5" || params == "1;9" {
+		switch final {
+		case 'D':
+			return keyEvent{Kind: keyWordLeft}
+		case 'C':
+			return keyEvent{Kind: keyWordRight}
+		}
+	}
 	switch final {
 	case 'A':
 		return keyEvent{Kind: keyUp}
@@ -206,12 +262,27 @@ func decodeCSI(params string, final byte) keyEvent {
 		return keyEvent{Kind: keyHome}
 	case 'F':
 		return keyEvent{Kind: keyEnd}
+	case 'u':
+		// kitty 键盘协议：13;2u 是 Shift+Enter
+		if params == "13;2" {
+			return keyEvent{Kind: keyNewline}
+		}
+		return keyEvent{Kind: keyUnknown}
 	case '~':
 		switch params {
+		case "1", "7":
+			return keyEvent{Kind: keyHome}
+		case "4", "8":
+			return keyEvent{Kind: keyEnd}
+		case "3":
+			return keyEvent{Kind: keyDelete}
 		case "5":
 			return keyEvent{Kind: keyPageUp}
 		case "6":
 			return keyEvent{Kind: keyPageDown}
+		case "13;2", "27;2;13":
+			// xterm modifyOtherKeys 下的 Shift+Enter
+			return keyEvent{Kind: keyNewline}
 		}
 		return keyEvent{Kind: keyUnknown}
 	case 'M', 'm':
@@ -221,6 +292,30 @@ func decodeCSI(params string, final byte) keyEvent {
 		return keyEvent{Kind: keyMouse, Mouse: parseSGRMouse(params, final == 'm')}
 	}
 	return keyEvent{Kind: keyUnknown}
+}
+
+// readPaste 读取括号粘贴内容直到 \x1b[201~；中途输入断开或超出上限时返回已读到的部分
+//
+// 粘贴的换行必须原样保留：没有括号粘贴时每个换行都会被当成回车，一段多行文本会被拆成好几条消息发出去
+func (k *keyReader) readPaste() keyEvent {
+	const terminator = "\x1b[201~"
+	buf := make([]byte, 0, 256)
+	for {
+		char, ok := k.next(time.Second)
+		if !ok {
+			break
+		}
+		if len(buf) < maxPasteBytes {
+			buf = append(buf, char)
+		}
+		if char == '~' && len(buf) >= len(terminator) && string(buf[len(buf)-len(terminator):]) == terminator {
+			buf = buf[:len(buf)-len(terminator)]
+			break
+		}
+	}
+	text := strings.ReplaceAll(string(buf), "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	return keyEvent{Kind: keyPaste, Text: strings.ToValidUTF8(text, "\uFFFD")}
 }
 
 // parseSGRMouse 解析 \x1b[<b;x;yM/m

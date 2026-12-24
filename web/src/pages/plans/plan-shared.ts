@@ -6,6 +6,7 @@
  */
 import type { Plan, PlanInput, PlanStage } from '@/lib/api'
 import { CRON_PRESETS, describeCron, isValidCron } from '@/lib/cron'
+import { translate } from '@/lib/i18n'
 
 export { CRON_PRESETS, describeCron, isValidCron }
 
@@ -87,6 +88,30 @@ export const DEFAULT_PRESSURE_PRESETS: PressurePreset[] = [
 /** 历史引用保留默认预设，运行时优先用 loadPressurePresets 读取用户动态配置 */
 export const PRESSURE_PRESETS: PressurePreset[] = DEFAULT_PRESSURE_PRESETS
 
+const PRESET_LABEL_KEY: Record<string, string> = {
+  smoke: 'plans.preset.smoke.label',
+  baseline: 'plans.preset.baseline.label',
+  peak: 'plans.preset.peak.label',
+}
+
+const PRESET_DESC_KEY: Record<string, string> = {
+  smoke: 'plans.preset.smoke.desc',
+  baseline: 'plans.preset.baseline.desc',
+  peak: 'plans.preset.peak.desc',
+}
+
+/** 内置预设的展示名：渲染期翻译，用户自定义预设直接用自身 label */
+export function pressurePresetLabel(preset: PressurePreset): string {
+  const key = PRESET_LABEL_KEY[preset.id]
+  return key ? translate(key) : preset.label
+}
+
+/** 内置预设的展示说明：渲染期翻译，用户自定义预设直接用自身 description */
+export function pressurePresetDescription(preset: PressurePreset): string {
+  const key = PRESET_DESC_KEY[preset.id]
+  return key ? translate(key) : preset.description
+}
+
 const PRESSURE_PRESET_KEY = 'go-stress.pressure-presets'
 
 function normalizePreset(raw: unknown): PressurePreset | null {
@@ -138,7 +163,7 @@ export function emptyStage(index: number): StageDraft {
   stageSeq += 1
   return {
     id: `stage-${stageSeq}`,
-    name: `阶段 ${index}`,
+    name: translate('plans.stage.index', { index }),
     cases: [],
     concurrency: '',
     duration: '',
@@ -204,7 +229,7 @@ export function draftFromPlan(plan: Plan | null): PlanDraft {
     stageSeq += 1
     return {
       id: `stage-${stageSeq}`,
-      name: stage.name || `阶段 ${index + 1}`,
+      name: stage.name || translate('plans.stage.index', { index: index + 1 }),
       cases: [...(stage.cases ?? [])],
       concurrency: numberText(stage.concurrency),
       duration: numberText(stage.duration_seconds),
@@ -248,7 +273,7 @@ function toNumber(value: string): number | undefined {
 /** 草稿 → 提交入参；空串转成 undefined，避免把「没填」写成 0 覆盖用例配置 */
 export function toPlanInput(draft: PlanDraft): PlanInput {
   const stages: PlanStage[] = draft.stages.map((stage, index) => ({
-    name: stage.name.trim() || `阶段 ${index + 1}`,
+    name: stage.name.trim() || translate('plans.stage.index', { index: index + 1 }),
     cases: stage.cases,
     concurrency: toNumber(stage.concurrency),
     duration_seconds: toNumber(stage.duration),
@@ -285,25 +310,27 @@ export function toPlanInput(draft: PlanDraft): PlanInput {
 
 /** 提交前的本地校验：错误信息直接给到弹窗底部，不必等服务端往返 */
 export function validateDraft(draft: PlanDraft): string | null {
-  if (!draft.name.trim()) return '请填写计划名称'
-  if (draft.stages.length === 0) return '至少需要一个阶段'
+  if (!draft.name.trim()) return translate('plans.validation.nameRequired')
+  if (draft.stages.length === 0) return translate('plans.validation.stageRequired')
   const emptyIndex = draft.stages.findIndex(stage => stage.cases.length === 0)
   if (emptyIndex >= 0) {
-    return `「${draft.stages[emptyIndex].name.trim() || `阶段 ${emptyIndex + 1}`}」还没有选择用例`
+    return translate('plans.validation.stageNoCases', {
+      name: draft.stages[emptyIndex].name.trim() || translate('plans.stage.index', { index: emptyIndex + 1 }),
+    })
   }
   if (draft.nodeMode === 'specific' && draft.slaveIds.length === 0) {
-    return '已选择指定节点，请至少勾选一个执行节点'
+    return translate('plans.validation.nodesRequired')
   }
   if (draft.nodeMode === 'region' && !draft.slaveRegion.trim()) {
-    return '已选择按区域执行，请填写区域名称'
+    return translate('plans.validation.regionRequired')
   }
   if (draft.mode === 'interval') {
     const interval = toNumber(draft.interval)
-    if (!interval) return '定时触发需要填写间隔秒数'
-    if (interval < 10) return '定时触发的间隔不能小于 10 秒'
+    if (!interval) return translate('plans.validation.intervalRequired')
+    if (interval < 10) return translate('plans.validation.intervalMin', { min: 10 })
   }
   if (draft.mode === 'cron' && !isValidCron(draft.cron)) {
-    return 'cron 表达式需要 5 段（分 时 日 月 周），如 0 2 * * *'
+    return translate('plans.validation.cronInvalid')
   }
   return null
 }
@@ -312,13 +339,17 @@ export function validateDraft(draft: PlanDraft): string | null {
 export function intervalText(seconds?: number): string {
   const value = seconds ?? 0
   if (value <= 0) return '—'
-  if (value < 60) return `${value} 秒`
+  if (value < 60) return translate('plans.interval.seconds', { value })
   if (value < 3600) {
     const minutes = value / 60
-    return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)} 分钟`
+    return translate('plans.interval.minutes', {
+      value: Number.isInteger(minutes) ? minutes : minutes.toFixed(1),
+    })
   }
   const hours = value / 3600
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} 小时`
+  return translate('plans.interval.hours', {
+    value: Number.isInteger(hours) ? hours : hours.toFixed(1),
+  })
 }
 
 export function triggerLabel(plan: Plan): string {
@@ -326,9 +357,9 @@ export function triggerLabel(plan: Plan): string {
     return describeCron(plan.trigger.cron ?? '')
   }
   if (plan.trigger?.mode === 'interval') {
-    return `每 ${intervalText(plan.trigger.interval_seconds)}`
+    return translate('plans.trigger.everyInterval', { interval: intervalText(plan.trigger.interval_seconds) })
   }
-  return '手动触发'
+  return translate('plans.trigger.manual')
 }
 
 /** 计划覆盖的用例总数：阶段之间可能复用同一个用例，这里按阶段累加 */
@@ -339,5 +370,5 @@ export function planCaseCount(plan: Plan): number {
 /** 计划里的执行步骤摘要，列表里一行说清「几个阶段、几个用例」 */
 export function planSummary(plan: Plan): string {
   const stages = plan.stages?.length ?? 0
-  return `${stages} 阶段 · ${planCaseCount(plan)} 用例`
+  return translate('plans.summary', { stages, cases: planCaseCount(plan) })
 }

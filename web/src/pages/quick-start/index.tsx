@@ -28,6 +28,7 @@ import clsx from 'clsx'
 import yaml from 'js-yaml'
 import { toast } from 'sonner'
 import { api, errorText, SLAVE_STATE, TASK_STATE, type GRPCProbeResult, type Task } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import { formatTimeAgo, truncate } from '@/lib/format'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { EmptyState, Field, Panel, PanelHead, StatusBadge } from '@/components/ui'
@@ -55,7 +56,7 @@ type TemplateId = 'http-get' | 'http-post' | 'websocket' | 'grpc' | 'kafka' | 'r
 interface QuickTemplate {
   id: TemplateId
   label: string
-  description: string
+  descKey: string
   icon: typeof IconWorldWww
   defaults: Partial<FormState>
   headers?: string
@@ -63,18 +64,18 @@ interface QuickTemplate {
 
 interface PressurePreset {
   id: string
-  label: string
-  description: string
+  labelKey: string
+  descKey: string
   concurrency: number
   duration: number
   requests: number
 }
 
 const PRESSURE_PRESETS: PressurePreset[] = [
-  { id: 'smoke', label: '冒烟验证', description: '1 并发 × 10 次请求，先确认接口通不通', concurrency: 1, duration: 0, requests: 10 },
-  { id: 'light', label: '轻量压测', description: '10 并发 × 30 秒，看看日常负载表现', concurrency: 10, duration: 30, requests: 0 },
-  { id: 'standard', label: '标准压测', description: '50 并发 × 1 分钟，常规容量评估', concurrency: 50, duration: 60, requests: 0 },
-  { id: 'heavy', label: '高并发', description: '200 并发 × 5 分钟，压极限前先确认节点资源', concurrency: 200, duration: 300, requests: 0 },
+  { id: 'smoke', labelKey: 'quickStart.preset.smoke.label', descKey: 'quickStart.preset.smoke.desc', concurrency: 1, duration: 0, requests: 10 },
+  { id: 'light', labelKey: 'quickStart.preset.light.label', descKey: 'quickStart.preset.light.desc', concurrency: 10, duration: 30, requests: 0 },
+  { id: 'standard', labelKey: 'quickStart.preset.standard.label', descKey: 'quickStart.preset.standard.desc', concurrency: 50, duration: 60, requests: 0 },
+  { id: 'heavy', labelKey: 'quickStart.preset.heavy.label', descKey: 'quickStart.preset.heavy.desc', concurrency: 200, duration: 300, requests: 0 },
 ]
 
 /** 内网 / 本机地址自动用 http 或 ws，其余默认 https / wss */
@@ -85,14 +86,14 @@ function buildTemplates(origin: string): QuickTemplate[] {
     {
       id: 'http-get',
       label: 'HTTP GET',
-      description: '接口探测 / 健康检查',
+      descKey: 'quickStart.template.httpGet',
       icon: IconWorldWww,
       defaults: { protocol: 'http', method: 'GET', url: `${origin}/healthz`, body: '' },
     },
     {
       id: 'http-post',
       label: 'HTTP POST',
-      description: '提交 JSON 数据',
+      descKey: 'quickStart.template.httpPost',
       icon: IconSend,
       defaults: {
         protocol: 'http',
@@ -105,14 +106,14 @@ function buildTemplates(origin: string): QuickTemplate[] {
     {
       id: 'websocket',
       label: 'WebSocket',
-      description: '长连接消息收发',
+      descKey: 'quickStart.template.websocket',
       icon: IconWifi,
       defaults: { protocol: 'websocket', url: 'wss://api.example.com/ws', body: 'hello' },
     },
     {
       id: 'grpc',
       label: 'gRPC',
-      description: '反射探测服务与方法',
+      descKey: 'quickStart.template.grpc',
       icon: IconApi,
       defaults: {
         protocol: 'grpc',
@@ -125,7 +126,7 @@ function buildTemplates(origin: string): QuickTemplate[] {
     {
       id: 'kafka',
       label: 'Kafka',
-      description: '消息生产压测',
+      descKey: 'quickStart.template.kafka',
       icon: IconMessage2,
       defaults: {
         protocol: 'kafka',
@@ -137,7 +138,7 @@ function buildTemplates(origin: string): QuickTemplate[] {
     {
       id: 'redis',
       label: 'Redis',
-      description: '读写命令压测',
+      descKey: 'quickStart.template.redis',
       icon: IconTerminal2,
       defaults: {
         protocol: 'redis',
@@ -151,7 +152,7 @@ function buildTemplates(origin: string): QuickTemplate[] {
 
 function normalizeHttpUrl(raw: string): { url?: string; error?: string } {
   let value = raw.trim()
-  if (!value) return { error: '请填写目标地址' }
+  if (!value) return { error: translate('quickStart.error.urlRequired') }
   if (value.startsWith('//')) value = `https:${value}`
   if (!/^https?:\/\//i.test(value)) {
     const host = value.split(/[/?#]/)[0]
@@ -159,16 +160,16 @@ function normalizeHttpUrl(raw: string): { url?: string; error?: string } {
   }
   try {
     const parsed = new URL(value)
-    if (!parsed.hostname) return { error: '目标地址缺少主机名' }
+    if (!parsed.hostname) return { error: translate('quickStart.error.urlNoHost') }
   } catch {
-    return { error: '目标地址格式不正确，例如 https://api.example.com/orders' }
+    return { error: translate('quickStart.error.urlInvalid') }
   }
   return { url: value }
 }
 
 function normalizeWebSocketUrl(raw: string): { url?: string; error?: string } {
   let value = raw.trim()
-  if (!value) return { error: '请填写 WebSocket 地址' }
+  if (!value) return { error: translate('quickStart.error.wsRequired') }
   if (/^http:\/\//i.test(value)) value = value.replace(/^http:/i, 'ws:')
   else if (/^https:\/\//i.test(value)) value = value.replace(/^https:/i, 'wss:')
   else if (!/^wss?:\/\//i.test(value)) {
@@ -177,9 +178,9 @@ function normalizeWebSocketUrl(raw: string): { url?: string; error?: string } {
   }
   try {
     const parsed = new URL(value)
-    if (!parsed.hostname) return { error: 'WebSocket 地址缺少主机名' }
+    if (!parsed.hostname) return { error: translate('quickStart.error.wsNoHost') }
   } catch {
-    return { error: 'WebSocket 地址格式不正确，例如 ws://127.0.0.1:8080/ws' }
+    return { error: translate('quickStart.error.wsInvalid') }
   }
   return { url: value }
 }
@@ -193,7 +194,7 @@ function parseHeaders(text: string): { headers: HeaderRow[]; error?: string } {
     if (!trimmed) continue
     const sep = trimmed.indexOf(':')
     if (sep <= 0) {
-      return { headers, error: `自定义请求头第 ${index + 1} 行格式应为 Key: Value` }
+      return { headers, error: translate('quickStart.error.headerLine', { line: index + 1 }) }
     }
     headers.push({ key: trimmed.slice(0, sep).trim(), value: trimmed.slice(sep + 1).trim() })
   }
@@ -244,6 +245,7 @@ function sortRecentTasks(tasks: Task[]): Task[] {
 export function QuickStartPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const templates = useMemo(() => buildTemplates(window.location.origin), [])
   const [templateId, setTemplateId] = useState<TemplateId>('http-get')
   const template = templates.find(item => item.id === templateId) ?? templates[0]
@@ -332,7 +334,7 @@ export function QuickStartPage() {
   const probeGrpc = async () => {
     const target = form.url.trim().replace(/^(https?|grpc):\/\//i, '').split(/[/?#]/)[0]
     if (!target) {
-      toast.error('请先填写 gRPC 地址')
+      toast.error(t('quickStart.probe.grpcRequired'))
       return
     }
     setProbing(true)
@@ -346,23 +348,23 @@ export function QuickStartPage() {
       })
       setProbe(result)
       if (!result.reachable) {
-        toast.error(result.error || '目标不可达')
+        toast.error(result.error || t('quickStart.probe.unreachable'))
         return
       }
       if (!result.reflection) {
-        toast.warning('端口可达，但服务未开启反射，请手动填写服务与方法')
+        toast.warning(t('quickStart.probe.noReflection'))
         return
       }
       const service = result.services[0]
       const method = service?.methods[0]
       if (service && method) {
         setForm(prev => ({ ...prev, grpcService: service.name, grpcMethod: method.name }))
-        toast.success(`已识别服务：${service.name} / ${method.name}`)
+        toast.success(t('quickStart.probe.found', { service: service.name, method: method.name }))
       } else {
-        toast.warning('端口可达，但没有可用的服务列表，请手动填写')
+        toast.warning(t('quickStart.probe.noServices'))
       }
     } catch (err) {
-      toast.error(`探测失败：${errorText(err)}`)
+      toast.error(t('quickStart.probe.failed', { error: errorText(err) }))
     } finally {
       setProbing(false)
     }
@@ -372,23 +374,39 @@ export function QuickStartPage() {
     const c = concurrency.trim() === '' ? 0 : Number(concurrency)
     const d = durationText.trim() === '' ? 0 : Number(durationText)
     const r = requestsText.trim() === '' ? 0 : Number(requestsText)
-    if (!Number.isFinite(c) || c < 1) return '并发数待填写'
-    if (d > 0) return `${c} 并发 · 持续 ${d} 秒`
-    if (r > 0) return `${c} 并发 · 每并发 ${r} 次（共 ${c * r} 次请求）`
-    return `${c} 并发 · 未设置时长或请求数`
-  }, [concurrency, durationText, requestsText])
+    if (!Number.isFinite(c) || c < 1) return t('quickStart.pressure.pending')
+    if (d > 0) return t('quickStart.pressure.byDuration', { concurrency: c, duration: d })
+    if (r > 0) {
+      return t('quickStart.pressure.byRequests', {
+        concurrency: c,
+        requests: r,
+        total: c * r,
+      })
+    }
+    return t('quickStart.pressure.byNone', { concurrency: c })
+  }, [concurrency, durationText, requestsText, t])
 
   /** 校验并组装后端认识的配置对象；错误文案尽量直白，告诉用户改哪里 */
   const buildQuickConfig = (): { config?: Record<string, unknown>; error?: string; summary?: string } => {
     const concurrencyValue = Number(concurrency)
-    if (!Number.isFinite(concurrencyValue) || concurrencyValue < 1) return { error: '并发数需为大于 0 的整数' }
+    if (!Number.isFinite(concurrencyValue) || concurrencyValue < 1) {
+      return { error: t('quickStart.error.concurrency') }
+    }
     const durationSeconds = durationText.trim() === '' ? 0 : Number(durationText)
-    if (!Number.isFinite(durationSeconds) || durationSeconds < 0) return { error: '持续时长需为大于等于 0 的秒数' }
+    if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+      return { error: t('quickStart.error.duration') }
+    }
     const requestsValue = requestsText.trim() === '' ? 0 : Number(requestsText)
-    if (!Number.isFinite(requestsValue) || requestsValue < 0) return { error: '每并发请求数需为大于等于 0 的整数' }
-    if (durationSeconds < 1 && requestsValue < 1) return { error: '持续时长与每并发请求数至少填一个' }
+    if (!Number.isFinite(requestsValue) || requestsValue < 0) {
+      return { error: t('quickStart.error.requests') }
+    }
+    if (durationSeconds < 1 && requestsValue < 1) {
+      return { error: t('quickStart.error.durationOrRequests') }
+    }
     const timeoutValue = Number(form.timeout)
-    if (!Number.isFinite(timeoutValue) || timeoutValue < 1) return { error: '超时时间需为大于 0 的秒数' }
+    if (!Number.isFinite(timeoutValue) || timeoutValue < 1) {
+      return { error: t('quickStart.error.timeout') }
+    }
     const variableProblem = checkVariables(variables)
     if (variableProblem) return { error: variableProblem }
     const functionProblem = checkFunctions(customFunctions)
@@ -415,7 +433,11 @@ export function QuickStartPage() {
           try {
             JSON.parse(body)
           } catch (err) {
-            return { error: `请求体不是合法 JSON：${err instanceof Error ? err.message : String(err)}` }
+            return {
+              error: t('quickStart.error.bodyJson', {
+                message: err instanceof Error ? err.message : String(err),
+              }),
+            }
           }
         }
       }
@@ -427,10 +449,10 @@ export function QuickStartPage() {
       summary = next.url
     } else if (next.protocol === 'grpc') {
       const target = next.url.trim().replace(/^(https?|grpc):\/\//i, '').split(/[/?#]/)[0]
-      if (!target) return { error: '请填写 gRPC 地址（host:port），例如 127.0.0.1:50051' }
-      if (!/^[^:\s]+:\d+$/.test(target)) return { error: 'gRPC 地址需为 host:port 格式，例如 127.0.0.1:50051' }
+      if (!target) return { error: t('quickStart.error.grpcRequired') }
+      if (!/^[^:\s]+:\d+$/.test(target)) return { error: t('quickStart.error.grpcFormat') }
       if (!next.grpcService.trim() || !next.grpcMethod.trim()) {
-        return { error: 'gRPC 需要服务名与方法名，可先点「探测服务」自动识别' }
+        return { error: t('quickStart.error.grpcMethod') }
       }
       next.url = target
       next.grpcService = next.grpcService.trim()
@@ -438,15 +460,15 @@ export function QuickStartPage() {
       summary = `gRPC ${target} · ${next.grpcService}/${next.grpcMethod}`
     } else if (next.protocol === 'kafka') {
       const brokers = splitList(next.kafkaBrokers)
-      if (brokers.length === 0) return { error: '请填写 Kafka Broker 地址，例如 127.0.0.1:9092' }
-      if (!next.kafkaTopic.trim()) return { error: '请填写 Kafka Topic' }
+      if (brokers.length === 0) return { error: t('quickStart.error.kafkaBrokers') }
+      if (!next.kafkaTopic.trim()) return { error: t('quickStart.error.kafkaTopic') }
       next.kafkaBrokers = brokers.join(',')
       next.kafkaTopic = next.kafkaTopic.trim()
       summary = `Kafka ${next.kafkaTopic} · ${brokers.join(', ')}`
     } else if (next.protocol === 'redis') {
       const addr = next.redisAddr.trim()
-      if (!addr) return { error: '请填写 Redis 地址（host:port），例如 127.0.0.1:6379' }
-      if (!next.redisCommand.trim()) return { error: '请填写 Redis 命令，例如 GET / SET / PING' }
+      if (!addr) return { error: t('quickStart.error.redisAddr') }
+      if (!next.redisCommand.trim()) return { error: t('quickStart.error.redisCommand') }
       next.redisAddr = addr
       next.redisCommand = next.redisCommand.trim()
       summary = `Redis ${next.redisCommand} @ ${addr}`
@@ -478,8 +500,9 @@ export function QuickStartPage() {
   const handleSubmit = async (runAfter: boolean) => {
     const built = buildQuickConfig()
     if (!built.config) {
-      setError(built.error ?? '配置不完整')
-      toast.error(built.error ?? '配置不完整')
+      const incomplete = built.error ?? t('quickStart.error.incomplete')
+      setError(incomplete)
+      toast.error(incomplete)
       return
     }
     setError('')
@@ -488,68 +511,70 @@ export function QuickStartPage() {
       const payload = yaml.dump(built.config, YAML_DUMP_OPTIONS)
       const created = await api.createTask(payload)
       const taskId = created.task_id ?? ''
-      if (!taskId) throw new Error('接口未返回任务 ID')
+      if (!taskId) throw new Error(t('quickStart.submit.noTaskId'))
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
       void queryClient.invalidateQueries({ queryKey: ['runs'] })
 
       if (!runAfter) {
-        toast.success('任务已保存', { description: '可在任务详情页随时启动' })
+        toast.success(t('quickStart.submit.savedTitle'), { description: t('quickStart.submit.savedDesc') })
         navigate(`/tasks/${taskId}`)
         return
       }
       if (slavesQuery.isSuccess && onlineSlaves === 0) {
-        toast.warning('任务已保存，但当前没有在线执行节点', {
-          description: '请先到「执行节点」确认节点在线，再在任务详情页启动',
+        toast.warning(t('quickStart.submit.noNodeTitle'), {
+          description: t('quickStart.submit.noNodeDesc'),
         })
         navigate(`/tasks/${taskId}`)
         return
       }
       try {
         await api.startTask(taskId)
-        toast.success('压测已启动', { description: `任务 ${taskId} · ${built.summary ?? ''}` })
+        toast.success(t('quickStart.submit.startedTitle'), {
+          description: t('quickStart.submit.startedDesc', { id: taskId, summary: built.summary ?? '' }),
+        })
       } catch (startError) {
-        toast.warning('任务已创建，但启动失败', { description: errorText(startError) })
+        toast.warning(t('quickStart.submit.startFailed'), { description: errorText(startError) })
       }
       navigate(`/tasks/${taskId}`)
     } catch (err) {
       const message = errorText(err)
       setError(message)
-      toast.error('创建失败', { description: message })
+      toast.error(t('quickStart.submit.createFailed'), { description: message })
     } finally {
       setSubmitting(false)
     }
   }
 
   const targetHint = isHttp
-    ? '支持 https://、http://，不写协议会自动补全'
+    ? t('quickStart.hint.http')
     : isWebSocket
-      ? '支持 ws://、wss://，也接受 http(s) 地址自动转换'
+      ? t('quickStart.hint.ws')
       : isGrpc
-        ? '填写 host:port，可先点「探测服务」自动识别服务与方法'
+        ? t('quickStart.hint.grpc')
         : isKafka
-          ? '填写 Broker 地址与 Topic，消息体默认按原文发送'
-          : '填写 Redis 地址与命令，参数每行一个'
+          ? t('quickStart.hint.kafka')
+          : t('quickStart.hint.redis')
 
   const bodyLabel = isHttp
-    ? '请求体（Body）'
+    ? t('quickStart.body.http')
     : isWebSocket
-      ? '发送的消息内容'
+      ? t('quickStart.body.ws')
       : isKafka
-        ? '消息体（Value）'
-        : '请求体（JSON / protojson）'
+        ? t('quickStart.body.kafka')
+        : t('quickStart.body.default')
 
   const bodyHint = isHttp
-    ? 'Content-Type 为 application/json 时会检查 JSON 格式'
+    ? t('quickStart.bodyHint.http')
     : isKafka
-      ? '直接作为 Kafka 消息值发送，支持 {{变量}} 与模板函数'
-      : '每并发每次请求都会发送这段内容'
+      ? t('quickStart.bodyHint.kafka')
+      : t('quickStart.bodyHint.default')
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
       <Panel>
         <PanelHead
-          title="快速压测"
-          subtitle="选模板、填地址、选压力，三步开始压测；不确定的项保持默认即可"
+          title={t('page.quickStart.title')}
+          subtitle={t('quickStart.subtitle')}
           actions={
             <div className="flex items-center gap-1.5">
               <button
@@ -558,10 +583,10 @@ export function QuickStartPage() {
                 onClick={() => setPaletteOpen(true)}
               >
                 <IconBook size={14} stroke={1.7} />
-                函数助手
+                {t('quickStart.actions.functionPalette')}
               </button>
               <Link to="/plans/new" className="btn btn-sm btn-ghost">
-                高级向导 <IconArrowRight size={14} stroke={1.8} />
+                {t('quickStart.actions.advanced')} <IconArrowRight size={14} stroke={1.8} />
               </Link>
             </div>
           }
@@ -575,7 +600,7 @@ export function QuickStartPage() {
         >
           {/* 1. 场景模板 */}
           <section className="flex flex-col gap-3">
-            <StepTitle index={1} title="选择压测场景" hint="选中后会自动带出该协议最常用的默认值" />
+            <StepTitle index={1} title={t('quickStart.step.template')} hint={t('quickStart.step.templateHint')} />
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {templates.map(item => {
                 const active = item.id === templateId
@@ -603,9 +628,9 @@ export function QuickStartPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm font-medium">
                         {item.label}
-                        {active ? <span className="badge badge-info">已选</span> : null}
+                        {active ? <span className="badge badge-info">{t('quickStart.selected')}</span> : null}
                       </span>
-                      <span className="block truncate text-[11px] text-subtle">{item.description}</span>
+                      <span className="block truncate text-[11px] text-subtle">{t(item.descKey)}</span>
                     </span>
                   </button>
                 )
@@ -615,7 +640,7 @@ export function QuickStartPage() {
 
           {/* 2. 目标地址 */}
           <section className="flex flex-col gap-3">
-            <StepTitle index={2} title="填写目标地址" hint={targetHint} />
+            <StepTitle index={2} title={t('quickStart.step.target')} hint={targetHint} />
 
             {isHttp ? (
               <div className="flex flex-col gap-2">
@@ -643,9 +668,7 @@ export function QuickStartPage() {
                   </div>
                 </div>
                 {templateId === 'http-get' ? (
-                  <p className="text-[11px] text-subtle">
-                    默认地址是当前控制台的健康检查接口，可直接点「开始压测」体验；改成你自己的接口地址即可
-                  </p>
+                  <p className="text-[11px] text-subtle">{t('quickStart.hint.healthz')}</p>
                 ) : null}
               </div>
             ) : null}
@@ -681,7 +704,7 @@ export function QuickStartPage() {
                     onClick={() => void probeGrpc()}
                   >
                     <IconBolt size={14} stroke={1.8} />
-                    {probing ? '探测中…' : '探测服务'}
+                    {probing ? t('quickStart.probe.busy') : t('quickStart.probe.button')}
                   </button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -698,7 +721,7 @@ export function QuickStartPage() {
                         }))
                       }}
                     >
-                      <option value="">选择服务</option>
+                      <option value="">{t('quickStart.grpc.pickService')}</option>
                       {grpcServices.map(service => (
                         <option key={service.name} value={service.name}>
                           {service.name}
@@ -709,7 +732,7 @@ export function QuickStartPage() {
                     <input
                       className="input font-mono text-xs"
                       value={form.grpcService}
-                      placeholder="服务名，如 stress.v1.ControlService"
+                      placeholder={t('quickStart.grpc.servicePlaceholder')}
                       spellCheck={false}
                       onChange={event => updateForm('grpcService', event.target.value)}
                     />
@@ -720,7 +743,7 @@ export function QuickStartPage() {
                       value={form.grpcMethod}
                       onChange={event => updateForm('grpcMethod', event.target.value)}
                     >
-                      <option value="">选择方法</option>
+                      <option value="">{t('quickStart.grpc.pickMethod')}</option>
                       {grpcMethods.map(method => (
                         <option key={method.name} value={method.name}>
                           {method.name}
@@ -731,7 +754,7 @@ export function QuickStartPage() {
                     <input
                       className="input font-mono text-xs"
                       value={form.grpcMethod}
-                      placeholder="方法名，如 GetHealth"
+                      placeholder={t('quickStart.grpc.methodPlaceholder')}
                       spellCheck={false}
                       onChange={event => updateForm('grpcMethod', event.target.value)}
                     />
@@ -742,7 +765,7 @@ export function QuickStartPage() {
 
             {isKafka ? (
               <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="Broker 地址" required hint="多个用逗号分隔">
+                <Field label={t('quickStart.field.kafkaBrokers')} required hint={t('quickStart.hint.kafkaBrokers')}>
                   <input
                     className="input font-mono text-xs"
                     value={form.kafkaBrokers}
@@ -751,7 +774,7 @@ export function QuickStartPage() {
                     onChange={event => updateForm('kafkaBrokers', event.target.value)}
                   />
                 </Field>
-                <Field label="Topic" required>
+                <Field label={t('quickStart.field.kafkaTopic')} required>
                   <input
                     className="input font-mono text-xs"
                     value={form.kafkaTopic}
@@ -766,7 +789,7 @@ export function QuickStartPage() {
             {isRedis ? (
               <div className="flex flex-col gap-2">
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="Redis 地址" required hint="host:port">
+                  <Field label={t('quickStart.field.redisAddr')} required hint="host:port">
                     <input
                       className="input font-mono text-xs"
                       value={form.redisAddr}
@@ -775,7 +798,7 @@ export function QuickStartPage() {
                       onChange={event => updateForm('redisAddr', event.target.value)}
                     />
                   </Field>
-                  <Field label="命令" required hint="如 GET / SET / INCR / PING">
+                  <Field label={t('quickStart.field.redisCommand')} required hint={t('quickStart.hint.redisCommand')}>
                     <input
                       className="input font-mono text-xs"
                       value={form.redisCommand}
@@ -785,7 +808,7 @@ export function QuickStartPage() {
                     />
                   </Field>
                 </div>
-                <Field label="命令参数" hint="每行一个参数，支持 {{变量}} 与模板函数">
+                <Field label={t('quickStart.field.redisArgs')} hint={t('quickStart.hint.redisArgs')}>
                   <TemplateTextarea
                     className="input min-h-20 w-full font-mono text-xs"
                     rows={3}
@@ -816,7 +839,7 @@ export function QuickStartPage() {
 
           {/* 3. 压力档位 */}
           <section className="flex flex-col gap-3">
-            <StepTitle index={3} title="选择压力档位" hint="先用「冒烟验证」确认接口能通，再逐步加压" />
+            <StepTitle index={3} title={t('quickStart.step.pressure')} hint={t('quickStart.step.pressureHint')} />
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {PRESSURE_PRESETS.map(preset => {
                 const active = pressureId === preset.id
@@ -833,16 +856,16 @@ export function QuickStartPage() {
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">{preset.label}</span>
-                      {active ? <span className="badge badge-info">已选</span> : null}
+                      <span className="text-sm font-medium">{t(preset.labelKey)}</span>
+                      {active ? <span className="badge badge-info">{t('quickStart.selected')}</span> : null}
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">{preset.description}</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">{t(preset.descKey)}</p>
                   </button>
                 )
               })}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="并发数" required>
+              <Field label={t('quickStart.field.concurrency')} required>
                 <input
                   type="number"
                   min={1}
@@ -851,29 +874,29 @@ export function QuickStartPage() {
                   onChange={event => editPressure(setConcurrency)(event.target.value)}
                 />
               </Field>
-              <Field label="持续时长（秒）" hint="填了时长就按时长压测，优先于请求数">
+              <Field label={t('quickStart.field.duration')} hint={t('quickStart.hint.duration')}>
                 <input
                   type="number"
                   min={0}
                   className="input"
                   value={durationText}
-                  placeholder="如 60"
+                  placeholder={t('quickStart.placeholder.duration')}
                   onChange={event => editPressure(setDurationText)(event.target.value)}
                 />
               </Field>
-              <Field label="每并发请求数" hint="总请求数 = 并发 × 该值">
+              <Field label={t('quickStart.field.requests')} hint={t('quickStart.hint.requests')}>
                 <input
                   type="number"
                   min={0}
                   className="input"
                   value={requestsText}
-                  placeholder="如 10"
+                  placeholder={t('quickStart.placeholder.requests')}
                   onChange={event => editPressure(setRequestsText)(event.target.value)}
                 />
               </Field>
             </div>
             {pressureId === 'custom' ? (
-              <span className="text-[11px] text-subtle">已切换为自定义压力，直接改上面三个数字即可</span>
+              <span className="text-[11px] text-subtle">{t('quickStart.pressure.customHint')}</span>
             ) : null}
           </section>
 
@@ -886,9 +909,9 @@ export function QuickStartPage() {
             >
               <span className="flex items-center gap-2 text-xs font-medium">
                 <IconRocket size={14} stroke={1.7} className="text-subtle" />
-                更多选项
+                {t('quickStart.advanced.title')}
                 <span className="text-[11px] font-normal text-subtle">
-                  {isRedis ? '变量、函数、超时、执行环境' : '变量、函数、请求头、超时、执行环境'}
+                  {isRedis ? t('quickStart.advanced.subtitleRedis') : t('quickStart.advanced.subtitle')}
                 </span>
               </span>
               {advancedOpen ? (
@@ -900,8 +923,8 @@ export function QuickStartPage() {
             {advancedOpen ? (
               <div className="grid gap-3 border-t border-border px-3.5 py-3 md:grid-cols-2">
                 <Field
-                  label="静态变量（常量）"
-                  hint="在任意输入框写 {{.变量名}} 引用；值支持 {{randomInt 1 100}} 等函数"
+                  label={t('quickStart.field.variables')}
+                  hint={t('quickStart.hint.variables')}
                   className="md:col-span-2"
                 >
                   <div className="flex flex-col gap-2">
@@ -909,7 +932,7 @@ export function QuickStartPage() {
                       <div className="key-value-item" key={index}>
                         <input
                           className="input mono"
-                          placeholder="变量名，如 token"
+                          placeholder={t('quickStart.placeholder.varKey')}
                           value={row.key}
                           onChange={event =>
                             setVariables(prev =>
@@ -923,7 +946,7 @@ export function QuickStartPage() {
                           className="input mono w-full"
                           value={row.value}
                           variables={variableNames} customFunctions={customFunctionDocs}
-                          placeholder="值，如 {{randomUUID}} 或固定值"
+                          placeholder={t('quickStart.placeholder.varValue')}
                           onChange={value =>
                             setVariables(prev =>
                               prev.map((item, itemIndex) =>
@@ -949,7 +972,7 @@ export function QuickStartPage() {
                         className="btn btn-xs"
                         onClick={() => setVariables(prev => [...prev, { key: '', value: '' }])}
                       >
-                        + 添加变量
+                        {t('quickStart.variables.add')}
                       </button>
                       <button
                         type="button"
@@ -966,17 +989,17 @@ export function QuickStartPage() {
                             const existing = new Set(prev.map(row => row.key.trim()))
                             return [...prev, ...presets.filter(item => !existing.has(item.key))]
                           })
-                          toast.success('已添加常用测试数据变量')
+                          toast.success(t('quickStart.variables.generated'))
                         }}
                       >
-                        一键生成测试数据
+                        {t('quickStart.variables.generate')}
                       </button>
                     </div>
                   </div>
                 </Field>
                 <Field
-                  label="自定义函数"
-                  hint="支持模板表达式与 JS / Lua / Go / Python 脚本；写好后像内置函数一样直接调用 {{函数名 参数}}，并可在线调试"
+                  label={t('quickStart.field.customFunctions')}
+                  hint={t('quickStart.hint.customFunctions')}
                   className="md:col-span-2"
                 >
                   <CustomFunctionEditor
@@ -991,8 +1014,8 @@ export function QuickStartPage() {
                 </Field>
                 {!isRedis ? (
                   <Field
-                    label={isGrpc ? 'Metadata（Key: Value）' : '自定义请求头（Key: Value）'}
-                    hint="每行一个，留空使用默认值；输入 {{ 或函数名可联想，Tab 补全"
+                    label={isGrpc ? t('quickStart.field.metadata') : t('quickStart.field.headers')}
+                    hint={t('quickStart.hint.headers')}
                     className="md:col-span-2"
                   >
                     <TemplateTextarea
@@ -1006,7 +1029,7 @@ export function QuickStartPage() {
                     />
                   </Field>
                 ) : null}
-                <Field label="超时时间（秒）" hint="单次请求等待响应的最长时间">
+                <Field label={t('quickStart.field.timeout')} hint={t('quickStart.hint.timeout')}>
                   <input
                     type="number"
                     min={1}
@@ -1015,13 +1038,13 @@ export function QuickStartPage() {
                     onChange={event => updateForm('timeout', Number(event.target.value))}
                   />
                 </Field>
-                <Field label="执行环境" hint="选择后会用环境里的 host、公共请求头与变量">
+                <Field label={t('quickStart.field.environment')} hint={t('quickStart.hint.environment')}>
                   <Select
                     className="select"
                     value={environment}
                     onChange={event => setEnvironment(event.target.value)}
                   >
-                    <option value="">不使用环境</option>
+                    <option value="">{t('quickStart.env.none')}</option>
                     {environments.map(item => (
                       <option key={item.name} value={item.name}>
                         {item.name}
@@ -1037,16 +1060,16 @@ export function QuickStartPage() {
           <section className="flex flex-col gap-3 rounded-[10px] border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1">
-                <span className="text-xs text-subtle">即将执行</span>
+                <span className="text-xs text-subtle">{t('quickStart.summary.title')}</span>
                 <span className="truncate text-sm font-medium">
                   {template.label} · {pressureSummary}
                 </span>
                 <span className="text-[11px] text-subtle">
                   {onlineSlaves > 0
-                    ? `可用节点 ${onlineSlaves} 个，将自动调度`
+                    ? t('quickStart.summary.nodesOnline', { count: onlineSlaves })
                     : slavesQuery.isSuccess
-                      ? '当前没有在线执行节点'
-                      : '正在检查执行节点…'}
+                      ? t('quickStart.summary.noNodes')
+                      : t('quickStart.summary.checkingNodes')}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1056,11 +1079,11 @@ export function QuickStartPage() {
                   disabled={submitting}
                   onClick={() => void handleSubmit(false)}
                 >
-                  仅保存
+                  {t('quickStart.actions.saveOnly')}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={submitting}>
                   <IconPlayerPlay size={15} stroke={1.8} />
-                  {submitting ? '提交中…' : '开始压测'}
+                  {submitting ? t('quickStart.actions.submitting') : t('quickStart.actions.start')}
                 </button>
               </div>
             </div>
@@ -1068,9 +1091,9 @@ export function QuickStartPage() {
               <div className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                 <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
                 <span>
-                  当前没有在线执行节点：任务仍会保存为待执行，等节点上线后可在任务详情页启动。
+                  {t('quickStart.banner.noNodes')}
                   <Link to="/nodes" className="ml-1 underline">
-                    去执行节点查看
+                    {t('quickStart.banner.goNodes')}
                   </Link>
                 </span>
               </div>
@@ -1088,18 +1111,26 @@ export function QuickStartPage() {
       <div className="flex flex-col gap-5">
         <Panel>
           <PanelHead
-            title="最近压测"
-            subtitle={runningTasks > 0 ? `${runningTasks} 个任务运行中` : '最近创建的 5 个任务'}
+            title={t('quickStart.recent.title')}
+            subtitle={
+              runningTasks > 0
+                ? t('quickStart.recent.running', { count: runningTasks })
+                : t('quickStart.recent.latest')
+            }
             actions={
               <Link to="/plans?tab=tasks" className="text-xs text-primary hover:underline">
-                全部任务
+                {t('quickStart.recent.allTasks')}
               </Link>
             }
           />
           {tasksQuery.isPending ? (
-            <div className="p-4 text-xs text-subtle">加载中…</div>
+            <div className="p-4 text-xs text-subtle">{t('quickStart.common.loading')}</div>
           ) : recentTasks.length === 0 ? (
-            <EmptyState icon="▤" title="还没有压测记录" hint="在左侧点「开始压测」，任务会出现在这里" />
+            <EmptyState
+              icon="▤"
+              title={t('quickStart.recent.emptyTitle')}
+              hint={t('quickStart.recent.emptyHint')}
+            />
           ) : (
             <div className="flex flex-col">
               {recentTasks.map(task => (
@@ -1127,23 +1158,35 @@ export function QuickStartPage() {
         </Panel>
 
         <Panel>
-          <PanelHead title="更多入口" subtitle="需要更复杂的场景时再进来" />
+          <PanelHead title={t('quickStart.links.title')} subtitle={t('quickStart.links.subtitle')} />
           <div className="grid gap-2 p-4">
-            <QuickLink to="/plans/new" title="新建压测计划" desc="多阶段编排、定时触发、环境与节点选择" />
-            <QuickLink to="/cases" title="用例库" desc="沉淀接口用例，压测计划里直接复用" />
-            <QuickLink to="/har" title="从 HAR 导入" desc="浏览器录制请求，一键生成配置" />
+            <QuickLink
+              to="/plans/new?kind=plan"
+              title={t('quickStart.link.newPlan.title')}
+              desc={t('quickStart.link.newPlan.desc')}
+            />
+            <QuickLink
+              to="/cases"
+              title={t('quickStart.link.cases.title')}
+              desc={t('quickStart.link.cases.desc')}
+            />
+            <QuickLink
+              to="/cases?tool=har"
+              title={t('quickStart.link.har.title')}
+              desc={t('quickStart.link.har.desc')}
+            />
             <QuickLink
               to="/cases?import=swagger"
-              title="从 Swagger / OpenAPI 导入"
-              desc="解析接口清单、勾选排序后生成用例"
+              title={t('quickStart.link.swagger.title')}
+              desc={t('quickStart.link.swagger.desc')}
             />
             <QuickLink
               to="/nodes"
-              title="执行节点"
+              title={t('quickStart.link.nodes.title')}
               desc={
                 slavesQuery.isSuccess
-                  ? `${onlineSlaves} 个节点在线，共 ${slaves.length} 个`
-                  : '查看执行节点状态'
+                  ? t('quickStart.link.nodes.online', { online: onlineSlaves, total: slaves.length })
+                  : t('quickStart.link.nodes.desc')
               }
             />
           </div>

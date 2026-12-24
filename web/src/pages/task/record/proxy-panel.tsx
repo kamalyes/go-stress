@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Panel, PanelHead } from '@/components/ui'
 import { api, errorText, type RecordStatus } from '@/lib/api'
 import { copyText } from '@/lib/clipboard'
+import { useI18n } from '@/lib/i18n'
 import { FlowArrow, FlowNode, FlowPreview } from './flow-steps'
 
 /**
@@ -30,6 +31,7 @@ export function ProxyPanel({
   onClear: () => void
   onExport: () => void
 }) {
+  const { t } = useI18n()
   const downloadCA = async () => {
     try {
       const { pem, filename } = await api.recordCA()
@@ -40,15 +42,15 @@ export function ProxyPanel({
       link.click()
       URL.revokeObjectURL(url)
     } catch (error) {
-      toast.error(`下载证书失败：${errorText(error)}`)
+      toast.error(t('task.record.toast.downloadCaFailed', { error: errorText(error) }))
     }
   }
 
   return (
     <Panel>
       <PanelHead
-        title="录制代理"
-        subtitle="浏览器设置代理后访问被测系统，命中的接口会实时出现在下方"
+        title={t('task.record.proxy.title')}
+        subtitle={t('task.record.proxy.subtitle')}
         actions={
           recording ? (
             <button
@@ -57,7 +59,7 @@ export function ProxyPanel({
               disabled={toggling}
               onClick={() => onToggle(false)}
             >
-              停止录制
+              {t('task.record.action.stop')}
             </button>
           ) : (
             <button
@@ -66,50 +68,52 @@ export function ProxyPanel({
               disabled={toggling}
               onClick={() => onToggle(true)}
             >
-              开始录制
+              {t('task.record.action.start')}
             </button>
           )
         }
       />
 
       <div className="px-5 py-4">
-        <FlowPreview title="录制链路" live={recording} liveText={recording ? '录制中' : '待开始'}>
+        <FlowPreview
+          title={t('task.record.flow.title')}
+          live={recording}
+          liveText={recording ? t('task.record.flow.live') : t('task.record.flow.idle')}
+        >
           <FlowNode
             icon={IconPlugConnected}
-            label="代理"
+            label={t('task.record.proxy.proxyLabel')}
             value={status.addr}
-            hint="系统或浏览器 HTTP/HTTPS 代理指向这里"
+            hint={t('task.record.proxy.proxyHint')}
             action={
               <button
                 type="button"
                 className="btn btn-xs"
-                onClick={() => void copyText(status.addr, '代理地址已复制')}
+                onClick={() => void copyText(status.addr, t('task.record.proxy.copied'))}
               >
-                复制
+                {t('task.record.action.copy')}
               </button>
             }
           />
           <FlowArrow />
           <FlowNode
             icon={IconCertificate}
-            label="证书"
+            label={t('task.record.proxy.caLabel')}
             value="root.ca"
-            hint="挂上代理后访问即可直接下载，安装并信任只需一次"
+            hint={t('task.record.proxy.caHint')}
             action={
               <button type="button" className="btn btn-xs" onClick={() => void downloadCA()}>
-                下载证书
+                {t('task.record.proxy.caDownload')}
               </button>
             }
           />
           <FlowArrow />
           <FlowNode
             icon={IconPlayerPlay}
-            label="录制"
-            value={`${status.entries} 条`}
+            label={t('task.record.proxy.recordLabel')}
+            value={t('task.record.proxy.recordCount', { count: status.entries })}
             hint={
-              recording
-                ? '正在记录命中接口，图片、脚本、字体等静态资源自动忽略'
-                : '完整操作一遍被测流程后停止，再生成压测配置'
+              recording ? t('task.record.proxy.recordingHint') : t('task.record.proxy.idleHint')
             }
           />
         </FlowPreview>
@@ -117,7 +121,11 @@ export function ProxyPanel({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted px-5 py-3">
         <span className="hint">
-          录制代理只监听 {status.addr.startsWith('0.0.0.0') ? '所有网卡（请确认网络隔离）' : '本机回环'}
+          {t('task.record.proxy.listen', {
+            target: status.addr.startsWith('0.0.0.0')
+              ? t('task.record.proxy.listenAll')
+              : t('task.record.proxy.listenLoopback'),
+          })}
         </span>
         <div className="flex gap-2">
           <button
@@ -126,7 +134,7 @@ export function ProxyPanel({
             disabled={clearing || status.entries === 0}
             onClick={onClear}
           >
-            清空
+            {t('task.record.action.clear')}
           </button>
           <button
             type="button"
@@ -134,7 +142,7 @@ export function ProxyPanel({
             disabled={status.entries === 0 || snapshotting}
             onClick={onExport}
           >
-            {snapshotting ? '导出中…' : '生成压测配置'}
+            {snapshotting ? t('task.record.action.exporting') : t('task.record.action.export')}
           </button>
         </div>
       </div>

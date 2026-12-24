@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconDots } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 
 export interface RowMenuItem {
   label: string
@@ -20,13 +21,14 @@ export interface RowMenuItem {
 
 export function RowMenu({
   items,
-  title = '更多操作',
+  title,
   width = 168,
 }: {
   items: RowMenuItem[]
   title?: string
   width?: number
 }) {
+  const { t } = useI18n()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState({ top: 0, left: 0 })
@@ -70,7 +72,7 @@ export function RowMenu({
         ref={buttonRef}
         type="button"
         className="btn btn-xs btn-ghost"
-        title={title}
+        title={title ?? t('components.rowMenu.title')}
         onClick={toggle}
       >
         <IconDots size={14} stroke={2} />

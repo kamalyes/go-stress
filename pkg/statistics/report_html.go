@@ -136,6 +136,7 @@ const reportHTML = `<!DOCTYPE html>
                 localStorage.setItem('go-stress.appearance', JSON.stringify(saved))
             } catch (error) {}
             window.__applyReportAppearance()
+            if (window.reinitCharts) window.reinitCharts()
         }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
@@ -170,6 +171,20 @@ const reportHTML = `<!DOCTYPE html>
             </div>
         </header>
 
+        <!-- 区块导航：长报告里快速跳转；右侧复制一段可直接贴进群聊/工单的结论 -->
+        <nav class="report-nav" id="reportNav" {{if not .IsRealtime}}style="display: none;"{{end}}>
+            <div class="report-nav-links">
+                <a href="#metricsGrid" data-nav="metricsGrid">概览</a>
+                <a href="#trendSection" data-nav="trendSection">趋势</a>
+                <a href="#distSection" data-nav="distSection">延迟分布</a>
+                <a href="#codesSection" data-nav="codesSection">状态码与错误</a>
+                <a href="#apiSection" data-nav="apiSection">接口</a>
+                <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
+                <a href="#detailsSection" data-nav="detailsSection">请求明细</a>
+            </div>
+            <button type="button" class="btn btn-sm" id="copySummaryBtn" title="复制结论与关键指标，便于粘贴到群聊或工单">复制结论</button>
+        </nav>
+
         {{if not .IsRealtime}}
         <!-- 文件加载器 -->
         <div class="file-loader" id="fileLoader">
@@ -203,20 +218,32 @@ const reportHTML = `<!DOCTYPE html>
             </div>
         </div>
 
-        <!-- 指标区：首屏给四个关键指标，其余放次要网格 -->
+        <!-- 指标区：先给结论，再给关键数字，最后是分布 -->
         <div class="metrics-shell" id="metricsGrid" {{if not .IsRealtime}}style="display: none;"{{end}}>
-            <!-- 目标闸门：由 report.json 的 goal 字段驱动，未配置目标时隐藏 -->
-            <div id="goal-banner" class="goal-banner" style="display: none;"></div>
+            <!-- 结论条：一句话说明这次压测的结果与主要问题，下方是执行环境 -->
+            <div class="verdict" id="verdict" data-tone="neutral">
+                <div class="verdict-main">
+                    <span class="verdict-badge" id="verdict-badge">{{if .IsRealtime}}运行中{{else}}加载中{{end}}</span>
+                    <div class="verdict-body">
+                        <div class="verdict-title" id="verdict-title">-</div>
+                        <div class="verdict-text" id="verdict-text"></div>
+                    </div>
+                </div>
+                <!-- 目标闸门：由 goal 字段驱动，未配置目标时隐藏 -->
+                <div id="goal-banner" class="goal-criteria" style="display: none;"></div>
+                <div class="run-meta" id="run-meta"></div>
+            </div>
+
             <div class="hero">
                 <div class="hero-cell">
                     <span class="hero-label">QPS</span>
                     <div class="hero-value" id="qps">0</div>
-                    <span class="hero-hint">每秒处理请求数</span>
+                    <span class="hero-hint" id="qps-hint">每秒处理请求数</span>
                 </div>
                 <div class="hero-cell">
                     <span class="hero-label">成功率</span>
                     <div class="hero-value" id="success-rate">0%</div>
-                    <span class="hero-hint">成功请求 / 总请求</span>
+                    <span class="hero-hint" id="success-hint">成功请求 / 总请求</span>
                 </div>
                 <div class="hero-cell">
                     <span class="hero-label">P95 响应时间</span>
@@ -226,91 +253,92 @@ const reportHTML = `<!DOCTYPE html>
                 <div class="hero-cell">
                     <span class="hero-label">总请求数</span>
                     <div class="hero-value" id="total-requests">0</div>
-                    <span class="hero-hint">累计发出的请求</span>
+                    <span class="hero-hint" id="total-hint">累计发出的请求</span>
                 </div>
             </div>
 
-            <div class="metrics-grid">
-                <div class="metric-card">
-                    <div class="metric-label">成功请求</div>
-                    <div class="metric-value success" id="success-requests">0</div>
+            <div class="strips">
+                <div class="strip">
+                    <div class="strip-title">请求构成</div>
+                    <div class="strip-cells">
+                        <div class="strip-cell"><i>成功</i><b class="success" id="success-requests">0</b></div>
+                        <div class="strip-cell"><i>失败</i><b class="error" id="failed-requests">0</b></div>
+                        <div class="strip-cell"><i>跳过</i><b class="warn" id="skipped-requests">0</b></div>
+                        {{if .IsRealtime}}
+                        <div class="strip-cell"><i>运行时间</i><b id="elapsed">0s</b></div>
+                        {{else}}
+                        <div class="strip-cell"><i>测试时长</i><b id="test-duration">0s</b></div>
+                        {{end}}
+                    </div>
                 </div>
-                <div class="metric-card">
-                    <div class="metric-label">失败请求</div>
-                    <div class="metric-value error" id="failed-requests">0</div>
+                <div class="strip strip-wide">
+                    <div class="strip-title">响应时间分布</div>
+                    <div class="strip-cells">
+                        <div class="strip-cell"><i>最小</i><b id="min-duration">0ms</b></div>
+                        <div class="strip-cell"><i>平均</i><b id="avg-duration">0ms</b></div>
+                        <div class="strip-cell"><i>P50</i><b id="p50">0ms</b></div>
+                        <div class="strip-cell"><i>P90</i><b id="p90">0ms</b></div>
+                        <div class="strip-cell is-key"><i>P95</i><b id="p95-strip">0ms</b></div>
+                        <div class="strip-cell"><i>P99</i><b id="p99">0ms</b></div>
+                        <div class="strip-cell"><i>最大</i><b id="max-duration">0ms</b></div>
+                    </div>
                 </div>
-                <div class="metric-card">
-                    <div class="metric-label">跳过请求</div>
-                    <div class="metric-value warn" id="skipped-requests">0</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">平均响应时间</div>
-                    <div class="metric-value" id="avg-duration">0ms</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">最小响应时间</div>
-                    <div class="metric-value" id="min-duration">0ms</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">最大响应时间</div>
-                    <div class="metric-value" id="max-duration">0ms</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">P50 (中位数)</div>
-                    <div class="metric-value" id="p50">0ms</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">P90</div>
-                    <div class="metric-value" id="p90">0ms</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">P99</div>
-                    <div class="metric-value" id="p99">0ms</div>
-                </div>
-                {{if .IsRealtime}}
-                <div class="metric-card">
-                    <div class="metric-label">运行时间</div>
-                    <div class="metric-value" id="elapsed">0s</div>
-                </div>
-                {{else}}
-                <div class="metric-card">
-                    <div class="metric-label">测试时长</div>
-                    <div class="metric-value" id="test-duration">0s</div>
-                </div>
-                {{end}}
             </div>
         </div>
 
         <div class="content">
-            <section class="section">
+            <section class="section" id="trendSection">
                 <div class="section-title">
-                    <span>实时图表</span>
-                    <span class="section-hint">响应时间、状态分布与错误趋势</span>
+                    <span>趋势</span>
+                    <span class="section-hint">每秒一个点，两图联动；拖动下方滑块或按住 Ctrl 滚轮缩放时间段</span>
                 </div>
                 <div class="chart-container">
+                    <div id="qpsChart" class="chart chart-short"></div>
+                </div>
+                <div class="chart-container chart-gap">
                     <div id="durationChart" class="chart"></div>
                 </div>
-                <div class="chart-row">
-                    <div class="chart-container">
-                        <div id="statusChart" class="chart"></div>
+            </section>
+
+            <!-- 延迟分布与 Apdex：报告带累计直方图时显示（旧版报告与分布式实时流没有） -->
+            <section class="section" id="distSection" style="display: none;">
+                <div class="split">
+                    <div class="split-cell">
+                        <div class="section-title">
+                            <span>Apdex 满意度</span>
+                            <span class="section-hint" id="apdex-hint"></span>
+                        </div>
+                        <div id="apdexCard" class="apdex"></div>
                     </div>
-                    <div class="chart-container">
-                        <div id="errorChart" class="chart"></div>
+                    <div class="split-cell">
+                        <div class="section-title">
+                            <span>延迟分布</span>
+                            <span class="section-hint" id="dist-hint">每根柱子是落在该耗时区间的请求数，对数分档</span>
+                        </div>
+                        <div class="chart-container">
+                            <div id="distChart" class="chart chart-short"></div>
+                        </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 失败证据链：请求/响应报文、断言详情与可复现命令 -->
-            <section class="section" id="evidenceSection" style="display: none;">
-                <div class="section-title">
-                    <span>失败证据链</span>
-                    <span class="section-hint">请求/响应报文、断言详情与复现命令</span>
+            <section class="section" id="codesSection">
+                <div class="split">
+                    <div class="split-cell">
+                        <div class="section-title">
+                            <span>状态码</span>
+                            <span class="section-hint" id="status-hint"></span>
+                        </div>
+                        <div id="statusBreakdown" class="breakdown"></div>
+                    </div>
+                    <div class="split-cell">
+                        <div class="section-title">
+                            <span>错误归类</span>
+                            <span class="section-hint" id="error-hint"></span>
+                        </div>
+                        <div id="errorList" class="error-list"></div>
+                    </div>
                 </div>
-                <div class="api-toolbar">
-                    <input type="text" id="evidenceFilter" class="input api-filter" placeholder="在证据正文中检索（URL、错误、报文）">
-                    <span id="evidenceCount" class="section-hint"></span>
-                </div>
-                <div id="evidence-list" class="api-list"></div>
             </section>
 
             <section class="section" id="apiSection" style="display: none;">
@@ -329,10 +357,23 @@ const reportHTML = `<!DOCTYPE html>
                 <div class="api-empty" id="apiEmpty" style="display: none;">没有匹配的接口</div>
             </section>
 
-            <section class="section">
+            <!-- 失败证据链：请求/响应报文、断言详情与可复现命令 -->
+            <section class="section" id="evidenceSection" style="display: none;">
+                <div class="section-title">
+                    <span>失败证据链</span>
+                    <span class="section-hint">请求/响应报文、断言详情与复现命令</span>
+                </div>
+                <div class="api-toolbar">
+                    <input type="text" id="evidenceFilter" class="input api-filter" placeholder="在证据正文中检索（URL、错误、报文）">
+                    <span id="evidenceCount" class="section-hint"></span>
+                </div>
+                <div id="evidence-list" class="api-list"></div>
+            </section>
+
+            <section class="section" id="detailsSection">
                 <div class="section-title">
                     <span>请求明细</span>
-                    <span class="section-hint">支持按路径、方法、状态码与耗时筛选</span>
+                    <span class="section-hint" id="details-hint">支持按路径、方法、状态码与耗时筛选</span>
                 </div>
 
                 <div class="toolbar">

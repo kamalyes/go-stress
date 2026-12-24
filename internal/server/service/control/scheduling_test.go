@@ -31,6 +31,7 @@ type fakeScheduling struct {
 	taskSeq  []string
 	running  []string
 	stats    map[string]*proto.AggregatedStats
+	series   map[string]*proto.TimeSeriesData // key: taskID 或 taskID/slaveID
 	draining map[string]bool
 }
 
@@ -40,6 +41,7 @@ func newFakeScheduling() *fakeScheduling {
 		history:  make(map[string][]*proto.ResourceUsage),
 		tasks:    make(map[string]*proto.Task),
 		stats:    make(map[string]*proto.AggregatedStats),
+		series:   make(map[string]*proto.TimeSeriesData),
 		draining: make(map[string]bool),
 	}
 }
@@ -241,6 +243,16 @@ func (f *fakeScheduling) Aggregation(taskID string) (*proto.AggregatedStats, boo
 	defer f.mu.Unlock()
 	stats, ok := f.stats[taskID]
 	return stats, ok
+}
+
+func (f *fakeScheduling) TimeSeries(taskID, slaveID string) *proto.TimeSeriesData {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := taskID
+	if slaveID != "" {
+		key += "/" + slaveID
+	}
+	return f.series[key]
 }
 
 func (f *fakeScheduling) AggregatedStats() *proto.AggregatedStats {

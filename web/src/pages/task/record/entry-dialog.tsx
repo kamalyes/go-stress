@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, errorText, type RecordEntryView } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { Drawer } from '@/components/drawer'
 import { MethodTag } from './method-tag'
 
@@ -12,6 +13,7 @@ import { MethodTag } from './method-tag'
  * 在点开时按 seq 单独拉取，避免每 2 秒的轮询背上几十 KB 的报文
  */
 export function EntryDialog({ entry, onClose }: { entry: RecordEntryView; onClose: () => void }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
 
   const detailQuery = useQuery({
@@ -25,12 +27,12 @@ export function EntryDialog({ entry, onClose }: { entry: RecordEntryView; onClos
   const deleteMutation = useMutation({
     mutationFn: () => api.deleteRecordEntry(entry.seq),
     onSuccess: data => {
-      toast.success('已删除该条录制记录')
+      toast.success(t('task.record.toast.deleted'))
       queryClient.setQueryData(['record-status'], data)
       queryClient.removeQueries({ queryKey: ['record-entry'] })
       onClose()
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.record.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const detail = detailQuery.data
@@ -39,7 +41,7 @@ export function EntryDialog({ entry, onClose }: { entry: RecordEntryView; onClos
     <Drawer
       open
       width={880}
-      title="录制记录详情"
+      title={t('task.record.detail.title')}
       subtitle={entry.url}
       onClose={onClose}
       footer={
@@ -49,7 +51,9 @@ export function EntryDialog({ entry, onClose }: { entry: RecordEntryView; onClos
           disabled={deleteMutation.isPending}
           onClick={() => deleteMutation.mutate()}
         >
-          {deleteMutation.isPending ? '删除中…' : '删除该条'}
+          {deleteMutation.isPending
+            ? t('task.record.action.deleting')
+            : t('task.record.action.deleteOne')}
         </button>
       }
     >
@@ -63,26 +67,35 @@ export function EntryDialog({ entry, onClose }: { entry: RecordEntryView; onClos
         </div>
         <div className="flex flex-col gap-3">
           {detailQuery.isPending ? (
-            <div className="record-dialog-empty">载入报文…</div>
+            <div className="record-dialog-empty">{t('task.record.detail.loading')}</div>
           ) : detailQuery.isError ? (
             <div className="record-dialog-empty">
-              报文载入失败：{errorText(detailQuery.error)}（条目可能已被清空）
+              {t('task.record.detail.loadFailed', { error: errorText(detailQuery.error) })}
             </div>
           ) : !detail ? (
-            <div className="record-dialog-empty">报文不可用</div>
+            <div className="record-dialog-empty">{t('task.record.detail.unavailable')}</div>
           ) : (
             <>
-              <Section title="请求头" content={prettyMap(detail.request_headers)} />
-              <Section title="请求体" content={prettyBody(detail.request_body)} />
-              <Section title="响应头" content={prettyMap(detail.response_headers)} />
               <Section
-                title="响应体"
+                title={t('task.record.detail.section.requestHeaders')}
+                content={prettyMap(detail.request_headers)}
+              />
+              <Section
+                title={t('task.record.detail.section.requestBody')}
+                content={prettyBody(detail.request_body)}
+              />
+              <Section
+                title={t('task.record.detail.section.responseHeaders')}
+                content={prettyMap(detail.response_headers)}
+              />
+              <Section
+                title={t('task.record.detail.section.responseBody')}
                 content={
                   detail.response_encoding === 'base64' ? null : prettyBody(detail.response_body)
                 }
                 hint={
                   detail.response_encoding === 'base64'
-                    ? '二进制内容（base64 编码），生成 HAR 后由导入向导解码'
+                    ? t('task.record.detail.binaryHint')
                     : undefined
                 }
               />
@@ -103,6 +116,7 @@ function Section({
   content: string | null
   hint?: string
 }) {
+  const { t } = useI18n()
   return (
     <div className="record-dialog-section">
       <span className="record-dialog-section-title">{title}</span>
@@ -113,7 +127,7 @@ function Section({
           dangerouslySetInnerHTML={{ __html: highlightJson(content) }}
         />
       ) : (
-        <div className="record-dialog-empty">{hint ?? '（空）'}</div>
+        <div className="record-dialog-empty">{hint ?? t('task.record.detail.empty')}</div>
       )}
     </div>
   )

@@ -1,31 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient, useIsFetching } from '@tanstack/react-query'
 import {
-  IconActivity,
   IconBell,
-  IconBook,
-  IconChartHistogram,
-  IconCirclePlus,
   IconCommand,
-  IconDatabase,
-  IconFileCode,
-  IconFolders,
-  IconGauge,
-  IconGlobe,
-  IconHistory,
-  IconKey,
-  IconLayoutDashboard,
-  IconListCheck,
-  IconListDetails,
   IconMenu2,
   IconPalette,
-  IconPlugConnected,
   IconRefresh,
-  IconRobot,
-  IconRocket,
-  IconServer2,
-  IconShieldCheck,
-  IconSparkles,
   IconX,
 } from '@tabler/icons-react'
 import { NavLink, useLocation } from 'react-router'
@@ -33,12 +13,15 @@ import clsx from 'clsx'
 import { toast } from 'sonner'
 import { AppearancePanel } from '@/components/appearance-panel'
 import { CommandPalette } from '@/components/command-palette'
+import { AssistantFab } from '@/components/assistant-fab'
 import { GlobalPet } from '@/components/global-pet'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { SectionTabs } from '@/components/section-tabs'
 import { TokenGate } from '@/components/token-gate'
 import { api, TASK_STATE } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useRefresh } from '@/lib/refresh'
+import { NAV, findSection } from '@/lib/navigation'
 import { useConsoleStream, type TaskStreamEvent } from '@/lib/stream'
 import { useTheme } from '@/lib/theme-provider'
 
@@ -67,72 +50,6 @@ function notifyTaskEvent(
     default:
       break
   }
-}
-
-/** 导航项：站内路由用 to，外链用 href（实时总览在新标签打开） */
-interface NavItem {
-  label: string
-  icon: typeof IconListDetails
-  to?: string
-  href?: string
-  end?: boolean
-}
-
-interface NavGroup {
-  label: string
-  items: NavItem[]
-}
-
-// 按「压测执行 / 接口与用例 / AI / 配置 / 监控」分组：
-// 同组按使用顺序排列，命名保持「业务对象 + 动作」一致，避免总览/计划/节点/历史混排
-function buildNavGroups(t: (key: string) => string): NavGroup[] {
-  return [
-    {
-      label: t('nav.group.stress'),
-      items: [
-        { to: '/quick-start', label: t('nav.quickStart'), icon: IconRocket },
-        { to: '/dashboard', label: t('nav.dashboard'), icon: IconLayoutDashboard },
-        { to: '/plans', label: t('nav.plans'), icon: IconListCheck },
-        { to: '/nodes', label: t('nav.nodes'), icon: IconServer2 },
-        { to: '/runs', label: t('nav.runs'), icon: IconHistory },
-      ],
-    },
-    {
-      label: t('nav.group.cases'),
-      items: [
-        { to: '/definitions', label: t('nav.definitions'), icon: IconFileCode },
-        { to: '/cases', label: t('nav.cases'), icon: IconFolders },
-        { to: '/operations', label: t('nav.operations'), icon: IconListDetails },
-      ],
-    },
-    {
-      label: t('nav.group.ai'),
-      items: [
-        { to: '/hub', label: t('nav.hub'), icon: IconActivity },
-        { to: '/assistant', label: t('nav.assistant'), icon: IconSparkles },
-        { to: '/tools', label: t('nav.tools'), icon: IconPlugConnected },
-        { to: '/knowledge', label: t('nav.knowledge'), icon: IconBook },
-        { to: '/policies', label: t('nav.policies'), icon: IconShieldCheck },
-        { to: '/agents', label: t('nav.agents'), icon: IconRobot },
-        { to: '/observability', label: t('nav.observability'), icon: IconGauge },
-      ],
-    },
-    {
-      label: t('nav.group.config'),
-      items: [
-        { to: '/datasource', label: t('nav.datasource'), icon: IconDatabase },
-        { to: '/secrets', label: t('nav.secrets'), icon: IconKey },
-        { to: '/environments', label: t('nav.environments'), icon: IconGlobe },
-        { to: '/notify', label: t('nav.notify'), icon: IconRobot },
-      ],
-    },
-    {
-      label: t('nav.group.monitor'),
-      items: [
-        { href: '/realtime', label: t('nav.realtime'), icon: IconChartHistogram },
-      ],
-    },
-  ]
 }
 
 const PAGE_META: Array<{ test: RegExp; key: string }> = [
@@ -188,7 +105,7 @@ function SidebarContent({
   onClose?: () => void
 }) {
   const { t } = useI18n()
-  const navGroups = buildNavGroups(t)
+  const activeSection = findSection(useLocation().pathname)
   return (
     <>
       <div
@@ -214,44 +131,27 @@ function SidebarContent({
       </div>
 
       <nav className={clsx('flex flex-1 flex-col overflow-y-auto p-3', compact && 'items-center px-2')}>
-        {navGroups.map((group, index) => (
+        {NAV.map((group, index) => (
           <div
-            key={group.label}
+            key={group.labelKey}
             className={clsx('flex flex-col', compact && 'items-center', index > 0 && compact && 'mt-2 border-t border-border pt-2')}
           >
-            {compact ? null : <span className="nav-group-label">{group.label}</span>}
-            {group.items.map(item =>
-              item.href ? (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  target="_blank"
-                  rel="noopener"
-                  title={compact ? item.label : undefined}
-                  className={clsx('nav-item', compact && 'is-compact w-11 justify-center px-0')}
-                >
-                  <item.icon size={18} stroke={1.7} className="shrink-0" />
-                  {compact ? null : <span>{item.label}</span>}
-                </a>
-              ) : (
-                <NavLink
-                  key={item.to}
-                  to={item.to ?? '/'}
-                  end={item.end}
-                  title={compact ? item.label : undefined}
-                  className={({ isActive }) =>
-                    clsx(
-                      'nav-item',
-                      compact && 'is-compact w-11 justify-center px-0',
-                      isActive && 'is-active',
-                    )
-                  }
-                >
-                  <item.icon size={18} stroke={1.7} className="shrink-0" />
-                  {compact ? null : <span>{item.label}</span>}
-                </NavLink>
-              ),
-            )}
+            {compact ? null : <span className="nav-group-label">{t(group.labelKey)}</span>}
+            {group.sections.map(section => (
+              <NavLink
+                key={section.labelKey}
+                to={section.pages[0].path}
+                title={compact ? t(section.labelKey) : undefined}
+                className={clsx(
+                  'nav-item',
+                  compact && 'is-compact w-11 justify-center px-0',
+                  section === activeSection && 'is-active',
+                )}
+              >
+                <section.icon size={18} stroke={1.7} className="shrink-0" />
+                {compact ? null : <span>{t(section.labelKey)}</span>}
+              </NavLink>
+            ))}
           </div>
         ))}
       </nav>
@@ -270,7 +170,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation()
   const { t } = useI18n()
   const meta = resolveMeta(location.pathname, t)
-  const navGroups = buildNavGroups(t)
+  const paletteGroups = NAV.flatMap(group => group.sections).map(section => ({
+    label: t(section.labelKey),
+    items: section.pages.map(page =>
+      page.external ? { label: t(page.labelKey), href: page.path } : { label: t(page.labelKey), to: page.path },
+    ),
+  }))
   // 助手页与数据源工作台要撑满剩余高度：外层改成 flex 链，避免用 calc 猜高度导致底部被裁
   const fillHeight = location.pathname === '/assistant'
   const workspacePage = location.pathname === '/datasource'
@@ -437,13 +342,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               fillPage && 'flex h-full min-h-0 flex-col',
             )}
           >
-            {/* 助手页与数据源工作台自带标题栏，不再重复大标题与副标题 */}
-            {fillPage ? null : (
+            {/* 助手页沉浸模式自带顶栏，不再重复大标题与副标题；数据源工作台与其它页面统一展示页头 */}
+            {fillHeight ? null : (
               <>
                 <h1 className="app-title">{meta.title}</h1>
                 <p className="app-subtitle mt-1.5">{meta.subtitle}</p>
               </>
             )}
+            {/* 助手页沉浸模式进入即会话，不再叠放功能区分段标签 */}
+            {fillHeight ? null : <SectionTabs className="mt-5" />}
             <div
               key={location.pathname}
               className={clsx(
@@ -471,9 +378,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <AppearancePanel open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
-      <CommandPalette groups={navGroups} />
+      <CommandPalette groups={paletteGroups} />
       {/* 全局宠物：挂在壳体上，切页面不消失；助手页由页面内那套带会话联动的宠物接管 */}
       <GlobalPet />
+      {/* 全局悬浮会话入口：AI 助手不再占分段标签，任意页可从右下角呼出与恢复会话 */}
+      <AssistantFab />
       {/* 令牌验证门：服务端启用 api_token 时先登录再进入控制台 */}
       <TokenGate />
     </div>

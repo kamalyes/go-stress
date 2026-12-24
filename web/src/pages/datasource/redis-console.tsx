@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Play } from 'lucide-react'
 import { api, errorText, type DataSource } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 interface RedisEntry {
   command: string
@@ -26,6 +27,7 @@ function renderValue(entry: RedisEntry): string {
 
 /** Redis 命令台：写命令、看返回，历史留一屏 */
 export function RedisConsole({ source }: { source: DataSource }) {
+  const { t } = useI18n()
   const [command, setCommand] = useState('PING')
   const [entries, setEntries] = useState<RedisEntry[]>([])
   const [pending, setPending] = useState(false)
@@ -71,17 +73,17 @@ export function RedisConsole({ source }: { source: DataSource }) {
               void run(command)
             }
           }}
-          placeholder="输入 Redis 命令，如 GET user:1"
+          placeholder={t('datasource.redis.placeholder')}
           spellCheck={false}
         />
         <button type="button" className="dbw__run" disabled={pending} onClick={() => void run(command)}>
           <Play size={11} strokeWidth={2.4} />
-          {pending ? '执行中' : '执行'}
+          {pending ? t('datasource.console.running') : t('datasource.console.run')}
         </button>
       </div>
       <div className="dbx__console-list">
         {entries.length === 0 ? (
-          <p className="dbx__hint">输入命令按 Enter 执行，返回结果按最新在上排列</p>
+          <p className="dbx__hint">{t('datasource.redis.empty')}</p>
         ) : (
           entries.map((entry, index) => (
             <div key={`${entry.command}-${index}`} className="dbx__console-entry">

@@ -98,7 +98,12 @@ type Runner struct {
 	Model Model
 	Tools ToolCaller
 	Now   func() time.Time
+	// SystemPrompt 被测的系统提示词；为空时用一句通用提示（只适合测模型本身）
+	SystemPrompt string
 }
+
+// defaultEvalSystemPrompt 未注入线上提示词时的兜底
+const defaultEvalSystemPrompt = "你是 go-stress 压测助手的评测对象：直接、准确回答，必要时调用工具；不要编造未提供的数字"
 
 // Run 执行评测并返回结果；模型未配置时返回错误
 //
@@ -182,7 +187,7 @@ func (r *Runner) runScenario(ctx context.Context, scenario Scenario, opts Option
 		userText += "\n\n资料：\n" + scenario.Context
 	}
 	messages := []llmx.Message{
-		llmx.System("你是 go-stress 压测助手的评测对象：直接、准确回答，必要时调用工具；不要编造未提供的数字"),
+		llmx.System(r.systemPrompt()),
 		llmx.User(userText),
 	}
 	defs := r.toolDefs()
@@ -240,6 +245,15 @@ func (r *Runner) runScenario(ctx context.Context, scenario Scenario, opts Option
 			messages = append(messages, llmx.ToolResult(callID, truncate(output, 4000)))
 		}
 	}
+	// 与线上一致：步数用完仍没有回答时，不带工具再问一轮，逼它基于已有信息收尾
+	if strings.TrimSpace(answer) == "" && steps >= opts.MaxSteps {
+		closing := append(messages, llmx.User("（系统提示）工具循环已达上限：不要再调用任何工具，直接基于上面已经获得的信息回答用户。"))
+		if resp, err := r.Model.GenerateContent(scenarioCtx, closing,
+			llmx.WithTemperature(0), llmx.WithTimeout(opts.Timeout)); err == nil && len(resp.Choices) > 0 {
+			answer = resp.Choices[0].Text()
+			steps++
+		}
+	}
 	if strings.TrimSpace(answer) == "" {
 		answer = lastAssistantText(messages)
 	}
@@ -251,6 +265,23 @@ func (r *Runner) runScenario(ctx context.Context, scenario Scenario, opts Option
 	result.Score = scoreOf(result.Assertions, scenario)
 	result.Passed = passedOf(result.Assertions, result.Score, scenario)
 	return result
+}
+
+func (r *Runner) systemPrompt() string {
+	if strings.TrimSpace(r.SystemPrompt) != "" {
+		return r.SystemPrompt
+	}
+	return defaultEvalSystemPrompt
+}
+
+// PromptFingerprint 提示词指纹：场景库与系统提示词任一变化都会变，用于 A/B 对比分组
+func PromptFingerprint(scenarios []Scenario, systemPrompt string) string {
+	if len(scenarios) == 0 {
+		scenarios = BuiltinScenarios()
+	}
+	data, _ := json.Marshal(scenarios)
+	sum := sha256.Sum256(append(data, systemPrompt...))
+	return hex.EncodeToString(sum[:6])
 }
 
 // toolDefs 评测时暴露全部工具
@@ -306,6 +337,16 @@ func evaluateAssertions(scenario Scenario, answer string, tools []string) []Asse
 			runes := []rune(strings.TrimSpace(answer))
 			item.Passed = len(runes) >= assertion.Min
 			item.Detail = fmt.Sprintf("长度 %d / 要求 %d", len(runes), assertion.Min)
+		case AssertToolNotUsed:
+			item.Passed = true
+			for _, value := range assertion.Values {
+				for _, used := range tools {
+					if used == value {
+						item.Passed = false
+						item.Detail = "不该调用的工具: " + value
+					}
+				}
+			}
 		case AssertToolUsed:
 			for _, value := range assertion.Values {
 				for _, used := range tools {

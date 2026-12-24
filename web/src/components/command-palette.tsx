@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { IconCommand, IconSearch } from '@tabler/icons-react'
+import { useI18n } from '@/lib/i18n'
 
 interface PalettePage {
   label: string
@@ -29,6 +30,7 @@ interface Command {
  * 这里只做「去某页」一类动作，不掺业务操作，免得变成第二个设置面板
  */
 export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [keyword, setKeyword] = useState('')
@@ -106,14 +108,14 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
         className="palette-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="页面跳转命令面板"
+        aria-label={t('components.commandPalette.aria')}
       >
         <div className="flex items-center gap-2 border-b border-border px-3.5 py-3">
           <IconSearch size={15} stroke={1.8} className="text-subtle" />
           <input
             ref={inputRef}
             value={keyword}
-            aria-label="搜索页面"
+            aria-label={t('components.commandPalette.searchAria')}
             onChange={event => {
               setKeyword(event.target.value)
               setIndex(0)
@@ -136,7 +138,7 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
                 run(visible[index])
               }
             }}
-            placeholder="去哪个页面？输入名字或分组"
+            placeholder={t('components.commandPalette.placeholder')}
             className="h-8 min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-subtle"
           />
           <kbd className="kbd">Esc</kbd>
@@ -144,7 +146,7 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
 
         <div className="max-h-[46vh] overflow-y-auto p-1.5">
           {visible.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[12.5px] text-subtle">没有匹配的页面</p>
+            <p className="px-3 py-8 text-center text-[12.5px] text-subtle">{t('components.commandPalette.empty')}</p>
           ) : (
             visible.map((command, position) => (
               <button
@@ -169,15 +171,15 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
               <IconCommand size={11} stroke={1.8} />
               K
             </kbd>
-            打开
+            {t('components.commandPalette.open')}
           </span>
           <span className="flex items-center gap-1.5">
             <kbd className="kbd">↑↓</kbd>
-            选择
+            {t('components.commandPalette.select')}
           </span>
           <span className="flex items-center gap-1.5">
             <kbd className="kbd">Enter</kbd>
-            前往
+            {t('components.commandPalette.go')}
           </span>
         </div>
       </div>

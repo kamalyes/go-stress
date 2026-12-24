@@ -17,6 +17,7 @@ import { TemplateInput } from '@/components/template-input'
 import { EmptyState, Field, Panel, PanelHead, TableSkeleton } from '@/components/ui'
 import { api, errorText, type EnvironmentSetting } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 interface EnvironmentForm {
   name: string
@@ -83,6 +84,7 @@ function EnvironmentDialog({
   onClose: () => void
   onSubmit: (name: string, form: EnvironmentForm) => void
 }) {
+  const { t } = useI18n()
   const [form, setForm] = useState<EnvironmentForm>(EMPTY_FORM)
   const [paletteOpen, setPaletteOpen] = useState(false)
 
@@ -108,14 +110,14 @@ function EnvironmentDialog({
     <>
       <Drawer
         open={open}
-        title={editing ? `编辑环境：${editing.name}` : '新建环境'}
-        subtitle="集中维护一个部署的地址、公共请求头、变量与凭证映射"
+        title={editing ? t('environments.dialog.titleEdit', { name: editing.name }) : t('environments.dialog.titleCreate')}
+        subtitle={t('environments.dialog.subtitle')}
         width={880}
         onClose={onClose}
         footer={
           <div className="ml-auto flex items-center gap-2">
             <button type="button" className="btn btn-sm" onClick={onClose}>
-              取消
+              {t('environments.cancel')}
             </button>
             <button
               type="button"
@@ -123,42 +125,42 @@ function EnvironmentDialog({
               disabled={!canSave}
               onClick={() => onSubmit(name, form)}
             >
-              {pending ? '保存中…' : '保存环境'}
+              {pending ? t('environments.saving') : t('environments.save')}
             </button>
           </div>
         }
       >
         <div className="flex flex-col gap-4">
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="环境名称" required hint={nameTaken ? '同名环境已存在，请换一个名字' : '数字、字母、中文均可；用例里通过 environment 引用'}>
+          <Field label={t('environments.field.name')} required hint={nameTaken ? t('environments.hint.nameTaken') : t('environments.hint.name')}>
             <input
               className="input"
               value={form.name}
               disabled={Boolean(editing)}
               onChange={event => patch({ name: event.target.value })}
-              placeholder="例如 staging / 预发环境"
+              placeholder={t('environments.placeholder.name')}
               autoFocus={!editing}
             />
           </Field>
-          <Field label="说明" hint="可选，写清楚这个环境给谁用">
+          <Field label={t('environments.field.description')} hint={t('environments.field.descriptionHint')}>
             <input
               className="input"
               value={form.description}
               onChange={event => patch({ description: event.target.value })}
-              placeholder="例如 预发环境，数据每天凌晨同步"
+              placeholder={t('environments.placeholder.description')}
             />
           </Field>
         </div>
 
         <Field
-          label="基础地址 Host"
-          hint={hostInvalid ? '需以 http:// 或 https:// 开头，或写成变量模板' : '选中该环境后替换配置级 host，结尾斜杠会自动去掉；支持 {{randomString 8}} 等函数'}
+          label={t('environments.field.host')}
+          hint={hostInvalid ? t('environments.hint.hostInvalid') : t('environments.hint.host')}
         >
           <TemplateInput
             className="input font-mono text-xs"
             value={form.host}
             onChange={host => patch({ host })}
-            placeholder="https://staging.example.com 或 https://{{randomString 6}}.example.com"
+            placeholder={t('environments.placeholder.host')}
             mono
           />
         </Field>
@@ -166,16 +168,16 @@ function EnvironmentDialog({
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">公共请求头</span>
-              <span className="text-[11px] text-subtle">随环境合并到所有接口，值支持函数</span>
+              <span className="text-xs font-semibold">{t('environments.headers.title')}</span>
+              <span className="text-[11px] text-subtle">{t('environments.headers.hint')}</span>
             </div>
             <KVTable
               rows={form.headers}
               onChange={headers => patch({ headers })}
               withDescription={false}
-              keyPlaceholder="Header 名，如 X-Tenant"
-              valuePlaceholder="Header 值，如 {{randomString 8}}"
-              emptyHint="暂无公共请求头"
+              keyPlaceholder={t('environments.headers.keyPlaceholder')}
+              valuePlaceholder={t('environments.headers.valuePlaceholder')}
+              emptyHint={t('environments.headers.empty')}
               templateValues
               variables={variableNames}
             />
@@ -183,18 +185,18 @@ function EnvironmentDialog({
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">环境变量</span>
+              <span className="text-xs font-semibold">{t('environments.variables.title')}</span>
               <span className="text-[11px] text-subtle">
-                在 URL / Header / Body 用 {'{{.变量名}}'} 引用，值支持函数
+                {t('environments.variables.hint')}
               </span>
             </div>
             <KVTable
               rows={form.variables}
               onChange={variables => patch({ variables })}
               withDescription={false}
-              keyPlaceholder="变量名，如 region"
-              valuePlaceholder="值，如 {{randomInt 1 100}} / sh"
-              emptyHint="暂无环境变量"
+              keyPlaceholder={t('environments.variables.keyPlaceholder')}
+              valuePlaceholder={t('environments.variables.valuePlaceholder')}
+              emptyHint={t('environments.variables.empty')}
               templateValues
               variables={variableNames}
             />
@@ -202,18 +204,18 @@ function EnvironmentDialog({
 
           <div className="flex flex-col gap-2 lg:col-span-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold">凭证映射</span>
+              <span className="text-xs font-semibold">{t('environments.secrets.title')}</span>
               <span className="text-[11px] text-subtle">
-                变量名 → 凭证库里的键，构建任务时替换成实际值
+                {t('environments.secrets.hint')}
               </span>
             </div>
             <KVTable
               rows={form.secrets}
               onChange={secrets => patch({ secrets })}
               withDescription={false}
-              keyPlaceholder="变量名，如 password"
-              valuePlaceholder="凭证库键，如 DEMO_PWD"
-              emptyHint="需要密码 / 令牌时在这里映射到凭证库"
+              keyPlaceholder={t('environments.secrets.keyPlaceholder')}
+              valuePlaceholder={t('environments.secrets.valuePlaceholder')}
+              emptyHint={t('environments.secrets.empty')}
             />
           </div>
         </div>
@@ -225,6 +227,7 @@ function EnvironmentDialog({
 }
 
 export function EnvironmentsPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -246,21 +249,21 @@ export function EnvironmentsPage() {
         secrets: fromRows(form.secrets),
       }),
     onSuccess: data => {
-      toast.success(`环境已保存：${data.environment?.name ?? ''}`)
+      toast.success(t('environments.toast.saved', { name: data.environment?.name ?? '' }))
       setDialogOpen(false)
       setEditing(null)
       void queryClient.invalidateQueries({ queryKey: ['environments'] })
     },
-    onError: error => toast.error('保存失败', { description: errorText(error) }),
+    onError: error => toast.error(t('environments.toast.saveFailed'), { description: errorText(error) }),
   })
 
   const remove = useMutation({
     mutationFn: (name: string) => api.deleteEnvironment(name),
     onSuccess: () => {
-      toast.success('环境已删除')
+      toast.success(t('environments.toast.deleted'))
       void queryClient.invalidateQueries({ queryKey: ['environments'] })
     },
-    onError: error => toast.error('删除失败', { description: errorText(error) }),
+    onError: error => toast.error(t('environments.toast.deleteFailed'), { description: errorText(error) }),
   })
 
   const environments = useMemo(
@@ -278,29 +281,29 @@ export function EnvironmentsPage() {
     <>
     <Panel>
       <PanelHead
-        title="环境配置"
+        title={t('environments.list.title')}
         subtitle={
           environments.length > 0
-            ? `${environments.length} 个环境 · 用例里写 environment: 环境名即可复用`
-            : '集中维护 host / 公共请求头 / 环境变量 / 凭证映射，换部署只换环境名'
+            ? t('environments.list.subtitleCount', { count: environments.length })
+            : t('environments.list.subtitle')
         }
         actions={
           <>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title="查看可用的模板函数与变量写法"
+              title={t('environments.actions.functionManualTitle')}
               onClick={() => setPaletteOpen(true)}
             >
-              <IconBook size={15} stroke={1.8} /> 函数手册
+              <IconBook size={15} stroke={1.8} /> {t('environments.actions.functionManual')}
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
-              <IconPlus size={15} stroke={1.8} /> 新建环境
+              <IconPlus size={15} stroke={1.8} /> {t('environments.actions.create')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
-              title="刷新"
+              title={t('environments.actions.refresh')}
               onClick={() => void environmentsQuery.refetch()}
             >
               <IconRefresh size={15} stroke={1.8} />
@@ -317,7 +320,7 @@ export function EnvironmentsPage() {
         <div className="p-5">
           <EmptyState
             icon="!"
-            title="加载环境配置失败"
+            title={t('environments.loadFailed')}
             hint={errorText(environmentsQuery.error)}
             action={
               <button
@@ -325,7 +328,7 @@ export function EnvironmentsPage() {
                 className="btn btn-sm"
                 onClick={() => void environmentsQuery.refetch()}
               >
-                重试
+                {t('environments.retry')}
               </button>
             }
           />
@@ -334,11 +337,11 @@ export function EnvironmentsPage() {
         <div className="p-5">
           <EmptyState
             icon="🌐"
-            title="还没有环境配置"
-            hint="把 staging / prod 的地址与变量配在这里，用例里只写 environment: staging，不用每个用例重复抄环境段"
+            title={t('environments.emptyTitle')}
+            hint={t('environments.emptyHint')}
             action={
               <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
-                新建第一个环境
+                {t('environments.createFirst')}
               </button>
             }
           />
@@ -348,12 +351,12 @@ export function EnvironmentsPage() {
           <table className="gs-table">
             <thead>
               <tr>
-                <th>环境</th>
-                <th>基础地址</th>
-                <th>配置</th>
-                <th>说明</th>
-                <th>更新时间</th>
-                <th className="cell-actions">操作</th>
+                <th>{t('environments.col.env')}</th>
+                <th>{t('environments.col.host')}</th>
+                <th>{t('environments.col.config')}</th>
+                <th>{t('environments.col.description')}</th>
+                <th>{t('environments.col.updatedAt')}</th>
+                <th className="cell-actions">{t('environments.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -376,17 +379,23 @@ export function EnvironmentsPage() {
                   <td>
                     <div className="flex flex-wrap items-center gap-1">
                       {countOf(item.headers) > 0 ? (
-                        <span className="badge">请求头 {countOf(item.headers)}</span>
+                        <span className="badge">
+                          {t('environments.badge.headers', { count: countOf(item.headers) })}
+                        </span>
                       ) : null}
                       {countOf(item.variables) > 0 ? (
-                        <span className="badge">变量 {countOf(item.variables)}</span>
+                        <span className="badge">
+                          {t('environments.badge.variables', { count: countOf(item.variables) })}
+                        </span>
                       ) : null}
                       {countOf(item.secrets) > 0 ? (
-                        <span className="badge badge-info">凭证 {countOf(item.secrets)}</span>
+                        <span className="badge badge-info">
+                          {t('environments.badge.secrets', { count: countOf(item.secrets) })}
+                        </span>
                       ) : null}
                       {countOf(item.headers) + countOf(item.variables) + countOf(item.secrets) ===
                       0 ? (
-                        <span className="text-xs text-subtle">仅地址</span>
+                        <span className="text-xs text-subtle">{t('environments.onlyHost')}</span>
                       ) : null}
                     </div>
                   </td>
@@ -402,22 +411,22 @@ export function EnvironmentsPage() {
                           setDialogOpen(true)
                         }}
                       >
-                        <IconPencil size={13} stroke={1.8} /> 编辑
+                        <IconPencil size={13} stroke={1.8} /> {t('environments.edit')}
                       </button>
                       <button
                         type="button"
                         className="btn btn-xs btn-ghost"
                         onClick={async () => {
                           const ok = await confirm({
-                            title: '删除环境',
-                            message: `删除「${item.name}」后，引用它的用例在加载时会提示环境不存在`,
+                            title: t('environments.delete.title'),
+                            message: t('environments.delete.message', { name: item.name }),
                             danger: true,
-                            confirmText: '删除',
+                            confirmText: t('environments.delete.confirm'),
                           })
                           if (ok) remove.mutate(item.name)
                         }}
                       >
-                        <IconTrash size={13} stroke={1.8} /> 删除
+                        <IconTrash size={13} stroke={1.8} /> {t('environments.delete.action')}
                       </button>
                     </div>
                   </td>
@@ -429,10 +438,13 @@ export function EnvironmentsPage() {
       )}
 
       <div className="border-t border-border px-5 py-3 text-xs leading-relaxed text-muted-fg">
-        用法：配置里写 <code>environment: staging</code>（或在积木「流程设置 → 数据与环境」里设为默认环境），
-        配置内没声明 <code>environments</code> 段时会自动套用这里的全局环境；Host / 请求头 / 环境变量的值
-        都支持模板函数（如 <code>{'{{randomInt 1 100}}'}</code>），与用例静态变量一样在加载时求值；
-        凭证映射填写凭证库里的键，Master 构建任务时再替换成实际值
+        {t('environments.footnote.part1')}
+        <code>environment: staging</code>
+        {t('environments.footnote.part2')}
+        <code>environments</code>
+        {t('environments.footnote.part3')}
+        <code>{'{{randomInt 1 100}}'}</code>
+        {t('environments.footnote.part4')}
       </div>
 
       <EnvironmentDialog

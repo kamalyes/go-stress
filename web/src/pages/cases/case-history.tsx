@@ -13,10 +13,12 @@ import { EmptyState, TableSkeleton } from '@/components/ui'
 import { DiffView } from '@/components/diff-view'
 import { api, errorText } from '@/lib/api'
 import { formatBytes, formatDateTime } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 export function CaseHistory({ caseId }: { caseId: string }) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { t } = useI18n()
   const [diffSpan, setDiffSpan] = useState<{ from: number; to: number } | null>(null)
 
   const revisionsQuery = useQuery({
@@ -33,14 +35,14 @@ export function CaseHistory({ caseId }: { caseId: string }) {
   const revert = useMutation({
     mutationFn: (seq: number) => api.revertCase(caseId, seq),
     onSuccess: (_, seq) => {
-      toast.success(`已回滚到 v${seq}`, { description: '回滚本身也是一次新提交，历史保持完整' })
+      toast.success(t('cases.history.revertedToast', { seq }), { description: t('cases.history.revertedDesc') })
       void queryClient.invalidateQueries({ queryKey: ['case-revisions', caseId] })
       void queryClient.invalidateQueries({ queryKey: ['case', caseId] })
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       void queryClient.invalidateQueries({ queryKey: ['case-preview', caseId] })
       setDiffSpan(null)
     },
-    onError: error => toast.error('回滚失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.history.revertFailed'), { description: errorText(error) }),
   })
 
   if (revisionsQuery.isPending) return <TableSkeleton rows={4} />
@@ -48,11 +50,11 @@ export function CaseHistory({ caseId }: { caseId: string }) {
     return (
       <EmptyState
         icon="!"
-        title="加载历史失败"
+        title={t('cases.history.loadFailed')}
         hint={errorText(revisionsQuery.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void revisionsQuery.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -65,8 +67,8 @@ export function CaseHistory({ caseId }: { caseId: string }) {
     return (
       <EmptyState
         icon="◷"
-        title="还没有版本记录"
-        hint="这份用例创建于版本功能上线前；下一次提交后，历史会从这里开始累积"
+        title={t('cases.history.emptyTitle')}
+        hint={t('cases.history.emptyHint')}
       />
     )
   }
@@ -74,18 +76,18 @@ export function CaseHistory({ caseId }: { caseId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-subtle">
-        共 {revisions.length} 个版本 · 每次提交都会保存完整快照，可随时查看变更或回滚
+        {t('cases.history.summary', { count: revisions.length })}
       </p>
 
       <div className="overflow-x-auto">
         <table className="gs-table">
           <thead>
             <tr>
-              <th>版本</th>
-              <th>提交说明</th>
-              <th>时间</th>
-              <th className="cell-num">大小</th>
-              <th className="cell-actions">操作</th>
+              <th>{t('cases.history.col.version')}</th>
+              <th>{t('cases.history.col.message')}</th>
+              <th>{t('cases.history.col.time')}</th>
+              <th className="cell-num">{t('cases.history.col.size')}</th>
+              <th className="cell-actions">{t('cases.history.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -94,7 +96,7 @@ export function CaseHistory({ caseId }: { caseId: string }) {
                 <td>
                   <span className="badge badge-muted">v{revision.seq}</span>
                   {revision.revert_of ? (
-                    <span className="badge badge-warn ml-1">回滚自 v{revision.revert_of}</span>
+                    <span className="badge badge-warn ml-1">{t('cases.history.revertedFrom', { seq: revision.revert_of })}</span>
                   ) : null}
                 </td>
                 <td className="max-w-[380px] truncate" title={revision.message}>
@@ -109,7 +111,7 @@ export function CaseHistory({ caseId }: { caseId: string }) {
                       className="btn btn-xs btn-ghost"
                       onClick={() => setDiffSpan({ from: Math.max(revision.seq - 1, 0), to: revision.seq })}
                     >
-                      查看变更
+                      {t('cases.history.viewChanges')}
                     </button>
                     <button
                       type="button"
@@ -117,14 +119,17 @@ export function CaseHistory({ caseId }: { caseId: string }) {
                       disabled={revert.isPending}
                       onClick={async () => {
                         const ok = await confirm({
-                          title: '回滚版本',
-                          message: `把用例内容回滚到 v${revision.seq}？回滚会生成一个新的 v${revisions[0].seq + 1}，历史不会被覆盖`,
-                          confirmText: '回滚',
+                          title: t('cases.history.revertConfirmTitle'),
+                          message: t('cases.history.revertConfirmMsg', {
+                            seq: revision.seq,
+                            next: revisions[0].seq + 1,
+                          }),
+                          confirmText: t('cases.history.revert'),
                         })
                         if (ok) revert.mutate(revision.seq)
                       }}
                     >
-                      <IconRotateClockwise size={13} stroke={1.8} /> 回滚
+                      <IconRotateClockwise size={13} stroke={1.8} /> {t('cases.history.revert')}
                     </button>
                   </div>
                 </td>
@@ -139,14 +144,14 @@ export function CaseHistory({ caseId }: { caseId: string }) {
           <div className="mb-1.5 flex items-center gap-2 text-xs text-subtle">
             <IconGitCommit size={14} stroke={1.8} />
             <span>
-              对比 v{diffSpan.from} → v{diffSpan.to}
+              {t('cases.history.diffCompare', { from: diffSpan.from, to: diffSpan.to })}
             </span>
             <button type="button" className="btn btn-xs btn-ghost ml-auto" onClick={() => setDiffSpan(null)}>
-              收起
+              {t('cases.history.collapse')}
             </button>
           </div>
           {diffQuery.isPending ? (
-            <div className="text-xs text-muted-fg">生成 diff…</div>
+            <div className="text-xs text-muted-fg">{t('cases.history.generatingDiff')}</div>
           ) : diffQuery.isError ? (
             <p className="text-xs text-danger">{errorText(diffQuery.error)}</p>
           ) : (

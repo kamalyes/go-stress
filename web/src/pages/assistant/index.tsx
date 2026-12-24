@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import {
-  IconArrowUp,
+  IconAdjustmentsHorizontal,  IconArrowUp,
   IconBolt,
   IconBrain,
   IconChevronDown,
@@ -35,13 +35,14 @@ import {
   type AssistantTurn,
 } from '@/lib/api'
 import { useTheme } from '@/lib/theme-provider'
+import { translate, useI18n } from '@/lib/i18n'
 import { RichText } from './rich-text'
 import { ReasoningPanel } from './reasoning'
 import { SessionSidebar } from './sidebar'
 import { DragHandle, useDragWidth } from '@/components/drag-handle'
 import {
   filterItems,
-  LOCAL_COMMANDS,
+  localCommands,
   skillItems,
   SlashPanel,
   slashQuery,
@@ -83,10 +84,10 @@ const PET_CUE_MOODS: string[] = ['thinking', 'working', 'happy', 'error', 'rage'
 
 /** 审批模式文案：切换成功后用 toast 回显 */
 const APPROVAL_LABELS: Record<ApprovalMode, string> = {
-  manual: '手动审批',
-  auto: '自动审批',
-  full: '完全访问',
-  custom: '自定义',
+  manual: 'assistant.pill.approval.manual.label',
+  auto: 'assistant.pill.approval.auto.label',
+  full: 'assistant.pill.approval.full.label',
+  custom: 'assistant.pill.approval.custom.label',
 }
 
 function reminderMood(mood?: string | null): PetMood {
@@ -150,7 +151,7 @@ function readImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
-    reader.onerror = () => reject(reader.error ?? new Error('读取图片失败'))
+    reader.onerror = () => reject(reader.error ?? new Error(translate('assistant.page.readImageFailed')))
     reader.readAsDataURL(file)
   })
 }
@@ -159,6 +160,7 @@ function readImageFile(file: File): Promise<string> {
 export function AssistantPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { t, locale } = useI18n()
   // 全屏布局下外面没有导航栏，这里留一个出口
   const { layoutMode, setLayoutMode } = useTheme()
   const statusQuery = useQuery({
@@ -169,6 +171,16 @@ export function AssistantPage() {
   })
 
   const [draft, setDraft] = useState('')
+  // 从其他页面带问题跳进来（?ask=...）：预填到输入框由用户确认后发送，读完即从地址栏移除
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    const ask = searchParams.get('ask')
+    if (!ask) return
+    setDraft(ask)
+    const next = new URLSearchParams(searchParams)
+    next.delete('ask')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   // 待发送的图片：支持点按钮选图、粘贴截图与拖拽
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [dragActive, setDragActive] = useState(false)
@@ -415,9 +427,10 @@ export function AssistantPage() {
     mutationFn: (mode: ApprovalMode) => api.setApprovalMode(mode),
     onSuccess: data => {
       void queryClient.invalidateQueries({ queryKey: ['assistant-settings'] })
-      toast.success(`已切换为${APPROVAL_LABELS[data.mode]}`)
+      toast.success(t('assistant.page.toast.approvalSwitched', { mode: t(APPROVAL_LABELS[data.mode]) }))
     },
-    onError: error => toast.error(`切换审批模式失败：${errorText(error)}`),
+    onError: error =>
+      toast.error(t('assistant.page.toast.approvalFailed', { error: errorText(error) })),
   })
 
   // 模型清单：切模型只改 model 字段，落盘后下一轮请求即生效
@@ -428,13 +441,15 @@ export function AssistantPage() {
     retry: false,
   })
   const modelMutation = useMutation({
-    mutationFn: (model: string) => api.setAssistantModel(model),
+    mutationFn: ({ model, channelId }: { model: string; channelId?: string }) =>
+      api.setAssistantModel(model, channelId),
     onSuccess: data => {
       void queryClient.invalidateQueries({ queryKey: ['assistant-settings'] })
       void queryClient.invalidateQueries({ queryKey: ['assistant-models'] })
-      toast.success(`已切换模型：${data.model}`)
+      void queryClient.invalidateQueries({ queryKey: ['assistant-channels'] })
+      toast.success(t('assistant.page.toast.modelSwitched', { model: data.model }))
     },
-    onError: error => toast.error(`切换模型失败：${errorText(error)}`),
+    onError: error => toast.error(t('assistant.page.toast.modelFailed', { error: errorText(error) })),
   })
 
   // Token 日志：按轮聚合，输入框左下角的胶囊与明细弹层都用这份数据
@@ -662,7 +677,7 @@ export function AssistantPage() {
         }))
         // 后台会话在等授权：切过去才看得到卡片，先提醒一句
         if (target.id && target.id !== activeIdRef.current) {
-          toast.info('另一个会话在等你授权')
+          toast.info(t('assistant.page.toast.anotherSessionApproval'))
         }
         return
       }
@@ -679,7 +694,7 @@ export function AssistantPage() {
         if (event.tips && event.tips.length > 0) setTips(event.tips)
         // 技能是按提问自动命中的：只提示一句，不常驻胶囊，免得绑定后续对话
         if (event.skill && event.skill_auto) {
-          toast.info(`已自动启用技能 /${event.skill}`)
+          toast.info(t('assistant.page.toast.skillAutoEnabled', { skill: event.skill }))
         }
         if (event.tips?.length || event.skill_auto) return
       }
@@ -701,7 +716,9 @@ export function AssistantPage() {
         setActiveId(current => (current === '' || current === id ? id : current))
         // 只有这轮就是当前视图时才记住它；已经切到别的会话就别抢用户的选择
         if (activeIdRef.current === '' || activeIdRef.current === id) saveActiveSession(id)
-        setSessions(previous => upsertSession(previous, id, event.session_title ?? '新对话'))
+        setSessions(previous =>
+          upsertSession(previous, id, event.session_title ?? t('assistant.sidebar.newChat')),
+        )
         return
       }
       patchRuntime(target.id, current => ({
@@ -710,7 +727,7 @@ export function AssistantPage() {
         ),
       }))
     },
-    [patchRuntime, queryClient, showPetCue],
+    [patchRuntime, queryClient, showPetCue, t],
   )
 
   // 刷新/断线后接回后台仍在跑的那一轮：先按 run_state 重建消息，再重放已产生的事件
@@ -934,8 +951,8 @@ export function AssistantPage() {
     const query = slashQuery(draft)
     if (query === null) return []
     const skills = skillsQuery.data?.skills ?? []
-    return filterItems([...LOCAL_COMMANDS, ...skillItems(skills)], query)
-  }, [draft, skillsQuery.data])
+    return filterItems([...localCommands(), ...skillItems(skills)], query)
+  }, [draft, skillsQuery.data, locale])
 
   useEffect(() => {
     setPaletteIndex(0)
@@ -973,13 +990,18 @@ export function AssistantPage() {
       if (picked.length === 0) return
       const room = MAX_ATTACHMENTS - attachments.length
       if (room <= 0) {
-        toast.error(`最多附加 ${MAX_ATTACHMENTS} 张图片`)
+        toast.error(t('assistant.page.toast.maxAttachments', { count: MAX_ATTACHMENTS }))
         return
       }
       const next: Attachment[] = []
       for (const file of picked.slice(0, room)) {
         if (file.size > MAX_ATTACHMENT_BYTES) {
-          toast.error(`${file.name} 超过 ${MAX_ATTACHMENT_BYTES >> 20}MB`)
+          toast.error(
+            t('assistant.page.toast.fileTooLarge', {
+              name: file.name,
+              size: MAX_ATTACHMENT_BYTES >> 20,
+            }),
+          )
           continue
         }
         try {
@@ -988,12 +1010,14 @@ export function AssistantPage() {
             next.push({ id: `${file.name}-${Date.now()}-${next.length}`, name: file.name, dataUrl })
           }
         } catch (error) {
-          toast.error(`读取 ${file.name} 失败：${errorText(error)}`)
+          toast.error(
+            t('assistant.page.toast.readImageFailed', { name: file.name, error: errorText(error) }),
+          )
         }
       }
       if (next.length > 0) setAttachments(previous => [...previous, ...next])
     },
-    [attachments.length],
+    [attachments.length, t],
   )
 
   const send = useCallback(
@@ -1023,9 +1047,9 @@ export function AssistantPage() {
           }))
           setDraft('')
           setAttachments([])
-          toast.success('已插话，模型会在下一步并进上下文')
+          toast.success(t('assistant.page.toast.steered'))
         } catch (error) {
-          toast.error(`插话失败：${errorText(error)}`)
+          toast.error(t('assistant.page.toast.steerFailed', { error: errorText(error) }))
         }
         return
       }
@@ -1034,15 +1058,15 @@ export function AssistantPage() {
       if (text.startsWith('/remember')) {
         const content = text.slice('/remember'.length).trim()
         if (!content) {
-          toast.error('用法：/remember 要记住的内容')
+          toast.error(t('assistant.page.toast.rememberUsage'))
           return
         }
         try {
           await api.addAssistantMemory(content)
-          toast.success('已写入长期记忆')
+          toast.success(t('assistant.page.toast.memorySaved'))
           setDraft('')
         } catch (error) {
-          toast.error(`写入记忆失败：${errorText(error)}`)
+          toast.error(t('assistant.memory.toast.addFailed', { error: errorText(error) }))
         }
         return
       }
@@ -1168,12 +1192,12 @@ export function AssistantPage() {
     setAttachments(
       (found.message.images ?? []).map((dataUrl, index) => ({
         id: `edit-${index}`,
-        name: `图片${index + 1}`,
+        name: t('assistant.page.attachment.defaultName', { index: index + 1 }),
         dataUrl,
       })),
     )
     rewindModeRef.current = 'edit'
-  }, [activeId, busy, patchRuntime, lastQuestion])
+  }, [activeId, busy, patchRuntime, lastQuestion, t])
 
   // 点回复里的工具名时，替用户问一句用法，省得自己组织语言
   const askTool = useCallback(
@@ -1208,11 +1232,11 @@ export function AssistantPage() {
     try {
       await api.cancelAssistantTool(id)
     } catch (error) {
-      toast.error(`停止失败：${errorText(error)}`)
+      toast.error(t('assistant.page.toast.toolStopFailed', { error: errorText(error) }))
     } finally {
       setCancelling(previous => previous.filter(item => item !== id))
     }
-  }, [])
+  }, [t])
 
   const patchWorkbench = useCallback((patch: Partial<WorkbenchState>) => {
     setWorkbench(current => ({ ...current, ...patch }))
@@ -1245,24 +1269,24 @@ export function AssistantPage() {
     () => [
       {
         key: 'browser',
-        title: '浏览器实时',
+        title: t('assistant.page.panel.browser'),
         icon: <IconWorld size={13} stroke={1.9} />,
         body: <BrowserLivePanel onClose={closeLive} />,
       },
       {
         key: 'team',
-        title: '团队',
+        title: t('assistant.pill.team.label'),
         icon: <IconUsers size={13} stroke={1.9} />,
         body: <TeamPanel members={teamMembers} />,
       },
       {
         key: 'tools',
-        title: '本会话工具',
+        title: t('assistant.page.panel.tools'),
         icon: <IconTool size={13} stroke={1.9} />,
         body: <SessionToolsPanel messages={messages} />,
       },
     ],
-    [closeLive, messages, teamMembers],
+    [closeLive, messages, teamMembers, t],
   )
 
   // 裁决授权：服务端确认后立刻撤掉卡片，失败才留在原地显示原因
@@ -1322,17 +1346,16 @@ export function AssistantPage() {
     <div className="flex h-full min-h-0 flex-col gap-4">
       {statusQuery.isSuccess && !configured ? (
         <div className="rounded-[12px] border border-warning/40 bg-warning-soft px-4 py-3 text-[13px] text-warning">
-          <p className="font-medium">AI 助手还没有配置模型</p>
+          <p className="font-medium">{t('assistant.page.notConfigured.title')}</p>
           <p className="mt-1 leading-relaxed">
-            {statusQuery.data?.hint ??
-              '设置 GO_STRESS_LLM_BASE_URL / GO_STRESS_LLM_API_KEY / GO_STRESS_LLM_MODEL 后重启 Master'}
+            {statusQuery.data?.hint ?? t('assistant.page.notConfigured.hint')}
           </p>
           <button
             type="button"
             className="btn btn-sm mt-2"
             onClick={() => setSettingsOpen(true)}
           >
-            去配置模型
+            {t('assistant.page.notConfigured.action')}
           </button>
         </div>
       ) : null}
@@ -1351,7 +1374,12 @@ export function AssistantPage() {
           width={collapsed ? undefined : sessionSidebar.width}
         />
 
-        {collapsed ? null : <DragHandle onPointerDown={sessionSidebar.start} title="拖动调整会话列表宽度" />}
+        {collapsed ? null : (
+          <DragHandle
+            onPointerDown={sessionSidebar.start}
+            title={t('assistant.page.dragSessionsWidth')}
+          />
+        )}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -1363,7 +1391,7 @@ export function AssistantPage() {
             </span>
             <span className="ml-1 text-foreground">go-stress ai</span>
             <span className="text-subtle">/</span>
-            <span className="truncate">{model || '未配置模型'}</span>
+            <span className="truncate">{model || t('assistant.page.modelUnset')}</span>
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
               {tools.length} tools
             </span>
@@ -1379,7 +1407,7 @@ export function AssistantPage() {
               <button
                 type="button"
                 className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
-                title="浏览器实时画面"
+                title={t('assistant.live.modalTitle')}
                 onClick={toggleLive}
               >
                 <span className="relative flex items-center justify-center">
@@ -1397,7 +1425,7 @@ export function AssistantPage() {
                   ? 'rounded bg-primary/10 p-1.5 text-primary transition'
                   : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
               }
-              title="团队面板：子 agent 分工与进度"
+              title={t('assistant.page.title.teamPanel')}
               onClick={() => togglePanel('team')}
             >
               <IconUsers size={14} stroke={1.8} />
@@ -1409,7 +1437,7 @@ export function AssistantPage() {
                   ? 'rounded bg-primary/10 p-1.5 text-primary transition'
                   : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
               }
-              title="本会话工具：调用次数与状态"
+              title={t('assistant.page.title.toolsPanel')}
               onClick={() => togglePanel('tools')}
             >
               <IconTool size={14} stroke={1.8} />
@@ -1417,7 +1445,7 @@ export function AssistantPage() {
             <button
               type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
-              title="退出 AI 工作区，回到控制台导航"
+              title={t('assistant.page.title.exitWorkspace')}
               onClick={() => {
                 // 沉浸模式默认开启：离开时把布局偏好恢复成带导航的默认值
                 if (layoutMode === 'full') setLayoutMode('default')
@@ -1429,7 +1457,19 @@ export function AssistantPage() {
             <button
               type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
-              title="长期记忆：召回指标、补录与删除"
+              title={t('assistant.page.title.hub')}
+              onClick={() => {
+                // 进阶页带控制台导航：和退出工作区一样先恢复带侧栏的布局
+                if (layoutMode === 'full') setLayoutMode('default')
+                navigate('/hub')
+              }}
+            >
+              <IconAdjustmentsHorizontal size={14} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
+              title={t('assistant.page.title.memory')}
               onClick={() => setMemoryOpen(true)}
             >
               <IconBrain size={14} stroke={1.8} />
@@ -1437,7 +1477,7 @@ export function AssistantPage() {
             <button
               type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
-              title="模型设置"
+              title={t('assistant.settings.title')}
               onClick={() => setSettingsOpen(true)}
             >
               <IconSettings size={14} stroke={1.8} />
@@ -1445,7 +1485,7 @@ export function AssistantPage() {
             <button
               type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground disabled:opacity-40"
-              title="清空会话"
+              title={t('assistant.page.title.clearChat')}
               disabled={messages.length === 0 || busy}
               onClick={() => patchRuntime(activeId, () => ({ messages: [] }))}
             >
@@ -1461,7 +1501,7 @@ export function AssistantPage() {
             className="flex w-full items-center gap-2 border-b border-warning/40 bg-warning-soft px-4 py-2 text-left font-mono text-[12px] text-warning transition hover:opacity-90"
           >
             <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#28c840]" />
-            浏览器正在运行，点这里看实时画面
+            {t('assistant.page.browserRunningBanner')}
           </button>
         ) : null}
 
@@ -1521,7 +1561,7 @@ export function AssistantPage() {
                   <button
                     type="button"
                     className="slash-chip-main"
-                    title="点击切换技能"
+                    title={t('assistant.page.skill.switchTip')}
                     aria-haspopup="menu"
                     aria-expanded={skillMenuOpen}
                     onClick={() => setSkillMenuOpen(value => !value)}
@@ -1532,7 +1572,7 @@ export function AssistantPage() {
                   <button
                     type="button"
                     className="slash-chip-clear"
-                    title="移除技能"
+                    title={t('assistant.page.skill.remove')}
                     onClick={() => setActiveSkill('')}
                   >
                     ×
@@ -1540,7 +1580,7 @@ export function AssistantPage() {
                 </span>
                 {skillMenuOpen ? (
                   <div className="slash-skill-menu" role="menu">
-                    <div className="slash-skill-menu-head">切换技能</div>
+                    <div className="slash-skill-menu-head">{t('assistant.page.skill.switchTitle')}</div>
                     <div className="slash-skill-menu-list">
                       <button
                         type="button"
@@ -1553,8 +1593,12 @@ export function AssistantPage() {
                         }}
                       >
                         <span className="slash-skill-opt-main">
-                          <span className="slash-skill-opt-title">不使用技能</span>
-                          <span className="slash-skill-opt-desc">按普通对话处理</span>
+                          <span className="slash-skill-opt-title">
+                            {t('assistant.page.skill.noneTitle')}
+                          </span>
+                          <span className="slash-skill-opt-desc">
+                            {t('assistant.page.skill.noneDesc')}
+                          </span>
                         </span>
                       </button>
                       {(skillsQuery.data?.skills ?? []).map(item => (
@@ -1597,10 +1641,10 @@ export function AssistantPage() {
               />
               <span className="truncate">
                 {stopping
-                  ? '正在中断本轮会话…'
+                  ? t('assistant.page.status.stopping')
                   : runningTools.length > 0
-                    ? `正在执行 ${runningTools[0]?.name}…`
-                    : '正在规划下一步…'}
+                    ? t('assistant.page.status.runningTool', { name: runningTools[0]?.name ?? '' })
+                    : t('assistant.page.status.planning')}
               </span>
             </div>
           ) : null}
@@ -1619,18 +1663,20 @@ export function AssistantPage() {
                     <button
                       type="button"
                       disabled={cancelling.includes(tool.id)}
-                      title="只停这一条命令，不影响整轮对话"
+                      title={t('assistant.page.commands.cancelTip')}
                       onClick={() => void cancelTool(tool.id)}
                       className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] text-subtle transition hover:bg-muted hover:text-danger disabled:cursor-progress disabled:opacity-60"
                     >
-                      {cancelling.includes(tool.id) ? '停止中…' : '停止'}
+                      {cancelling.includes(tool.id)
+                        ? t('assistant.page.commands.stopping')
+                        : t('assistant.tool.action.stop')}
                     </button>
                   </li>
                 ))}
               </ul>
               <div className="flex items-center gap-2 border-t border-border px-2.5 py-1.5 font-mono text-[12px] text-muted-fg">
                 <IconListCheck size={13} className="shrink-0 text-subtle" stroke={1.8} />
-                {runningCommands.length} 个命令正在后台运行
+                {t('assistant.page.commands.runningCount', { count: runningCommands.length })}
               </div>
             </div>
           ) : null}
@@ -1678,7 +1724,7 @@ export function AssistantPage() {
           >
             {menuOpen ? (
               <ComposerMenu
-                commands={LOCAL_COMMANDS}
+                commands={localCommands()}
                 skills={skillItems(skillsQuery.data?.skills ?? [])}
                 agents={agentRoles}
                 tools={tools}
@@ -1689,7 +1735,7 @@ export function AssistantPage() {
                 onPickAgent={name => {
                   setActiveAgent(name)
                   setMenuOpen(false)
-                  toast.info(`已切换到子 agent：${name}`)
+                  toast.info(t('assistant.page.toast.agentSwitched', { name }))
                 }}
                 onOpenSlash={() => {
                   setMenuOpen(false)
@@ -1705,8 +1751,8 @@ export function AssistantPage() {
                   {activeAgent}
                   <button
                     type="button"
-                    title="退出角色模式"
-                    aria-label="退出角色模式"
+                    title={t('assistant.page.agent.exit')}
+                    aria-label={t('assistant.page.agent.exit')}
                     onClick={() => setActiveAgent('')}
                     className="text-primary/70 transition hover:text-primary"
                   >
@@ -1714,7 +1760,7 @@ export function AssistantPage() {
                   </button>
                 </span>
                 <span className="font-mono text-[11px] text-subtle">
-                  本轮直接由该角色执行，不走主线模型
+                  {t('assistant.page.agent.hint')}
                 </span>
               </div>
             ) : null}
@@ -1730,7 +1776,7 @@ export function AssistantPage() {
                     />
                     <button
                       type="button"
-                      title={`移除 ${item.name}`}
+                      title={t('assistant.page.attachment.remove', { name: item.name })}
                       onClick={() => setAttachments(previous => previous.filter(entry => entry.id !== item.id))}
                       className="absolute -right-1 -top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-foreground text-background group-hover:flex max-sm:flex"
                     >
@@ -1739,7 +1785,7 @@ export function AssistantPage() {
                   </div>
                 ))}
                 <span className="self-end pb-1 font-mono text-[11px] text-subtle">
-                  最多 {MAX_ATTACHMENTS} 张，可在输入框粘贴或拖拽
+                  {t('assistant.page.attachment.limit', { count: MAX_ATTACHMENTS })}
                 </span>
               </div>
             ) : null}
@@ -1872,7 +1918,11 @@ export function AssistantPage() {
                   setDraft(history[historyIndexRef.current] ?? '')
                 }
               }}
-              placeholder={configured ? '描述你想压什么，或贴 curl / HAR 片段…' : '配置模型后即可使用'}
+              placeholder={
+                configured
+                  ? t('assistant.page.placeholder.ready')
+                  : t('assistant.page.placeholder.unconfigured')
+              }
               className="max-h-40 w-full resize-none bg-transparent font-mono text-[13px] leading-relaxed text-foreground outline-none [field-sizing:content] placeholder:text-subtle disabled:cursor-not-allowed"
             />
             <div className="flex items-center gap-1.5 max-md:gap-1">
@@ -1880,7 +1930,7 @@ export function AssistantPage() {
               <div className="composer-tools flex min-w-0 items-center gap-1.5 max-md:gap-1">
               <button
                 type="button"
-                title="命令、技能与工具"
+                title={t('assistant.page.composer.menuTip')}
                 data-composer-trigger="menu"
                 onClick={() => setMenuOpen(value => !value)}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-subtle transition hover:bg-surface hover:text-foreground"
@@ -1889,7 +1939,7 @@ export function AssistantPage() {
               </button>
               <button
                 type="button"
-                title="添加图片（也可直接粘贴或拖拽）"
+                title={t('assistant.page.composer.attachTip')}
                 onClick={() => fileInputRef.current?.click()}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-subtle transition hover:bg-surface hover:text-foreground"
               >
@@ -1914,7 +1964,7 @@ export function AssistantPage() {
                   if (name) {
                     // 点名角色与团队模式互斥：角色会直接接管本轮，队长就不工作了
                     setActiveSkill(current => (current === 'team' ? '' : current))
-                    toast.info(`已切换到子 agent：${name}`)
+                    toast.info(t('assistant.page.toast.agentSwitched', { name }))
                   }
                 }}
               />
@@ -1930,7 +1980,7 @@ export function AssistantPage() {
                 models={modelsQuery.data?.models ?? []}
                 loading={modelsQuery.isFetching}
                 error={modelsQuery.data?.error}
-                onPick={model => modelMutation.mutate(model)}
+                onPick={(model, channelId) => modelMutation.mutate({ model, channelId })}
                 onOpenSettings={() => setSettingsOpen(true)}
               />
               </div>
@@ -1948,23 +1998,25 @@ export function AssistantPage() {
                         : 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-mono text-[12px] text-foreground transition hover:border-danger/40 hover:bg-danger/10 hover:text-danger') +
                       ' max-md:w-8 max-md:justify-center max-md:px-0'
                     }
-                    title="停止本轮"
+                    title={t('assistant.page.action.stopTurn')}
                   >
                     {stopping ? (
                       <IconLoader2 size={14} className="animate-spin" stroke={1.8} />
                     ) : (
                       <IconCircleStop size={14} stroke={1.8} />
                     )}
-                    <span className="max-md:hidden">{stopping ? '正在中断…' : '停止'}</span>
+                    <span className="max-md:hidden">
+                      {stopping ? t('assistant.page.action.stopping') : t('assistant.tool.action.stop')}
+                    </span>
                   </button>
                   {draft.trim() ? (
                     <button
                       type="submit"
-                      title="中途插话：不打断这一轮，模型下一步会并进上下文"
+                      title={t('assistant.page.action.steerTip')}
                       className="flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-3 font-mono text-[12px] font-medium text-primary-fg transition hover:opacity-90 max-md:w-8 max-md:px-0"
                     >
                       <IconArrowUp size={14} stroke={2.4} />
-                      <span className="max-md:hidden">插话</span>
+                      <span className="max-md:hidden">{t('assistant.page.action.steer')}</span>
                     </button>
                   ) : null}
                 </>
@@ -1972,19 +2024,21 @@ export function AssistantPage() {
                 <button
                   type="submit"
                   disabled={!configured || booting || !draft.trim()}
-                  title="发送（Enter）"
+                  title={t('assistant.page.action.sendTip')}
                   className="flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-3 font-mono text-[12px] font-medium text-primary-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface disabled:text-subtle max-md:w-8 max-md:px-0"
                 >
                   <IconArrowUp size={14} stroke={2.4} />
-                  <span className="max-md:hidden">发送</span>
+                  <span className="max-md:hidden">{t('assistant.page.action.send')}</span>
                 </button>
               )}
             </div>
             </div>
           </div>
           <p className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-subtle">
-            <span className="max-sm:hidden">Enter 发送 · Shift+Enter 换行 · ↑↓ 历史 · 输入 / 调用技能</span>
-            <span className="max-sm:hidden">试跑护栏：并发 ≤1000 · 时长 ≤5m · 报告目录 {statusQuery.data?.runs_dir || 'runs'}</span>
+            <span className="max-sm:hidden">{t('assistant.page.footer.shortcuts')}</span>
+            <span className="max-sm:hidden">
+              {t('assistant.page.footer.guard', { dir: statusQuery.data?.runs_dir || 'runs' })}
+            </span>
           </p>
         </form>
         </div>

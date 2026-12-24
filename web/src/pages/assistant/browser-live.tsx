@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconArrowsMaximize, IconDeviceDesktop, IconHistory, IconX } from '@tabler/icons-react'
 import { api, type AssistantBrowserLive } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 interface BrowserLivePanelProps {
   onClose: () => void
@@ -25,6 +26,7 @@ interface Frame {
  * 页面里还会被注入光标/点击涟漪，所以能看清模型点在哪
  */
 export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
+  const { t } = useI18n()
   const [live, setLive] = useState<AssistantBrowserLive | null>(null)
   const [frameUrl, setFrameUrl] = useState('')
   const [frames, setFrames] = useState<Frame[]>([])
@@ -57,7 +59,9 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
           setPinned('')
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : '读取实时状态失败')
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : t('assistant.live.toast.readFailed'))
+        }
       }
     }
     void tick()
@@ -97,19 +101,19 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
     try {
       await api.setAssistantBrowserWindow(!live.headless)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '切换窗口失败')
+      setError(err instanceof Error ? err.message : t('assistant.live.toast.switchFailed'))
     } finally {
       setSwitching(false)
     }
-  }, [live])
+  }, [live, t])
 
   const hint = !live
-    ? '读取中…'
+    ? t('assistant.live.hint.loading')
     : live.enabled === false
-      ? '浏览器工具未开启'
+      ? t('assistant.live.hint.disabled')
       : live.running
-        ? '等待画面…'
-        : '浏览器还没启动'
+        ? t('assistant.live.hint.waiting')
+        : t('assistant.live.hint.notStarted')
 
   const current = pinned || frameUrl || frames[0]?.url || ''
   const history = frames.filter(frame => frame.url !== current)
@@ -123,30 +127,36 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
               live?.running ? 'animate-pulse bg-[#28c840]' : 'bg-subtle'
             }`}
           />
-          <span className="shrink-0">实时画面</span>
-          {pinned ? <span className="assistant-live-badge">回看</span> : null}
-          {live && !live.headless ? <span className="assistant-live-badge">真实窗口</span> : null}
+          <span className="shrink-0">{t('assistant.live.title')}</span>
+          {pinned ? <span className="assistant-live-badge">{t('assistant.live.badge.replay')}</span> : null}
+          {live && !live.headless ? (
+            <span className="assistant-live-badge">{t('assistant.live.badge.realWindow')}</span>
+          ) : null}
         </span>
         <div className="assistant-live-actions">
           <button
             type="button"
-            title={live?.headless === false ? '切回无头模式' : '在真实窗口中打开'}
+            title={
+              live?.headless === false
+                ? t('assistant.live.action.toHeadless')
+                : t('assistant.live.action.openWindow')
+            }
             disabled={switching || !live?.enabled}
             onClick={() => void toggleWindow()}
           >
             <IconDeviceDesktop size={13} stroke={2} />
           </button>
-          <button type="button" title="放大查看" onClick={() => setExpanded(true)}>
+          <button type="button" title={t('assistant.live.action.expand')} onClick={() => setExpanded(true)}>
             <IconArrowsMaximize size={13} stroke={2} />
           </button>
-          <button type="button" title="关闭实时画面" onClick={onClose}>
+          <button type="button" title={t('assistant.live.action.close')} onClick={onClose}>
             <IconX size={13} stroke={2} />
           </button>
         </div>
       </header>
 
       <div className="assistant-live-frame">
-        {current ? <img src={current} alt="浏览器实时画面" /> : <p>{hint}</p>}
+        {current ? <img src={current} alt={t('assistant.live.imageAlt')} /> : <p>{hint}</p>}
       </div>
 
       <div className="assistant-live-meta">
@@ -158,7 +168,7 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
         <div className="assistant-live-history">
           <span className="assistant-live-history-title">
             <IconHistory size={11} stroke={2} />
-            历史帧
+            {t('assistant.live.history.title')}
           </span>
           <div className="assistant-live-thumbs">
             {history.map(frame => (
@@ -168,13 +178,13 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
                 title={new Date(frame.at).toLocaleTimeString('zh-CN')}
                 onClick={() => selectFrame(frame.url)}
               >
-                <img src={frame.url} alt="历史画面" />
+                <img src={frame.url} alt={t('assistant.live.history.alt')} />
               </button>
             ))}
           </div>
           {pinned ? (
             <button type="button" className="assistant-live-resume" onClick={backToLive}>
-              回到实时
+              {t('assistant.live.action.backToLive')}
             </button>
           ) : null}
         </div>
@@ -182,8 +192,12 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
 
       <div className="assistant-live-steps">
         <div className="assistant-live-steps-head">
-          <span>操作时间线</span>
-          <span>{live?.actions?.length ? `${live.actions.length} 步` : '暂无动作'}</span>
+          <span>{t('assistant.live.steps.title')}</span>
+          <span>
+            {live?.actions?.length
+              ? t('assistant.live.steps.count', { count: live.actions.length })
+              : t('assistant.live.steps.empty')}
+          </span>
         </div>
         <div className="assistant-live-step-list">
           {live?.actions?.length ? (
@@ -196,7 +210,9 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
                   {new Date(action.at).toLocaleTimeString('zh-CN', { hour12: false })}
                 </span>
                 <span className="tool">
-                  {action.tool.replace(/^browser_/, '').replace(/:approval$/, ' 授权')}
+                  {action.tool
+                    .replace(/^browser_/, '')
+                    .replace(/:approval$/, t('assistant.live.toolApprovalSuffix'))}
                 </span>
                 <span className="target" title={action.target || action.detail}>
                   {action.target || action.detail || '—'}
@@ -204,7 +220,7 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
               </div>
             ))
           ) : (
-            <p className="assistant-live-step-empty">模型还没操作浏览器</p>
+            <p className="assistant-live-step-empty">{t('assistant.live.steps.modelNone')}</p>
           )}
         </div>
       </div>
@@ -215,18 +231,22 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
         <div className="assistant-live-modal" onClick={() => setExpanded(false)}>
           <div className="assistant-live-modal-body" onClick={event => event.stopPropagation()}>
             <header>
-              <span className="truncate">{live?.title || live?.url || '浏览器实时画面'}</span>
-              <button type="button" onClick={() => setExpanded(false)} title="关闭">
+              <span className="truncate">{live?.title || live?.url || t('assistant.live.modalTitle')}</span>
+              <button type="button" onClick={() => setExpanded(false)} title={t('components.common.close')}>
                 <IconX size={14} stroke={2} />
               </button>
             </header>
             <div className="assistant-live-modal-frame">
-              {current ? <img src={current} alt="浏览器实时画面" /> : <p>{hint}</p>}
+              {current ? <img src={current} alt={t('assistant.live.imageAlt')} /> : <p>{hint}</p>}
             </div>
             <footer>
               <p className="truncate">{live?.url || '—'}</p>
               <p className="truncate">
-                {live?.tool ? `最近动作：${live.tool}${live.target ? ` · ${live.target}` : ''}` : '暂无动作'}
+                {live?.tool
+                  ? `${t('assistant.live.recentAction', { tool: live.tool })}${
+                      live.target ? ` · ${live.target}` : ''
+                    }`
+                  : t('assistant.live.steps.empty')}
                 {live?.detail ? ` · ${live.detail}` : ''}
               </p>
               {history.length > 0 ? (
@@ -238,14 +258,14 @@ export function BrowserLivePanel({ onClose }: BrowserLivePanelProps) {
                       title={new Date(frame.at).toLocaleTimeString('zh-CN')}
                       onClick={() => selectFrame(frame.url)}
                     >
-                      <img src={frame.url} alt="历史画面" />
+                      <img src={frame.url} alt={t('assistant.live.history.alt')} />
                     </button>
                   ))}
                 </div>
               ) : null}
               {pinned ? (
                 <button type="button" className="assistant-live-resume" onClick={backToLive}>
-                  回到实时
+                  {t('assistant.live.action.backToLive')}
                 </button>
               ) : null}
             </footer>

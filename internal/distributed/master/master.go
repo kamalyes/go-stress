@@ -71,8 +71,9 @@ type Master struct {
 	// recordService 录制 RPC 实现，由装配层注入，供 control 边缘统一代理
 	// [EN] The recording RPC implementation injected by the assembly layer for the control edge to proxy
 	recordService consolepb.RecordServiceServer
-	slaveClients  *syncx.Map[string, pb.SlaveServiceClient] // 使用 syncx.Map 管理 slave_id -> client
-	idGenerator   *idgen.SnowflakeGenerator                 // ID 生成器
+	slaveClients  *syncx.Map[string, *slaveConn] // slave_id -> 连接（带拨号地址，地址变化时重建）
+	abortJudge    AbortJudge                     // 阈值熔断判定（未注入时不巡检）
+	idGenerator   *idgen.SnowflakeGenerator      // ID 生成器
 	logger        logger.ILogger
 	running       *syncx.Bool // 使用 syncx.Bool
 	cancelFunc    context.CancelFunc
@@ -219,7 +220,7 @@ func NewMaster(config *common.MasterConfig, log logger.ILogger) (*Master, error)
 		slavePool:    NewSlavePool(selector, config.HeartbeatInterval, config.HeartbeatTimeout, config.MaxFailures, log),
 		taskQueue:    NewTaskQueue(splitter, log),
 		collector:    NewStatsCollector(1000, log),
-		slaveClients: syncx.NewMap[string, pb.SlaveServiceClient](),
+		slaveClients: syncx.NewMap[string, *slaveConn](),
 		idGenerator:  idgen.NewSnowflakeGenerator(int64(config.WorkerID), 1),
 		running:      syncx.NewBool(false),
 		logger:       log,
@@ -266,6 +267,7 @@ func (m *Master) Start(ctx context.Context) error {
 	go m.collector.Start(ctx)
 	go m.taskQueue.StartCleaner(ctx, 10*time.Minute, 1*time.Hour)
 	go m.startRunCleanup(ctx)
+	go m.startAbortWatch(ctx)
 
 	// 启动 gRPC 服务器
 	if err := m.startGRPCServer(); err != nil {
@@ -874,22 +876,38 @@ func (m *Master) dispatchSubTask(subTask *pb.SubTask) error {
 	return nil
 }
 
-// GetSlaveClient 获取或创建 Slave 客户端 - 使用 syncx.Map
-func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
-	// 从 Map 中加载
-	client, exists := m.slaveClients.Load(slaveID)
-	if exists {
-		return client, nil
-	}
+// slaveConn 缓存的 Slave 连接：记住拨号地址，才能发现 Slave 换了地址
+type slaveConn struct {
+	addr   string
+	conn   *grpc.ClientConn
+	client pb.SlaveServiceClient
+}
 
-	// 获取 Slave 信息
+// GetSlaveClient 获取或创建 Slave 客户端
+//
+// 连接按 slave_id 缓存。此前缓存永不失效：Slave 重启后换了 IP/端口（容器重建、
+// 端口冲突后换端口）重新注册，Master 仍向旧地址派发，任务一直失败，旧连接也一直不释放
+// 现在每次取用都核对注册信息里的当前地址，不一致就关掉旧连接重新拨号
+//
+// [EN] Returns a cached client per slave, redialing when the slave's registered address changed.
+func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
 	slave, exists := m.slavePool.Get(slaveID)
 	if !exists {
+		m.DropSlaveClient(slaveID)
 		return nil, fmt.Errorf("slave %s not found", slaveID)
 	}
-
-	// 创建 gRPC 连接
 	addr := fmt.Sprintf("%s:%d", slave.Ip, slave.GrpcPort)
+
+	if cached, ok := m.slaveClients.Load(slaveID); ok {
+		if cached.addr == addr {
+			return cached.client, nil
+		}
+		m.logger.InfoKV("Slave 地址已变化，重建连接", "slave_id", slaveID, "old", cached.addr, "new", addr)
+		if m.slaveClients.CompareAndDelete(slaveID, cached) {
+			_ = cached.conn.Close()
+		}
+	}
+
 	conn, err := grpc.NewClient(
 		addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -898,18 +916,23 @@ func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create slave client: %w", err)
 	}
-
-	newClient := pb.NewSlaveServiceClient(conn)
+	fresh := &slaveConn{addr: addr, conn: conn, client: pb.NewSlaveServiceClient(conn)}
 
 	// 使用 LoadOrStore 避免并发创建
-	actualClient, loaded := m.slaveClients.LoadOrStore(slaveID, newClient)
+	actual, loaded := m.slaveClients.LoadOrStore(slaveID, fresh)
 	if loaded {
 		// 并发首建时被丢弃的那一份连接必须关掉：
 		// grpc.NewClient 已经起了连接与后台协程，不关就是每次并发只建留一条泄漏
 		_ = conn.Close()
 	}
+	return actual.client, nil
+}
 
-	return actualClient, nil
+// DropSlaveClient 关闭并移除某个 Slave 的缓存连接（注销、下线时调用）
+func (m *Master) DropSlaveClient(slaveID string) {
+	if cached, ok := m.slaveClients.LoadAndDelete(slaveID); ok {
+		_ = cached.conn.Close()
+	}
 }
 
 // resolveDispatchFailure 子任务派发失败时从完成等待集合移除该 Slave
@@ -982,6 +1005,47 @@ func (m *Master) StopTask(taskID string) error {
 	}
 
 	return nil
+}
+
+// abortWatchInterval 熔断巡检间隔
+var abortWatchInterval = time.Second
+
+// startAbortWatch 每秒巡检运行中的任务，达标线未通过且开启了熔断时停止任务
+//
+// 停止走与人工停止相同的路径（通知全部 Slave、取消队列状态、生成终态报告），
+// 报告里额外写明熔断原因
+func (m *Master) startAbortWatch(ctx context.Context) {
+	if m.abortJudge == nil {
+		return
+	}
+	ticker := time.NewTicker(abortWatchInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			m.checkAbort()
+		}
+	}
+}
+
+// checkAbort 对每个运行中的任务做一次熔断判定
+func (m *Master) checkAbort() {
+	for _, task := range m.taskQueue.GetRunning() {
+		stats, ok := m.collector.GetAggregator().GetAggregation(task.Id)
+		if !ok {
+			continue
+		}
+		reason, abort := m.abortJudge(task, stats)
+		if !abort {
+			continue
+		}
+		m.logger.WarnKV("🧯 阈值熔断，停止任务", "task_id", task.Id, "reason", reason)
+		if err := m.StopTask(task.Id); err != nil {
+			m.logger.ErrorKV("熔断停止任务失败", "task_id", task.Id, "error", err)
+		}
+	}
 }
 
 // startRunCleanup 周期性清理过期报告产物

@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import clsx from 'clsx'
 import { api, errorText } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { Drawer } from '@/components/drawer'
 import { TableSkeleton } from '@/components/ui'
 
@@ -22,6 +23,7 @@ export function NewCaseDialog({
   /** 创建成功：回传用例 ID，调用方负责选中与刷新 */
   onCreated: (caseId: string) => void
 }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<Mode>('blank')
   const [name, setName] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -43,7 +45,7 @@ export function NewCaseDialog({
     try {
       if (mode === 'defs') {
         if (picked.length === 0) {
-          toast.error('先勾选要包含的接口定义')
+          toast.error(t('components.newCase.pickDefsFirst'))
           setSaving(false)
           return
         }
@@ -51,23 +53,23 @@ export function NewCaseDialog({
           name: name.trim() || undefined,
           def_ids: picked,
         })
-        toast.success(`已生成用例「${result.case.name}」`, {
-          description: `${result.apis} 个接口已按顺序串成依赖链，可直接试跑`,
+        toast.success(t('components.newCase.generated', { name: result.case.name }), {
+          description: t('components.newCase.generatedDesc', { count: result.apis }),
         })
         onCreated(result.case.id)
       } else {
         const result = await api.createCase({
-          name: name.trim() || '新建用例',
+          name: name.trim() || t('components.newCase.defaultName'),
           folder: '',
           content: 'protocol: http\nconcurrency: 10\nrequests: 100\napis: []\n',
           filename: 'case.yaml',
         })
-        toast.success('用例已创建', { description: '编辑后提交，历史会从初始版本开始' })
+        toast.success(t('components.newCase.created'), { description: t('components.newCase.createdDesc') })
         onCreated(result.case.id)
       }
       onClose()
     } catch (error) {
-      toast.error('创建失败', { description: errorText(error) })
+      toast.error(t('components.newCase.createFailed'), { description: errorText(error) })
     } finally {
       setSaving(false)
     }
@@ -77,13 +79,13 @@ export function NewCaseDialog({
     <Drawer
       open
       width={720}
-      title="新建用例"
-      subtitle="空白起步，或直接从接口定义生成一份能跑的用例"
+      title={t('components.newCase.title')}
+      subtitle={t('components.newCase.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('components.common.cancel')}
           </button>
           <button
             type="button"
@@ -91,7 +93,7 @@ export function NewCaseDialog({
             disabled={saving}
             onClick={() => void submit()}
           >
-            {saving ? '创建中…' : '创建'}
+            {saving ? t('components.newCase.creating') : t('components.newCase.create')}
           </button>
         </div>
       }
@@ -101,7 +103,7 @@ export function NewCaseDialog({
           className="input h-8"
           value={name}
           onChange={event => setName(event.target.value)}
-          placeholder="用例名称，例如「下单主流程」"
+          placeholder={t('components.newCase.namePlaceholder')}
         />
 
         <div className="segmented w-fit">
@@ -110,20 +112,20 @@ export function NewCaseDialog({
             className={clsx(mode === 'blank' && 'is-active')}
             onClick={() => setMode('blank')}
           >
-            空白用例
+            {t('components.newCase.mode.blank')}
           </button>
           <button
             type="button"
             className={clsx(mode === 'defs' && 'is-active')}
             onClick={() => setMode('defs')}
           >
-            从接口定义生成
+            {t('components.newCase.mode.defs')}
           </button>
         </div>
 
         {mode === 'blank' ? (
           <p className="rounded-[8px] border border-dashed border-border p-3 text-xs text-subtle">
-            先落一份空用例，之后在「场景」页签添加步骤，或在「编辑」页签直接写 YAML
+            {t('components.newCase.blankHint')}
           </p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -131,15 +133,15 @@ export function NewCaseDialog({
               className="input h-8"
               value={keyword}
               onChange={event => setKeyword(event.target.value)}
-              placeholder="搜索接口名 / 路径 / 模块"
+              placeholder={t('components.common.searchInterfacePlaceholder')}
             />
             {defsQuery.isPending ? (
               <TableSkeleton rows={4} />
             ) : filtered.length === 0 ? (
               <p className="rounded-[8px] border border-dashed border-border p-3 text-xs text-subtle">
                 {defs.length === 0
-                  ? '还没有接口定义：先到「定义」页新建，或用 Swagger 导入'
-                  : '没有匹配的定义'}
+                  ? t('components.common.noDefsHint')
+                  : t('components.common.noMatchingDefs')}
               </p>
             ) : (
               <div className="max-h-[40vh] overflow-auto rounded-[8px] border border-border">
@@ -170,7 +172,7 @@ export function NewCaseDialog({
               </div>
             )}
             <span className="text-[11px] text-subtle">
-              已选 {picked.length} 个接口，按勾选顺序串成依赖链；生成后可在「场景」页签调顺序
+              {t('components.newCase.pickedHint', { count: picked.length })}
             </span>
           </div>
         )}

@@ -452,7 +452,7 @@ func run() {
 	if len(os.Args) == 1 && !envModeApplied {
 		// 裸跑 go-stress：模型已配置就直接进 AI 会话（Claude Code 式入口）；
 		// 没配则回落到用法说明，而不是把用户丢进一个只会报「未配置模型」的 REPL
-		if chat.Configured(assistant.SettingsFromEnv()) {
+		if chat.Configured(assistant.EffectiveSettings()) {
 			runChatMode()
 			return
 		}

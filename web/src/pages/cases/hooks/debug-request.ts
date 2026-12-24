@@ -1,3 +1,6 @@
+import { encodeBase64Utf8 } from '@/lib/base64'
+import { translate } from '@/lib/i18n'
+
 export type BodyType = 'none' | 'json' | 'xml' | 'raw' | 'form-data' | 'x-www-form-urlencoded'
 export type AuthType = 'none' | 'bearer' | 'basic' | 'apikey'
 export type RequestTab =
@@ -14,27 +17,27 @@ export type RequestTab =
 export type ResultTab = 'body' | 'headers' | 'cookies' | 'request' | 'console' | 'extract' | 'assert'
 export type Layout = 'vertical' | 'horizontal'
 
-export const REQUEST_TABS: Array<{ value: RequestTab; label: string }> = [
-  { value: 'basic', label: '基础信息' },
-  { value: 'headers', label: '请求头' },
-  { value: 'body', label: '请求体' },
-  { value: 'query', label: 'Query' },
-  { value: 'rest', label: 'REST' },
-  { value: 'pre', label: '前置' },
-  { value: 'post', label: '后置' },
-  { value: 'assert', label: '断言' },
-  { value: 'auth', label: '认证' },
-  { value: 'settings', label: '设置' },
+export const REQUEST_TABS: Array<{ value: RequestTab; labelKey: string }> = [
+  { value: 'basic', labelKey: 'cases.debug.tab.basic' },
+  { value: 'headers', labelKey: 'cases.debug.tab.headers' },
+  { value: 'body', labelKey: 'cases.debug.tab.body' },
+  { value: 'query', labelKey: 'cases.debug.tab.query' },
+  { value: 'rest', labelKey: 'cases.debug.tab.rest' },
+  { value: 'pre', labelKey: 'cases.debug.tab.pre' },
+  { value: 'post', labelKey: 'cases.debug.tab.post' },
+  { value: 'assert', labelKey: 'cases.debug.tab.assert' },
+  { value: 'auth', labelKey: 'cases.debug.tab.auth' },
+  { value: 'settings', labelKey: 'cases.debug.tab.settings' },
 ]
 
-export const RESULT_TABS: Array<{ value: ResultTab; label: string }> = [
-  { value: 'body', label: '响应体' },
-  { value: 'headers', label: '响应头' },
-  { value: 'cookies', label: 'Cookie' },
-  { value: 'request', label: '实际请求' },
-  { value: 'console', label: '控制台' },
-  { value: 'extract', label: '提取' },
-  { value: 'assert', label: '断言' },
+export const RESULT_TABS: Array<{ value: ResultTab; labelKey: string }> = [
+  { value: 'body', labelKey: 'cases.debug.resultTab.body' },
+  { value: 'headers', labelKey: 'cases.debug.resultTab.headers' },
+  { value: 'cookies', labelKey: 'cases.debug.resultTab.cookies' },
+  { value: 'request', labelKey: 'cases.debug.resultTab.request' },
+  { value: 'console', labelKey: 'cases.debug.resultTab.console' },
+  { value: 'extract', labelKey: 'cases.debug.resultTab.extract' },
+  { value: 'assert', labelKey: 'cases.debug.resultTab.assert' },
 ]
 
 export const BODY_TYPES: Array<{ value: BodyType; label: string }> = [
@@ -273,7 +276,7 @@ export function statusClass(status: number): string {
 
 /** JSON 响应格式化后再展示，非 JSON 原样返回 */
 export function prettyBody(body?: string): string {
-  if (!body) return '(空响应体)'
+  if (!body) return translate('cases.debug.emptyBody')
   try {
     return JSON.stringify(JSON.parse(body), null, 2)
   } catch {
@@ -281,14 +284,9 @@ export function prettyBody(body?: string): string {
   }
 }
 
-/** Basic 认证头：用户名带中文时 btoa 会抛错，先按 UTF-8 转义再编码 */
+/** Basic 认证头：用户名带中文时按 UTF-8 字节编码 */
 export function basicHeader(user: string, pass: string): string {
-  const raw = `${user}:${pass}`
-  try {
-    return `Basic ${btoa(raw)}`
-  } catch {
-    return `Basic ${btoa(unescape(encodeURIComponent(raw)))}`
-  }
+  return `Basic ${encodeBase64Utf8(`${user}:${pass}`)}`
 }
 
 /** 响应 Cookie：解析 Set-Cookie 原始头 */
@@ -321,11 +319,13 @@ export function cookieHeaderFrom(cookies: ParsedCookie[]): string {
   return cookies.map(item => `${item.name}=${item.value}`).join('; ')
 }
 
-/** 生成代码片段：对齐 Postman / Apifox 的「生成代码」 */
-export type CodeLang = 'curl' | 'go' | 'python' | 'javascript' | 'java' | 'php'
+/** 生成代码片段：对齐 Postman / Apifox / Hoppscotch 的「生成代码」 */
+export type CodeLang = 'curl' | 'httpie' | 'wget' | 'go' | 'python' | 'javascript' | 'java' | 'php'
 
 export const CODE_LANGS: Array<{ value: CodeLang; label: string }> = [
   { value: 'curl', label: 'cURL' },
+  { value: 'httpie', label: 'HTTPie' },
+  { value: 'wget', label: 'wget' },
   { value: 'go', label: 'Go' },
   { value: 'python', label: 'Python' },
   { value: 'javascript', label: 'JavaScript' },
@@ -360,6 +360,24 @@ export function generateCode(lang: CodeLang, req: CodeRequest): string {
         lines.push(`  -H ${shellQuote(`${key}: ${value}`)}`)
       }
       if (body) lines.push(`  --data-raw ${shellQuote(body)}`)
+      return lines.join(' \\\n')
+    }
+    case 'httpie': {
+      const lines = [`http ${method} ${shellQuote(url)}`]
+      for (const [key, value] of headers) {
+        lines.push(`  ${shellQuote(`${key}:${value}`)}`)
+      }
+      if (body) lines.push(`  --raw ${shellQuote(body)}`)
+      return lines.join(' \\\n')
+    }
+    case 'wget': {
+      const lines = ['wget -qO-']
+      if (method !== 'GET' || body) lines.push(`  --method=${method}`)
+      for (const [key, value] of headers) {
+        lines.push(`  --header=${shellQuote(`${key}: ${value}`)}`)
+      }
+      if (body) lines.push(`  --body-data=${shellQuote(body)}`)
+      lines.push(`  ${shellQuote(url)}`)
       return lines.join(' \\\n')
     }
     case 'go': {

@@ -51,4 +51,6 @@ type Scheduling interface {
 
 	Aggregation(taskID string) (*proto.AggregatedStats, bool)
 	AggregatedStats() *proto.AggregatedStats
+	// TimeSeries 任务（slaveID 为空）或任务内某节点的秒级时序，没有数据时返回 nil
+	TimeSeries(taskID, slaveID string) *proto.TimeSeriesData
 }

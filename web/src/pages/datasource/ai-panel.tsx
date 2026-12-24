@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { useConfirm } from '@/components/confirm'
 import { DragHandle, useDragWidth } from '@/components/drag-handle'
 import { SQLDiffView } from './sql-diff-view'
@@ -35,7 +36,11 @@ interface AIMessage {
 }
 
 /** 空状态给几句现成问题：比让人对着空框发呆友好 */
-const SAMPLES = ['查最近 20 条失败记录', '统计每个状态的数量', '看看哪张表数据量最大']
+const SAMPLE_KEYS = [
+  'datasource.ai.sample.recentFailures',
+  'datasource.ai.sample.countByStatus',
+  'datasource.ai.sample.largestTables',
+]
 
 /** 默认组会话的标题：和后台保持一致，列表里过滤掉避免与「默认组」重复 */
 const DEFAULT_SQL_SESSION_TITLE = 'SQL 工作台 · 默认'
@@ -61,9 +66,9 @@ function loadSessionId(source: string): string {
 }
 
 const MODES = [
-  ['generate', '生成'],
-  ['explain', '解释'],
-  ['optimize', '优化'],
+  ['generate', 'datasource.ai.mode.generate'],
+  ['explain', 'datasource.ai.mode.explain'],
+  ['optimize', 'datasource.ai.mode.optimize'],
 ] as const
 
 /**
@@ -90,6 +95,8 @@ export function AISqlPanel({
   onRun: (sql: string) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
+  const samples = SAMPLE_KEYS.map(key => t(key))
   const [messages, setMessages] = useState<AIMessage[]>([])
   const [input, setInput] = useState('')
   const [pending, setPending] = useState(false)
@@ -181,22 +188,22 @@ export function AISqlPanel({
     const targetId = sessionId || 'default'
     const targetTitle = sessionId ? (currentSession?.title ?? sessionId) : DEFAULT_SQL_SESSION_TITLE
     const ok = await confirm({
-      title: '清除会话记忆',
-      message: `会删除会话「${targetTitle}」里由 SQL 工作台写入的问答；助手自己的对话不受影响`,
-      confirmText: '清除',
+      title: t('datasource.ai.clear.title'),
+      message: t('datasource.ai.clear.message', { title: targetTitle }),
+      confirmText: t('datasource.ai.clear.confirm'),
       danger: true,
     })
     if (!ok) return
     setClearing(true)
     try {
       const result = await api.clearSQLSessionMemory(targetId)
-      if (result.removed > 0) toast.success(`已清除 ${result.removed} 条 SQL 记忆`)
-      else toast.info('该会话没有 SQL 工作台写入的记忆')
+      if (result.removed > 0) toast.success(t('datasource.ai.clear.done', { count: result.removed }))
+      else toast.info(t('datasource.ai.clear.none'))
       setMessages([])
       pickSession('')
       void queryClient.invalidateQueries({ queryKey: ['assistant-sessions'] })
     } catch (error) {
-      toast.error(`清除失败：${errorText(error)}`)
+      toast.error(t('datasource.ai.clear.failed', { error: errorText(error) }))
     } finally {
       setClearing(false)
     }
@@ -208,13 +215,17 @@ export function AISqlPanel({
     const baseSQL = currentSQL
     const hasSQL = baseSQL.trim() !== ''
     if (!text && (mode === 'generate' || !hasSQL)) {
-      toast.error(mode === 'generate' ? '先描述你想查什么' : '先把 SQL 写进编辑器')
+      toast.error(mode === 'generate' ? t('datasource.ai.needQuestion') : t('datasource.ai.needSql'))
       return
     }
     setInput('')
     setMessages(previous => [
       ...previous,
-      { id: `u-${Date.now()}`, role: 'user', text: text || `（${mode === 'explain' ? '解释' : '优化'}编辑器里的 SQL）` },
+      {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        text: text || (mode === 'explain' ? t('datasource.ai.autoExplain') : t('datasource.ai.autoOptimize')),
+      },
     ])
     setPending(true)
     try {
@@ -260,12 +271,12 @@ export function AISqlPanel({
 
   return (
     <>
-      <DragHandle onPointerDown={panel.start} title="拖动调整 AI 面板宽度" />
+      <DragHandle onPointerDown={panel.start} title={t('datasource.ai.dragWidth')} />
       <aside className="dbw__ai" style={{ width: panel.width }}>
       <div className="dbw__ai-head">
         <Sparkles size={13} strokeWidth={1.9} />
-        <span>AI SQL</span>
-        <button type="button" className="dbw__icon-btn" title="收起面板" onClick={onClose}>
+        <span>{t('datasource.ai.title')}</span>
+        <button type="button" className="dbw__icon-btn" title={t('datasource.ai.collapse')} onClick={onClose}>
           <X size={13} strokeWidth={2} />
         </button>
       </div>
@@ -273,14 +284,14 @@ export function AISqlPanel({
       <div className="dbw__ai-list" ref={listRef}>
         {messages.length === 0 ? (
           <div className="dbw__ai-empty">
-            <p>用一句话描述要查什么，我来写 SQL</p>
+            <p>{t('datasource.ai.emptyTitle')}</p>
             <p className="dbw__ai-empty-hint">
-              生成的语句不会自动执行，检查过再点「运行」
-              {sessionId ? ' 已接上会话记忆，接着聊就行' : ' 不选会话时自动存到「默认组」，助手页随时能翻到'}
+              {t('datasource.ai.emptyHint')}
+              {sessionId ? t('datasource.ai.emptyHintSession') : t('datasource.ai.emptyHintDefault')}
             </p>
             <div className="dbw__ai-samples">
-              {SAMPLES.map(sample => (
-                <button key={sample} type="button" onClick={() => void send(sample)}>
+              {samples.map((sample, index) => (
+                <button key={SAMPLE_KEYS[index]} type="button" onClick={() => void send(sample)}>
                   {sample}
                 </button>
               ))}
@@ -311,20 +322,24 @@ export function AISqlPanel({
                       </p>
                     ) : null}
                     {message.sessionTitle ? (
-                      <p className="dbw__ai-remember">已记入会话「{message.sessionTitle}」</p>
+                      <p className="dbw__ai-remember">
+                        {t('datasource.ai.recorded', { title: message.sessionTitle })}
+                      </p>
                     ) : null}
                     {message.sql ? (
                       <div className="dbw__ai-actions">
                         <button
                           type="button"
-                          title={message.mode === 'optimize' ? '用优化结果替换编辑器内容' : '追加到编辑器'}
+                          title={
+                            message.mode === 'optimize' ? t('datasource.ai.replaceHint') : t('datasource.ai.applyHint')
+                          }
                           onClick={() => {
                             if (!message.sql) return
                             if (message.mode === 'optimize') onReplace(message.sql)
                             else onApply(message.sql)
                           }}
                         >
-                          {message.mode === 'optimize' ? '替换编辑器' : '插入编辑器'}
+                          {message.mode === 'optimize' ? t('datasource.ai.replace') : t('datasource.ai.insert')}
                         </button>
                         <button
                           type="button"
@@ -334,16 +349,16 @@ export function AISqlPanel({
                           }}
                         >
                           <Play size={10} strokeWidth={2.4} />
-                          运行
+                          {t('datasource.ai.run')}
                         </button>
                         <button
                           type="button"
-                          title="复制 SQL"
+                          title={t('datasource.ai.copySqlTitle')}
                           onClick={() => {
                             void navigator.clipboard
                               ?.writeText(message.sql ?? '')
-                              .then(() => toast.success('SQL 已复制'))
-                              .catch(() => toast.error('复制失败'))
+                              .then(() => toast.success(t('datasource.ai.copied')))
+                              .catch(() => toast.error(t('datasource.common.copyFailed')))
                           }}
                         >
                           <Copy size={10} strokeWidth={2} />
@@ -358,7 +373,11 @@ export function AISqlPanel({
         )}
         {pending ? (
           <div className="dbw__ai-pending">
-            {mode === 'explain' ? '正在解释…' : mode === 'optimize' ? '正在优化…' : '正在生成…'}
+            {mode === 'explain'
+              ? t('datasource.ai.thinkingExplain')
+              : mode === 'optimize'
+                ? t('datasource.ai.thinkingOptimize')
+                : t('datasource.ai.thinkingGenerate')}
           </div>
         ) : null}
       </div>
@@ -366,7 +385,7 @@ export function AISqlPanel({
       {/* 输入卡片：对齐 omp-studio 的 composer */}
       <div className="dbw__ai-input">
         <div className="dbw__ai-ctx">
-          <span className="dbw__ai-chip" title={`当前方言：${source.driver || 'mysql'}`}>
+          <span className="dbw__ai-chip" title={t('datasource.ai.dialectTitle', { driver: source.driver || 'mysql' })}>
             <Database size={11} strokeWidth={1.9} />
             {source.driver || 'mysql'}
           </span>
@@ -374,18 +393,18 @@ export function AISqlPanel({
             <button
               type="button"
               className={activeSkill ? 'dbw__ai-chip is-skill' : 'dbw__ai-chip'}
-              title="切换 SQL 技能"
+              title={t('datasource.ai.skillSwitch')}
               aria-haspopup="menu"
               aria-expanded={skillMenuOpen}
               onClick={() => setSkillMenuOpen(value => !value)}
             >
               <Sparkles size={11} strokeWidth={1.9} />
-              {activeSkill ? activeSkill.title : '技能'}
+              {activeSkill ? activeSkill.title : t('datasource.ai.skill')}
               <ChevronDown size={10} strokeWidth={2.2} className="dbw__ai-chip-caret" />
             </button>
             {skillMenuOpen ? (
               <div className="dbw__ai-skill-menu" role="menu">
-                <div className="dbw__ai-skill-menu-head">SQL 技能</div>
+                <div className="dbw__ai-skill-menu-head">{t('datasource.ai.skillMenuHead')}</div>
                 <div className="dbw__ai-skill-menu-list">
                   <button
                     type="button"
@@ -395,8 +414,8 @@ export function AISqlPanel({
                     onClick={() => chooseSkill('')}
                   >
                     <span className="dbw__ai-skill-opt-main">
-                      <span className="dbw__ai-skill-opt-title">不使用技能</span>
-                      <span className="dbw__ai-skill-opt-desc">只按当前模式生成 / 解释 / 优化</span>
+                      <span className="dbw__ai-skill-opt-title">{t('datasource.ai.noSkill')}</span>
+                      <span className="dbw__ai-skill-opt-desc">{t('datasource.ai.noSkillDesc')}</span>
                     </span>
                     {!skill ? <Check size={12} strokeWidth={2.4} /> : null}
                   </button>
@@ -425,8 +444,8 @@ export function AISqlPanel({
             className="dbw__ai-chip is-memory"
             title={
               sessionId
-                ? `当前会话：生成时会带上「${currentSession?.title ?? sessionId}」最近的对话`
-                : '默认组：未指定会话的问答会自动留档，助手页随时能翻到'
+                ? t('datasource.ai.sessionTitle', { title: currentSession?.title ?? sessionId })
+                : t('datasource.ai.defaultSessionTitle')
             }
           >
             <BrainCircuit size={11} strokeWidth={1.9} />
@@ -434,11 +453,11 @@ export function AISqlPanel({
               value={sessionId || 'default'}
               onChange={event => pickSession(event.target.value === 'default' ? '' : event.target.value)}
             >
-              <option value="default">默认组</option>
+              <option value="default">{t('datasource.ai.defaultGroup')}</option>
               {sessions.map(item => (
                 <option key={item.id} value={item.id}>
                   {item.title}
-                  {item.turns ? `（${item.turns} 轮）` : ''}
+                  {item.turns ? t('datasource.ai.turns', { count: item.turns }) : ''}
                 </option>
               ))}
             </Select>
@@ -458,16 +477,16 @@ export function AISqlPanel({
           }}
           placeholder={
             mode === 'generate'
-              ? '描述你想查什么 · Enter 发送 · Shift+Enter 换行'
+              ? t('datasource.ai.placeholderGenerate')
               : mode === 'explain'
-                ? '可补充想重点了解的点（留空直接解释编辑器里的 SQL）'
-                : '可补充优化目标（留空直接优化编辑器里的 SQL）'
+                ? t('datasource.ai.placeholderExplain')
+                : t('datasource.ai.placeholderOptimize')
           }
         />
 
         <div className="dbw__ai-bar">
           <div className="dbw__ai-modes">
-            {MODES.map(([key, label]) => (
+            {MODES.map(([key, labelKey]) => (
               <button
                 key={key}
                 type="button"
@@ -475,22 +494,22 @@ export function AISqlPanel({
                 onClick={() => setMode(key)}
                 title={
                   key === 'generate'
-                    ? '按描述生成 SQL'
+                    ? t('datasource.ai.modeGenerateTitle')
                     : key === 'explain'
-                      ? '解释编辑器里的 SQL'
-                      : '保持语义优化编辑器里的 SQL'
+                      ? t('datasource.ai.modeExplainTitle')
+                      : t('datasource.ai.modeOptimizeTitle')
                 }
               >
-                {label}
+                {t(labelKey)}
               </button>
             ))}
           </div>
           <div className="dbw__ai-bar-right">
-            {activeSkill ? <span className="dbw__ai-bar-hint">技能已启用</span> : null}
+            {activeSkill ? <span className="dbw__ai-bar-hint">{t('datasource.ai.skillEnabled')}</span> : null}
             <button
               type="button"
               className="dbw__ai-memory-clear"
-              title="一键清除该会话里的 SQL 记忆"
+              title={t('datasource.ai.clearMemTitle')}
               disabled={clearing}
               onClick={() => void clearMemory()}
             >
@@ -500,7 +519,7 @@ export function AISqlPanel({
               type="button"
               className="dbw__ai-send"
               disabled={!canSend}
-              title={pending ? '正在处理…' : '发送（Enter）'}
+              title={pending ? t('datasource.ai.processing') : t('datasource.ai.sendHint')}
               onClick={() => void send(input)}
             >
               {pending ? (

@@ -71,8 +71,7 @@ const ELEMENT_IDS = {
   
   // 图表
   DURATION_CHART: 'durationChart',
-  STATUS_CHART: 'statusChart',
-  ERROR_CHART: 'errorChart'
+  QPS_CHART: 'qpsChart'
 };
 
 // ============ Tab名称常量 ============
@@ -178,7 +177,7 @@ function formatHttpMethod(method) {
   return '<span class="http-method ' + className + '">' + upperMethod + '</span>';
 }
 
-let durationChart, statusChart, errorChart;
+let durationChart;
 const isRealtime = (typeof IS_REALTIME_PLACEHOLDER !== 'undefined' && IS_REALTIME_PLACEHOLDER) || false;
 const jsonFilename = "JSON_FILENAME_PLACEHOLDER" || "index.json";
 let serverTotal = 0; // 服务器返回的真实总数（用于实时模式分页显示）
@@ -197,6 +196,10 @@ const realtimeUrl = urlParams.get('realtime_url') || ''; // Slave 实时报告�
 const hasDirectDetails =
   (typeof LOCAL_DETAILS_PLACEHOLDER !== 'undefined' && LOCAL_DETAILS_PLACEHOLDER) || false;
 const isAggregateRealtime = isRealtime && !hasDirectDetails && !slaveId;
+// aggregateHasDetails 聚合视图带了 task_id 时，Master 会向该任务的各节点扇出查询明细
+// 只有既无 slave_id 又无 task_id 的聚合页才真的取不到逐条明细
+const aggregateHasDetails = isAggregateRealtime && !!taskId;
+const aggregateNoDetails = isAggregateRealtime && !taskId;
 
 console.log('运行模式:', isRealtime ? '实时模式' : '静态模式');
 if (slaveId) {
@@ -208,7 +211,8 @@ if (realtimeUrl) {
 
 // 全局变量存储所有数据
 let allDetailsData = [];
-let currentTab = TAB_NAMES.ALL;
+// 允许从任务详情页带 ?tab=failed 直达失败明细 | EN ?tab=failed opens the failed tab directly
+let currentTab = Object.values(TAB_NAMES).includes(urlParams.get('tab')) ? urlParams.get('tab') : TAB_NAMES.ALL;
 let currentPage = 1;
 let pageSize = FORMAT_CONFIG.DEFAULT_PAGE_SIZE;
 let filteredData = [];
@@ -346,14 +350,21 @@ if (!isRealtime) {
         metricsGrid.style.display = "grid";
       }
 
+      staticReportData = data;
+      const nav = document.getElementById("reportNav");
+      if (nav) nav.style.display = "";
       updateStaticMetrics(data);
       updateChartsFromData(data);
       renderAPIStats(data);
 
       allDetailsData = data.all_details || data.request_details || [];
+      // 报告没带明细时，筛选栏、页签与分页都没有意义，只留说明
+      const detailsSection = document.getElementById("detailsSection");
+      if (detailsSection) detailsSection.classList.toggle("is-empty", allDetailsData.length === 0);
       updateTabCounts();
       filterDetails();
 
+      syncNav();
       console.log("数据加载成功:", data);
     } catch (error) {
       console.error("数据处理错误:", error);
@@ -422,10 +433,19 @@ function setChartEmpty(id, empty, text) {
   tip.textContent = text || "暂无数据";
 }
 
+// 趋势图配色：分位线用色相区分（蓝/琥珀/红），平均用虚线灰，避免四条线同色系难辨
+const SERIES_COLORS = {
+  p50: "#3b82f6",
+  p95: "#f59e0b",
+  p99: "#ef4444",
+  avg: "#94a3b8",
+};
+
+let qpsChart;
+let distChart;
+
 function initCharts() {
   const primary = cssVar("--primary", "#1e293b");
-  const success = cssVar("--success", "#15803d");
-  const warning = cssVar("--warning", "#a16207");
   const danger = cssVar("--danger", "#c92a2a");
   const card = cssVar("--card", "#ffffff");
   const border = cssVar("--border", "#e2e8f0");
@@ -441,107 +461,171 @@ function initCharts() {
     textStyle: { color: foreground, fontSize: 12 },
     extraCssText: "box-shadow: 0 8px 24px rgba(15,23,42,.12); border-radius: 8px;",
   };
-  const titleStyle = { textStyle: { color: muted, fontSize: 12, fontWeight: 600 } };
+  const legend = {
+    top: 0,
+    right: 8,
+    icon: "roundRect",
+    itemWidth: 12,
+    itemHeight: 3,
+    itemGap: 16,
+    textStyle: { color: muted, fontSize: 11 },
+  };
+  const titleStyle = { left: 8, top: 0, textStyle: { color: foreground, fontSize: 12, fontWeight: 600 } };
+  const line = (name, color, extra) => ({
+    name,
+    data: [],
+    type: "line",
+    smooth: 0.2,
+    showSymbol: false,
+    lineStyle: { color, width: 2 },
+    itemStyle: { color },
+    ...(extra || {}),
+  });
+
+  // 滚轮缩放需按住 Ctrl：不按时滚轮照常滚动页面，避免鼠标经过图表就「卡住」页面
+  const zoomInside = { type: "inside", zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false, moveOnMouseMove: true };
+
+  const qpsDom = document.getElementById(ELEMENT_IDS.QPS_CHART);
+  if (qpsDom) {
+    qpsChart = echarts.init(qpsDom);
+    qpsChart.setOption({
+      title: { text: "吞吐与失败", ...titleStyle },
+      tooltip,
+      legend: { ...legend, data: ["QPS", "失败/秒"] },
+      grid: { left: 52, right: 52, top: 36, bottom: 28 },
+      dataZoom: [zoomInside],
+      xAxis: { type: "category", data: [], boundaryGap: false, ...axis },
+      // 轴名省略：图标题与图例已说明含义，轴名会和它们挤在同一行
+      yAxis: [
+        { type: "value", ...axis },
+        { type: "value", minInterval: 1, ...axis, splitLine: { show: false } },
+      ],
+      series: [
+        line("QPS", primary),
+        { name: "失败/秒", data: [], type: "bar", yAxisIndex: 1, barMaxWidth: 6, itemStyle: { color: danger } },
+      ],
+    });
+  }
 
   const durationChartDom = document.getElementById(ELEMENT_IDS.DURATION_CHART);
-  const statusChartDom = document.getElementById(ELEMENT_IDS.STATUS_CHART);
-  const errorChartDom = document.getElementById(ELEMENT_IDS.ERROR_CHART);
-
   if (durationChartDom) {
     durationChart = echarts.init(durationChartDom);
     durationChart.setOption({
-      title: { text: "时序趋势", left: "center", top: 4, ...titleStyle },
-      tooltip,
-      legend: {
-        data: ["P50", "P95", "P99", "QPS"],
-        bottom: 0,
-        icon: "roundRect",
-        itemWidth: 12,
-        itemHeight: 3,
-        itemGap: 18,
-        textStyle: { color: muted, fontSize: 11 },
+      title: { text: "响应时间 (ms)", ...titleStyle },
+      // 提示里带上当秒请求数：首尾不满一秒的点样本很少，P99 可能只由一两条请求决定
+      tooltip: {
+        ...tooltip,
+        formatter: (items) => {
+          if (!items || !items.length) return "";
+          const pts = lastSeriesData && lastSeriesData.timeseries && lastSeriesData.timeseries.points;
+          const pt = pts && pts[items[0].dataIndex];
+          const head = `${escapeHtml(items[0].axisValue)}${pt ? `　请求 ${Number(pt.req || 0).toLocaleString("zh-CN")}` : ""}`;
+          const rows = items.map((it) => `${it.marker}${escapeHtml(it.seriesName)}　<b>${it.value == null ? "-" : it.value + " ms"}</b>`);
+          return [head, ...rows].join("<br/>");
+        },
       },
-      grid: { left: 56, right: 52, top: 48, bottom: 48 },
+      legend: { ...legend, data: ["P50", "P95", "P99", "平均"] },
+      grid: { left: 52, right: 52, top: 36, bottom: 64 },
+      // 滑块只放在下图；两图同属 trend 组，缩放与提示会同步到上图
+      dataZoom: [
+        zoomInside,
+        {
+          type: "slider",
+          height: 18,
+          bottom: 8,
+          borderColor: border,
+          fillerColor: "color-mix(in oklab, " + primary + " 12%, transparent)",
+          handleStyle: { color: card, borderColor: muted },
+          moveHandleSize: 0,
+          showDetail: false,
+          dataBackground: { lineStyle: { color: muted, opacity: 0.4 }, areaStyle: { opacity: 0 } },
+        },
+      ],
       xAxis: { type: "category", data: [], boundaryGap: false, ...axis },
-      yAxis: [
-        { type: "value", name: "响应时间 (ms)", nameTextStyle: { color: muted, fontSize: 11 }, ...axis },
-        {
-          type: "value",
-          name: "QPS",
-          nameTextStyle: { color: muted, fontSize: 11 },
-          ...axis,
-          splitLine: { show: false },
-        },
-      ],
+      yAxis: [{ type: "value", ...axis }],
       series: [
-        { name: "P50", data: [], type: "line", smooth: true, showSymbol: false, lineStyle: { color: success, width: 2 } },
-        { name: "P95", data: [], type: "line", smooth: true, showSymbol: false, lineStyle: { color: warning, width: 2 } },
-        { name: "P99", data: [], type: "line", smooth: true, showSymbol: false, lineStyle: { color: danger, width: 2 } },
-        {
-          name: "QPS",
-          data: [],
-          type: "line",
-          yAxisIndex: 1,
-          smooth: true,
-          showSymbol: false,
-          lineStyle: { color: primary, width: 2, type: "dashed" },
-          areaStyle: { color: primary, opacity: 0.1 },
-        },
+        line("P50", SERIES_COLORS.p50),
+        line("P95", SERIES_COLORS.p95),
+        line("P99", SERIES_COLORS.p99),
+        line("平均", SERIES_COLORS.avg, { lineStyle: { color: SERIES_COLORS.avg, width: 1.5, type: "dashed" } }),
       ],
     });
-  } else {
-    console.error("durationChartDom not found!");
   }
 
-  if (statusChartDom) {
-    statusChart = echarts.init(statusChartDom);
-    statusChart.setOption({
-      title: { text: "状态码分布", left: "center", top: 4, ...titleStyle },
-      tooltip,
-      grid: { left: 48, right: 24, top: 44, bottom: 32 },
-      xAxis: { type: "category", data: [], ...axis, splitLine: { show: false } },
-      yAxis: { type: "value", ...axis },
-      series: [
-        {
-          data: [],
-          type: "bar",
-          barMaxWidth: 26,
-          itemStyle: { color: primary, borderRadius: [4, 4, 0, 0] },
+  const distDom = document.getElementById("distChart");
+  if (distDom) {
+    distChart = echarts.init(distDom);
+    distChart.setOption({
+      tooltip: {
+        ...tooltip,
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (items) => {
+          const it = items && items[0];
+          const bin = it && lastDistBins[it.dataIndex];
+          if (!bin) return "";
+          return `${escapeHtml(distRangeLabel(it.dataIndex))}<br/>${it.marker}请求 <b>${fmtInt(bin.count)}</b>　占 ${pct(bin.count, lastDistTotal)}<br/>累计 ${pct(bin.cum, lastDistTotal)}`;
         },
-      ],
+      },
+      grid: { left: 52, right: 16, top: 16, bottom: 28 },
+      xAxis: { type: "category", data: [], ...axis, axisLabel: { ...(axis.axisLabel || {}), hideOverlap: true } },
+      yAxis: [{ type: "value", minInterval: 1, ...axis }],
+      series: [{ name: "请求数", type: "bar", data: [], barMaxWidth: 28, itemStyle: { color: primary, borderRadius: [3, 3, 0, 0] } }],
     });
-  } else {
-    console.error("statusChartDom not found!");
   }
 
-  if (errorChartDom) {
-    errorChart = echarts.init(errorChartDom);
-    errorChart.setOption({
-      title: { text: "Top 错误", left: "center", top: 4, ...titleStyle },
-      tooltip: { ...tooltip, trigger: "item" },
-      legend: { bottom: 0, icon: "circle", itemWidth: 8, itemHeight: 8, textStyle: { color: muted, fontSize: 11 } },
-      color: [danger, warning, primary, success],
-      series: [
-        {
-          type: "pie",
-          radius: ["48%", "68%"],
-          center: ["50%", "46%"],
-          avoidLabelOverlap: true,
-          itemStyle: { borderColor: card, borderWidth: 2, borderRadius: 4 },
-          label: { show: false },
-          data: [],
-        },
-      ],
-    });
-  } else {
-    console.error("errorChartDom not found!");
+  if (qpsChart && durationChart) {
+    qpsChart.group = "trend";
+    durationChart.group = "trend";
+    echarts.connect("trend");
   }
 
-  window.addEventListener("resize", () => {
-    if (durationChart) durationChart.resize();
-    if (statusChart) statusChart.resize();
-    if (errorChart) errorChart.resize();
-  });
+  if (!chartsResizeBound) {
+    chartsResizeBound = true;
+    window.addEventListener("resize", () => {
+      if (qpsChart) qpsChart.resize();
+      if (durationChart) durationChart.resize();
+      if (distChart) distChart.resize();
+    });
+  }
+}
+
+let chartsResizeBound = false;
+let lastSeriesData = null;
+
+// reinitCharts 切换明暗后重建图表：配色在 init 时从 CSS 变量取值，
+// 不重建的话深色下标题与 QPS 线仍是浅色主题的深色，几乎看不见
+window.reinitCharts = function () {
+  if (qpsChart) qpsChart.dispose();
+  if (durationChart) durationChart.dispose();
+  if (distChart) distChart.dispose();
+  qpsChart = null;
+  durationChart = null;
+  distChart = null;
+  initCharts();
+  if (lastSeriesData) updateTimeseriesChart(lastSeriesData);
+  if (lastOverviewData) renderDistribution(lastOverviewData, true);
+};
+
+// updateQPSHint 在 QPS 下方注明折算分母
+//
+// QPS 按「实际施压时长」折算（首个上报窗口起点到最后一次上报），不含任务的
+// 准备阶段（登录等钩子）与收尾，所以会短于页面上的运行/测试时长；
+// 不写明分母，读者会拿总请求数除以测试时长去核对，然后觉得两者对不上
+function updateQPSHint(data) {
+  const el = document.getElementById("qps-hint");
+  if (!el) return;
+  const total = Number(data.total_requests || 0);
+  const qps = Number(data.qps || 0);
+  if (total > 0 && qps > 0) {
+    const loadSec = total / qps;
+    // 与页面时长相差超过 1 秒才解释差异：单机报告两者本就一致
+    const shownSec = data.total_time_ms ? data.total_time_ms / 1000 : Number(data.elapsed_seconds || 0);
+    const note = shownSec - loadSec > 1 ? "（不含准备与收尾）" : "";
+    el.textContent = `总请求 ÷ 施压时长 ${loadSec.toFixed(1)}s${note}`;
+  } else {
+    el.textContent = "每秒处理请求数";
+  }
 }
 
 // ============ 时序趋势图（静态与实时共用） ============
@@ -551,16 +635,29 @@ function updateTimeseriesChart(data) {
   if (!durationChart || !ts || !ts.points || ts.points.length === 0) {
     return false;
   }
-  const labels = ts.points.map((p) => new Date(p.t * 1000).toLocaleTimeString());
+  lastSeriesData = data;
+  const labels = ts.points.map((p) => new Date(p.t * 1000).toLocaleTimeString("zh-CN", { hour12: false }));
   durationChart.setOption({
     xAxis: { type: "category", data: labels },
     series: [
       { name: "P50", data: ts.points.map((p) => round2(p.p50)) },
       { name: "P95", data: ts.points.map((p) => round2(p.p95)) },
       { name: "P99", data: ts.points.map((p) => round2(p.p99)) },
-      { name: "QPS", data: ts.points.map((p) => round2(p.qps)) },
+      { name: "平均", data: ts.points.map((p) => round2(p.avg)) },
     ],
   });
+  if (qpsChart) {
+    qpsChart.setOption({
+      xAxis: { type: "category", data: labels },
+      series: [
+        { name: "QPS", data: ts.points.map((p) => round2(p.qps)) },
+        { name: "失败/秒", data: ts.points.map((p) => p.err || 0) },
+      ],
+      // 失败轴上限放大到峰值的 3 倍：柱子只占下方三分之一，不遮挡 QPS 曲线
+      yAxis: [{}, { max: Math.max(3, Math.ceil(Math.max(...ts.points.map((p) => p.err || 0)) * 3)) }],
+    });
+  }
+  setChartEmpty(ELEMENT_IDS.QPS_CHART, false);
   return true;
 }
 
@@ -796,13 +893,18 @@ function renderSample(name, req, idx) {
 //   - 静态报告：明细是一次性导出的，取不到多半是被条数上限截断了
 //   - 实时模式：只加载了当前这一页，命中的请求可能在别的页上
 function drillEmptyHint(noDataAtAll) {
-  if (isAggregateRealtime) {
+  if (aggregateNoDetails) {
     return "聚合实时视图只汇总各节点指标，不保留逐条明细；请到「节点」页打开具体节点的实时报告查看请求样本";
   }
   if (isRealtime) {
     return noDataAtAll
       ? "明细尚未加载完成，稍候再点一次；实时模式下仅加载当前页，命中的请求可能在其他页"
       : "当前页的明细里没有命中的请求，到下方「请求明细」翻页或切换状态筛选后再试";
+  }
+  const distributed =
+    staticReportData && (staticReportData.run_mode || (staticReportData.execution && staticReportData.execution.mode)) === "master";
+  if (noDataAtAll && distributed) {
+    return "分布式报告不内嵌逐条明细（明细保存在各节点），无法在此下钻；失败样本见「失败证据」，运行期间可在任务的实时报告里查看";
   }
   return noDataAtAll
     ? "本报告未导出请求明细，无法下钻（--details-limit 设为 0 时不导出明细）"
@@ -942,7 +1044,7 @@ function applyAPIFilter() {
       })
     : apiStatsCache;
 
-  list.innerHTML = matched.map(renderAPIItem).join("");
+  setHTML(list, matched.map(renderAPIItem).join(""));
   if (empty) empty.style.display = matched.length === 0 ? "" : "none";
 }
 
@@ -1043,70 +1145,585 @@ function filterDetailsDebounced() {
   }, 200);
 }
 
+// ============ 总览：结论条、执行环境、状态码与错误归类（静态与实时共用） ============
+//
+// 读报告的人第一件事是问「过没过、错在哪」：结论条用一句话回答，
+// 下面的数字只是佐证。状态码与错误用列表而不是饼图/柱图——
+// 200 有 8000 条时 503 的柱子根本看不见，单条错误的环形图也说明不了什么
+
+// setText 按 id 写文本，元素不存在时忽略（静态与实时模板的元素不完全相同）
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
+}
+
+// fmtMsExact 毫秒保留两位小数，与顶部指标同精度（fmtMs 对 ≥100ms 取整，只适合紧凑的接口行）
+function fmtMsExact(v) {
+  return (Number(v) || 0).toFixed(2) + "ms";
+}
+
+// fmtInt 精确整数，带千分位：总览里的计数要能和明细逐一核对，不做「万」缩写
+function fmtInt(n) {
+  return (Number(n) || 0).toLocaleString("zh-CN");
+}
+
+// pct 把比例格式化为百分数；极小但非零时给出 <0.01%，避免显示成 0
+function pct(part, total) {
+  if (!total) return "0%";
+  const v = (part / total) * 100;
+  if (v > 0 && v < 0.01) return "<0.01%";
+  // 统一两位小数，与顶部成功率同精度，便于互相核对
+  return v.toFixed(2) + "%";
+}
+
+// fmtSec 秒数格式化：超过 1 分钟给出分秒
+function fmtSec(sec) {
+  const n = Number(sec) || 0;
+  if (n >= 60) {
+    const m = Math.floor(n / 60);
+    const r = Math.round(n - m * 60);
+    return r ? `${m} 分 ${r} 秒` : `${m} 分钟`;
+  }
+  return (n >= 10 ? n.toFixed(0) : n.toFixed(1)) + " 秒";
+}
+
+// durationSecOf 本次压测时长：静态报告取 total_time_ms，实时取已运行秒数
+function durationSecOf(data) {
+  if (data.total_time_ms) return data.total_time_ms / 1000;
+  return Number(data.elapsed_seconds || 0);
+}
+
+// isRunning 实时视图里任务仍在进行
+function isRunning(data) {
+  return isRealtime && !data.is_completed && !data.is_stopped;
+}
+
+// nonOKCodes 非 2xx 状态码，按次数降序
+function nonOKCodes(codes) {
+  return Object.entries(codes || {})
+    .filter(([code]) => !String(code).startsWith("2"))
+    .sort((a, b) => b[1] - a[1]);
+}
+
+// slowestAPI 多接口时找出 P95 最高的一个，单接口没有比较意义
+function slowestAPI(data) {
+  const stats = (data.api_stats || []).filter((s) => s.requests > 0);
+  if (stats.length < 2) return null;
+  return stats.reduce((a, b) => ((b.p95_ms || 0) > (a.p95_ms || 0) ? b : a));
+}
+
+// verdictOf 结论：语气（ok/warn/bad/neutral）、徽标文字与一句话标题
+//
+// 配置了目标时以目标为准；没配置时按失败率给出客观描述，不替用户下「通过」的判断
+function verdictOf(data) {
+  const total = data.total_requests || 0;
+  const failed = data.failed_requests || 0;
+  const goal = data.goal;
+  // 熔断优先于其他结论：读者首先要知道「这轮是被保险丝停下来的，没有按计划压完」
+  const ab = data.aborted;
+  if (ab) {
+    const why = (ab.failed || [])
+      .map((c) => `${c.metric || ""} ${c.condition || ""}，实际 ${fmtNum(c.actual)}`.trim())
+      .join("；");
+    return {
+      tone: "bad",
+      badge: "已熔断",
+      title: `第 ${Number(ab.elapsed_seconds || 0).toFixed(0)} 秒触发熔断，压测已中止：${why || ab.reason || "达标线未通过"}`,
+    };
+  }
+  if (isRunning(data)) {
+    return { tone: "neutral", badge: data.is_paused ? "已暂停" : "运行中", title: "压测进行中，数据每秒刷新" };
+  }
+  if (total === 0) {
+    return { tone: "neutral", badge: "无数据", title: "本次没有完成任何请求" };
+  }
+  if (goal && goal.status === "met") {
+    return { tone: "ok", badge: "目标达成", title: goal.summary || "全部目标标准通过" };
+  }
+  if (goal && goal.status === "unmet") {
+    const bad = (goal.criteria || []).filter((c) => !c.passed);
+    const why = bad
+      .map((c) => `${c.metric || ""} 实际 ${fmtNum(c.actual)}，要求 ${c.condition || ""}`.trim())
+      .join("；");
+    return { tone: "bad", badge: "目标未达成", title: why || goal.summary || "有目标标准未通过" };
+  }
+  const rate = failed / total;
+  if (failed === 0) return { tone: "ok", badge: "全部成功", title: "所有请求均成功" };
+  if (rate < 0.01) return { tone: "warn", badge: "少量失败", title: `失败 ${fmtInt(failed)} 次，占 ${pct(failed, total)}` };
+  return { tone: "bad", badge: "失败偏多", title: `失败 ${fmtInt(failed)} 次，占 ${pct(failed, total)}` };
+}
+
+// fmtNum 阈值实际值：整数不带小数，其余保留两位
+function fmtNum(v) {
+  const n = Number(v) || 0;
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+// verdictDetail 结论下方的一句说明：规模、失败构成、最慢接口
+function verdictDetail(data) {
+  const total = data.total_requests || 0;
+  const failed = data.failed_requests || 0;
+  const parts = [];
+  const dur = durationSecOf(data);
+  parts.push(
+    `${dur ? fmtSec(dur) + "内" : ""}发出 ${fmtInt(total)} 个请求，平均 ${(data.qps || 0).toFixed(1)} QPS，P95 ${fmtMsExact(data.p95_latency)}`,
+  );
+  if (failed > 0) {
+    const codes = nonOKCodes(data.status_codes)
+      .slice(0, 3)
+      .map(([code, n]) => `${code} × ${fmtInt(n)}`);
+    const errs = Object.entries(data.errors || {}).sort((a, b) => b[1] - a[1]);
+    if (codes.length) parts.push(`非 2xx：${codes.join("、")}`);
+    else if (errs.length) parts.push(`主要错误：${errs[0][0].slice(0, 60)}`);
+  }
+  const slow = slowestAPI(data);
+  if (slow) parts.push(`最慢接口 ${slow.name}（P95 ${fmtMsExact(slow.p95_ms)}）`);
+  return parts.join(" · ");
+}
+
+// runMetaItems 执行环境：模式、并发、节点、目标、时间与版本，缺失的字段直接省略
+function runMetaItems(data) {
+  const ex = data.execution || {};
+  const items = [];
+  const mode = data.run_mode || ex.mode;
+  if (mode === "master") {
+    const nodes = ex.node_count || (ex.nodes || []).length;
+    items.push(["模式", nodes ? `分布式 · ${nodes} 个节点` : "分布式"]);
+  } else if (mode) {
+    items.push(["模式", mode === "standalone" ? "单机" : mode]);
+  }
+  const conc = data.concurrency || ex.worker_count;
+  if (conc) items.push(["并发", fmtInt(conc)]);
+  if (data.protocol) items.push(["协议", String(data.protocol).toUpperCase()]);
+  if (ex.api_count > 1) items.push(["接口", `${ex.api_count} 个`]);
+  else if (ex.target) items.push(["目标", ex.target]);
+  if (ex.started_at) items.push(["开始", fmtTime(ex.started_at)]);
+  const dur = durationSecOf(data);
+  if (dur) items.push([isRealtime ? "已运行" : "时长", fmtSec(dur)]);
+  if (ex.binary_version) items.push(["版本", String(ex.binary_version).replace(/-0\.\d{14}-/, " ").slice(0, 32)]);
+  if (data.run_id) items.push(["任务", data.run_id]);
+  return items;
+}
+
+// fmtTime 本地时间 yyyy-mm-dd hh:mm:ss
+function fmtTime(v) {
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  const z = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
+function renderVerdict(data) {
+  const host = document.getElementById("verdict");
+  if (!host) return;
+  const v = verdictOf(data);
+  host.dataset.tone = v.tone;
+  setText("verdict-badge", v.badge);
+  setText("verdict-title", v.title);
+  setText("verdict-text", verdictDetail(data));
+  const meta = document.getElementById("run-meta");
+  if (meta) {
+    setHTML(
+      meta,
+      runMetaItems(data)
+        .map(([k, val]) => `<span class="run-meta-item"><i>${escapeHtml(k)}</i>${escapeHtml(val)}</span>`)
+        .join(""),
+    );
+  }
+}
+
+// renderStatusBreakdown 状态码：一条按占比分段的色条 + 每个码一行
+function renderStatusBreakdown(data) {
+  const host = document.getElementById("statusBreakdown");
+  if (!host) return;
+  const entries = Object.entries(data.status_codes || {}).sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10));
+  const total = entries.reduce((sum, [, n]) => sum + n, 0);
+  const bad = nonOKCodes(data.status_codes).reduce((sum, [, n]) => sum + n, 0);
+  setText("status-hint", total ? (bad ? `非 2xx 共 ${fmtInt(bad)} 次，占 ${pct(bad, total)}` : "全部为 2xx") : "");
+  if (!total) {
+    setHTML(host, '<div class="list-empty">暂无状态码数据</div>');
+    return;
+  }
+  const bar = entries
+    .map(([code, n]) => `<span class="seg ${statusCodeClass(code)}" style="flex-grow:${n}" title="${escapeAttr(code)}：${n}"></span>`)
+    .join("");
+  const rows = entries
+    .map(
+      ([code, n]) => `<div class="kv-row is-link" data-overview-drill="code" data-key="${escapeAttr(code)}" role="button" tabindex="0" title="查看返回 ${escapeAttr(code)} 的接口与样本">
+        <span class="code-dot ${statusCodeClass(code)}"></span>
+        <span class="kv-key">${escapeHtml(code)}</span>
+        <span class="kv-val">${fmtInt(n)}</span>
+        <span class="kv-pct">${pct(n, total)}</span>
+      </div>`,
+    )
+    .join("");
+  setHTML(host, `<div class="seg-bar">${bar}</div><div class="kv-rows">${rows}</div>`);
+}
+
+// renderErrorList 错误归类：按次数降序，每行带占总请求的比例与比例条
+function renderErrorList(data) {
+  const host = document.getElementById("errorList");
+  if (!host) return;
+  const total = data.total_requests || 0;
+  const errs = Object.entries(data.errors || {}).sort((a, b) => b[1] - a[1]);
+  const sum = errs.reduce((acc, [, n]) => acc + n, 0);
+  setText("error-hint", errs.length ? `${errs.length} 类，共 ${fmtInt(sum)} 次` : "");
+  if (!errs.length) {
+    setHTML(host, `<div class="list-empty ok">没有错误</div>`);
+    return;
+  }
+  const max = errs[0][1];
+  const shown = errs.slice(0, 8);
+  setHTML(
+    host,
+    shown
+      .map(
+        ([msg, n]) => `<div class="err-row is-link" data-overview-drill="error" data-key="${escapeAttr(msg)}" role="button" tabindex="0" title="${escapeAttr(msg)}（点击查看命中的接口与样本）">
+          <div class="err-head">
+            <span class="err-msg">${escapeHtml(msg)}</span>
+            <span class="err-count">${fmtInt(n)}<em>${pct(n, total)}</em></span>
+          </div>
+          <div class="err-bar"><span style="width:${Math.max(2, (n / max) * 100)}%"></span></div>
+        </div>`,
+      )
+      .join("") +
+      (errs.length > shown.length ? `<div class="list-more">另有 ${errs.length - shown.length} 类错误，见下方 API 汇总</div>` : ""),
+  );
+}
+
+// renderHeroHints 关键指标下方的补充说明
+function renderHeroHints(data) {
+  const failed = data.failed_requests || 0;
+  const skipped = data.skipped_requests || 0;
+  const hint = document.getElementById("success-hint");
+  if (hint) {
+    hint.textContent = failed || skipped ? `失败 ${fmtInt(failed)} · 跳过 ${fmtInt(skipped)}` : "无失败请求";
+    hint.classList.toggle("is-bad", failed > 0);
+  }
+  const rateEl = document.getElementById(ELEMENT_IDS.SUCCESS_RATE);
+  if (rateEl) {
+    const rate = data.success_rate || 0;
+    rateEl.classList.toggle("is-bad", failed > 0 && rate < 99);
+    rateEl.classList.toggle("is-warn", failed > 0 && rate >= 99);
+  }
+  setText("p95-strip", fmtMsExact(data.p95_latency));
+  const conc = data.concurrency || (data.execution && data.execution.worker_count);
+  setText("total-hint", conc ? `并发 ${fmtInt(conc)}` : "累计发出的请求");
+}
+
+// numericView 把计数统一转成数字
+//
+// 分布式实时流经 protojson 编码，int64 字段（请求数、状态码与错误次数）是字符串；
+// 直接相加会变成字符串拼接，占比随之算错
+function numericView(data) {
+  const toNum = (v) => Number(v) || 0;
+  const mapNum = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, toNum(v)]));
+  const view = { ...data };
+  ["total_requests", "success_requests", "failed_requests", "skipped_requests", "concurrency", "total_time_ms", "elapsed_seconds"].forEach(
+    (k) => {
+      if (data[k] !== undefined) view[k] = toNum(data[k]);
+    },
+  );
+  view.status_codes = mapNum(data.status_codes);
+  view.errors = mapNum(data.errors);
+  view.api_stats = (data.api_stats || []).map((s) => ({ ...s, requests: toNum(s.requests), p95_ms: toNum(s.p95_ms) }));
+  return view;
+}
+
+function renderOverview(raw) {
+  if (!raw) return;
+  const data = numericView(raw);
+  lastOverviewData = data;
+  renderVerdict(data);
+  renderHeroHints(data);
+  renderStatusBreakdown(data);
+  renderErrorList(data);
+  renderDistribution(data);
+}
+
+// ============ 延迟分布与 Apdex ============
+
+let lastDistBins = [];
+let lastDistTotal = 0;
+let lastDistKey = "";
+
+// fmtEdgeMs 分档刻度：亚毫秒保留一位小数，过千毫秒换成秒
+function fmtEdgeMs(ms) {
+  if (ms >= 1000) return `${+(ms / 1000).toFixed(3)}s`;
+  return `${+ms.toFixed(3)}ms`;
+}
+
+// distRangeLabel 第 i 档覆盖的耗时区间
+function distRangeLabel(i) {
+  const bin = lastDistBins[i];
+  if (!bin) return "";
+  const prev = i > 0 ? lastDistBins[i - 1] : null;
+  if (bin.open) return `> ${prev ? fmtEdgeMs(prev.le_ms) : "最大刻度"}`;
+  return prev ? `${fmtEdgeMs(prev.le_ms)} ~ ${fmtEdgeMs(bin.le_ms)}` : `≤ ${fmtEdgeMs(bin.le_ms)}`;
+}
+
+// apdexRating Apdex 官方分级
+function apdexRating(score) {
+  if (score >= 0.94) return { text: "优秀", tone: "good" };
+  if (score >= 0.85) return { text: "良好", tone: "good" };
+  if (score >= 0.7) return { text: "一般", tone: "warn" };
+  if (score >= 0.5) return { text: "较差", tone: "bad" };
+  return { text: "不可接受", tone: "bad" };
+}
+
+// renderDistribution 延迟分布柱状图 + Apdex 卡片；报告没有直方图时整块隐藏
+function renderDistribution(data, force) {
+  const section = document.getElementById("distSection");
+  if (!section) return;
+  const bins = Array.isArray(data.latency_distribution) ? data.latency_distribution : [];
+  const apdex = data.apdex;
+  const has = bins.length > 0 || !!apdex;
+  const shown = section.style.display !== "none";
+  if (has !== shown) {
+    section.style.display = has ? "" : "none";
+    syncNav();
+  }
+  if (!has) return;
+
+  renderApdex(apdex);
+
+  // 数据没变就不重画：实时模式每秒都会走到这里
+  const key = JSON.stringify(bins);
+  if (!force && key === lastDistKey) return;
+  lastDistKey = key;
+  let cum = 0;
+  lastDistBins = bins.map((b) => {
+    cum += Number(b.count) || 0;
+    return { le_ms: Number(b.le_ms) || 0, open: !!b.open, count: Number(b.count) || 0, cum };
+  });
+  lastDistTotal = cum;
+  if (!distChart) return;
+  // 首次显示时容器刚从 display:none 变为可见，宽度要重新量
+  distChart.resize();
+  distChart.setOption({
+    xAxis: { data: lastDistBins.map((b, i) => (b.open ? `>${fmtEdgeMs(lastDistBins[i - 1] ? lastDistBins[i - 1].le_ms : 0)}` : fmtEdgeMs(b.le_ms))) },
+    series: [{ data: lastDistBins.map((b) => b.count) }],
+  });
+  setChartEmpty("distChart", lastDistTotal === 0, "暂无延迟分布数据");
+}
+
+function renderApdex(apdex) {
+  const host = document.getElementById("apdexCard");
+  if (!host) return;
+  if (!apdex) {
+    setText("apdex-hint", "");
+    setHTML(host, '<div class="list-empty">暂无 Apdex 数据</div>');
+    return;
+  }
+  const t = Number(apdex.t_ms) || 0;
+  const s = Number(apdex.satisfied) || 0;
+  const tol = Number(apdex.tolerating) || 0;
+  const f = Number(apdex.frustrated) || 0;
+  const total = s + tol + f;
+  const score = Number(apdex.score) || 0;
+  const rating = apdexRating(score);
+  setText("apdex-hint", `T = ${fmtEdgeMs(t)}`);
+  const row = (cls, name, n, rule) => `<div class="kv-row" title="${escapeAttr(rule)}">
+      <span class="code-dot ${cls}"></span>
+      <span class="kv-key">${name}</span>
+      <span class="kv-val">${fmtInt(n)}</span>
+      <span class="kv-pct">${pct(n, total)}</span>
+    </div>`;
+  const seg = (cls, n, name) => (n > 0 ? `<span class="seg ${cls}" style="flex-grow:${n}" title="${name}：${n}"></span>` : "");
+  setHTML(
+    host,
+    `<div class="apdex-head">
+      <span class="apdex-score">${score.toFixed(2)}</span>
+      <span class="apdex-rating ${rating.tone}">${rating.text}</span>
+    </div>
+    <div class="seg-bar">${seg("apdex-s", s, "满意")}${seg("apdex-t", tol, "可容忍")}${seg("apdex-f", f, "不满意")}</div>
+    <div class="kv-rows">
+      ${row("apdex-s", "满意", s, `耗时 ≤ ${fmtEdgeMs(t)}`)}
+      ${row("apdex-t", "可容忍", tol, `${fmtEdgeMs(t)} < 耗时 ≤ ${fmtEdgeMs(4 * t)}`)}
+      ${row("apdex-f", "不满意", f, `耗时 > ${fmtEdgeMs(4 * t)}，或请求失败`)}
+    </div>
+    <div class="apdex-note">得分 = (满意 + 可容忍 ÷ 2) ÷ 总数。失败请求一律计为不满意；≥0.94 优秀，≥0.85 良好，≥0.70 一般，≥0.50 较差。</div>`,
+  );
+}
+
+// ============ 交互：区块导航、复制结论、总览下钻 ============
+
+// setHTML 内容没变就不动 DOM
+//
+// 实时模式每秒重渲染：无差别地重写 innerHTML 会让悬停提示闪烁、选中的文字丢失，
+// 还要白白重排一次
+function setHTML(el, html) {
+  if (!el) return;
+  if (el.__html === html) return;
+  el.__html = html;
+  el.innerHTML = html;
+}
+
+// lastOverviewData 最近一次总览数据，供「复制结论」使用
+let lastOverviewData = null;
+
+// summaryText 拼一段纯文本结论：贴进群聊、工单时不依赖页面也能看懂
+function summaryText(data) {
+  const v = verdictOf(data);
+  const lines = [`【${v.badge}】${v.title}`, verdictDetail(data)];
+  lines.push(
+    `QPS ${(data.qps || 0).toFixed(2)} · 成功率 ${(data.success_rate || 0).toFixed(2)}% · ` +
+      `P50 ${fmtMsExact(data.p50_latency)} · P95 ${fmtMsExact(data.p95_latency)} · P99 ${fmtMsExact(data.p99_latency)} · 最大 ${fmtMsExact(data.max_latency)}`,
+  );
+  lines.push(
+    `请求 ${fmtInt(data.total_requests)}：成功 ${fmtInt(data.success_requests)} / 失败 ${fmtInt(data.failed_requests)} / 跳过 ${fmtInt(data.skipped_requests)}`,
+  );
+  if (data.apdex) {
+    lines.push(`Apdex ${Number(data.apdex.score || 0).toFixed(2)}（${apdexRating(Number(data.apdex.score) || 0).text}，T = ${fmtEdgeMs(Number(data.apdex.t_ms) || 0)}）`);
+  }
+  const criteria = (data.goal && Array.isArray(data.goal.criteria) && data.goal.criteria) || [];
+  criteria.forEach((c) => lines.push(`${c.passed ? "✓" : "✕"} ${c.metric || ""} ${c.condition || ""}（实际 ${fmtNum(c.actual)}）`));
+  const errs = Object.entries(data.errors || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  errs.forEach(([msg, n]) => lines.push(`错误 ×${fmtInt(n)}：${msg}`));
+  const meta = runMetaItems(data).map(([k, val]) => `${k} ${val}`);
+  if (meta.length) lines.push(meta.join(" · "));
+  lines.push(location.href);
+  return lines.join("\n");
+}
+
+// copyText 复制到剪贴板；非安全上下文（http 内网地址）没有 clipboard API，退回 execCommand
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text);
+  }
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    ok ? resolve() : reject(new Error("copy failed"));
+  });
+}
+
+// toast 右下角短暂提示
+function toast(text, bad) {
+  let el = document.getElementById("reportToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "reportToast";
+    el.className = "report-toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.toggle("is-bad", !!bad);
+  el.classList.add("show");
+  clearTimeout(el.__timer);
+  el.__timer = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+// drillIntoAPIs 从总览的状态码 / 错误行跳到 API 汇总，展开命中的接口并打开对应下钻
+function drillIntoAPIs(kind, key) {
+  const hit = apiStatsCache.filter((s) =>
+    kind === "code" ? s.status_codes && s.status_codes[key] !== undefined : s.errors && s.errors[key] !== undefined,
+  );
+  if (hit.length === 0) {
+    toast("没有接口命中这一项", true);
+    return;
+  }
+  const input = document.getElementById("apiFilter");
+  if (input) input.value = "";
+  hit.forEach((s) => {
+    apiItemsOpen.add(s.name);
+    apiDrillOpen.set(s.name, { kind, key: String(key) });
+  });
+  applyAPIFilter();
+  const first = document.querySelector(`.api-item[data-api="${CSS.escape(hit[0].name)}"]`);
+  (first || document.getElementById("apiSection")).scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// syncNav 隐藏的区块（无失败证据、无接口统计）不出现在导航里
+function syncNav() {
+  document.querySelectorAll("#reportNav [data-nav]").forEach((a) => {
+    const target = document.getElementById(a.getAttribute("data-nav"));
+    a.style.display = target && target.style.display !== "none" ? "" : "none";
+  });
+}
+
+// 当前所在区块高亮：取视口上部第一个可见区块
+function bindNavHighlight() {
+  if (!("IntersectionObserver" in window)) return;
+  const links = Array.from(document.querySelectorAll("#reportNav [data-nav]"));
+  const visible = new Map();
+  const io = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((e) => visible.set(e.target.id, e.isIntersecting));
+      const current = links.find((a) => visible.get(a.getAttribute("data-nav")));
+      links.forEach((a) => a.classList.toggle("is-active", a === current));
+    },
+    { rootMargin: "-56px 0px -55% 0px" },
+  );
+  links.forEach((a) => {
+    const el = document.getElementById(a.getAttribute("data-nav"));
+    if (el) io.observe(el);
+  });
+}
+
+document.addEventListener("click", function (e) {
+  if (!e.target.closest) return;
+  const row = e.target.closest("[data-overview-drill]");
+  if (row) {
+    drillIntoAPIs(row.getAttribute("data-overview-drill"), row.getAttribute("data-key"));
+    return;
+  }
+  if (e.target.id === "copySummaryBtn") {
+    if (!lastOverviewData) return;
+    copyText(summaryText(lastOverviewData)).then(
+      () => toast("结论已复制"),
+      () => toast("复制失败，请手动选择文本", true),
+    );
+    return;
+  }
+  // 导航锚点：平滑滚动，且不在地址栏留下 #hash（实时页刷新时 hash 会让页面跳走）
+  const link = e.target.closest("#reportNav [data-nav]");
+  if (link) {
+    e.preventDefault();
+    const el = document.getElementById(link.getAttribute("data-nav"));
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Enter" || e.key === " ") {
+    const row = e.target.closest && e.target.closest("[data-overview-drill]");
+    if (row) {
+      e.preventDefault();
+      row.click();
+    }
+  }
+});
+
+document.addEventListener("DOMContentLoaded", bindNavHighlight);
+
 // ============ 目标闸门展示 ============
-// renderGoalBanner 按 goal 字段渲染达成卡片；未配置目标（skipped）时隐藏
+// renderGoalBanner 在结论条里列出每条目标标准及实际值；未配置目标（skipped）时隐藏
 function renderGoalBanner(goal) {
   const host = document.getElementById(ELEMENT_IDS.GOAL_BANNER);
   if (!host) return;
-  host.textContent = "";
-  if (!goal || !goal.status || goal.status === "skipped") {
+  const criteria = goal && goal.status && goal.status !== "skipped" && Array.isArray(goal.criteria) ? goal.criteria : [];
+  if (criteria.length === 0) {
     host.style.display = "none";
+    host.innerHTML = "";
     return;
   }
-
-  const palette = {
-    met: { color: "#15803d", bg: "rgba(22, 163, 74, 0.10)", border: "rgba(22, 163, 74, 0.35)", label: "目标达成" },
-    unmet: { color: "#b91c1c", bg: "rgba(220, 38, 38, 0.10)", border: "rgba(220, 38, 38, 0.35)", label: "目标未达成" },
-  };
-  const tone = palette[goal.status] || palette.unmet;
-  host.style.display = "flex";
-  host.style.flexDirection = "column";
-  host.style.gap = "6px";
-  host.style.padding = "12px 16px";
-  host.style.marginBottom = "16px";
-  host.style.borderRadius = "12px";
-  host.style.border = "1px solid " + tone.border;
-  host.style.background = tone.bg;
-
-  const head = document.createElement("div");
-  head.style.display = "flex";
-  head.style.alignItems = "center";
-  head.style.gap = "10px";
-  head.style.fontWeight = "600";
-  head.style.color = tone.color;
-  const badge = document.createElement("span");
-  badge.textContent = tone.label;
-  head.appendChild(badge);
-  const summary = document.createElement("span");
-  summary.textContent = goal.summary || "";
-  summary.style.fontWeight = "400";
-  summary.style.color = "var(--foreground, #0f172a)";
-  head.appendChild(summary);
-  host.appendChild(head);
-
-  const criteria = Array.isArray(goal.criteria) ? goal.criteria : [];
-  if (criteria.length > 0) {
-    const list = document.createElement("div");
-    list.style.display = "flex";
-    list.style.flexWrap = "wrap";
-    list.style.gap = "8px";
-    criteria.forEach((item) => {
-      const chip = document.createElement("span");
-      const ok = !!item.passed;
-      chip.textContent =
-        (ok ? "✅ " : "❌ ") +
-        (item.metric || "") + " " + (item.condition || "") +
-        "（实际 " + Number(item.actual || 0).toFixed(2) + "）";
-      chip.style.fontSize = "12px";
-      chip.style.padding = "2px 8px";
-      chip.style.borderRadius = "999px";
-      chip.style.background = "var(--card, #ffffff)";
-      chip.style.border = "1px solid " + (ok ? "rgba(22, 163, 74, 0.35)" : "rgba(220, 38, 38, 0.35)");
-      chip.style.color = ok ? "#15803d" : "#b91c1c";
-      list.appendChild(chip);
-    });
-    host.appendChild(list);
-  }
+  host.style.display = "";
+  host.innerHTML = criteria
+    .map((c) => {
+      const ok = !!c.passed;
+      return `<span class="goal-chip ${ok ? "is-ok" : "is-bad"}">
+          <b>${ok ? "✓" : "✕"}</b>${escapeHtml((c.metric || "") + " " + (c.condition || ""))}
+          <em>实际 ${escapeHtml(fmtNum(c.actual))}</em>
+        </span>`;
+    })
+    .join("");
 }
 
 // ============ 失败证据链 ============
@@ -1263,6 +1880,7 @@ function renderEvidence(data) {
 // ============ 静态模式数据更新 ============
 function updateStaticMetrics(data) {
   renderGoalBanner(data && data.goal);
+  renderOverview(data);
   renderEvidence(data);
   const setTextContent = (id, value) => {
     const elem = document.getElementById(id);
@@ -1276,6 +1894,7 @@ function updateStaticMetrics(data) {
   setTextContent(ELEMENT_IDS.SKIPPED_REQUESTS, data.skipped_requests || 0);
   setTextContent(ELEMENT_IDS.SUCCESS_RATE, (data.success_rate || 0).toFixed(2) + "%");
   setTextContent(ELEMENT_IDS.QPS, (data.qps || 0).toFixed(2));
+  updateQPSHint(data);
   setTextContent(ELEMENT_IDS.AVG_DURATION, (data.avg_latency || 0).toFixed(2) + "ms");
   
   // 响应时间统计
@@ -1294,7 +1913,9 @@ function updateStaticMetrics(data) {
 }
 
 function updateChartsFromData(data) {
-  if (data.request_details && data.request_details.length > 0 && durationChart && !updateTimeseriesChart(data)) {
+  // 先画时序：分布式报告没有逐条明细，但带聚合时序，不能以明细为前提
+  const hasSeries = updateTimeseriesChart(data);
+  if (!hasSeries && data.request_details && data.request_details.length > 0 && durationChart) {
     // 旧版 JSON 没有时序数据：退化为「最后 1000 条请求耗时」
     const recentDetails = data.request_details.slice(-1000);
     const durations = recentDetails.map((d) => d.duration / 1000000);
@@ -1302,34 +1923,30 @@ function updateChartsFromData(data) {
     showDegradedTrendChart(durations);
   }
 
-  if (data.status_codes && Object.keys(data.status_codes).length > 0 && statusChart) {
-    const statusCodes = Object.keys(data.status_codes).sort();
-    const statusCounts = statusCodes.map((code) => data.status_codes[code]);
-
-    statusChart.setOption({
-      xAxis: { data: statusCodes },
-      series: [{ data: statusCounts }],
-    });
-  }
-
-  if (data.errors && Object.keys(data.errors).length > 0 && errorChart) {
-    const errorList = Object.entries(data.errors)
-      .map(([error, count]) => ({ name: error.substring(0, 50), value: count }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 10);
-
-    errorChart.setOption({
-      series: [{ data: errorList }],
-    });
-  }
+  setChartEmpty(ELEMENT_IDS.DURATION_CHART, !hasSeries && !(data.request_details && data.request_details.length), "报告没有时序数据");
+  setChartEmpty(ELEMENT_IDS.QPS_CHART, !hasSeries, "报告没有时序数据");
 }
 
 // ============ 明细渲染 ============
+// emptyDetailsText 明细为空时说明原因：分布式最终报告不内嵌逐条明细，
+// 与「本次没有请求」不是一回事，只写「无请求数据」会被误读成数据丢失
+let staticReportData = null;
+function emptyDetailsText() {
+  const d = staticReportData;
+  if (d && (d.total_requests || 0) > 0 && !(allDetailsData && allDetailsData.length)) {
+    if ((d.run_mode || (d.execution && d.execution.mode)) === "master") {
+      return "分布式报告不内嵌逐条明细（明细保存在各节点）。任务运行期间可从任务详情页的「实时报告」查看；失败样本见上方 API 汇总与失败证据链";
+    }
+    return "报告未包含逐条明细（生成时关闭了明细或超出保存上限）；失败样本见上方 API 汇总";
+  }
+  return "没有符合条件的请求";
+}
+
 function renderStaticDetails(details) {
   const tbody = document.getElementById(ELEMENT_IDS.DETAILS_TBODY);
   if (!details || details.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="12" style="text-align:center;">无请求数据</td></tr>';
+      `<tr><td colspan="12" class="table-empty">${escapeHtml(emptyDetailsText())}</td></tr>`;
     return;
   }
 
@@ -1401,6 +2018,14 @@ function renderStaticDetails(details) {
 }
 
 // ============ Tab和筛选 ============
+// syncInitialTab 让 URL 指定的初始 Tab 与按钮高亮一致 | EN Highlights the tab chosen by the URL
+function syncInitialTab() {
+  const target = document.getElementById('tab-' + currentTab);
+  if (!target) return;
+  document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.remove("active"));
+  target.classList.add("active");
+}
+
 function switchTab(tab) {
   currentTab = tab;
   document
@@ -2096,6 +2721,7 @@ if (isRealtime) {
   // 实时模式 - 更新指标
   window.updateMetrics = function (data) {
     renderGoalBanner(data && data.goal);
+    renderOverview(data);
     if (data && Array.isArray(data.failure_samples)) {
       renderEvidence(data);
     }
@@ -2119,6 +2745,7 @@ if (isRealtime) {
     document.getElementById(ELEMENT_IDS.SUCCESS_RATE).textContent =
       (data.success_rate || 0).toFixed(2) + "%";
     document.getElementById(ELEMENT_IDS.QPS).textContent = (data.qps || 0).toFixed(2);
+    updateQPSHint(data);
     document.getElementById(ELEMENT_IDS.AVG_DURATION).textContent =
       (data.avg_latency || 0).toFixed(2) + "ms";
     
@@ -2192,51 +2819,15 @@ if (isRealtime) {
   // 更新实时图表
   window.updateCharts = function (data) {
     // 时序趋势图；Master 每秒采样，点数不足时给出提示而不是空轴
+    const hasSeries = !!updateTimeseriesChart(data);
     const hasTrend =
-      !!updateTimeseriesChart(data) ||
+      hasSeries ||
       !!(data.recent_durations && data.recent_durations.length > 0 && durationChart && (showDegradedTrendChart(data.recent_durations), true));
-    setChartEmpty("durationChart", !hasTrend, "正在采样，约 2 秒后出现趋势曲线");
+    setChartEmpty(ELEMENT_IDS.DURATION_CHART, !hasTrend, "正在采样，约 2 秒后出现趋势曲线");
+    setChartEmpty(ELEMENT_IDS.QPS_CHART, !hasSeries, "正在采样，约 2 秒后出现趋势曲线");
 
     renderAPIStats(data);
-
-    if (data.status_codes && statusChart) {
-      const codes = Object.keys(data.status_codes).sort();
-      const values = codes.map((code) => data.status_codes[code]);
-      statusChart.setOption({
-        xAxis: { data: codes },
-        series: [
-          {
-            data: values.map((v, i) => ({
-              value: v,
-              itemStyle: {
-                color: codes[i].startsWith("2")
-                  ? "#38ef7d"
-                  : codes[i].startsWith("4")
-                  ? "#f45c43"
-                  : codes[i].startsWith("5")
-                  ? "#eb3349"
-                  : "#667eea",
-              },
-            })),
-          },
-        ],
-      });
-    }
-
-    setChartEmpty("statusChart", !(data.status_codes && Object.keys(data.status_codes).length), "暂无状态码数据");
-    setChartEmpty("errorChart", !(data.errors && Object.keys(data.errors).length), "暂无错误数据");
-
-    if (data.errors && errorChart) {
-      const errors = Object.entries(data.errors)
-        .map(([name, value]) => ({
-          name: name.substring(0, 30) + (name.length > 30 ? "..." : ""),
-          value: value,
-        }))
-        .slice(0, 5);
-      errorChart.setOption({
-        series: [{ data: errors }],
-      });
-    }
+    syncNav();
   };
 
   let lastDetailsCount = 0;
@@ -2244,12 +2835,13 @@ if (isRealtime) {
 
   // 实时模式：从服务器加载分页数据
   window.loadRealtimePageData = function() {
-    // 聚合实时视图（Master /realtime）不保存逐条明细，明细只存在于节点侧
-    if (isAggregateRealtime) {
+    // 聚合实时视图（Master /realtime）自身不保存逐条明细：带 task_id 时由 Master
+    // 向各节点扇出查询后拼接分页；连 task_id 都没有时无从定位节点
+    if (aggregateNoDetails) {
       const tbody = document.getElementById("details-tbody");
       if (tbody) {
         tbody.innerHTML =
-          '<tr><td colspan="12" class="table-empty">聚合实时模式不提供逐条明细，请在「节点」页打开具体节点的实时报告</td></tr>';
+          '<tr><td colspan="12" class="table-empty">聚合实时模式缺少 task_id，无法定位节点明细；请从任务详情页进入，或在「节点」页打开具体节点的实时报告</td></tr>';
       }
       return;
     }
@@ -2267,6 +2859,8 @@ if (isRealtime) {
     // 如果有 slave_id，添加到查询参数
     if (slaveId) {
       params.append('slave_id', slaveId);
+    } else if (aggregateHasDetails) {
+      params.append('task_id', taskId);
     }
     
     // 构建 API 地址：优先使用 realtime_url（分布式模式），否则使用相对路径（单机模式）
@@ -2424,37 +3018,79 @@ if (isRealtime) {
     let lastChartsAt = 0;
     let lastDetailsAt = 0;
 
-    eventSource.onmessage = function (event) {
-      const data = JSON.parse(event.data);
+    // renderFrame 处理一帧：指标每帧刷新，图表与明细节流
+    const renderFrame = function (data, force) {
       updateMetrics(data);
 
       const now = Date.now();
-      if (now - lastChartsAt >= 2000) {
+      if (force || now - lastChartsAt >= 2000) {
         lastChartsAt = now;
         updateCharts(data);
       }
 
       // 只有总请求数变化且距上次拉取超过 2 秒才重载明细，避免每秒重建表格
-      if (data.total_requests !== lastTotalRequests) {
+      if (force || data.total_requests !== lastTotalRequests) {
         lastTotalRequests = data.total_requests;
-        if (!isAggregateRealtime && currentPage === 1 && now - lastDetailsAt >= 2000) {
+        // 聚合视图每次重载要向全部节点扇出两轮，节流放宽到 5 秒
+        const detailsInterval = aggregateHasDetails ? 5000 : 2000;
+        if (!aggregateNoDetails && currentPage === 1 && (force || now - lastDetailsAt >= detailsInterval)) {
           lastDetailsAt = now;
           loadDetails();
         }
       }
     };
 
+    eventSource.onmessage = function (event) {
+      sseRetryDelay = 1000;
+      const data = JSON.parse(event.data);
+      // 标签页在后台时只记下最新一帧：不重绘、也不向节点扇出拉明细，
+      // 切回前台时一次补齐；多开几个实时页时 Master 与浏览器的负担都小得多
+      if (document.hidden) {
+        hiddenFrame = data;
+        return;
+      }
+      renderFrame(data, false);
+
+      // 任务结束后再收几秒（等最后的上报窗口与时序封口），然后断开订阅
+      if ((data.is_completed || data.is_stopped) && !closeTimer) {
+        closeTimer = setTimeout(function () {
+          eventSource.close();
+          sseClosedForGood = true;
+          const statusText = document.getElementById(ELEMENT_IDS.STATUS_TEXT);
+          if (statusText) statusText.textContent = data.is_completed ? "已完成" : "已停止";
+        }, 6000);
+      }
+    };
+    let closeTimer = null;
+    currentRenderFrame = renderFrame;
+
     eventSource.onerror = function () {
-      console.error("SSE连接错误,5秒后重连...");
       eventSource.close();
-      setTimeout(connectSSE, 5000);
+      if (sseClosedForGood) return;
+      // 指数退避重连：Master 重启期间不至于每 5 秒打一次，恢复后又能很快连上
+      console.warn("SSE 连接中断，" + sseRetryDelay / 1000 + " 秒后重连");
+      setTimeout(connectSSE, sseRetryDelay);
+      sseRetryDelay = Math.min(sseRetryDelay * 2, 30000);
     };
   };
+
+  let sseRetryDelay = 1000;
+  let sseClosedForGood = false;
+  let hiddenFrame = null;
+  let currentRenderFrame = null;
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && hiddenFrame && currentRenderFrame) {
+      const frame = hiddenFrame;
+      hiddenFrame = null;
+      currentRenderFrame(frame, true);
+    }
+  });
 
   // 实时模式初始化
   document.addEventListener("DOMContentLoaded", function () {
     initCharts();
     connectSSE();
+    syncInitialTab();
     loadDetails();
     updateTabCounts();
   });

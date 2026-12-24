@@ -10,6 +10,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { translate, useI18n } from '@/lib/i18n'
 
 // PetMood 小宠物的状态：与助手会话状态一一对应
 export type PetMood =
@@ -47,12 +48,12 @@ interface PetProps {
 export type PetSkin = 'classic' | 'midnight' | 'sakura' | 'matrix' | 'amber'
 
 /** PET_SKINS 皮肤清单：菜单里按这个顺序展示色块 */
-export const PET_SKINS: Array<{ key: PetSkin; label: string; swatch: string }> = [
-  { key: 'classic', label: '经典', swatch: 'linear-gradient(135deg,#f8fafc,#cbd5e1)' },
-  { key: 'midnight', label: '午夜霓虹', swatch: 'linear-gradient(135deg,#1f2937,#818cf8)' },
-  { key: 'sakura', label: '樱花', swatch: 'linear-gradient(135deg,#ffe4e6,#fb7185)' },
-  { key: 'matrix', label: '终端绿', swatch: 'linear-gradient(135deg,#0b1a10,#22c55e)' },
-  { key: 'amber', label: '琥珀 CRT', swatch: 'linear-gradient(135deg,#2a2118,#f59e0b)' },
+export const PET_SKINS: Array<{ key: PetSkin; labelKey: string; swatch: string }> = [
+  { key: 'classic', labelKey: 'pet.skin.classic', swatch: 'linear-gradient(135deg,#f8fafc,#cbd5e1)' },
+  { key: 'midnight', labelKey: 'pet.skin.midnight', swatch: 'linear-gradient(135deg,#1f2937,#818cf8)' },
+  { key: 'sakura', labelKey: 'pet.skin.sakura', swatch: 'linear-gradient(135deg,#ffe4e6,#fb7185)' },
+  { key: 'matrix', labelKey: 'pet.skin.matrix', swatch: 'linear-gradient(135deg,#0b1a10,#22c55e)' },
+  { key: 'amber', labelKey: 'pet.skin.amber', swatch: 'linear-gradient(135deg,#2a2118,#f59e0b)' },
 ]
 
 // PetLines 小宠物台词：由服务端 /assistant/status 下发，Web 与 CLI 共用
@@ -80,6 +81,7 @@ export interface PetLines {
 // 造型参考复古 CRT 显示器机器人：奶白外壳、黑色亮屏、菱形眼睛，
 // 身前抱着一台贴满贴纸的绿色笔记本，整体用块面与渐变做出体积感
 export function Pet({ mood, size = 120, label, skin = 'classic' }: PetProps) {
+  const { t } = useI18n()
   const rawId = useId()
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '')
   const screenId = `pet-screen-${id}`
@@ -103,7 +105,7 @@ export function Pet({ mood, size = 120, label, skin = 'classic' }: PetProps) {
       className={`pet pet--${mood} pet--skin-${skin}`}
       style={{ width: size }}
       role="img"
-      aria-label={`go-stress 小宠物：${label ?? mood}`}
+      aria-label={t('pet.aria', { name: label ?? mood })}
     >
       <svg viewBox="0 0 140 152" width="100%" height="auto" aria-hidden="true">
         <defs>
@@ -425,7 +427,7 @@ export function savePetConfig(config: PetConfig) {
 export function pickPetLine(
   lines: PetLines | null | undefined,
   mood: PetMood,
-  workingTool = '工具',
+  workingTool = translate('pet.defaultTool'),
 ): string {  const pick = (list: string[] | null | undefined) => {
     if (!list || list.length === 0) return ''
     return list[Math.floor(Math.random() * list.length)]
@@ -534,11 +536,16 @@ interface PetDockProps {
   decoration?: ReactNode
   // personaName 当前页面的人设名，设置弹窗里展示
   personaName?: string
+  // onOpenAssistant 双击宠物时进入 AI 助手（仅全局宠物传入）
+  onOpenAssistant?: () => void
 }
 
 // PetDock 悬浮小宠物：任意位置可拖拽、位置记忆，点一下还能改大小/提醒
-export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName }: PetDockProps) {
-  const dragRef = useRef<{ dx: number; dy: number; moved: boolean } | null>(null)
+export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName, onOpenAssistant }: PetDockProps) {
+  const { t } = useI18n()
+  const dragRef = useRef<{ dx: number; dy: number; moved: boolean; startX: number; startY: number } | null>(null)
+  /** 单击延迟计时器：延迟打开设置，以便识别双击进入 AI 助手 */
+  const clickTimerRef = useRef<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   /** 临时表演：跳舞 / 唱歌 / 起身活动，放完自动回到原来的情绪 */
@@ -552,11 +559,15 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
     return () => window.clearTimeout(timer)
   }, [perform])
 
+  useEffect(() => () => {
+    if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current)
+  }, [])
+
   // 起身活动时把台词定下来，气泡在整个表演期间保持同一句
   useEffect(() => {
     if (perform !== 'activity') return
-    setPerformLine(pickPetLine(lines, 'activity') || '起来走两步，伸个懒腰')
-  }, [perform, lines])
+    setPerformLine(pickPetLine(lines, 'activity') || t('pet.bubble.activity'))
+  }, [perform, lines, t])
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
     try {
       const raw = window.localStorage.getItem(PET_POS_KEY)
@@ -614,13 +625,13 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
   // 台词全部来自服务端：同一状态只抽一次，拿不到就不显示
   const bubble = useMemo(() => {
     // 表演时用自己的台词，别被服务端的常规情绪台词盖掉
-    if (perform === 'dance') return '♪ 三步踩点，扭起来～'
-    if (perform === 'sing') return '♪ 给你哼一句，跑调别笑'
-    if (perform === 'activity') return performLine || '起来走两步，伸个懒腰'
+    if (perform === 'dance') return t('pet.bubble.dance')
+    if (perform === 'sing') return t('pet.bubble.sing')
+    if (perform === 'activity') return performLine || t('pet.bubble.activity')
     const custom = noticeText?.trim()
     if (custom) return custom
-    return pickPetLine(lines, mood, workingTool ?? '工具')
-  }, [lines, mood, workingTool, noticeText, perform, performLine])
+    return pickPetLine(lines, mood, workingTool ?? t('pet.defaultTool'))
+  }, [lines, mood, workingTool, noticeText, perform, performLine, t])
 
   // 表演期间用 dance/sing 覆盖当前情绪，动画走 CSS，不打断业务状态
   const activeMood: PetMood = perform ?? mood
@@ -632,7 +643,7 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
         type="button"
         className="pet-restore"
         style={{ left: restingPos.x, top: restingPos.y, right: 'auto', bottom: 'auto' }}
-        title="把小宠物叫回来"
+        title={t('pet.restore')}
         onClick={() => onConfigChange({ ...config, hidden: false })}
       >
         🐾
@@ -649,18 +660,26 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
         right: 'auto',
         bottom: 'auto',
       }}
-      title="拖我走；点我一下能改大小和提醒"
+      title={t('pet.tip')}
       onPointerDown={event => {
         // 只响应主键/触摸，避免右键菜单也被当成拖拽
         if (event.button !== 0) return
         const rect = event.currentTarget.getBoundingClientRect()
-        dragRef.current = { dx: event.clientX - rect.left, dy: event.clientY - rect.top, moved: false }
+        dragRef.current = {
+          dx: event.clientX - rect.left,
+          dy: event.clientY - rect.top,
+          moved: false,
+          startX: event.clientX,
+          startY: event.clientY,
+        }
         event.currentTarget.setPointerCapture(event.pointerId)
         setDragging(true)
       }}
       onPointerMove={event => {
         const drag = dragRef.current
         if (!drag) return
+        // 小于 4px 的抖动不算拖拽，避免双击时误判为拖动
+        if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
         drag.moved = true
         setPos(clampPetPos(event.clientX - drag.dx, event.clientY - drag.dy, config.size))
       }}
@@ -682,6 +701,18 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
             }
             return current
           })
+        } else if (onOpenAssistant && clickTimerRef.current) {
+          // 延迟打开的等待期内再次点击：判定为双击，直接进入 AI 助手
+          window.clearTimeout(clickTimerRef.current)
+          clickTimerRef.current = null
+          setMenuOpen(false)
+          onOpenAssistant()
+        } else if (onOpenAssistant && !menuOpen) {
+          // 全局宠物：单击稍等片刻再打开设置，给双击留出判定时间
+          clickTimerRef.current = window.setTimeout(() => {
+            clickTimerRef.current = null
+            setMenuOpen(true)
+          }, 240)
         } else {
           // 没拖动就是点了一下：打开/收起配置
           setMenuOpen(open => !open)
@@ -715,6 +746,7 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
           setPerform(next)
           setMenuOpen(false)
         }}
+        onOpenAssistant={onOpenAssistant}
       />
 
       {bubble ? <div className={`pet-dock__bubble pet-dock__bubble--${activeMood}`}>{bubble}</div> : null}
@@ -737,6 +769,7 @@ export function PetSettingsDialog({
   clock,
   personaName,
   onPerform,
+  onOpenAssistant,
 }: {
   open: boolean
   config: PetConfig
@@ -746,7 +779,10 @@ export function PetSettingsDialog({
   personaName?: string
   /** 表演：跳舞 / 唱歌 / 起身活动，由 PetDock 接管动画 */
   onPerform?: (mood: 'dance' | 'sing' | 'activity') => void
+  /** 菜单内直接进入 AI 助手（全局宠物场景） */
+  onOpenAssistant?: () => void
 }) {
+  const { t } = useI18n()
   useEffect(() => {
     if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -774,24 +810,53 @@ export function PetSettingsDialog({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="pet-settings" role="dialog" aria-modal="true" aria-label="小宠物设置">
+      <div className="pet-settings" role="dialog" aria-modal="true" aria-label={t('pet.settings.aria')}>
         <header className="pet-settings__head">
           <div>
-            <h3>小宠物</h3>
-            <p>页面里陪着你，点一下就能改设置</p>
+            <h3>{t('pet.settings.title')}</h3>
+            <p>{t('pet.settings.subtitle')}</p>
           </div>
-          <button type="button" className="pet-settings__close" onClick={onClose} aria-label="关闭">
+          <button
+            type="button"
+            className="pet-settings__close"
+            onClick={onClose}
+            aria-label={t('components.common.close')}
+          >
             ×
           </button>
         </header>
 
         <div className="pet-settings__body">
-          <p className="pet-settings__group">功能</p>
+          {onOpenAssistant ? (
+            <>
+              <p className="pet-settings__group">{t('pet.settings.assistant.title')}</p>
+              <div className="pet-settings__card">
+                <div className="pet-settings__row">
+                  <div className="pet-settings__text">
+                    <b>{t('pet.settings.assistant.title')}</b>
+                    <span>{t('pet.settings.assistant.hint')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="pet-settings__btn is-primary"
+                    onClick={() => {
+                      onClose()
+                      onOpenAssistant()
+                    }}
+                  >
+                    {t('pet.settings.assistant.action')}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          <p className="pet-settings__group">{t('pet.settings.group.features')}</p>
           <div className="pet-settings__card">
             <div className="pet-settings__row">
               <div className="pet-settings__text">
-                <b>启用小宠物</b>
-                <span>关掉后就缩成一只爪印，点一下能叫回来</span>
+                <b>{t('pet.settings.enable.title')}</b>
+                <span>{t('pet.settings.enable.hint')}</span>
               </div>
               <button
                 type="button"
@@ -804,12 +869,12 @@ export function PetSettingsDialog({
             </div>
           </div>
 
-          <p className="pet-settings__group">显示</p>
+          <p className="pet-settings__group">{t('pet.settings.group.display')}</p>
           <div className="pet-settings__card">
             <div className="pet-settings__row is-top">
               <div className="pet-settings__text">
-                <b>皮肤</b>
-                <span>只换配色与光效，造型和动画保持一致</span>
+                <b>{t('pet.settings.skin.title')}</b>
+                <span>{t('pet.settings.skin.hint')}</span>
               </div>
               <div className="pet-settings__skins">
                 {PET_SKINS.map(item => (
@@ -820,7 +885,7 @@ export function PetSettingsDialog({
                     onClick={() => onChange({ ...config, skin: item.key })}
                   >
                     <span className="pet-settings__swatch" style={{ background: item.swatch }} />
-                    {item.label}
+                    {t(item.labelKey)}
                   </button>
                 ))}
               </div>
@@ -828,12 +893,12 @@ export function PetSettingsDialog({
             <div className="pet-settings__divider" />
             <div className="pet-settings__row">
               <div className="pet-settings__text">
-                <b>显示大小</b>
-                <span>调整宠物在页面上的大小</span>
+                <b>{t('pet.settings.size.title')}</b>
+                <span>{t('pet.settings.size.hint')}</span>
               </div>
               <div className="pet-settings__slider">
                 <button type="button" className="pet-settings__reset" onClick={() => setSize(PET_SIZE)}>
-                  重置
+                  {t('pet.settings.size.reset')}
                 </button>
                 <span>64</span>
                 <input
@@ -843,7 +908,7 @@ export function PetSettingsDialog({
                   step={8}
                   value={config.size}
                   onChange={event => setSize(Number(event.target.value))}
-                  aria-label="宠物大小"
+                  aria-label={t('pet.settings.size.aria')}
                 />
                 <span>160</span>
                 <b>{config.size}px</b>
@@ -851,12 +916,12 @@ export function PetSettingsDialog({
             </div>
           </div>
 
-          <p className="pet-settings__group">表演</p>
+          <p className="pet-settings__group">{t('pet.settings.group.perform')}</p>
           <div className="pet-settings__card">
             <div className="pet-settings__row is-top">
               <div className="pet-settings__text">
-                <b>来一段</b>
-                <span>跳个舞、唱首歌，或者喊你去活动，各表演 7 秒后自己收场</span>
+                <b>{t('pet.settings.perform.title')}</b>
+                <span>{t('pet.settings.perform.hint')}</span>
               </div>
               <div className="pet-settings__perform">
                 <button
@@ -866,7 +931,7 @@ export function PetSettingsDialog({
                   disabled={!onPerform}
                 >
                   <span aria-hidden="true">💃</span>
-                  跳个舞
+                  {t('pet.settings.perform.dance')}
                 </button>
                 <button
                   type="button"
@@ -875,7 +940,7 @@ export function PetSettingsDialog({
                   disabled={!onPerform}
                 >
                   <span aria-hidden="true">🎤</span>
-                  唱首歌
+                  {t('pet.settings.perform.sing')}
                 </button>
                 <button
                   type="button"
@@ -884,18 +949,18 @@ export function PetSettingsDialog({
                   disabled={!onPerform}
                 >
                   <span aria-hidden="true">🧘</span>
-                  起身活动
+                  {t('pet.settings.perform.activity')}
                 </button>
               </div>
             </div>
           </div>
 
-          <p className="pet-settings__group">使用</p>
+          <p className="pet-settings__group">{t('pet.settings.group.usage')}</p>
           <div className="pet-settings__card">
             <div className="pet-settings__row">
               <div className="pet-settings__text">
-                <b>作息提醒</b>
-                <span>上班、午饭、下班按点来喊你，一天只喊一次</span>
+                <b>{t('pet.settings.remind.title')}</b>
+                <span>{t('pet.settings.remind.hint')}</span>
               </div>
               <button
                 type="button"
@@ -909,10 +974,12 @@ export function PetSettingsDialog({
             <div className="pet-settings__divider" />
             <div className="pet-settings__row">
               <div className="pet-settings__text">
-                <b>当前人设</b>
+                <b>{t('pet.settings.persona.title')}</b>
                 <span>{clockSummary(clock)}</span>
               </div>
-              <span className="pet-settings__badge">{personaName || 'go-stress 小宠物'}</span>
+              <span className="pet-settings__badge">
+                {personaName || t('pet.settings.persona.default')}
+              </span>
             </div>
           </div>
         </div>
@@ -926,10 +993,10 @@ export function PetSettingsDialog({
               onClose()
             }}
           >
-            藏起宠物
+            {t('pet.settings.hide')}
           </button>
           <button type="button" className="pet-settings__btn is-primary" onClick={onClose}>
-            完成
+            {t('pet.settings.done')}
           </button>
         </footer>
       </div>
@@ -940,8 +1007,14 @@ export function PetSettingsDialog({
 
 // clockSummary 菜单里展示当前作息，让用户知道几点会提醒
 function clockSummary(clock?: PetClock | null): string {
-  if (!clock) return '作息：服务端未下发'
-  return `上班 ${clock.work_start ?? '--'} · 午饭 ${clock.lunch ?? '--'} · 摸鱼 ${clock.break ?? '--'} · 下班 ${clock.work_end ?? '--'} · 加班 ${clock.overtime ?? '--'}`
+  if (!clock) return translate('pet.clock.unset')
+  return translate('pet.clock.summary', {
+    workStart: clock.work_start ?? '--',
+    lunch: clock.lunch ?? '--',
+    breakTime: clock.break ?? '--',
+    workEnd: clock.work_end ?? '--',
+    overtime: clock.overtime ?? '--',
+  })
 }
 
 // clampPetPos 把坐标限制在视口内，四周留 8px 边距

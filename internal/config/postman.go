@@ -1305,7 +1305,7 @@ func extractPostmanScript(entry *postmanEntry, ctx *postmanContext) ([]VerifyCon
 					continue
 				}
 				expectRaw := strings.TrimSpace(match[3])
-				expect := any(expectRaw)
+				var expect any
 				if operator == "regex" {
 					expect = trimPostmanRegexLiteral(expectRaw)
 				} else if literal, ok := parsePostmanLiteral(expectRaw); ok {

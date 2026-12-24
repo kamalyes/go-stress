@@ -133,6 +133,7 @@ type reportStrings struct {
 	VerdictPass      string
 	VerdictFail      string
 	VerdictSkipped   string
+	VerdictAborted   string
 }
 
 // stringsFor 取语言文案；未知语言回落到简体中文
@@ -169,7 +170,7 @@ func stringsFor(lang string) (string, reportStrings) {
 			APISection: "Per-API Breakdown", APIName: "API", MethodLabel: "Method",
 			RequestsLabel: "Requests", SkippedLabel: "Skipped",
 			StatusSection: "Status Code Distribution", StatusCodeLabel: "Status Code", ShareLabel: "Share",
-			VerdictPass: "PASSED", VerdictFail: "FAILED", VerdictSkipped: "NO GATE",
+			VerdictPass: "PASSED", VerdictFail: "FAILED", VerdictSkipped: "NO GATE", VerdictAborted: "ABORTED",
 		}
 	case "zh-tw", "zh-hant", "zh-hk":
 		return ReportLangZhTW, reportStrings{
@@ -200,7 +201,7 @@ func stringsFor(lang string) (string, reportStrings) {
 			APISection: "介面統計明細", APIName: "介面", MethodLabel: "方法",
 			RequestsLabel: "請求數", SkippedLabel: "跳過數",
 			StatusSection: "狀態碼分佈", StatusCodeLabel: "狀態碼", ShareLabel: "佔比",
-			VerdictPass: "已通過", VerdictFail: "未通過", VerdictSkipped: "未設定閘門",
+			VerdictPass: "已通過", VerdictFail: "未通過", VerdictSkipped: "未設定閘門", VerdictAborted: "已熔斷",
 		}
 	default:
 		return ReportLangZhCN, reportStrings{
@@ -231,7 +232,7 @@ func stringsFor(lang string) (string, reportStrings) {
 			APISection: "接口统计明细", APIName: "接口", MethodLabel: "方法",
 			RequestsLabel: "请求数", SkippedLabel: "跳过数",
 			StatusSection: "状态码分布", StatusCodeLabel: "状态码", ShareLabel: "占比",
-			VerdictPass: "已通过", VerdictFail: "未通过", VerdictSkipped: "未配置闸门",
+			VerdictPass: "已通过", VerdictFail: "未通过", VerdictSkipped: "未配置闸门", VerdictAborted: "已熔断",
 		}
 	}
 }
@@ -348,6 +349,9 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 		goalText += "：" + report.Goal.Summary
 	}
 	fmt.Fprintf(&b, "- %s：%s\n", s.GoalSection, goalText)
+	if report.Aborted != nil {
+		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictAborted, report.Aborted.Reason)
+	}
 	fmt.Fprintf(&b, "- %s：%d\n", s.TotalRequests, report.TotalRequests)
 	fmt.Fprintf(&b, "- %s：%.2f%%\n", s.SuccessRate, report.SuccessRate)
 	fmt.Fprintf(&b, "- %s：%.2f\n", s.QPS, report.QPS)
@@ -392,6 +396,9 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 	fmt.Fprintf(&b, "| %s | %s |\n", s.AvgLatency, report.AvgLatency)
 	fmt.Fprintf(&b, "| %s | %s |\n", s.P95, report.P95Latency)
 	fmt.Fprintf(&b, "| %s | %s |\n", s.P99, report.P99Latency)
+	for _, row := range apdexRows(report) {
+		fmt.Fprintf(&b, "| %s | %s |\n", row.Label, escapeMarkdown(row.Value))
+	}
 	fmt.Fprintf(&b, "| %s | %.2f |\n", s.QPS, report.QPS)
 	fmt.Fprintf(&b, "| %s | %s |\n\n", s.Duration, report.TotalTime)
 
@@ -561,6 +568,10 @@ func modeDisplay(report *Report, s reportStrings) string {
 
 // reportVerdict 报告闸门结论：文案与状态
 func reportVerdict(report *Report, s reportStrings) (string, string) {
+	// 熔断中止优先：压测没跑完，任何达标结论都不成立
+	if report != nil && report.Aborted != nil {
+		return s.VerdictAborted, "fail"
+	}
 	if report == nil || report.Goal == nil {
 		return s.VerdictSkipped, "skipped"
 	}
@@ -572,6 +583,18 @@ func reportVerdict(report *Report, s reportStrings) (string, string) {
 	default:
 		return s.VerdictSkipped, "skipped"
 	}
+}
+
+// apdexRows Apdex 一行（报告带直方图时才有）
+func apdexRows(report *Report) []kvPair {
+	if report == nil || report.Apdex == nil {
+		return nil
+	}
+	a := report.Apdex
+	return []kvPair{{
+		Label: "Apdex",
+		Value: fmt.Sprintf("%.2f（T=%gms，%d/%d/%d）", a.Score, a.TMs, a.Satisfied, a.Tolerating, a.Frustrated),
+	}}
 }
 
 // formatExecTime 执行时间格式化
@@ -1005,7 +1028,7 @@ func BuildDocxReport(report *Report, opts DeliverableOptions) ([]byte, error) {
 
 	// 核心指标
 	d.addStyled("Heading1", s.MetricsSection)
-	d.addTable([][]string{
+	metricRows := [][]string{
 		{s.Metric, s.Actual},
 		{s.TotalRequests, fmt.Sprintf("%d", report.TotalRequests)},
 		{s.FailedRequests, fmt.Sprintf("%d", report.FailedRequests)},
@@ -1015,7 +1038,11 @@ func BuildDocxReport(report *Report, opts DeliverableOptions) ([]byte, error) {
 		{s.P99, report.P99Latency.String()},
 		{s.QPS, fmt.Sprintf("%.2f", report.QPS)},
 		{s.Duration, report.TotalTime.String()},
-	})
+	}
+	for _, row := range apdexRows(report) {
+		metricRows = append(metricRows, []string{row.Label, row.Value})
+	}
+	d.addTable(metricRows)
 
 	// 延迟分布
 	d.addStyled("Heading1", s.LatencySection)
@@ -1790,7 +1817,7 @@ func BuildPDFReport(report *Report, opts DeliverableOptions) ([]byte, error) {
 
 	// 核心指标
 	d.heading(s.MetricsSection)
-	d.kvTable([]kvPair{
+	d.kvTable(append([]kvPair{
 		{Label: s.TotalRequests, Value: fmt.Sprintf("%d", report.TotalRequests)},
 		{Label: s.FailedRequests, Value: fmt.Sprintf("%d", report.FailedRequests)},
 		{Label: s.SuccessRate, Value: fmt.Sprintf("%.2f%%", report.SuccessRate)},
@@ -1799,7 +1826,7 @@ func BuildPDFReport(report *Report, opts DeliverableOptions) ([]byte, error) {
 		{Label: s.P99, Value: report.P99Latency.String()},
 		{Label: s.QPS, Value: fmt.Sprintf("%.2f", report.QPS)},
 		{Label: s.Duration, Value: report.TotalTime.String()},
-	})
+	}, apdexRows(report)...))
 
 	// 延迟分布
 	d.heading(s.LatencySection)

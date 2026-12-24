@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { IconAlertTriangle, IconShieldLock } from '@tabler/icons-react'
 import type { AssistantApproval } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** 授权卡片的本地状态：pending 表示已点按钮、等待服务端确认，message 只在失败时出现 */
 export interface ApprovalState {
@@ -26,6 +27,7 @@ interface ApprovalCardProps {
  * 拒绝时可以写一句理由，服务端会原样回传给模型，让它换个做法而不是反复重试
  */
 export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
+  const { t } = useI18n()
   const { prompt, pending, message } = state
   const isTool = prompt.kind === 'tool'
   const warnings = prompt.warnings ?? []
@@ -49,19 +51,23 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
       <div className="flex items-start gap-2">
         <IconShieldLock size={14} stroke={1.8} className="mt-0.5 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-warning">需要你授权</p>
+          <p className="text-[12px] font-medium text-warning">{t('assistant.approval.title')}</p>
           <p className="mt-0.5 text-[12px] leading-relaxed text-foreground">
             {isTool ? (
               <>
-                模型要执行{' '}
-                <span className="font-mono text-[12px] text-foreground">{prompt.tool || '未知工具'}</span>
-                ，该操作可能修改文件或启动任务
+                {t('assistant.approval.desc.toolPrefix')}{' '}
+                <span className="font-mono text-[12px] text-foreground">
+                  {prompt.tool || t('assistant.approval.unknownTool')}
+                </span>
+                {t('assistant.approval.desc.toolSuffix')}
               </>
             ) : (
               <>
-                模型要用浏览器访问{' '}
-                <span className="font-mono text-[12px] text-foreground">{prompt.host || '未知域名'}</span>
-                ，该域名不在白名单内
+                {t('assistant.approval.desc.browserPrefix')}{' '}
+                <span className="font-mono text-[12px] text-foreground">
+                  {prompt.host || t('assistant.approval.unknownHost')}
+                </span>
+                {t('assistant.approval.desc.browserSuffix')}
               </>
             )}
           </p>
@@ -72,7 +78,8 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
           ) : null}
           {prompt.path ? (
             <p className="mt-1 font-mono text-[11px] text-subtle">
-              目标文件 <span className="text-foreground">{prompt.path}</span>
+              {t('assistant.approval.targetFile')}{' '}
+              <span className="text-foreground">{prompt.path}</span>
             </p>
           ) : null}
           {warnings.length > 0 ? (
@@ -90,7 +97,10 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
           ) : null}
           <p className="mt-0.5 font-mono text-[11px] text-subtle">
             {prompt.tool ? `${prompt.tool} · ` : ''}
-            {message || (remaining > 0 ? `${remaining} 秒后自动拒绝` : '已超时，等待工具返回')}
+            {message ||
+              (remaining > 0
+                ? t('assistant.approval.autoDeny', { seconds: remaining })
+                : t('assistant.approval.timedOut'))}
           </p>
         </div>
       </div>
@@ -102,7 +112,7 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
           onClick={() => onResolve(prompt.id, 'allow', 'session')}
           className="rounded-[8px] bg-primary px-2.5 py-1 font-mono text-[11px] font-medium text-primary-fg transition hover:opacity-90 disabled:opacity-40"
         >
-          {isTool ? '允许执行' : '允许本会话'}
+          {isTool ? t('assistant.approval.action.allowTool') : t('assistant.approval.action.allowSession')}
         </button>
         {isTool && prompt.rule_key ? (
           <button
@@ -110,9 +120,9 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
             disabled={pending}
             onClick={() => onResolve(prompt.id, 'allow', 'session', { rule: prompt.rule_key })}
             className="rounded-[8px] border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:bg-muted disabled:opacity-40"
-            title="只放行这一类操作，其它命令仍会逐次询问"
+            title={t('assistant.approval.ruleTip')}
           >
-            允许「{prompt.rule_label || prompt.rule_key}」
+            {t('assistant.approval.action.allowRule', { rule: prompt.rule_label || prompt.rule_key })}
           </button>
         ) : null}
         {isTool ? null : (
@@ -121,9 +131,9 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
             disabled={pending}
             onClick={() => onResolve(prompt.id, 'allow', 'always')}
             className="rounded-[8px] border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:bg-muted disabled:opacity-40"
-            title="写入 ~/.go-stress/browser-allow.json，重启后仍生效"
+            title={t('assistant.approval.alwaysTip')}
           >
-            永久允许
+            {t('assistant.approval.action.allowAlways')}
           </button>
         )}
         <button
@@ -136,13 +146,13 @@ export function ApprovalCard({ state, onResolve }: ApprovalCardProps) {
           }
           className="rounded-[8px] border border-border px-2.5 py-1 font-mono text-[11px] text-muted-fg transition hover:bg-muted disabled:opacity-40"
         >
-          拒绝
+          {t('assistant.approval.action.deny')}
         </button>
         <input
           value={reason}
           disabled={pending}
           onChange={event => setReason(event.target.value)}
-          placeholder="拒绝理由（可选，会转告模型）"
+          placeholder={t('assistant.approval.reasonPlaceholder')}
           className="h-6 min-w-0 flex-1 rounded-[6px] border border-border bg-surface px-2 font-mono text-[11px] text-foreground outline-none placeholder:text-subtle focus:border-primary/45 disabled:opacity-40"
           onKeyDown={event => {
             if (event.key !== 'Enter') return

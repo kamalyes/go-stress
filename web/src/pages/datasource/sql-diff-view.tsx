@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AlignLeft, GitCompareArrows } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 import { diffSQL } from './sql-diff'
 
 /**
@@ -9,6 +10,7 @@ import { diffSQL } from './sql-diff'
  * 想核对整条语句时可切到「结果」看完整改写后的 SQL
  */
 export function SQLDiffView({ before, after }: { before: string; after: string }) {
+  const { t } = useI18n()
   const diff = useMemo(() => diffSQL(before, after), [before, after])
   const [showFull, setShowFull] = useState(false)
 
@@ -21,26 +23,26 @@ export function SQLDiffView({ before, after }: { before: string; after: string }
             <b className="is-del">−{diff.removed}</b>
           </span>
         ) : (
-          <span className="dbw__diff-stat is-same">与原文一致</span>
+          <span className="dbw__diff-stat is-same">{t('datasource.diff.same')}</span>
         )}
         <span className="dbw__diff-tabs">
           <button
             type="button"
             className={showFull ? 'dbw__diff-tab' : 'dbw__diff-tab is-active'}
             onClick={() => setShowFull(false)}
-            title="按行对比"
+            title={t('datasource.diff.byLine')}
           >
             <GitCompareArrows size={10} strokeWidth={2} />
-            差异
+            {t('datasource.diff.tab')}
           </button>
           <button
             type="button"
             className={showFull ? 'dbw__diff-tab is-active' : 'dbw__diff-tab'}
             onClick={() => setShowFull(true)}
-            title="查看优化后的完整 SQL"
+            title={t('datasource.diff.fullHint')}
           >
             <AlignLeft size={10} strokeWidth={2} />
-            结果
+            {t('datasource.diff.result')}
           </button>
         </span>
       </div>
@@ -52,7 +54,7 @@ export function SQLDiffView({ before, after }: { before: string; after: string }
           {diff.lines.map((line, index) =>
             line.collapsed ? (
               <div key={index} className="dbw__diff-row is-collapsed">
-                ⋯ 未改动 {line.collapsed} 行
+                {t('datasource.diff.unchanged', { count: line.collapsed })}
               </div>
             ) : (
               <div key={index} className={`dbw__diff-row is-${line.kind}`}>
@@ -72,7 +74,7 @@ export function SQLDiffView({ before, after }: { before: string; after: string }
           )}
         </div>
       ) : (
-        <p className="dbw__diff-empty">模型没有改动这条 SQL</p>
+        <p className="dbw__diff-empty">{t('datasource.diff.noChanges')}</p>
       )}
     </div>
   )

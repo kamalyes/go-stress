@@ -21,6 +21,7 @@ import { RowMenu } from '@/components/row-menu'
 import { SearchInput } from '@/components/ui'
 import type { CaseItem, Folder } from '@/lib/api'
 import { buildFolderTree, filterFolderTree, type FolderNode } from '@/lib/folder-tree'
+import { useI18n, translate } from '@/lib/i18n'
 
 /** 用例计数按目录累加：own 是直接挂载数，total 含子目录 */
 type CaseFolderNode = Omit<FolderNode, 'children'> & {
@@ -55,7 +56,7 @@ interface CaseTreeProps {
 export function CaseTree({
   folders,
   cases,
-  itemLabel = '用例',
+  itemLabel = translate('cases.tree.itemCase'),
   keyword,
   onKeywordChange,
   selectedFolder,
@@ -68,6 +69,7 @@ export function CaseTree({
   onRenameFolder,
   onDeleteFolder,
 }: CaseTreeProps) {
+  const { t } = useI18n()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [creatingParent, setCreatingParent] = useState<string | undefined>(undefined)
   const [draftName, setDraftName] = useState('')
@@ -164,7 +166,7 @@ export function CaseTree({
         ref={createInputRef}
         className="input h-7 min-w-0 flex-1 px-1.5 text-xs"
         value={draftName}
-        placeholder={parentId ? '子目录名称' : '目录名称'}
+        placeholder={parentId ? t('cases.tree.subfolderName') : t('cases.tree.folderName')}
         onChange={event => setDraftName(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter') void submitCreate()
@@ -200,7 +202,7 @@ export function CaseTree({
                 event.stopPropagation()
                 toggle(node.id)
               }}
-              aria-label={open ? '收起' : '展开'}
+              aria-label={open ? t('cases.tree.collapse') : t('cases.tree.expand')}
             >
               {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
             </button>
@@ -238,22 +240,22 @@ export function CaseTree({
             <button
               type="button"
               className="grid h-5 w-5 place-items-center rounded text-subtle hover:bg-border/60 hover:text-foreground"
-              title="新建子目录"
+              title={t('cases.tree.newSubfolder')}
               onClick={() => startCreate(node.id)}
             >
               <IconPlus size={12} />
             </button>
             <RowMenu
-              title="目录操作：重命名 / 删除"
+              title={t('cases.tree.folderActions')}
               width={150}
               items={[
                 {
-                  label: '新建子目录',
+                  label: t('cases.tree.newSubfolder'),
                   icon: <IconFolderPlus size={13} stroke={1.9} />,
                   onSelect: () => startCreate(node.id),
                 },
                 {
-                  label: '重命名',
+                  label: t('cases.tree.rename'),
                   icon: <IconPencil size={13} stroke={1.9} />,
                   onSelect: () => {
                     setRenamingId(node.id)
@@ -261,7 +263,7 @@ export function CaseTree({
                   },
                 },
                 {
-                  label: '删除目录',
+                  label: t('cases.tree.deleteFolder'),
                   icon: <IconTrash size={13} stroke={1.9} />,
                   danger: true,
                   onSelect: () => onDeleteFolder(node),
@@ -285,12 +287,12 @@ export function CaseTree({
           className="tree-search"
           value={keyword}
           onChange={onKeywordChange}
-          placeholder="搜索目录"
+          placeholder={t('cases.tree.searchPlaceholder')}
         />
         <button
           type="button"
           className="btn btn-xs btn-ghost shrink-0"
-          title={anyExpanded ? '全部收起' : '全部展开'}
+          title={anyExpanded ? t('cases.tree.collapseAll') : t('cases.tree.expandAll')}
           onClick={anyExpanded ? collapseAll : expandAll}
         >
           {anyExpanded ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
@@ -298,11 +300,11 @@ export function CaseTree({
         <button
           type="button"
           className="btn btn-xs shrink-0"
-          title="新建根目录"
+          title={t('cases.tree.newRootFolder')}
           disabled={Boolean(unavailable)}
           onClick={() => startCreate('')}
         >
-          <IconFolderPlus size={14} stroke={1.8} /> 新建
+          <IconFolderPlus size={14} stroke={1.8} /> {t('cases.tree.new')}
         </button>
       </div>
 
@@ -317,7 +319,7 @@ export function CaseTree({
           onClick={() => onSelectFolder(null)}
         >
           <IconFolderOpen size={15} stroke={1.7} />
-          <span>全部{itemLabel}</span>
+          <span>{t('cases.tree.allItems', { label: itemLabel })}</span>
           <span className="ml-auto text-[11px] tabular-nums text-subtle">{cases.length}</span>
         </div>
 
@@ -331,7 +333,7 @@ export function CaseTree({
           onClick={() => onSelectFolder('')}
         >
           <IconFolder size={15} stroke={1.7} />
-          <span>未分组</span>
+          <span>{t('cases.tree.ungrouped')}</span>
           <span className="ml-auto text-[11px] tabular-nums text-subtle">{ungroupedCount}</span>
         </div>
 
@@ -340,17 +342,17 @@ export function CaseTree({
         {unavailable ? (
           <div className="px-2 py-3 text-xs text-subtle">{unavailable}</div>
         ) : loading ? (
-          <div className="px-2 py-3 text-xs text-muted-fg">目录载入中…</div>
+          <div className="px-2 py-3 text-xs text-muted-fg">{t('cases.tree.loading')}</div>
         ) : error ? (
           <div className="px-2 py-3 text-xs text-muted-fg">
-            目录加载失败
+            {t('cases.tree.loadFailed')}
             <button type="button" className="btn btn-xs ml-2" onClick={onRetry}>
-              重试
+              {t('cases.common.retry')}
             </button>
           </div>
         ) : visibleTree.length === 0 ? (
           <div className="px-2 py-3 text-xs text-subtle">
-            {folders.length === 0 ? '还没有目录，点上方的文件夹图标新建' : '没有匹配的目录'}
+            {folders.length === 0 ? t('cases.tree.emptyNoFolders') : t('cases.tree.emptyNoMatch')}
           </div>
         ) : (
           visibleTree.map(node => renderNode(node, 0))

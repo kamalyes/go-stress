@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } fro
 import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Link2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
 import { api, errorText, type DataSource, type ERTable } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 const CARD_W = 230
 const HEADER_H = 30
@@ -38,6 +39,7 @@ export function ERDiagramView({
   onOpenTable: (table: string) => void
   onBack: () => void
 }) {
+  const { t } = useI18n()
   const query = useQuery({
     queryKey: ['sql-er', source.name],
     queryFn: () => api.sqlER(source.name),
@@ -133,10 +135,10 @@ export function ERDiagramView({
     <div className="dbx__er">
       <div className="dbx__er-bar">
         <span className="dbw__bar-name">{source.name}</span>
-        <span className="dbw__chip">ER 图</span>
+        <span className="dbw__chip">{t('datasource.er.title')}</span>
         <span className="dbw__dsn">
-          {tables.length} 张表 · {relations.length} 条外键
-          {query.data?.truncated ? '（已截断到 40 张）' : ''}
+          {t('datasource.er.summary', { tables: tables.length, relations: relations.length })}
+          {query.data?.truncated ? t('datasource.er.truncated') : ''}
         </span>
         <span className="dbw__bar-actions">
           <button type="button" className="dbw__ghost" onClick={() => setZoom(value => Math.max(0.5, value - 0.1))}>
@@ -154,24 +156,24 @@ export function ERDiagramView({
               setZoom(1)
             }}
           >
-            重排
+            {t('datasource.er.relayout')}
           </button>
           <button type="button" className="dbw__ghost" onClick={() => void query.refetch()}>
             <RefreshCw size={11} strokeWidth={2} />
-            刷新
+            {t('datasource.common.refresh')}
           </button>
           <button type="button" className="dbw__ghost" onClick={onBack}>
-            欢迎页
+            {t('datasource.welcome.title')}
           </button>
         </span>
       </div>
 
       {query.isLoading ? (
-        <p className="dbx__hint">读取表结构…</p>
+        <p className="dbx__hint">{t('datasource.er.loading')}</p>
       ) : query.isError ? (
         <p className="dbx__hint is-danger">{errorText(query.error)}</p>
       ) : tables.length === 0 ? (
-        <p className="dbx__hint">这个库没有可画的表</p>
+        <p className="dbx__hint">{t('datasource.er.empty')}</p>
       ) : (
         <div className="dbx__er-canvas">
           <div
@@ -208,7 +210,7 @@ export function ERDiagramView({
                     className="dbx__er-table-head"
                     onPointerDown={event => startDrag(event, table)}
                     onDoubleClick={() => onOpenTable(key)}
-                    title={`${key} · 双击查看表信息`}
+                    title={t('datasource.er.tableTitle', { key })}
                   >
                     <span className="dbx__er-table-name">{table.name}</span>
                     <span className="dbx__er-table-schema">{table.schema || ''}</span>
@@ -228,7 +230,7 @@ export function ERDiagramView({
                       </div>
                     ))}
                     {columns.length > 14 ? (
-                      <div className="dbx__er-more">还有 {columns.length - 14} 个字段</div>
+                      <div className="dbx__er-more">{t('datasource.er.moreColumns', { count: columns.length - 14 })}</div>
                     ) : null}
                   </div>
                 </div>

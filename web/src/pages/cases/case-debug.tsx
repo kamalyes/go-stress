@@ -31,6 +31,7 @@ import clsx from 'clsx'
 import { toast } from 'sonner'
 import { api, errorText, flowApi, type CaseDebugInput, type CaseDebugResult, type CaseExtractorResult, type CasePreviewAPI, type CasePreviewExtractor, type CasePreviewProcessor, type Folder } from '@/lib/api'
 import { EmptyState, Panel, PanelHead, TableSkeleton } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import { ConfigEditor } from '@/components/code-editor'
 import { JsonTree } from '@/components/json-tree'
 import { CaseModal } from './case-modal'
@@ -81,6 +82,7 @@ export function CaseDebugPage() {
   const { caseId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { t } = useI18n()
 
   const previewQuery = useCasePreview(caseId)
   // 与场景编排共用同一份 Flow IR：左侧按积木链展示请求与控制块
@@ -238,7 +240,7 @@ export function CaseDebugPage() {
       setResult(value)
       setResultTab('body')
     },
-    onError: error => toast.error('调试失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.debug.debugFailed'), { description: errorText(error) }),
   })
 
   const saveCase = useMutation({
@@ -258,11 +260,11 @@ export function CaseDebugPage() {
       })
     },
     onSuccess: ({ case: created }) => {
-      toast.success('已保存为新用例', { description: `${created.name} · ${created.entry}` })
+      toast.success(t('cases.debug.savedAsNewCase'), { description: `${created.name} · ${created.entry}` })
       setSaveOpen(false)
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
     },
-    onError: error => toast.error('保存失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.debug.saveFailed'), { description: errorText(error) }),
   })
 
   const run = useMutation({
@@ -278,16 +280,16 @@ export function CaseDebugPage() {
       }),
     onSuccess: value => {
       setRunOpen(false)
-      if (value.warning) toast.warning('任务已创建，但未启动', { description: value.warning })
+      if (value.warning) toast.warning(t('cases.lib.createdNotStarted'), { description: value.warning })
       navigate(`/tasks/${value.task_id}`)
     },
-    onError: error => toast.error('试跑失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.debug.runFailed'), { description: errorText(error) }),
   })
 
   if (previewQuery.isPending) {
     return (
       <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
-        <PanelHead title="接口调试" subtitle="正在载入用例…" />
+        <PanelHead title={t('cases.debug.title')} subtitle={t('cases.debug.loadingSubtitle')} />
         <div className="p-4">
           <TableSkeleton rows={4} />
         </div>
@@ -298,19 +300,19 @@ export function CaseDebugPage() {
   if (previewQuery.isError) {
     return (
       <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
-        <PanelHead title="接口调试" subtitle="载入用例失败" />
+        <PanelHead title={t('cases.debug.title')} subtitle={t('cases.debug.loadFailed')} />
         <div className="grid flex-1 place-items-center p-6">
           <EmptyState
             icon="!"
-            title="载入用例失败"
+            title={t('cases.debug.loadFailed')}
             hint={errorText(previewQuery.error)}
             action={
               <div className="mt-3 flex items-center gap-2">
                 <button type="button" className="btn btn-sm" onClick={() => navigate('/cases')}>
-                  返回用例库
+                  {t('cases.editor.backToLibrary')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => void previewQuery.refetch()}>
-                  重试
+                  {t('cases.common.retry')}
                 </button>
               </div>
             }
@@ -336,7 +338,7 @@ export function CaseDebugPage() {
   const applyCurl = () => {
     const parsed = parseCurl(curlText)
     if (!parsed) {
-      toast.error('没有解析出接口地址', { description: '请检查是否以 curl 开头，并带有完整的 URL' })
+      toast.error(t('cases.debug.curlNoUrl'), { description: t('cases.debug.curlNoUrlDesc') })
       return
     }
     setMethod(parsed.method)
@@ -351,36 +353,36 @@ export function CaseDebugPage() {
     }
     setCurlOpen(false)
     setCurlText('')
-    toast.success('已导入 cURL', { description: `${parsed.method} ${parsed.url}` })
+    toast.success(t('cases.debug.curlImported'), { description: `${parsed.method} ${parsed.url}` })
   }
 
   return (
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[600px] flex-col">
       <PanelHead
-        title="接口调试"
-        subtitle={`${caseName} · ${apis.length || 1} 个接口 · ${flowNodes.length} 个积木节点 · 服务端直连`}
+        title={t('cases.debug.title')}
+        subtitle={t('cases.debug.subtitle', { name: caseName, apis: apis.length || 1, nodes: flowNodes.length })}
         actions={
           <>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/cases')}>
-              <IconArrowLeft size={15} stroke={1.8} /> 返回用例
+              <IconArrowLeft size={15} stroke={1.8} /> {t('cases.debug.backToCase')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
               disabled={!url.trim()}
-              title={url.trim() ? '把这次调试的请求存成一个单接口用例' : '先填写接口地址'}
+              title={url.trim() ? t('cases.debug.saveTitle') : t('cases.debug.fillUrlFirst')}
               onClick={() => setSaveOpen(true)}
             >
-              <IconDeviceFloppy size={14} stroke={1.8} /> 保存为新用例
+              <IconDeviceFloppy size={14} stroke={1.8} /> {t('cases.debug.saveAsNewCase')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-primary"
               disabled={!activeApi?.name}
-              title={activeApi?.name ? '只压这个接口及其依赖' : '单接口用例可直接试跑整份用例'}
+              title={activeApi?.name ? t('cases.debug.runApiTitle') : t('cases.debug.runSingleTitle')}
               onClick={() => setRunOpen(true)}
             >
-              <IconPlayerPlay size={14} stroke={1.8} /> 用此接口压测
+              <IconPlayerPlay size={14} stroke={1.8} /> {t('cases.debug.runApi')}
             </button>
           </>
         }
@@ -391,25 +393,25 @@ export function CaseDebugPage() {
         <aside className="flex w-72 shrink-0 flex-col border-r border-border max-lg:w-full max-lg:border-b max-lg:border-r-0">
           <div className="flex items-center justify-between gap-1.5 border-b border-border px-3 py-2 text-xs font-medium text-muted-fg">
             <span className="flex items-center gap-1.5">
-              <IconPlugConnected size={14} stroke={1.7} /> 流程积木（{flowNodes.length}）
+              <IconPlugConnected size={14} stroke={1.7} /> {t('cases.debug.flowBlocks', { count: flowNodes.length })}
             </span>
             <button
               type="button"
               className="btn btn-xs btn-ghost"
-              title="在积木画布中编排这份用例"
+              title={t('cases.debug.openCanvasTitle')}
               onClick={() => navigate(`/cases?caseId=${encodeURIComponent(caseId)}`)}
             >
-              画布编排
+              {t('cases.debug.openCanvas')}
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto p-2">
             {flowQuery.isPending ? (
-              <p className="px-1 py-2 text-[11px] text-subtle">流程载入中…</p>
+              <p className="px-1 py-2 text-[11px] text-subtle">{t('cases.debug.flowLoading')}</p>
             ) : flowQuery.isError ? (
               <div className="flex flex-col gap-1.5 px-1 py-2 text-[11px] text-subtle">
-                <span>积木流程加载失败：{errorText(flowQuery.error)}</span>
+                <span>{t('cases.debug.flowLoadFailed', { error: errorText(flowQuery.error) })}</span>
                 <button type="button" className="btn btn-xs w-fit" onClick={() => void flowQuery.refetch()}>
-                  重试
+                  {t('cases.common.retry')}
                 </button>
               </div>
             ) : (
@@ -423,7 +425,7 @@ export function CaseDebugPage() {
                   if (name) setSearchParams({ api: name })
                   else setSearchParams({})
                 }}
-                emptyHint="还没有积木节点"
+                emptyHint={t('cases.chain.empty')}
               />
             )}
           </div>
@@ -461,27 +463,27 @@ export function CaseDebugPage() {
               <button
                 type="button"
                 className={clsx('btn btn-sm shrink-0', curlOpen && 'btn-primary')}
-                title="粘贴浏览器 / Charles / Fiddler 复制的 cURL，自动填方法、地址、请求头与请求体"
+                title={t('cases.debug.curlTitle')}
                 onClick={() => setCurlOpen(open => !open)}
               >
-                <IconClipboard size={14} stroke={1.8} /> 导入 cURL
+                <IconClipboard size={14} stroke={1.8} /> {t('cases.debug.importCurl')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm shrink-0"
-                title="把当前请求生成 cURL / Go / Python / JavaScript / Java / PHP 代码"
+                title={t('cases.debug.codegenTitle')}
                 disabled={!url.trim()}
                 onClick={() => setCodeOpen(true)}
               >
-                <IconCode size={14} stroke={1.8} /> 生成代码
+                <IconCode size={14} stroke={1.8} /> {t('cases.codegen.title')}
               </button>
               <Select
                 className="input h-8 w-[132px] shrink-0"
                 value={environment}
-                title="环境：切换 base_url 与变量，等同于 MeterSphere 的环境选择"
+                title={t('cases.debug.envTitle')}
                 onChange={event => setEnvironment(event.target.value)}
               >
-                <option value="">默认环境</option>
+                <option value="">{t('cases.debug.defaultEnv')}</option>
                 {(previewQuery.data?.environments ?? []).map(name => (
                   <option key={name} value={name}>
                     {name}
@@ -494,7 +496,7 @@ export function CaseDebugPage() {
                 disabled={debug.isPending || !url.trim()}
                 onClick={() => debug.mutate()}
               >
-                <IconSend size={14} stroke={1.8} /> {debug.isPending ? '执行中…' : '发送'}
+                <IconSend size={14} stroke={1.8} /> {debug.isPending ? t('cases.debug.sending') : t('cases.debug.send')}
               </button>
             </div>
 
@@ -508,13 +510,13 @@ export function CaseDebugPage() {
                 />
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   <button type="button" className="btn btn-xs btn-primary" onClick={applyCurl}>
-                    导入
+                    {t('cases.debug.import')}
                   </button>
                   <button type="button" className="btn btn-xs btn-ghost" onClick={() => setCurlOpen(false)}>
-                    取消
+                    {t('cases.common.cancel')}
                   </button>
                   <span className="text-[11px] text-subtle">
-                    支持 -X / -H / -d / -u / -b / --url；导入后直接点执行
+                    {t('cases.debug.curlHint')}
                   </span>
                 </div>
               </div>
@@ -529,25 +531,27 @@ export function CaseDebugPage() {
                     className={clsx(item.value === requestTab && 'is-active')}
                     onClick={() => setRequestTab(item.value)}
                   >
-                    {item.label}
+                    {t(item.labelKey)}
                   </button>
                 ))}
               </div>
               <span className="ml-auto shrink-0 text-[11px] text-subtle">
-                {`${environment ? `环境 ${environment}` : '默认环境'} · 超时 ${timeoutSeconds || 15}s`}
+                {environment
+                  ? t('cases.debug.envStatus', { name: environment, timeout: timeoutSeconds || 15 })
+                  : t('cases.debug.defaultEnvStatus', { timeout: timeoutSeconds || 15 })}
               </span>
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto p-3">
               {requestTab === 'basic' ? (
                 <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
-                  <FieldLabel label="环境">
+                  <FieldLabel label={t('cases.debug.field.env')}>
                     <Select
                       className="input h-8"
                       value={environment}
                       onChange={event => setEnvironment(event.target.value)}
                     >
-                      <option value="">默认环境</option>
+                      <option value="">{t('cases.debug.defaultEnv')}</option>
                       {(previewQuery.data.environments ?? []).map(name => (
                         <option key={name} value={name}>
                           {name}
@@ -555,24 +559,24 @@ export function CaseDebugPage() {
                       ))}
                     </Select>
                   </FieldLabel>
-                  <FieldLabel label="接口">
-                    <input className="input h-8" value={activeApi?.name || '顶层请求'} readOnly />
+                  <FieldLabel label={t('cases.debug.field.api')}>
+                    <input className="input h-8" value={activeApi?.name || t('cases.debug.topRequest')} readOnly />
                   </FieldLabel>
-                  <FieldLabel label="依赖">
+                  <FieldLabel label={t('cases.debug.field.depends')}>
                     <input
                       className="input h-8"
                       value={activeApi?.depends_on?.join(', ') || '—'}
                       readOnly
                     />
                   </FieldLabel>
-                  <FieldLabel label="权重 / 重复">
+                  <FieldLabel label={t('cases.debug.field.weightRepeat')}>
                     <input
                       className="input h-8"
                       value={`${activeApi?.weight || 1} / ${activeApi?.repeat || 1}`}
                       readOnly
                     />
                   </FieldLabel>
-                  <FieldLabel label="用例 ID">
+                  <FieldLabel label={t('cases.debug.field.caseId')}>
                     <input className="input h-8 font-mono text-xs" value={caseId} readOnly />
                   </FieldLabel>
                 </div>
@@ -581,7 +585,7 @@ export function CaseDebugPage() {
                   rows={headerRows}
                   onChange={setHeaderRows}
                   keyPlaceholder="Header"
-                  valuePlaceholder="值"
+                  valuePlaceholder={t('cases.debug.headerValuePlaceholder')}
                 />
               ) : requestTab === 'body' ? (
                 <div className="flex min-h-0 flex-col gap-2">
@@ -604,23 +608,23 @@ export function CaseDebugPage() {
                           try {
                             setBodyText(JSON.stringify(JSON.parse(bodyText), null, 2))
                           } catch {
-                            toast.error('请求体不是合法 JSON，无法格式化')
+                            toast.error(t('cases.debug.invalidJsonBody'))
                           }
                         }}
                       >
-                        格式化
+                        {t('cases.debug.format')}
                       </button>
                     ) : null}
                   </div>
                   {bodyType === 'none' ? (
-                    <p className="text-xs text-subtle">该请求没有请求体，切换到 JSON / raw 等类型后再填写</p>
+                    <p className="text-xs text-subtle">{t('cases.debug.noBodyHint')}</p>
                   ) : bodyType === 'form-data' || bodyType === 'x-www-form-urlencoded' ? (
                     <div className="flex flex-col gap-2">
                       <FormTable rows={formRows} onChange={setFormRows} />
                       <p className="text-[11px] text-subtle">
                         {bodyType === 'form-data'
-                          ? 'form-data 调试按 urlencoded 文本发送；文件类型需在用例 YAML 里配置'
-                          : '关闭编码只对 GET 生效，POST 默认强制编码'}
+                          ? t('cases.debug.formDataHint')
+                          : t('cases.debug.encodeHint')}
                       </p>
                     </div>
                   ) : (
@@ -642,20 +646,20 @@ export function CaseDebugPage() {
                   <KVEditor
                     rows={queryRows}
                     onChange={setQueryRows}
-                    keyPlaceholder="参数名"
-                    valuePlaceholder="参数值"
+                    keyPlaceholder={t('cases.debug.queryKeyPlaceholder')}
+                    valuePlaceholder={t('cases.debug.queryValuePlaceholder')}
                     showEncode
                   />
                   <p className="text-[11px] text-subtle">
-                    编码关闭后原样拼接；开启时按 URL 规则转义，{'{{变量}}'} 占位符保持原样交给服务端渲染
+                    {t('cases.debug.queryEncodeHint')}
                   </p>
                   <p className="break-all rounded-[6px] border border-dashed border-border px-2 py-1.5 font-mono text-[11px] text-muted-fg">
-                    最终地址：{buildURL(url, restValues, queryRows) || '—'}
+                    {t('cases.debug.finalUrl', { url: buildURL(url, restValues, queryRows) || '—' })}
                   </p>
                 </div>
               ) : requestTab === 'rest' ? (
                 restNames.length === 0 ? (
-                  <p className="text-xs text-subtle">地址里没有 {'{变量}'} 占位符，无需填写 REST 参数</p>
+                  <p className="text-xs text-subtle">{t('cases.debug.noRestHint')}</p>
                 ) : (
                   <div className="grid max-w-xl gap-2">
                     {restNames.map(name => (
@@ -666,7 +670,7 @@ export function CaseDebugPage() {
                           onChange={event =>
                             setRestValues(previous => ({ ...previous, [name]: event.target.value }))
                           }
-                          placeholder={`替换地址里的 {${name}}`}
+                          placeholder={t('cases.debug.restPlaceholder', { name })}
                         />
                       </FieldLabel>
                     ))}
@@ -699,22 +703,21 @@ export function CaseDebugPage() {
               ) : requestTab === 'assert' ? (
                 <div className="flex max-w-3xl flex-col gap-2">
                   <p className="text-xs text-muted-fg">
-                    断言（verify）在压测任务执行时校验，调试会顺带按同一套规则跑一遍，结论与任务一致。
-                    新增或修改断言：到「用例库 → 定义」里打开接口的「断言」页签。
+                    {t('cases.debug.assertHint')}
                   </p>
                   {verifyRules.length === 0 ? (
-                    <Hint text="该接口还没有断言：定义页的「断言」页签可以直接加状态码 / 响应头 / JSONPath / 响应时间等规则" />
+                    <Hint text={t('cases.debug.noAssertHint')} />
                   ) : (
                     <div className="overflow-hidden rounded-[8px] border border-border">
                       <table className="gs-table">
                         <thead>
                           <tr>
-                            <th>类型</th>
-                            <th>表达式</th>
-                            <th>条件</th>
-                            <th>期望值</th>
-                            <th>说明</th>
-                            <th style={{ width: 72 }}>失败继续</th>
+                            <th>{t('cases.debug.col.type')}</th>
+                            <th>{t('cases.debug.col.expression')}</th>
+                            <th>{t('cases.debug.col.condition')}</th>
+                            <th>{t('cases.debug.col.expect')}</th>
+                            <th>{t('cases.debug.col.description')}</th>
+                            <th style={{ width: 72 }}>{t('cases.debug.col.continueOnFailure')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -725,7 +728,7 @@ export function CaseDebugPage() {
                               <td className="text-[11px] text-muted-fg">{rule.operator || 'eq'}</td>
                               <td className="font-mono text-[11px]">{rule.expect || '—'}</td>
                               <td className="text-[11px] text-subtle">{rule.description || '—'}</td>
-                              <td className="cell-muted">{rule.continue_on_failure ? '是' : '否'}</td>
+                              <td className="cell-muted">{rule.continue_on_failure ? t('cases.debug.yes') : t('cases.debug.no')}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -734,21 +737,21 @@ export function CaseDebugPage() {
                   )}
                   {result?.assertions?.length ? (
                     <div className="flex flex-col gap-1">
-                      <p className="text-xs font-medium">本次执行结果</p>
+                      <p className="text-xs font-medium">{t('cases.debug.runResultNow')}</p>
                       {result.assertions.map((item, index) => (
                         <div
                           key={`${item.type}-${index}`}
                           className="flex flex-wrap items-center gap-2 rounded-[6px] border border-border px-2 py-1 text-[11px]"
                         >
                           <span className={item.ok ? 'badge badge-good' : 'badge badge-bad'}>
-                            {item.ok ? '通过' : '失败'}
+                            {item.ok ? t('cases.debug.passed') : t('cases.debug.failed')}
                           </span>
                           <span className="font-mono">
                             {item.type}
                             {item.jsonpath ? ` · ${item.jsonpath}` : ''}
                           </span>
                           <span className="text-muted-fg">
-                            期望 {item.expect || '—'} / 实际 {item.actual || '—'}
+                            {t('cases.debug.expectActual', { expect: item.expect || '—', actual: item.actual || '—' })}
                           </span>
                           {item.error ? <span className="text-danger">{item.error}</span> : null}
                           {item.message ? <span className="ml-auto text-subtle">{item.message}</span> : null}
@@ -759,7 +762,7 @@ export function CaseDebugPage() {
                 </div>
               ) : requestTab === 'settings' ? (
                 <div className="flex max-w-xl flex-col gap-3">
-                  <FieldLabel label="超时（秒）">
+                  <FieldLabel label={t('cases.debug.timeoutSeconds')}>
                     <input
                       className="input h-8"
                       value={timeoutSeconds}
@@ -773,7 +776,7 @@ export function CaseDebugPage() {
                       checked={followRedirects}
                       onChange={event => setFollowRedirects(event.target.checked)}
                     />
-                    跟随重定向（关闭后 3xx 原样返回，便于确认第一跳）
+                    {t('cases.debug.followRedirects')}
                   </label>
                   <label className="flex items-center gap-2 text-xs text-muted-fg">
                     <input
@@ -781,15 +784,15 @@ export function CaseDebugPage() {
                       checked={insecureSkipVerify}
                       onChange={event => setInsecureSkipVerify(event.target.checked)}
                     />
-                    跳过 TLS 证书校验（自签证书调试用）
+                    {t('cases.debug.skipTls')}
                   </label>
                   <p className="text-[11px] text-subtle">
-                    设置只影响本次调试，不写回用例；用例里的对应配置是 http.follow_redirects 与 http.insecure_skip_verify
+                    {t('cases.debug.settingsHint')}
                   </p>
                 </div>
               ) : (
                 <div className="flex max-w-xl flex-col gap-3">
-                  <FieldLabel label="认证方式">
+                  <FieldLabel label={t('cases.debug.authType')}>
                     <Select
                       className="input h-8"
                       value={authType}
@@ -807,20 +810,20 @@ export function CaseDebugPage() {
                         className="input h-8 font-mono text-xs"
                         value={authToken}
                         onChange={event => setAuthToken(event.target.value)}
-                        placeholder="Bearer 后面那段"
+                        placeholder={t('cases.debug.tokenPlaceholder')}
                       />
                     </FieldLabel>
                   ) : null}
                   {authType === 'basic' ? (
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <FieldLabel label="用户名">
+                      <FieldLabel label={t('cases.debug.username')}>
                         <input
                           className="input h-8"
                           value={basicUser}
                           onChange={event => setBasicUser(event.target.value)}
                         />
                       </FieldLabel>
-                      <FieldLabel label="密码">
+                      <FieldLabel label={t('cases.debug.password')}>
                         <input
                           className="input h-8"
                           type="password"
@@ -832,14 +835,14 @@ export function CaseDebugPage() {
                   ) : null}
                   {authType === 'apikey' ? (
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <FieldLabel label="Header 名称">
+                      <FieldLabel label={t('cases.debug.headerName')}>
                         <input
                           className="input h-8 font-mono text-xs"
                           value={apiKeyName}
                           onChange={event => setAPIKeyName(event.target.value)}
                         />
                       </FieldLabel>
-                      <FieldLabel label="值">
+                      <FieldLabel label={t('cases.debug.value')}>
                         <input
                           className="input h-8 font-mono text-xs"
                           value={apiKeyValue}
@@ -848,7 +851,7 @@ export function CaseDebugPage() {
                       </FieldLabel>
                     </div>
                   ) : null}
-                  <p className="text-[11px] text-subtle">认证信息只用于本次调试，不写回用例</p>
+                  <p className="text-[11px] text-subtle">{t('cases.debug.authHint')}</p>
                 </div>
               )}
             </div>
@@ -858,7 +861,7 @@ export function CaseDebugPage() {
           <div className={clsx('flex min-h-0 flex-col', layout === 'vertical' ? 'h-[42%] min-h-[220px]' : 'flex-1')}>
             <div className="flex items-center gap-2 overflow-x-auto border-b border-border px-3 py-1.5">
               {/* 标一行「响应」：上下两条 segmented 长得一样，不标容易分不清谁管请求谁管响应 */}
-              <span className="shrink-0 text-[11px] font-medium text-subtle">响应</span>
+              <span className="shrink-0 text-[11px] font-medium text-subtle">{t('cases.debug.response')}</span>
               <div className="segmented shrink-0">
                 {RESULT_TABS.map(item => (
                   <button
@@ -867,7 +870,7 @@ export function CaseDebugPage() {
                     className={clsx(item.value === resultTab && 'is-active')}
                     onClick={() => setResultTab(item.value)}
                   >
-                    {item.label}
+                    {t(item.labelKey)}
                   </button>
                 ))}
               </div>
@@ -879,14 +882,14 @@ export function CaseDebugPage() {
                     {result.body_bytes ? (
                       <span className="text-[11px] text-subtle">{result.body_bytes} B</span>
                     ) : null}
-                    {result.body_truncated ? <span className="text-[11px] text-warning">已截断</span> : null}
+                    {result.body_truncated ? <span className="text-[11px] text-warning">{t('cases.debug.truncated')}</span> : null}
                   </>
                 ) : null}
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     className={clsx('btn btn-xs btn-ghost', layout === 'vertical' && 'btn-primary')}
-                    title="上下排布"
+                    title={t('cases.debug.layoutVertical')}
                     onClick={() => setLayout('vertical')}
                   >
                     <IconLayoutRows size={13} stroke={1.8} />
@@ -894,7 +897,7 @@ export function CaseDebugPage() {
                   <button
                     type="button"
                     className={clsx('btn btn-xs btn-ghost', layout === 'horizontal' && 'btn-primary')}
-                    title="左右排布"
+                    title={t('cases.debug.layoutHorizontal')}
                     onClick={() => setLayout('horizontal')}
                   >
                     <IconLayoutColumns size={13} stroke={1.8} />
@@ -906,7 +909,7 @@ export function CaseDebugPage() {
             <div className="min-h-0 flex-1 overflow-auto p-3">
               {!result ? (
                 <div className="grid h-full min-h-[140px] place-items-center rounded-[8px] border border-dashed border-border text-xs text-subtle">
-                  点「发送」发一次真实请求，结果会出现在这里
+                  {t('cases.debug.emptyResultHint')}
                 </div>
               ) : result.error ? (
                 <div
@@ -914,7 +917,7 @@ export function CaseDebugPage() {
                   style={{ background: 'var(--danger-soft)' }}
                 >
                   <p className="mb-1 flex items-center gap-1.5 font-medium">
-                    <IconAlertTriangle size={13} stroke={1.8} /> 请求未完成
+                    <IconAlertTriangle size={13} stroke={1.8} /> {t('cases.debug.requestIncomplete')}
                   </p>
                   <pre className="whitespace-pre-wrap break-all">{result.error}</pre>
                 </div>
@@ -936,23 +939,23 @@ export function CaseDebugPage() {
                       return [...next, { key: 'Cookie', value: header, encode: true }]
                     })
                     setRequestTab('headers')
-                    toast.success('已写入请求头 Cookie', { description: '切到「请求头」页签确认，下一次发送自动携带' })
+                    toast.success(t('cases.debug.cookieWritten'), { description: t('cases.debug.cookieWrittenDesc') })
                   }}
                 />
               ) : resultTab === 'request' ? (
                 <div className="flex flex-col gap-2">
                   <p className="font-mono text-[11px] text-muted-fg">
                     {result.method} {result.url}
-                    {result.environment ? ` · 环境 ${result.environment}` : ''}
+                    {result.environment ? t('cases.debug.envSuffix', { name: result.environment }) : ''}
                   </p>
-                  <HeaderTable headers={result.request_headers} empty="没有请求头" />
+                  <HeaderTable headers={result.request_headers} empty={t('cases.debug.noRequestHeaders')} />
                   <pre className="whitespace-pre-wrap break-all rounded-[8px] border border-border bg-background p-2.5 font-mono text-[11px]">
-                    {result.request_body || '(没有请求体)'}
+                    {result.request_body || t('cases.debug.noRequestBody')}
                   </pre>
                 </div>
               ) : resultTab === 'console' ? (
                 <Hint
-                  text="调试由 Master 直连发出，不执行脚本与前后置处理器，因此没有控制台输出；脚本日志请到试跑后的任务详情查看"
+                  text={t('cases.debug.consoleHint')}
                 />
               ) : resultTab === 'extract' ? (
                 <ExtractorList
@@ -962,8 +965,10 @@ export function CaseDebugPage() {
               ) : result.assertions?.length ? (
                 <div className="flex flex-col gap-1">
                   <p className="mb-0.5 text-xs text-muted-fg">
-                    共 {result.assertions.length} 条断言，通过{' '}
-                    {result.assertions.filter(item => item.ok).length} 条
+                    {t('cases.debug.assertionsSummary', {
+                      total: result.assertions.length,
+                      passed: result.assertions.filter(item => item.ok).length,
+                    })}
                   </p>
                   {result.assertions.map((item, index) => (
                     <div
@@ -971,14 +976,14 @@ export function CaseDebugPage() {
                       className="flex flex-wrap items-center gap-2 rounded-[6px] border border-border px-2 py-1 text-[11px]"
                     >
                       <span className={item.ok ? 'badge badge-good' : 'badge badge-bad'}>
-                        {item.ok ? '通过' : '失败'}
+                        {item.ok ? t('cases.debug.passed') : t('cases.debug.failed')}
                       </span>
                       <span className="font-mono">
                         {item.type}
                         {item.jsonpath ? ` · ${item.jsonpath}` : ''}
                       </span>
                       <span className="text-muted-fg">
-                        期望 {item.expect || '—'} / 实际 {item.actual || '—'}
+                        {t('cases.debug.expectActual', { expect: item.expect || '—', actual: item.actual || '—' })}
                       </span>
                       {item.error ? <span className="text-danger">{item.error}</span> : null}
                       {item.message ? <span className="ml-auto text-subtle">{item.message}</span> : null}
@@ -989,8 +994,8 @@ export function CaseDebugPage() {
                 <Hint
                   text={
                     verifyRules.length > 0
-                      ? '用例已配置断言，但本次调试没有拿到校验结果：先执行一次再查看'
-                      : '用例未配置 verify（断言）；在 YAML 里加上 verify 后，调试会按同一套规则给出通过 / 失败'
+                      ? t('cases.debug.assertionsPendingHint')
+                      : t('cases.debug.assertionsNoneHint')
                   }
                 />
               )}
@@ -1001,7 +1006,7 @@ export function CaseDebugPage() {
 
       <RunCaseDialog
         open={runOpen}
-        caseName={activeApi?.name || '顶层请求'}
+        caseName={activeApi?.name || t('cases.debug.topRequest')}
         apiName={activeApi?.name || undefined}
         pending={run.isPending}
         onClose={() => setRunOpen(false)}
@@ -1010,7 +1015,7 @@ export function CaseDebugPage() {
 
       <SaveCaseDialog
         open={saveOpen}
-        defaultName={`${previewQuery.data.name || '调试用例'} · ${activeApi?.name || '顶层请求'}`}
+        defaultName={`${previewQuery.data.name || t('cases.debug.defaultDebugCaseName')} · ${activeApi?.name || t('cases.debug.topRequest')}`}
         folders={folders}
         pending={saveCase.isPending}
         onClose={() => setSaveOpen(false)}

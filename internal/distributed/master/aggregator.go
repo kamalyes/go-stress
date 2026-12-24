@@ -46,6 +46,36 @@ type TaskAggregation struct {
 	// 用 map 而非切片：每个 Slave 每秒报一个窗口，同一个 API 会反复出现，
 	// 必须按名字归并，合并口径见 common.MergeAPIStats
 	APIStats map[string]*statistics.APIStat
+
+	// FirstRequestMs / LastRequestMs 全部节点里最早请求的开始与最晚请求的完成（Unix 毫秒）
+	//
+	// 速率分母取这段真实施压区间；旧版 Slave 不带时间时退回按上报到达时刻估算
+	FirstRequestMs int64
+	LastRequestMs  int64
+
+	// Series 整个任务的秒级时序；SlaveSeries 按节点拆分，供节点视图的趋势图使用
+	Series      *taskSeries
+	SlaveSeries map[string]*taskSeries
+}
+
+// reportWindow Slave 的定时上报间隔
+//
+// 第一份上报到达时，它覆盖的请求早在约一个窗口之前就开始了；施压起点
+// 若取「第一次收到上报」，速率分母会少算这一个窗口（60 秒压测按 59 秒折算）
+const reportWindow = time.Second
+
+// firstWindowOf 估算一份上报覆盖的秒数，用于把施压起点前推到窗口起点
+//
+// 窗口秒数可由「请求数 / 窗口 QPS」反推；缓冲区写满会提前刷新，此时窗口短于
+// 上报间隔。Slave 空闲期间不推进窗口起点，任务的第一份窗口可能被拉得很长，
+// 所以上限取上报间隔
+func firstWindowOf(stats *proto.SlaveStats) time.Duration {
+	if stats.Qps > 0 && stats.TotalRequests > 0 {
+		if w := time.Duration(float64(stats.TotalRequests) / stats.Qps * float64(time.Second)); w > 0 && w < reportWindow {
+			return w
+		}
+	}
+	return reportWindow
 }
 
 // NewDataAggregator 创建数据聚合器
@@ -84,18 +114,31 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 		// 使用 mathx.IfEmpty 处理空 TaskID
 		taskID := mathx.IfEmpty(stats.TaskId, "default")
 
+		now := time.Now()
 		agg, exists := da.taskData[taskID]
 		if !exists {
 			agg = &TaskAggregation{
 				TaskID:      taskID,
-				StartTime:   time.Now(),
+				StartTime:   now.Add(-firstWindowOf(stats)),
 				SlaveStats:  make(map[string]*proto.SlaveStats),
 				StatusCodes: make(map[int32]int64),
 				ErrorTypes:  make(map[string]int64),
 				APIStats:    make(map[string]*statistics.APIStat),
+				Series:      &taskSeries{},
+				SlaveSeries: make(map[string]*taskSeries),
 			}
 			da.taskData[taskID] = agg
 		}
+
+		// 秒级时序：计入任务与节点两个视图
+		sec := seriesSecondOf(stats, now)
+		agg.Series.add(sec, stats)
+		slaveSeries := agg.SlaveSeries[stats.SlaveId]
+		if slaveSeries == nil {
+			slaveSeries = &taskSeries{}
+			agg.SlaveSeries[stats.SlaveId] = slaveSeries
+		}
+		slaveSeries.add(sec, stats)
 
 		// 按 Slave 累加而非覆盖
 		//
@@ -107,7 +150,8 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 		} else {
 			agg.SlaveStats[stats.SlaveId] = common.CloneSlaveStats(stats)
 		}
-		agg.LastUpdate = time.Now()
+		agg.LastUpdate = now
+		common.MergeRequestSpan(&agg.FirstRequestMs, &agg.LastRequestMs, stats.FirstRequestMs, stats.LastRequestMs)
 
 		// 聚合数据
 		agg.TotalRequests += stats.TotalRequests
@@ -140,6 +184,134 @@ func (da *DataAggregator) GetAggregation(taskID string) (*proto.AggregatedStats,
 			return nil, false
 		}
 		return da.buildAggregatedStats(agg), true
+	})
+}
+
+// GetLatencyHistogram 任务全部节点合并后的累计延迟直方图
+//
+// 各节点的桶计数在 Add 时已按节点累计，这里只做跨节点相加；返回新切片，调用方可随意改写
+// 没有任何节点上报直方图（旧版 Slave）时返回 nil，终态报告据此不画分布、不算 Apdex
+//
+// [EN] Cumulative latency histogram merged across all slaves of a task; nil when none reported one.
+func (da *DataAggregator) GetLatencyHistogram(taskID string) []uint64 {
+	return syncx.WithRLockReturnValue(da.mu, func() []uint64 {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		var merged []uint64
+		for _, st := range agg.SlaveStats {
+			if len(st.LatencyBuckets) == 0 {
+				continue
+			}
+			if merged == nil {
+				merged = make([]uint64, len(st.LatencyBuckets))
+			}
+			statistics.MergeHistogramSnapshots(merged, st.LatencyBuckets)
+		}
+		return merged
+	})
+}
+
+// GetApdexCounts 任务全部节点累加的 Apdex 精确计数
+//
+// 只要有一个已上报请求的节点没带计数（旧版 Slave），累加结果就是残缺的，返回 nil，
+// 由调用方退回直方图估算——宁可估得保守，也不拿半数节点的数据冒充全部
+//
+// [EN] Exact Apdex counts summed over all slaves; nil when any slave with requests lacks them.
+func (da *DataAggregator) GetApdexCounts(taskID string) *statistics.ApdexCounts {
+	return syncx.WithRLockReturnValue(da.mu, func() *statistics.ApdexCounts {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		var sum statistics.ApdexCounts
+		for _, st := range agg.SlaveStats {
+			c := statistics.ApdexCounts{Satisfied: st.ApdexSatisfied, Tolerating: st.ApdexTolerating, Frustrated: st.ApdexFrustrated}
+			if st.TotalRequests > 0 && c.Total() == 0 {
+				return nil
+			}
+			sum.Add(c)
+		}
+		if sum.Total() == 0 {
+			return nil
+		}
+		return &sum
+	})
+}
+
+// seriesSecondOf 一个上报窗口在时序上归属的秒
+//
+// Slave 的刷新对齐在整秒之后几毫秒，窗口 [k, k+1) 在 k+1 刚过时结束，往前半秒落在 k，
+// 与被测服务看到的逐秒流量一致按到达秒归属会让整条曲线晚一秒（实测报告第 t 秒 ≈ 服务端第 t-1 秒）；
+// 按请求区间中点归属则会因相位抖动让同一节点的窗口时而挤进同一秒、时而空出一秒
+// 用窗口结束时刻而不是到达时刻：断线补报的窗口到达得晚，但归属不变
+//
+// 不在整秒附近结束的窗口（缓冲区写满的提前刷新、任务结束时的最后一次刷新）不是完整的一秒，
+// 按窗口内最晚完成的请求所在的秒归属，否则 k+0.2 秒的收尾窗口会被前推到 k-1 秒
+// 旧版 Slave 没有窗口结束时刻时按到达时刻同样处理
+//
+// [EN] The second a report window belongs to: half a second before its end for windows aligned
+// to whole seconds, otherwise the second of its latest completion.
+func seriesSecondOf(stats *proto.SlaveStats, arrived time.Time) int64 {
+	// 有窗口起止时按窗口中点归属：完整窗口 [k.005, k+1.005] 落在 k，收尾窗口 [k.005, k.05]
+	// 与写满提前刷新切出的片段也都落在各自所在的秒；起点不早于结束前 1 秒，
+	// 因为 Slave 空闲期间不推进窗口起点，任务的第一个窗口起点可能停在很久以前
+	if start, end := stats.WindowStartMs, stats.WindowEndMs; start > 0 && end > start {
+		if start < end-1000 {
+			start = end - 1000
+		}
+		return (start + end) / 2 / 1000
+	}
+
+	endMs := stats.WindowEndMs
+	if endMs <= 0 {
+		endMs = arrived.UnixMilli()
+	}
+	if endMs%1000 <= alignedWindowSlackMs {
+		return (endMs - 500) / 1000
+	}
+	if stats.LastRequestMs > 0 {
+		return stats.LastRequestMs / 1000
+	}
+	return endMs / 1000
+}
+
+// alignedWindowSlackMs 窗口结束落在整秒之后多少毫秒内视为对齐窗口
+//
+// Slave 的刷新在整秒后 5ms 触发，再加上调度与聚合耗时；200ms 足够宽，又远小于半秒
+const alignedWindowSlackMs = 200
+
+// loadSeconds 速率分母：真实施压区间的秒数
+//
+// 优先用节点上报的「最早请求开始 ~ 最晚请求完成」，与被测服务看到的流量窗口一致；
+// 按上报到达时刻估算会被刷新相位带偏：首个窗口里流量可能只占零点几秒，
+// 前推一整个上报间隔就把 30 秒压测算成 30.9 秒（QPS 低报 3%）
+//
+// [EN] Load duration for rates: the real request span when slaves report it, otherwise
+// estimated from report arrival times.
+func loadSeconds(agg *TaskAggregation) float64 {
+	if agg.FirstRequestMs > 0 && agg.LastRequestMs > agg.FirstRequestMs {
+		return float64(agg.LastRequestMs-agg.FirstRequestMs) / 1000
+	}
+	return agg.LastUpdate.Sub(agg.StartTime).Seconds()
+}
+
+// GetTimeSeries 取任务（slaveID 为空）或任务内某个节点的秒级时序
+//
+// 不足两个点或任务不存在时返回 nil
+//
+// [EN] Returns the per-second series of a task, or of one slave within it.
+func (da *DataAggregator) GetTimeSeries(taskID, slaveID string) *proto.TimeSeriesData {
+	return syncx.WithRLockReturnValue(da.mu, func() *proto.TimeSeriesData {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		if slaveID == "" {
+			return agg.Series.snapshot()
+		}
+		return agg.SlaveSeries[slaveID].snapshot()
 	})
 }
 
@@ -230,7 +402,7 @@ func (da *DataAggregator) buildAggregatedStats(agg *TaskAggregation) *proto.Aggr
 	//
 	// 重算写在快照副本上：此前直接改 agg.SlaveStats 里的对象，
 	// 而这段是在读锁内执行的，两个并发读取会同时写同一字段
-	elapsed := agg.LastUpdate.Sub(agg.StartTime).Seconds()
+	elapsed := loadSeconds(agg)
 	if elapsed > 0 {
 		stats.TotalQps = float64(stats.TotalRequests) / elapsed
 		for _, slaveStats := range bySlave {

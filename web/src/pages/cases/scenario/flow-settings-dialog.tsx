@@ -7,13 +7,15 @@
  * [EN] Flow settings dialog covering variables, load params, advanced, chaos, data/env and raw JSON.
  */
 import { Select } from '@/components/select'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import clsx from 'clsx'
-import { IconGlobe, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconDownload, IconGlobe, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
 import { Field } from '@/components/ui'
 import { api, type EnvironmentSetting } from '@/lib/api'
+import { downloadTextFile } from '@/lib/download'
+import { useI18n } from '@/lib/i18n'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Drawer } from '@/components/drawer'
 import type {
@@ -35,16 +37,17 @@ import {
   VerifyEditor,
 } from './flow-fields'
 import { cloneFlow } from './flow-utils'
+import { EnvImportDrawer } from './env-import-drawer'
 
 export type SettingsTab = 'variables' | 'load' | 'advanced' | 'chaos' | 'data' | 'extra'
 
-const TABS: Array<{ value: SettingsTab; label: string }> = [
-  { value: 'variables', label: '流程变量' },
-  { value: 'load', label: '压测参数' },
-  { value: 'advanced', label: '高级与熔断' },
-  { value: 'chaos', label: '故障注入' },
-  { value: 'data', label: '数据与环境' },
-  { value: 'extra', label: '更多 JSON' },
+const TABS: Array<{ value: SettingsTab; labelKey: string }> = [
+  { value: 'variables', labelKey: 'cases.settings.tab.variables' },
+  { value: 'load', labelKey: 'cases.settings.tab.load' },
+  { value: 'advanced', labelKey: 'cases.settings.tab.advanced' },
+  { value: 'chaos', labelKey: 'cases.settings.tab.chaos' },
+  { value: 'data', labelKey: 'cases.settings.tab.data' },
+  { value: 'extra', labelKey: 'cases.settings.tab.extra' },
 ]
 
 const EXTRA_KEYS = [
@@ -84,6 +87,7 @@ function ThresholdsEditor({
   value: Record<string, { values?: string[] }> | undefined
   onChange: (next: Record<string, { values: string[] }>) => void
 }) {
+  const { t } = useI18n()
   const entries = Object.entries(value ?? {}).map(([key, item]) => ({
     key,
     values: (item?.values ?? []).join(', '),
@@ -109,7 +113,7 @@ function ThresholdsEditor({
           <input
             className="input h-7 w-[38%] shrink-0 font-mono text-[11px]"
             value={row.key}
-            placeholder="指标名，如 http_req_duration"
+            placeholder={t('cases.settings.thresholds.metricPlaceholder')}
             onChange={event =>
               commit(entries.map((item, i) => (i === index ? { ...item, key: event.target.value } : item)))
             }
@@ -117,7 +121,7 @@ function ThresholdsEditor({
           <input
             className="input h-7 min-w-0 flex-1 font-mono text-[11px]"
             value={row.values}
-            placeholder="达标线，逗号分隔，如 p(95)<500, avg<300"
+            placeholder={t('cases.settings.thresholds.valuesPlaceholder')}
             onChange={event =>
               commit(entries.map((item, i) => (i === index ? { ...item, values: event.target.value } : item)))
             }
@@ -125,7 +129,7 @@ function ThresholdsEditor({
           <button
             type="button"
             className="btn btn-xs btn-ghost"
-            title="移除"
+            title={t('cases.settings.thresholds.remove')}
             onClick={() => commit(entries.filter((_, i) => i !== index))}
           >
             <IconTrash size={12} stroke={1.8} />
@@ -137,7 +141,7 @@ function ThresholdsEditor({
         className="btn btn-xs w-fit"
         onClick={() => commit([...entries, { key: '', values: '' }])}
       >
-        <IconPlus size={12} stroke={1.8} /> 添加达标线
+        <IconPlus size={12} stroke={1.8} /> {t('cases.settings.thresholds.add')}
       </button>
     </div>
   )
@@ -150,6 +154,7 @@ function StagesEditor({
   stages: V1FlowStage[] | undefined
   onChange: (next: V1FlowStage[]) => void
 }) {
+  const { t } = useI18n()
   const list = stages ?? []
   const patch = (index: number, part: Partial<V1FlowStage>) => {
     onChange(list.map((item, i) => (i === index ? { ...item, ...part } : item)))
@@ -158,7 +163,7 @@ function StagesEditor({
     <div className="flex flex-col gap-1.5">
       {list.length === 0 ? (
         <p className="rounded-[8px] border border-dashed border-border px-2.5 py-2 text-[11px] text-subtle">
-          未配置分阶段负载：可添加「时长 + 目标 QPS」阶段做阶梯压测
+          {t('cases.settings.stages.empty')}
         </p>
       ) : null}
       {list.map((stage, index) => (
@@ -166,7 +171,7 @@ function StagesEditor({
           <input
             className="input h-7 min-w-0 flex-1 font-mono text-[11px]"
             value={stage.duration ?? ''}
-            placeholder="阶段时长，如 30s"
+            placeholder={t('cases.settings.stages.durationPlaceholder')}
             onChange={event => patch(index, { duration: event.target.value })}
           />
           <input
@@ -174,13 +179,13 @@ function StagesEditor({
             type="number"
             min={0}
             value={stage.target_qps ?? 0}
-            placeholder="目标 QPS"
+            placeholder={t('cases.settings.stages.qpsPlaceholder')}
             onChange={event => patch(index, { target_qps: Number(event.target.value) || 0 })}
           />
           <Select
             className="input h-7 w-24 shrink-0"
             value={stage.mode ?? ''}
-            title="控速模式：linear 线性 / step 阶梯"
+            title={t('cases.settings.stages.modeTitle')}
             onChange={event => patch(index, { mode: event.target.value || undefined })}
           >
             <option value="">linear</option>
@@ -190,7 +195,7 @@ function StagesEditor({
           <button
             type="button"
             className="btn btn-xs btn-ghost"
-            title="移除阶段"
+            title={t('cases.settings.stages.remove')}
             onClick={() => onChange(list.filter((_, i) => i !== index))}
           >
             <IconTrash size={12} stroke={1.8} />
@@ -202,7 +207,7 @@ function StagesEditor({
         className="btn btn-xs w-fit"
         onClick={() => onChange([...list, { duration: '30s', target_qps: 10 }])}
       >
-        <IconPlus size={12} stroke={1.8} /> 添加阶段
+        <IconPlus size={12} stroke={1.8} /> {t('cases.settings.stages.add')}
       </button>
     </div>
   )
@@ -221,6 +226,7 @@ function EnvironmentsEditor({
   onChange: (next: Record<string, V1FlowEnvironmentConfig>) => void
   onDefaultChange: (name: string) => void
 }) {
+  const { t } = useI18n()
   const names = Object.keys(environments ?? {})
   const [active, setActive] = useState(names[0] ?? '')
   const [newName, setNewName] = useState('')
@@ -242,11 +248,13 @@ function EnvironmentsEditor({
           value={active}
           onChange={event => setActive(event.target.value)}
         >
-          <option value="">{names.length === 0 ? '还没有环境' : '选择环境…'}</option>
+          <option value="">
+            {names.length === 0 ? t('cases.settings.env.noEnv') : t('cases.settings.env.selectPlaceholder')}
+          </option>
           {names.map(name => (
             <option key={name} value={name}>
               {name}
-              {name === defaultEnvironment ? '（默认）' : ''}
+              {name === defaultEnvironment ? t('cases.settings.env.defaultSuffix') : ''}
             </option>
           ))}
         </Select>
@@ -256,7 +264,9 @@ function EnvironmentsEditor({
           disabled={!active}
           onClick={() => onDefaultChange(active === defaultEnvironment ? '' : active)}
         >
-          {active === defaultEnvironment ? '取消默认' : '设为默认'}
+          {active === defaultEnvironment
+            ? t('cases.settings.env.unsetDefault')
+            : t('cases.settings.env.setDefault')}
         </button>
         <button
           type="button"
@@ -270,14 +280,14 @@ function EnvironmentsEditor({
             setActive(Object.keys(next)[0] ?? '')
           }}
         >
-          删除环境
+          {t('cases.settings.env.delete')}
         </button>
       </div>
       <div className="flex items-center gap-1.5">
         <input
           className="input h-8 flex-1"
           value={newName}
-          placeholder="新环境名称，如 staging"
+          placeholder={t('cases.settings.env.newNamePlaceholder')}
           onChange={event => setNewName(event.target.value)}
         />
         <button
@@ -292,12 +302,12 @@ function EnvironmentsEditor({
             setNewName('')
           }}
         >
-          <IconPlus size={12} stroke={1.8} /> 新建环境
+          <IconPlus size={12} stroke={1.8} /> {t('cases.settings.env.create')}
         </button>
       </div>
       {active ? (
         <div className="flex flex-col gap-2 rounded-[8px] border border-border p-2.5">
-          <Field label="环境 Host">
+          <Field label={t('cases.settings.env.host')}>
             <TemplateInput
               value={current.host ?? ''}
               onChange={next => patch({ host: next })}
@@ -305,20 +315,20 @@ function EnvironmentsEditor({
               mono
             />
           </Field>
-          <Field label="环境公共请求头" hint="值支持模板函数，如 {{randomString 8}}">
+          <Field label={t('cases.settings.env.headers')} hint={t('cases.settings.env.headersHint')}>
             <RecordEditor
               value={current.headers}
               onChange={headers => patch({ headers })}
-              keyPlaceholder="Header 名"
-              valuePlaceholder="值，支持 {{randomString 8}}"
-              emptyHint="无环境请求头"
+              keyPlaceholder={t('cases.settings.env.headerKeyPlaceholder')}
+              valuePlaceholder={t('cases.settings.env.headerValuePlaceholder')}
+              emptyHint={t('cases.settings.env.headersEmpty')}
               templateValues
               variables={variableRows
                 .map(item => item.name?.trim())
                 .filter((name): name is string => Boolean(name))}
             />
           </Field>
-          <Field label="环境变量" hint="变量值支持模板函数，加载时按当前环境求值">
+          <Field label={t('cases.settings.env.vars')} hint={t('cases.settings.env.varsHint')}>
             <VariablesEditor
               variables={variableRows}
               onChange={vars => {
@@ -334,13 +344,13 @@ function EnvironmentsEditor({
                 .filter((name): name is string => Boolean(name))}
             />
           </Field>
-          <Field label="凭证映射" hint="变量名 → 凭证库里的键">
+          <Field label={t('cases.settings.env.secrets')} hint={t('cases.settings.env.secretsHint')}>
             <RecordEditor
               value={current.secrets}
               onChange={secrets => patch({ secrets })}
-              keyPlaceholder="变量名"
-              valuePlaceholder="凭证键"
-              emptyHint="无凭证映射"
+              keyPlaceholder={t('cases.settings.env.secretKeyPlaceholder')}
+              valuePlaceholder={t('cases.settings.env.secretValuePlaceholder')}
+              emptyHint={t('cases.settings.env.secretsEmpty')}
             />
           </Field>
         </div>
@@ -351,7 +361,7 @@ function EnvironmentsEditor({
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium">
               <IconGlobe size={13} stroke={1.8} className="text-subtle" />
-              全局环境
+              {t('cases.settings.env.globalHead')}
             </span>
             <Link
               to="/environments"
@@ -359,11 +369,11 @@ function EnvironmentsEditor({
               rel="noreferrer"
               className="text-[11px] text-primary hover:underline"
             >
-              去环境配置维护
+              {t('cases.settings.env.goManage')}
             </Link>
           </div>
           <span className="text-[11px] text-subtle">
-            全局环境可被所有用例复用；配置里的本地环境同名时会覆盖全局
+            {t('cases.settings.env.globalHint')}
           </span>
           <div className="flex flex-col gap-1">
             {globalEnvironments.map(item => {
@@ -384,7 +394,9 @@ function EnvironmentsEditor({
                     className={clsx('btn btn-xs', isDefault && 'btn-primary')}
                     onClick={() => onDefaultChange(isDefault ? '' : item.name)}
                   >
-                    {isDefault ? '取消默认' : '设为默认'}
+                    {isDefault
+                      ? t('cases.settings.env.unsetDefault')
+                      : t('cases.settings.env.setDefault')}
                   </button>
                 </div>
               )
@@ -394,6 +406,70 @@ function EnvironmentsEditor({
       ) : null}
     </div>
   )
+}
+
+/** 简单 CSV 解析：支持双引号转义与 CRLF，用于本地文件列名识别与预览 */
+function parseCsvRows(text: string, delimiter: string): string[][] {
+  const rows: string[][] = []
+  const source = text.replace(/^\uFEFF/, '')
+  const delim = delimiter || ','
+  let row: string[] = []
+  let field = ''
+  let inQuotes = false
+  const pushRow = () => {
+    row.push(field)
+    field = ''
+    if (row.some(cell => cell.trim() !== '')) rows.push(row)
+    row = []
+  }
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (source[i + 1] === '"') {
+          field += '"'
+          i += 1
+        } else {
+          inQuotes = false
+        }
+      } else {
+        field += ch
+      }
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = true
+      continue
+    }
+    if (ch === delim) {
+      row.push(field)
+      field = ''
+      continue
+    }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && source[i + 1] === '\n') i += 1
+      pushRow()
+      continue
+    }
+    field += ch
+  }
+  if (field !== '' || row.length > 0) pushRow()
+  return rows
+}
+
+function detectCsvDelimiter(text: string): string {
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/)[0] ?? ''
+  const candidates = [',', ';', '\t', '|']
+  let best = ','
+  let bestCount = 0
+  for (const candidate of candidates) {
+    const count = firstLine.split(candidate).length - 1
+    if (count > bestCount) {
+      best = candidate
+      bestCount = count
+    }
+  }
+  return best
 }
 
 export function FlowSettingsDialog({
@@ -407,11 +483,13 @@ export function FlowSettingsDialog({
   onClose: () => void
   onApply: (next: { variables: V1FlowVariable[]; settings: V1FlowSettings }) => void
 }) {
+  const { t } = useI18n()
   const [tab, setTab] = useState<SettingsTab>(initialTab)
   const [variables, setVariables] = useState<V1FlowVariable[]>(() => cloneFlow(flow.variables ?? []))
   const [settings, setSettings] = useState<V1FlowSettings>(() => cloneFlow(flow.settings ?? {}))
   const [extraText, setExtraText] = useState(() => JSON.stringify(pickExtra(flow.settings ?? {}), null, 2))
   const [extraError, setExtraError] = useState('')
+  const [envImportOpen, setEnvImportOpen] = useState(false)
   const variableNames = variables.map(item => item.name).filter((name): name is string => Boolean(name))
 
   const environmentQuery = useQuery({
@@ -445,19 +523,69 @@ export function FlowSettingsDialog({
     patchSettings({ csv_data: { ...csv, ...part } })
   const globalVerify = settings.verify
 
+  // 本地 CSV 列名识别与预览：文件仍需放到服务器可读路径，浏览器端只帮忙看清列与示例数据
+  const csvFileRef = useRef<HTMLInputElement>(null)
+  const [csvPreview, setCsvPreview] = useState<{
+    name: string
+    rows: string[][]
+    delimiter: string
+  } | null>(null)
+
+  const handleCsvFile = async (file: File) => {
+    const content = await file.text()
+    const delimiter = detectCsvDelimiter(content)
+    const rows = parseCsvRows(content, delimiter)
+    if (rows.length === 0) {
+      setCsvPreview(null)
+      return
+    }
+    const firstRow = rows[0]
+    const headerLike =
+      firstRow.length > 0 &&
+      firstRow.every(cell => cell.trim() !== '') &&
+      firstRow.some(cell => /[A-Za-z_\u4e00-\u9fa5]/.test(cell)) &&
+      !firstRow.every(cell => /^-?\d+(?:\.\d+)?$/.test(cell.trim()))
+    const columns = headerLike
+      ? firstRow.map(cell => cell.trim())
+      : firstRow.map((_, index) => `column_${index + 1}`)
+    setCsvPreview({ name: file.name, rows, delimiter })
+    patchCsv({
+      delimiter: delimiter === ',' ? '' : delimiter,
+      variables: columns,
+      ignore_first_line: headerLike,
+    })
+  }
+
+  const downloadCsvTemplate = () => {
+    const columns = (csv.variables ?? []).map(name => name.trim()).filter(Boolean)
+    const header = columns.length > 0 ? columns : ['username', 'password']
+    const delimiter = csv.delimiter && csv.delimiter.length > 0 ? csv.delimiter[0] : ','
+    const escape = (value: string) =>
+      value.includes('"') || value.includes('\n') || value.includes('\r') || value.includes(delimiter)
+        ? `"${value.replace(/"/g, '""')}"`
+        : value
+    const rows = [
+      header.map(escape).join(delimiter),
+      header.map((_, index) => `value${index + 1}`).join(delimiter),
+      header.map((_, index) => `value${index + 1}_b`).join(delimiter),
+    ]
+    const base = String(flow.name || 'case').replace(/[\\/:*?"<>|]+/g, '-')
+    downloadTextFile(`${base}-data.csv`, `${rows.join('\n')}\n`, 'text/csv;charset=utf-8')
+  }
+
   const apply = () => {
     let extra: Record<string, unknown> = {}
     if (extraText.trim()) {
       try {
         const parsed = JSON.parse(extraText) as unknown
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          setExtraError('更多 JSON 必须是一个对象')
+          setExtraError(t('cases.settings.extraJsonObject'))
           setTab('extra')
           return
         }
         extra = parsed as Record<string, unknown>
       } catch (error) {
-        setExtraError(error instanceof Error ? error.message : 'JSON 解析失败')
+        setExtraError(error instanceof Error ? error.message : t('cases.settings.jsonParseFailed'))
         setTab('extra')
         return
       }
@@ -474,20 +602,33 @@ export function FlowSettingsDialog({
     onClose()
   }
 
+  const mergeImportedVariables = (imported: V1FlowVariable[]) => {
+    setVariables(prev => {
+      const next = [...prev]
+      for (const item of imported) {
+        const index = next.findIndex(existing => existing.name === item.name)
+        if (index >= 0) next[index] = { ...next[index], value: item.value }
+        else next.push(item)
+      }
+      return next
+    })
+  }
+
   return (
+    <>
     <Drawer
       open
       width={920}
-      title="流程设置"
-      subtitle="全局变量、负载参数、环境与高级选项"
+      title={t('cases.settings.title')}
+      subtitle={t('cases.settings.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.settings.cancel')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={apply}>
-            应用
+            {t('cases.settings.apply')}
           </button>
         </div>
       }
@@ -501,18 +642,27 @@ export function FlowSettingsDialog({
               className={clsx(tab === item.value && 'is-active')}
               onClick={() => setTab(item.value)}
             >
-              {item.label}
+              {t(item.labelKey)}
             </button>
           ))}
         </div>
 
         {tab === 'variables' ? (
           <div className="flex flex-col gap-2">
-            <p className="text-[11px] text-subtle">
-              流程变量在请求 URL、请求头、请求体、条件表达式里用 {'{{.变量名}}'} 引用；
-              单步试跑的提取结果可以一键回填到这里
-            </p>
-            <VariablesEditor variables={variables} onChange={setVariables} addLabel="添加变量" />
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="text-[11px] text-subtle">
+                {t('cases.settings.variablesHint')}
+              </p>
+              <button
+                type="button"
+                className="btn btn-xs shrink-0"
+                title={t('cases.settings.importEnvTitle')}
+                onClick={() => setEnvImportOpen(true)}
+              >
+                {t('cases.settings.importEnv')}
+              </button>
+            </div>
+            <VariablesEditor variables={variables} onChange={setVariables} addLabel={t('cases.settings.addVariable')} />
           </div>
         ) : null}
 
@@ -520,7 +670,7 @@ export function FlowSettingsDialog({
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-2">
-                <Field label="协议">
+                <Field label={t('cases.settings.protocol')}>
                   <Select
                     className="input h-8"
                     value={protocol}
@@ -533,53 +683,53 @@ export function FlowSettingsDialog({
                     <option value="redis">redis</option>
                   </Select>
                 </Field>
-                <Field label="默认环境">
+                <Field label={t('cases.settings.defaultEnv')}>
                   <Select
                     className="input h-8"
                     value={settings.environment ?? ''}
                     onChange={event => patchSettings({ environment: event.target.value })}
                   >
-                    <option value="">不使用环境</option>
+                    <option value="">{t('cases.settings.noEnvSelected')}</option>
                     {defaultEnvOptions.map(name => (
                       <option key={name} value={name}>
                         {name}
-                        {localEnvironmentNames.includes(name) ? '' : '（全局）'}
+                        {localEnvironmentNames.includes(name) ? '' : t('cases.settings.globalSuffix')}
                       </option>
                     ))}
                   </Select>
                 </Field>
-                <Field label="并发数">
+                <Field label={t('cases.settings.concurrency')}>
                   <TemplateInput
                     value={settings.concurrency ?? ''}
                     onChange={next => patchSettings({ concurrency: next })}
-                    placeholder="例如 10"
+                    placeholder={t('cases.settings.concurrencyPlaceholder')}
                     variables={variableNames}
                     mono
                   />
                 </Field>
-                <Field label="每并发请求数">
+                <Field label={t('cases.settings.requests')}>
                   <TemplateInput
                     value={settings.requests ?? ''}
                     onChange={next => patchSettings({ requests: next })}
-                    placeholder="例如 100"
+                    placeholder={t('cases.settings.requestsPlaceholder')}
                     variables={variableNames}
                     mono
                   />
                 </Field>
-                <Field label="持续时长">
+                <Field label={t('cases.settings.duration')}>
                   <TemplateInput
                     value={settings.duration ?? ''}
                     onChange={next => patchSettings({ duration: next })}
-                    placeholder="例如 30s，留空按请求数"
+                    placeholder={t('cases.settings.durationPlaceholder')}
                     variables={variableNames}
                     mono
                   />
                 </Field>
-                <Field label="单请求超时">
+                <Field label={t('cases.settings.timeout')}>
                   <TemplateInput
                     value={settings.timeout ?? ''}
                     onChange={next => patchSettings({ timeout: next })}
-                    placeholder="例如 10s"
+                    placeholder={t('cases.settings.timeoutPlaceholder')}
                     variables={variableNames}
                     mono
                   />
@@ -588,7 +738,7 @@ export function FlowSettingsDialog({
               {protocol === 'kafka' ? (
                 <>
                   <div className="grid grid-cols-2 gap-2">
-                    <Field label="公共 Topic" hint="单接口用例使用；节点未填 topic 时继承">
+                    <Field label={t('cases.settings.kafkaTopic')} hint={t('cases.settings.kafkaTopicHint')}>
                       <TemplateInput
                         value={settings.topic ?? ''}
                         onChange={next => patchSettings({ topic: next || undefined })}
@@ -597,7 +747,7 @@ export function FlowSettingsDialog({
                         mono
                       />
                     </Field>
-                    <Field label="公共分区键">
+                    <Field label={t('cases.settings.kafkaKey')}>
                       <TemplateInput
                         value={settings.key ?? ''}
                         onChange={next => patchSettings({ key: next || undefined })}
@@ -607,16 +757,16 @@ export function FlowSettingsDialog({
                       />
                     </Field>
                   </div>
-                  <Field label="Kafka Broker 列表" hint="broker 地址，如 127.0.0.1:9092">
+                  <Field label={t('cases.settings.kafkaBrokers')} hint={t('cases.settings.kafkaBrokersHint')}>
                     <StringListEditor
                       items={kafka.brokers}
                       onChange={brokers => patchKafka({ brokers })}
                       placeholder="127.0.0.1:9092"
-                      addLabel="添加 Broker"
+                      addLabel={t('cases.settings.addBroker')}
                     />
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
-                    <Field label="消息编码">
+                    <Field label={t('cases.settings.kafkaCodec')}>
                       <Select
                         className="input h-8"
                         value={kafka.codec || 'raw'}
@@ -627,7 +777,7 @@ export function FlowSettingsDialog({
                         <option value="protobuf">protobuf</option>
                       </Select>
                     </Field>
-                    <Field label="写入确认">
+                    <Field label={t('cases.settings.kafkaAcks')}>
                       <Select
                         className="input h-8"
                         value={kafka.acks || 'all'}
@@ -638,7 +788,7 @@ export function FlowSettingsDialog({
                         <option value="none">none</option>
                       </Select>
                     </Field>
-                    <Field label="压缩算法">
+                    <Field label={t('cases.settings.kafkaCompression')}>
                       <Select
                         className="input h-8"
                         value={kafka.compression || 'none'}
@@ -651,7 +801,7 @@ export function FlowSettingsDialog({
                         <option value="zstd">zstd</option>
                       </Select>
                     </Field>
-                    <Field label="分区器">
+                    <Field label={t('cases.settings.kafkaPartitioner')}>
                       <Select
                         className="input h-8"
                         value={kafka.partitioner || 'hash'}
@@ -666,7 +816,7 @@ export function FlowSettingsDialog({
                 </>
               ) : protocol === 'redis' ? (
                 <>
-                  <Field label="公共命令" hint="单接口用例使用；节点未填 command 时继承">
+                  <Field label={t('cases.settings.redisCommand')} hint={t('cases.settings.redisCommandHint')}>
                     <TemplateInput
                       value={settings.command ?? ''}
                       onChange={next => patchSettings({ command: next || undefined })}
@@ -675,16 +825,16 @@ export function FlowSettingsDialog({
                       mono
                     />
                   </Field>
-                  <Field label="公共追加参数">
+                  <Field label={t('cases.settings.redisArgs')}>
                     <StringListEditor
                       items={settings.args}
                       onChange={args => patchSettings({ args })}
-                      placeholder="参数值"
-                      addLabel="添加参数"
+                      placeholder={t('cases.settings.redisArgsPlaceholder')}
+                      addLabel={t('cases.settings.addArg')}
                     />
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
-                    <Field label="Redis 地址">
+                    <Field label={t('cases.settings.redisAddr')}>
                       <TemplateInput
                         value={redis.addr ?? ''}
                         onChange={next => patchRedis({ addr: next })}
@@ -693,16 +843,16 @@ export function FlowSettingsDialog({
                         mono
                       />
                     </Field>
-                    <Field label="密码">
+                    <Field label={t('cases.settings.redisPassword')}>
                       <TemplateInput
                         value={redis.password ?? ''}
                         onChange={next => patchRedis({ password: next })}
-                        placeholder="留空无密码"
+                        placeholder={t('cases.settings.redisPasswordPlaceholder')}
                         variables={variableNames}
                         mono
                       />
                     </Field>
-                    <Field label="库序号">
+                    <Field label={t('cases.settings.redisDb')}>
                       <input
                         className="input h-8"
                         type="number"
@@ -711,13 +861,13 @@ export function FlowSettingsDialog({
                         onChange={event => patchRedis({ db: Number(event.target.value) || 0 })}
                       />
                     </Field>
-                    <Field label="连接池上限">
+                    <Field label={t('cases.settings.redisPoolSize')}>
                       <input
                         className="input h-8"
                         type="number"
                         min={0}
                         value={redis.pool_size ?? 0}
-                        placeholder="0 使用默认值"
+                        placeholder={t('cases.settings.redisPoolPlaceholder')}
                         onChange={event => patchRedis({ pool_size: Number(event.target.value) || 0 })}
                       />
                     </Field>
@@ -725,7 +875,7 @@ export function FlowSettingsDialog({
                 </>
               ) : (
                 <>
-                  <Field label="公共 Host">
+                  <Field label={t('cases.settings.commonHost')}>
                     <TemplateInput
                       value={settings.host ?? ''}
                       onChange={next => patchSettings({ host: next })}
@@ -734,11 +884,11 @@ export function FlowSettingsDialog({
                       mono
                     />
                   </Field>
-                  <Field label="顶层 URL" hint="单接口用例使用；apis 用例请留空">
+                  <Field label={t('cases.settings.topUrl')} hint={t('cases.settings.topUrlHint')}>
                     <TemplateInput
                       value={settings.url ?? ''}
                       onChange={next => patchSettings({ url: next })}
-                      placeholder="顶层请求地址"
+                      placeholder={t('cases.settings.topUrlPlaceholder')}
                       variables={variableNames}
                       mono
                     />
@@ -746,45 +896,45 @@ export function FlowSettingsDialog({
                 </>
               )}
               <div className="grid grid-cols-2 gap-2">
-                <Field label="运行模式">
+                <Field label={t('cases.settings.runMode')}>
                   <input
                     className="input h-8"
                     value={settings.run_mode ?? ''}
-                    placeholder="默认 / 按需"
+                    placeholder={t('cases.settings.runModePlaceholder')}
                     onChange={event => patchSettings({ run_mode: event.target.value || undefined })}
                   />
                 </Field>
-                <Field label="存储模式">
+                <Field label={t('cases.settings.storage')}>
                   <input
                     className="input h-8"
                     value={settings.storage ?? ''}
-                    placeholder="留空使用默认"
+                    placeholder={t('cases.settings.storagePlaceholder')}
                     onChange={event => patchSettings({ storage: event.target.value || undefined })}
                   />
                 </Field>
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <Field label="公共请求头">
+              <Field label={t('cases.settings.commonHeaders')}>
                 <RecordEditor
                   value={settings.headers}
                   onChange={headers => patchSettings({ headers })}
-                  keyPlaceholder="Header 名"
-                  valuePlaceholder="值，支持 {{.变量}}"
-                  emptyHint="无公共请求头"
+                  keyPlaceholder={t('cases.settings.headerKeyPlaceholder')}
+                  valuePlaceholder={t('cases.settings.headerValuePlaceholder')}
+                  emptyHint={t('cases.settings.commonHeadersEmpty')}
                 />
               </Field>
-              <Field label="公共请求体">
+              <Field label={t('cases.settings.commonBody')}>
                 <TemplateTextarea
                   value={settings.body ?? ''}
                   onChange={next => patchSettings({ body: next })}
-                  placeholder="apis 未单独设置 body 时使用"
+                  placeholder={t('cases.settings.commonBodyPlaceholder')}
                   variables={variableNames}
                   rows={4}
                   mono
                 />
               </Field>
-              <Field label="全局思考时间">
+              <Field label={t('cases.settings.globalThinkTime')}>
                 <ThinkTimeEditor
                   value={settings.think_time}
                   onChange={next => patchSettings({ think_time: next })}
@@ -793,7 +943,7 @@ export function FlowSettingsDialog({
               </Field>
             </div>
             <div className="md:col-span-2">
-              <Field label="公共断言">
+              <Field label={t('cases.settings.commonVerify')}>
                 <label className="mb-2 flex items-center gap-2 text-xs text-muted-fg">
                   <input
                     type="checkbox"
@@ -807,7 +957,7 @@ export function FlowSettingsDialog({
                       })
                     }
                   />
-                  对所有请求追加一条公共断言
+                  {t('cases.settings.commonVerifyLabel')}
                 </label>
                 {globalVerify ? (
                   <VerifyEditor
@@ -820,7 +970,7 @@ export function FlowSettingsDialog({
               </Field>
             </div>
             <div className="md:col-span-2">
-              <Field label="达标线（Thresholds）" hint="指标名 → 达标条件列表，如 p(95)<500；失败时任务标记为不达标">
+              <Field label={t('cases.settings.thresholds')} hint={t('cases.settings.thresholdsHint')}>
                 <ThresholdsEditor
                   value={settings.thresholds}
                   onChange={thresholds => patchSettings({ thresholds })}
@@ -833,7 +983,7 @@ export function FlowSettingsDialog({
         {tab === 'advanced' ? (
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Field label="熔断与重试">
+              <Field label={t('cases.settings.breakerSection')}>
                 <label className="mb-1.5 flex items-center gap-2 text-xs text-muted-fg">
                   <input
                     type="checkbox"
@@ -841,10 +991,10 @@ export function FlowSettingsDialog({
                     checked={advanced.enable_breaker ?? false}
                     onChange={event => patchAdvanced({ enable_breaker: event.target.checked })}
                   />
-                  启用熔断器
+                  {t('cases.settings.enableBreaker')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <Field label="熔断最大失败次数">
+                  <Field label={t('cases.settings.maxFailures')}>
                     <input
                       className="input h-8"
                       type="number"
@@ -853,11 +1003,11 @@ export function FlowSettingsDialog({
                       onChange={event => patchAdvanced({ max_failures: Number(event.target.value) || 0 })}
                     />
                   </Field>
-                  <Field label="熔断重置超时">
+                  <Field label={t('cases.settings.resetTimeout')}>
                     <input
                       className="input h-8 font-mono text-[11px]"
                       value={advanced.reset_timeout ?? ''}
-                      placeholder="例如 30s"
+                      placeholder={t('cases.settings.resetTimeoutPlaceholder')}
                       onChange={event => patchAdvanced({ reset_timeout: event.target.value })}
                     />
                   </Field>
@@ -869,10 +1019,10 @@ export function FlowSettingsDialog({
                     checked={advanced.enable_retry ?? false}
                     onChange={event => patchAdvanced({ enable_retry: event.target.checked })}
                   />
-                  启用全局重试
+                  {t('cases.settings.enableRetry')}
                 </label>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Field label="最大重试次数">
+                  <Field label={t('cases.settings.maxRetries')}>
                     <input
                       className="input h-8"
                       type="number"
@@ -881,25 +1031,25 @@ export function FlowSettingsDialog({
                       onChange={event => patchAdvanced({ max_retries: Number(event.target.value) || 0 })}
                     />
                   </Field>
-                  <Field label="重试间隔">
+                  <Field label={t('cases.settings.retryInterval')}>
                     <input
                       className="input h-8 font-mono text-[11px]"
                       value={advanced.retry_interval ?? ''}
-                      placeholder="例如 500ms"
+                      placeholder={t('cases.settings.retryIntervalPlaceholder')}
                       onChange={event => patchAdvanced({ retry_interval: event.target.value })}
                     />
                   </Field>
                 </div>
               </Field>
-              <Field label="渐进式启动（Ramp-up）">
+              <Field label={t('cases.settings.rampUp')}>
                 <input
                   className="input h-8 font-mono text-[11px]"
                   value={advanced.ramp_up ?? ''}
-                  placeholder="例如 15s"
+                  placeholder={t('cases.settings.rampUpPlaceholder')}
                   onChange={event => patchAdvanced({ ramp_up: event.target.value })}
                 />
               </Field>
-              <Field label="目标速率（QPS）" hint="0 表示不限速">
+              <Field label={t('cases.settings.targetQps')} hint={t('cases.settings.targetQpsHint')}>
                 <input
                   className="input h-8"
                   type="number"
@@ -910,7 +1060,7 @@ export function FlowSettingsDialog({
               </Field>
             </div>
             <div className="flex flex-col gap-2">
-              <Field label="实时报告">
+              <Field label={t('cases.settings.realtimeReport')}>
                 <label className="mb-1.5 flex items-center gap-2 text-xs text-muted-fg">
                   <input
                     type="checkbox"
@@ -918,20 +1068,20 @@ export function FlowSettingsDialog({
                     checked={advanced.disable_realtime ?? false}
                     onChange={event => patchAdvanced({ disable_realtime: event.target.checked })}
                   />
-                  关闭实时报告服务
+                  {t('cases.settings.disableRealtime')}
                 </label>
-                <Field label="实时报告端口">
+                <Field label={t('cases.settings.realtimePort')}>
                   <input
                     className="input h-8"
                     type="number"
                     min={0}
                     value={advanced.realtime_port ?? 0}
-                    placeholder="0 使用默认端口"
+                    placeholder={t('cases.settings.realtimePortPlaceholder')}
                     onChange={event => patchAdvanced({ realtime_port: Number(event.target.value) || 0 })}
                   />
                 </Field>
               </Field>
-              <Field label="追踪头（Trace）">
+              <Field label={t('cases.settings.traceHeader')}>
                 <label className="mb-1.5 flex items-center gap-2 text-xs text-muted-fg">
                   <input
                     type="checkbox"
@@ -939,28 +1089,28 @@ export function FlowSettingsDialog({
                     checked={advanced.disable_trace_header ?? false}
                     onChange={event => patchAdvanced({ disable_trace_header: event.target.checked })}
                   />
-                  关闭 traceparent 注入
+                  {t('cases.settings.disableTrace')}
                 </label>
-                <Field label="请求 ID 头名">
+                <Field label={t('cases.settings.requestIdHeader')}>
                   <input
                     className="input h-8 font-mono text-[11px]"
                     value={advanced.request_id_header ?? ''}
-                    placeholder="例如 X-Request-Id"
+                    placeholder={t('cases.settings.requestIdHeaderPlaceholder')}
                     onChange={event => patchAdvanced({ request_id_header: event.target.value })}
                   />
                 </Field>
-                <Field label="回捞的追踪头">
+                <Field label={t('cases.settings.traceCapture')}>
                   <StringListEditor
                     items={advanced.trace_capture_headers}
                     onChange={trace_capture_headers => patchAdvanced({ trace_capture_headers })}
-                    placeholder="响应头名"
-                    addLabel="添加追踪头"
+                    placeholder={t('cases.settings.traceCapturePlaceholder')}
+                    addLabel={t('cases.settings.addTraceHeader')}
                   />
                 </Field>
               </Field>
             </div>
             <div className="md:col-span-2">
-              <Field label="分阶段负载" hint="按阶段切换目标 QPS；与 target_qps / ramp_up 二选一">
+              <Field label={t('cases.settings.stages')} hint={t('cases.settings.stagesHint')}>
                 <StagesEditor stages={advanced.stages} onChange={stages => patchAdvanced({ stages })} />
               </Field>
             </div>
@@ -970,7 +1120,7 @@ export function FlowSettingsDialog({
         {tab === 'chaos' ? (
           <div className="flex flex-col gap-2">
             <p className="text-[11px] text-subtle">
-              全局混沌配置；如果画布里已有 CHAOS_INJECT 节点，两者只能保留一个，否则编译会报冲突
+              {t('cases.settings.chaosHint')}
             </p>
             <ChaosFields
               value={settings.chaos ?? { enabled: false }}
@@ -982,7 +1132,7 @@ export function FlowSettingsDialog({
                 className="btn btn-xs w-fit btn-ghost"
                 onClick={() => patchSettings({ chaos: undefined })}
               >
-                清除全局混沌配置
+                {t('cases.settings.clearChaos')}
               </button>
             ) : null}
           </div>
@@ -990,9 +1140,90 @@ export function FlowSettingsDialog({
 
         {tab === 'data' ? (
           <div className="flex flex-col gap-3">
-            <EditorSection title="CSV 数据驱动" hint="来自 CSV 的列名放入 variables，请求里用 {{.列名}} 引用">
+            <EditorSection title={t('cases.settings.csvTitle')} hint={t('cases.settings.csvHint')}>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-dashed border-border bg-muted/30 px-2.5 py-2">
+                  <input
+                    ref={csvFileRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={event => {
+                      const file = event.target.files?.[0]
+                      if (file) void handleCsvFile(file)
+                      event.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    onClick={() => csvFileRef.current?.click()}
+                  >
+                    <IconUpload size={12} stroke={1.8} /> {t('cases.settings.chooseCsv')}
+                  </button>
+                  <button type="button" className="btn btn-xs" onClick={downloadCsvTemplate}>
+                    <IconDownload size={12} stroke={1.8} /> {t('cases.settings.downloadCsv')}
+                  </button>
+                  <span className="text-[11px] text-subtle">
+                    {t('cases.settings.csvTip')}
+                  </span>
+                </div>
+                {csvPreview ? (
+                  <div className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-background p-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
+                      <span className="font-medium text-foreground">{csvPreview.name}</span>
+                      <span>{t('cases.settings.csvRows', { count: csvPreview.rows.length })}</span>
+                      <span>{t('cases.settings.csvCols', { count: csvPreview.rows[0]?.length ?? 0 })}</span>
+                      <span>
+                        {t('cases.settings.csvDelimiter')}
+                        {csvPreview.delimiter === '\t' ? 'Tab' : csvPreview.delimiter}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost ml-auto"
+                        onClick={() => setCsvPreview(null)}
+                      >
+                        {t('cases.settings.csvClosePreview')}
+                      </button>
+                    </div>
+                    <div className="max-h-[160px] overflow-auto rounded border border-border">
+                      <table className="w-full border-collapse text-left font-mono text-[10px]">
+                        <thead className="bg-muted/50 text-muted-fg">
+                          <tr>
+                            {(csvPreview.rows[0] ?? []).map((cell, index) => (
+                              <th
+                                key={index}
+                                className="border-b border-border px-2 py-1 font-medium"
+                              >
+                                {cell || `column_${index + 1}`}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {csvPreview.rows.slice(1, 6).map((row, rowIndex) => (
+                            <tr
+                              key={rowIndex}
+                              className="border-b border-border/60 last:border-b-0"
+                            >
+                              {row.map((cell, cellIndex) => (
+                                <td key={cellIndex} className="px-2 py-1 text-muted-fg">
+                                  {cell}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {csvPreview.rows.length > 6 ? (
+                      <p className="text-[10px] text-subtle">{t('cases.settings.csvPreviewHint')}</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
               <div className="grid grid-cols-2 gap-2">
-                <Field label="CSV 文件路径">
+                <Field label={t('cases.settings.csvPath')}>
                   <TemplateInput
                     value={csv.path ?? ''}
                     onChange={next => patchCsv({ path: next })}
@@ -1001,7 +1232,7 @@ export function FlowSettingsDialog({
                     mono
                   />
                 </Field>
-                <Field label="分隔符">
+                <Field label={t('cases.settings.csvDelimiterLabel')}>
                   <input
                     className="input h-8 font-mono text-[11px]"
                     value={csv.delimiter ?? ''}
@@ -1009,18 +1240,18 @@ export function FlowSettingsDialog({
                     onChange={event => patchCsv({ delimiter: event.target.value })}
                   />
                 </Field>
-                <Field label="共享范围">
+                <Field label={t('cases.settings.csvSharing')}>
                   <Select
                     className="input h-8"
                     value={csv.sharing || ''}
                     onChange={event => patchCsv({ sharing: event.target.value })}
                   >
-                    <option value="">默认</option>
-                    <option value="all">all 全部 VU 共享</option>
-                    <option value="vu">vu 每个 VU 独立</option>
+                    <option value="">{t('cases.settings.csvSharingDefault')}</option>
+                    <option value="all">{t('cases.settings.csvSharingAll')}</option>
+                    <option value="vu">{t('cases.settings.csvSharingVu')}</option>
                   </Select>
                 </Field>
-                <Field label="分片（序号 / 总数）">
+                <Field label={t('cases.settings.csvShard')}>
                   <div className="flex gap-2">
                     <input
                       className="input h-8"
@@ -1041,12 +1272,12 @@ export function FlowSettingsDialog({
                   </div>
                 </Field>
               </div>
-              <Field label="CSV 列名 → 变量名">
+              <Field label={t('cases.settings.csvColumns')}>
                 <StringListEditor
                   items={csv.variables}
                   onChange={variablesList => patchCsv({ variables: variablesList })}
-                  placeholder="列名"
-                  addLabel="添加列名"
+                  placeholder={t('cases.settings.csvColumnsPlaceholder')}
+                  addLabel={t('cases.settings.addColumn')}
                 />
               </Field>
               <div className="grid grid-cols-2 gap-2">
@@ -1057,7 +1288,7 @@ export function FlowSettingsDialog({
                     checked={csv.ignore_first_line ?? false}
                     onChange={event => patchCsv({ ignore_first_line: event.target.checked })}
                   />
-                  忽略表头行
+                  {t('cases.settings.csvIgnoreHeader')}
                 </label>
                 <label className="flex items-center gap-2 text-xs text-muted-fg">
                   <input
@@ -1066,7 +1297,7 @@ export function FlowSettingsDialog({
                     checked={csv.recycle ?? false}
                     onChange={event => patchCsv({ recycle: event.target.checked })}
                   />
-                  数据用尽后回绕
+                  {t('cases.settings.csvRecycle')}
                 </label>
                 <label className="flex items-center gap-2 text-xs text-muted-fg">
                   <input
@@ -1075,9 +1306,9 @@ export function FlowSettingsDialog({
                     checked={csv.bind_row ?? false}
                     onChange={event => patchCsv({ bind_row: event.target.checked })}
                   />
-                  按请求序列绑定同一行
+                  {t('cases.settings.csvBindRow')}
                 </label>
-                <Field label="行轮换次数">
+                <Field label={t('cases.settings.csvRotateRows')}>
                   <input
                     className="input h-8"
                     type="number"
@@ -1088,7 +1319,7 @@ export function FlowSettingsDialog({
                 </Field>
               </div>
             </EditorSection>
-            <EditorSection title="环境" hint="每个环境可覆盖 Host、公共请求头、环境变量与凭证映射">
+            <EditorSection title={t('cases.settings.envSection')} hint={t('cases.settings.envSectionHint')}>
               <EnvironmentsEditor
                 environments={settings.environments}
                 defaultEnvironment={settings.environment}
@@ -1103,9 +1334,7 @@ export function FlowSettingsDialog({
         {tab === 'extra' ? (
           <div className="flex flex-col gap-2">
             <p className="text-[11px] text-subtle">
-              数据源连接（connections）、结果投递（outputs）、通知（notify）、令牌续期（token）、
-              收尾钩子（hook）、准备阶段（setup）、全局处理器/脚本与协议客户端配置都在这里编辑；
-              内容为 JSON 对象，留空表示清空这些字段
+              {t('cases.settings.extraHint')}
             </p>
             <TemplateTextarea
               value={extraText}
@@ -1117,13 +1346,24 @@ export function FlowSettingsDialog({
               mono
               placeholder='{"connections":{"mysql":{"type":"mysql","dsn":"..."}}}'
             />
-            {extraError ? <p className="text-[11px] text-danger">JSON 解析失败：{extraError}</p> : null}
+            {extraError ? (
+              <p className="text-[11px] text-danger">
+                {t('cases.settings.jsonParseFailedWith', { error: extraError })}
+              </p>
+            ) : null}
             <p className="text-[11px] text-subtle">
-              当前顶层字段示例：{EXTRA_KEYS.join(' / ')}
+              {t('cases.settings.extraKeysExample', { keys: EXTRA_KEYS.join(' / ') })}
             </p>
           </div>
         ) : null}
       </div>
     </Drawer>
+    {envImportOpen ? (
+      <EnvImportDrawer
+        onClose={() => setEnvImportOpen(false)}
+        onImport={mergeImportedVariables}
+      />
+    ) : null}
+    </>
   )
 }

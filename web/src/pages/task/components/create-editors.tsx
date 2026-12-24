@@ -6,6 +6,7 @@ import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
 import type { DataSource, GRPCProbeResult } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
 export function Section({
@@ -40,6 +41,7 @@ export function ConnectionEditor({
   setConnections: Dispatch<SetStateAction<ConnectionDraft[]>>
   onPickPublic: () => void
 }) {
+  const { t } = useI18n()
   const update = (id: string, patch: Partial<ConnectionDraft>) => {
     setConnections(prev => prev.map(item => (item.id === id ? { ...item, ...patch } : item)))
   }
@@ -49,7 +51,7 @@ export function ConnectionEditor({
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-xs" onClick={onPickPublic}>
           <IconDatabase size={12} stroke={2} />
-          从公共数据源装配
+          {t('task.editors.connections.pickPublic')}
         </button>
         {(['sql', 'redis', 'kafka'] as ProcessorKind[]).map(kind => (
           <button
@@ -59,14 +61,14 @@ export function ConnectionEditor({
             onClick={() => setConnections(prev => [...prev, newConnectionDraft(kind, prev)])}
           >
             <IconPlus size={12} stroke={2} />
-            {PROCESSOR_KIND_HINT[kind]}
+            {t(PROCESSOR_KIND_HINT[kind])}
           </button>
         ))}
       </div>
 
       {connections.length === 0 ? (
         <p className="hint mt-2.5">
-          还没有数据源连接可直接「从公共数据源装配」，也可以在这里临时新增；前置/后置处理器需要先有连接
+          {t('task.editors.connections.emptyHint')}
         </p>
       ) : (
         <div className="mt-2.5 flex flex-col gap-2">
@@ -80,7 +82,7 @@ export function ConnectionEditor({
                 ×
               </button>
               <div className="rule-grid pr-8">
-                <Field label="连接名称" required hint="处理器按这个名字引用">
+                <Field label={t('task.editors.field.connectionName')} required hint={t('task.editors.field.connectionNameHint')}>
                   <input
                     className="input mono"
                     value={conn.name}
@@ -88,13 +90,13 @@ export function ConnectionEditor({
                     onChange={event => update(conn.id, { name: event.target.value })}
                   />
                 </Field>
-                <Field label="类型">
+                <Field label={t('task.editors.field.type')}>
                   <Select
                     className="select"
                     value={conn.kind}
                     onChange={event => update(conn.id, { kind: event.target.value as ProcessorKind })}
                   >
-                    <option value="sql">SQL（MySQL / PostgreSQL）</option>
+                    <option value="sql">{t('task.editors.option.sql')}</option>
                     <option value="redis">Redis</option>
                     <option value="kafka">Kafka</option>
                   </Select>
@@ -102,7 +104,7 @@ export function ConnectionEditor({
 
                 {conn.kind === 'sql' ? (
                   <>
-                    <Field label="驱动">
+                    <Field label={t('task.editors.field.driver')}>
                       <Select
                         className="select"
                         value={conn.driver}
@@ -110,10 +112,10 @@ export function ConnectionEditor({
                       >
                         <option value="mysql">MySQL</option>
                         <option value="postgres">PostgreSQL</option>
-                        <option value="auto">按 DSN 自动识别</option>
+                        <option value="auto">{t('task.editors.option.autoDsn')}</option>
                       </Select>
                     </Field>
-                    <Field label="DSN" required hint="mysql://user:pass@host:3306/db，密码建议写成 ${ENV}">
+                    <Field label="DSN" required hint={t('task.editors.field.dsnHint')}>
                       <input
                         className="input mono"
                         value={conn.dsn}
@@ -126,7 +128,7 @@ export function ConnectionEditor({
 
                 {conn.kind === 'redis' ? (
                   <>
-                    <Field label="地址" required hint="host:port">
+                    <Field label={t('task.editors.field.addr')} required hint="host:port">
                       <input
                         className="input mono"
                         value={conn.addr}
@@ -134,7 +136,7 @@ export function ConnectionEditor({
                         onChange={event => update(conn.id, { addr: event.target.value })}
                       />
                     </Field>
-                    <Field label="密码" hint="留空表示无密码，支持 ${ENV}">
+                    <Field label={t('task.form.field.redisPassword')} hint={t('task.editors.field.passwordHint')}>
                       <input
                         className="input mono"
                         value={conn.password}
@@ -142,7 +144,7 @@ export function ConnectionEditor({
                         onChange={event => update(conn.id, { password: event.target.value })}
                       />
                     </Field>
-                    <Field label="库序号">
+                    <Field label={t('task.editors.field.db')}>
                       <input
                         className="input"
                         value={conn.db}
@@ -154,7 +156,7 @@ export function ConnectionEditor({
                 ) : null}
 
                 {conn.kind === 'kafka' ? (
-                  <Field label="Broker 列表" required className="md:col-span-2" hint="多个地址用逗号分隔">
+                  <Field label={t('task.editors.field.brokers')} required className="md:col-span-2" hint={t('task.editors.field.brokersHint')}>
                     <input
                       className="input mono"
                       value={conn.brokers}
@@ -186,6 +188,7 @@ export function ProcessorEditor({
   variables: string[]
   customFunctions?: CustomFunctionDoc[]
 }) {
+  const { t } = useI18n()
   const update = (id: string, patch: Partial<ProcessorDraft>) => {
     setProcessors(prev => prev.map(item => (item.id === id ? { ...item, ...patch } : item)))
   }
@@ -201,16 +204,14 @@ export function ProcessorEditor({
             onClick={() => setProcessors(prev => [...prev, newProcessorDraft(kind, connections)])}
           >
             <IconPlus size={12} stroke={2} />
-            {PROCESSOR_KIND_LABEL[kind]}
+            {t(PROCESSOR_KIND_LABEL[kind])}
           </button>
         ))}
       </div>
 
       {processors.length === 0 ? (
         <p className="hint mt-2.5">
-          {'未配置处理器前置处理器在请求发出前取数（查库 / 查 Redis / 查 Kafka），结果直接变成变量供 '
-            + '{{.变量}} 引用；后置处理器在响应回来后写回数据，可用内置变量 '
-            + '{{.response_body}} 与 {{.response_status}}'}
+          {t('task.editors.processors.emptyHint')}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -227,9 +228,9 @@ export function ProcessorEditor({
                 </button>
 
                 <div className="processor-head">
-                  <span className={`kind-chip is-${processor.kind}`}>{PROCESSOR_KIND_HINT[processor.kind]}</span>
+                  <span className={`kind-chip is-${processor.kind}`}>{t(PROCESSOR_KIND_HINT[processor.kind])}</span>
                   <span className="text-xs text-subtle">
-                    {processor.name.trim() || PROCESSOR_KIND_LABEL[processor.kind]}
+                    {processor.name.trim() || t(PROCESSOR_KIND_LABEL[processor.kind])}
                   </span>
                   <label className="switch ml-auto mr-6">
                     <input
@@ -238,30 +239,30 @@ export function ProcessorEditor({
                       onChange={event => update(processor.id, { enabled: event.target.checked })}
                     />
                     <span className="track" />
-                    <span>启用</span>
+                    <span>{t('task.editors.enable')}</span>
                   </label>
                 </div>
 
                 <div className="rule-grid mt-2.5">
-                  <Field label="名称" hint="用于日志与报错定位">
+                  <Field label={t('task.editors.field.name')} hint={t('task.editors.field.nameHint')}>
                     <input
                       className="input"
                       value={processor.name}
-                      placeholder="取用户资料"
+                      placeholder={t('task.editors.placeholder.name')}
                       onChange={event => update(processor.id, { name: event.target.value })}
                     />
                   </Field>
                   <Field
-                    label="连接"
+                    label={t('task.editors.field.connection')}
                     required
-                    hint={matched.length === 0 ? '先在上方添加同类型的连接' : undefined}
+                    hint={matched.length === 0 ? t('task.editors.field.connectionHint') : undefined}
                   >
                     <Select
                       className="select"
                       value={processor.connection}
                       onChange={event => update(processor.id, { connection: event.target.value })}
                     >
-                      <option value="">选择连接</option>
+                      <option value="">{t('task.editors.option.selectConnection')}</option>
                       {matched.map(conn => (
                         <option key={conn.id} value={conn.name}>
                           {conn.name}
@@ -273,10 +274,10 @@ export function ProcessorEditor({
                   {processor.kind === 'sql' ? (
                     <>
                       <Field
-                        label="SQL 语句"
+                        label={t('task.editors.field.sql')}
                         required
                         className="md:col-span-2"
-                        hint="支持 {{randomInt 1 100}} 与 {{.变量}}，只会执行一条语句"
+                        hint={t('task.editors.field.sqlHint')}
                       >
                         <TemplateTextarea
                           rows={3}
@@ -286,7 +287,7 @@ export function ProcessorEditor({
                           onChange={value => update(processor.id, { query: value })}
                         />
                       </Field>
-                      <Field label="输出变量" hint="列名，逗号分隔，取第一行">
+                      <Field label={t('task.editors.field.outputVariables')} hint={t('task.editors.field.outputVariablesHint')}>
                         <input
                           className="input mono"
                           value={processor.outputVariables}
@@ -294,7 +295,7 @@ export function ProcessorEditor({
                           onChange={event => update(processor.id, { outputVariables: event.target.value })}
                         />
                       </Field>
-                      <Field label="结果变量" hint="整行写成一个 JSON 变量">
+                      <Field label={t('task.editors.field.resultVar')} hint={t('task.editors.field.resultVarRowHint')}>
                         <input
                           className="input mono"
                           value={processor.output}
@@ -307,7 +308,7 @@ export function ProcessorEditor({
 
                   {processor.kind === 'redis' ? (
                     <>
-                      <Field label="命令" required hint="GET / SET / SETEX / HGETALL / LPUSH ...">
+                      <Field label={t('task.editors.field.command')} required hint="GET / SET / SETEX / HGETALL / LPUSH ...">
                         <input
                           className="input mono"
                           value={processor.command}
@@ -315,7 +316,7 @@ export function ProcessorEditor({
                           onChange={event => update(processor.id, { command: event.target.value })}
                         />
                       </Field>
-                      <Field label="结果变量" hint="命令返回值的落点，取不到时为空串">
+                      <Field label={t('task.editors.field.resultVar')} hint={t('task.editors.field.resultVarRedisHint')}>
                         <input
                           className="input mono"
                           value={processor.output}
@@ -323,7 +324,7 @@ export function ProcessorEditor({
                           onChange={event => update(processor.id, { output: event.target.value })}
                         />
                       </Field>
-                      <Field label="参数" className="md:col-span-2" hint="每行一个参数，支持模板">
+                      <Field label={t('task.editors.field.args')} className="md:col-span-2" hint={t('task.editors.field.argsHint')}>
                         <TemplateTextarea
                           rows={3}
                           value={processor.args}
@@ -337,14 +338,14 @@ export function ProcessorEditor({
 
                   {processor.kind === 'kafka' ? (
                     <>
-                      <Field label="模式">
+                      <Field label={t('task.editors.field.mode')}>
                         <Select
                           className="select"
                           value={processor.mode}
                           onChange={event => update(processor.id, { mode: event.target.value as ProcessorMode })}
                         >
-                          <option value="produce">发送消息</option>
-                          <option value="consume">取回消息</option>
+                          <option value="produce">{t('task.editors.option.produce')}</option>
+                          <option value="consume">{t('task.editors.option.consume')}</option>
                         </Select>
                       </Field>
                       <Field label="Topic" required>
@@ -357,7 +358,7 @@ export function ProcessorEditor({
                       </Field>
                       {processor.mode === 'produce' ? (
                         <>
-                          <Field label="消息 Key">
+                          <Field label={t('task.editors.field.messageKey')}>
                             <TemplateInput
                               value={processor.key}
                               variables={variables} customFunctions={customFunctions}
@@ -365,7 +366,7 @@ export function ProcessorEditor({
                               onChange={value => update(processor.id, { key: value })}
                             />
                           </Field>
-                          <Field label="消息体" required className="md:col-span-2" hint="支持 {{.变量}} 与 {{.response_body}}">
+                          <Field label={t('task.editors.field.messageBody')} required className="md:col-span-2" hint={t('task.editors.field.messageBodyHint')}>
                             <TemplateTextarea
                               rows={3}
                               value={processor.value}
@@ -377,7 +378,7 @@ export function ProcessorEditor({
                         </>
                       ) : (
                         <>
-                          <Field label="取消息条数">
+                          <Field label={t('task.editors.field.readCount')}>
                             <input
                               type="number"
                               min={1}
@@ -386,7 +387,7 @@ export function ProcessorEditor({
                               onChange={event => update(processor.id, { readCount: Number(event.target.value) })}
                             />
                           </Field>
-                          <Field label="结果变量" required hint="多条时写成 JSON 数组">
+                          <Field label={t('task.editors.field.resultVar')} required hint={t('task.editors.field.resultVarKafkaHint')}>
                             <input
                               className="input mono"
                               value={processor.output}
@@ -399,7 +400,7 @@ export function ProcessorEditor({
                     </>
                   ) : null}
 
-                  <Field label="超时（秒）">
+                  <Field label={t('task.editors.field.timeout')}>
                     <input
                       type="number"
                       min={1}
@@ -408,14 +409,14 @@ export function ProcessorEditor({
                       onChange={event => update(processor.id, { timeout: Number(event.target.value) })}
                     />
                   </Field>
-                  <Field label="失败策略" hint="continue 记告警继续发压；stop 终止本次请求">
+                  <Field label={t('task.editors.field.onError')} hint={t('task.editors.field.onErrorHint')}>
                     <Select
                       className="select"
                       value={processor.onError}
                       onChange={event => update(processor.id, { onError: event.target.value as ErrorPolicy })}
                     >
-                      <option value="continue">continue（继续）</option>
-                      <option value="stop">stop（终止本次请求）</option>
+                      <option value="continue">{t('task.editors.option.onErrorContinue')}</option>
+                      <option value="stop">{t('task.editors.option.onErrorStop')}</option>
                     </Select>
                   </Field>
                 </div>
@@ -436,6 +437,7 @@ export function ScriptEditor({
   script: ScriptDraft
   setScript: Dispatch<SetStateAction<ScriptDraft>>
 }) {
+  const { t } = useI18n()
   const update = (patch: Partial<ScriptDraft>) => setScript(prev => ({ ...prev, ...patch }))
   const isExec = script.engine === 'exec'
 
@@ -449,14 +451,14 @@ export function ScriptEditor({
             onChange={event => update({ enabled: event.target.checked })}
           />
           <span className="track" />
-          <span>启用脚本钩子</span>
+          <span>{t('task.editors.script.enable')}</span>
         </label>
-        <span className="hint">请求前按真实请求体算值，响应后改写变量；内置函数与模板函数同集</span>
+        <span className="hint">{t('task.form.script.note')}</span>
       </div>
 
       {script.enabled ? (
         <div className="rule-grid mt-2.5">
-          <Field label="引擎" required hint="Go 引擎启动时会拒绝 time.Sleep 与通道等阻塞原语">
+          <Field label={t('task.editors.field.engine')} required hint={t('task.editors.field.engineHint')}>
             <Select
               className="select"
               value={script.engine}
@@ -464,12 +466,12 @@ export function ScriptEditor({
             >
               {SCRIPT_ENGINES.map(engine => (
                 <option key={engine} value={engine}>
-                  {SCRIPT_ENGINE_LABEL[engine]}
+                  {translate(SCRIPT_ENGINE_LABEL[engine])}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="超时" hint="Go duration，如 50ms / 1s，留空默认 100ms">
+          <Field label={t('task.editors.field.timeoutDuration')} hint={t('task.editors.field.timeoutHint')}>
             <input
               className="input mono"
               value={script.timeout}
@@ -478,9 +480,9 @@ export function ScriptEditor({
             />
           </Field>
           <Field
-            label="请求钩子"
+            label={t('task.editors.field.requestHook')}
             className="md:col-span-2"
-            hint="变量替换之后、请求发出之前执行，可改写 req.method / req.url / req.headers / req.body"
+            hint={t('task.editors.field.requestHookHint')}
           >
             <textarea
               className="input mono"
@@ -492,9 +494,9 @@ export function ScriptEditor({
             />
           </Field>
           <Field
-            label="响应钩子"
+            label={t('task.editors.field.responseHook')}
             className="md:col-span-2"
-            hint="提取器之后、断言之前执行，可读写 vars，resp 只读"
+            hint={t('task.editors.field.responseHookHint')}
           >
             <textarea
               className="input mono"
@@ -508,10 +510,10 @@ export function ScriptEditor({
           {isExec ? (
             <>
               <Field
-                label="启动命令"
+                label={t('task.editors.field.execCommand')}
                 required
                 className="md:col-span-2"
-                hint="每行一个参数，例如 python3 与 runner 路径"
+                hint={t('task.editors.field.execCommandHint')}
               >
                 <textarea
                   className="input mono"
@@ -522,7 +524,7 @@ export function ScriptEditor({
                   onChange={event => update({ command: event.target.value })}
                 />
               </Field>
-              <Field label="环境变量" className="md:col-span-2" hint="每行 KEY=VALUE，支持 ${ENV}">
+              <Field label={t('task.editors.field.env')} className="md:col-span-2" hint={t('task.editors.field.envHint')}>
                 <textarea
                   className="input mono"
                   rows={2}

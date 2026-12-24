@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, errorText, TASK_STATE, type Task, type TaskState } from '@/lib/api'
 import { formatDateTime, shortId, truncate } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { taskStateLabel, taskStateTone, TERMINAL_TASK_STATES } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
@@ -22,17 +23,18 @@ import {
 
 type Filter = 'all' | TaskState
 
-const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: TASK_STATE.PENDING, label: '待执行' },
-  { value: TASK_STATE.RUNNING, label: '运行中' },
-  { value: TASK_STATE.COMPLETED, label: '已完成' },
-  { value: TASK_STATE.FAILED, label: '失败' },
-  { value: TASK_STATE.STOPPED, label: '已停止' },
+const FILTERS: Array<{ value: Filter; labelKey: string }> = [
+  { value: 'all', labelKey: 'task.filter.all' },
+  { value: TASK_STATE.PENDING, labelKey: 'task.filter.pending' },
+  { value: TASK_STATE.RUNNING, labelKey: 'task.filter.running' },
+  { value: TASK_STATE.COMPLETED, labelKey: 'task.filter.completed' },
+  { value: TASK_STATE.FAILED, labelKey: 'task.filter.failed' },
+  { value: TASK_STATE.STOPPED, labelKey: 'task.filter.stopped' },
 ]
 
 /** 任务模块入口：规模概览 + 可筛选的任务表格 */
 export function TaskListPage() {
+  const { t } = useI18n()
   const { enabled, interval } = useRefresh()
   // 任务状态走实时通道，断流时回退轮询
   const { frame, status } = useConsoleStream({ enabled })
@@ -72,48 +74,48 @@ export function TaskListPage() {
   const startMutation = useMutation({
     mutationFn: (taskId: string) => api.startTask(taskId),
     onSuccess: (_data, taskId) => {
-      toast.success(`任务 ${taskId} 已启动`)
+      toast.success(t('task.toast.started', { id: taskId }))
       invalidate()
     },
-    onError: error => toast.error(`启动失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.toast.startFailed', { error: errorText(error) })),
   })
 
   const stopMutation = useMutation({
     mutationFn: (taskId: string) => api.stopTask(taskId),
     onSuccess: () => {
-      toast.success('任务已停止')
+      toast.success(t('task.toast.stopped'))
       invalidate()
     },
-    onError: error => toast.error(`停止失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.toast.stopFailed', { error: errorText(error) })),
   })
 
   const retryMutation = useMutation({
     mutationFn: (taskId: string) => api.retryTask(taskId),
     onSuccess: data => {
-      toast.success(`已创建重试任务：${data.new_task_id}`)
+      toast.success(t('task.toast.retryCreated', { id: data.new_task_id ?? '' }))
       invalidate()
     },
-    onError: error => toast.error(`重试失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.toast.retryFailed', { error: errorText(error) })),
   })
 
   const handleStart = async (task: Task) => {
     const ok = await confirm({
-      title: '启动任务',
+      title: t('task.confirm.start.title'),
       message: (
         <>
-          任务 <strong>{task.id}</strong> 将立即分发到可选节点并开始执行
+          {t('task.confirm.start.messagePrefix')} <strong>{task.id}</strong> {t('task.confirm.start.messageSuffix')}
         </>
       ),
-      confirmText: '启动',
+      confirmText: t('task.action.start'),
     })
     if (ok) startMutation.mutate(task.id)
   }
 
   const handleStop = async (task: Task) => {
     const ok = await confirm({
-      title: '停止任务',
-      message: '将通知所有执行该任务的节点停止压测，已采集的数据会保留',
-      confirmText: '停止',
+      title: t('task.confirm.stop.title'),
+      message: t('task.confirm.stop.message'),
+      confirmText: t('task.action.stop'),
       danger: true,
     })
     if (ok) stopMutation.mutate(task.id)
@@ -121,9 +123,9 @@ export function TaskListPage() {
 
   const handleRetry = async (task: Task) => {
     const ok = await confirm({
-      title: '重试任务',
-      message: '将按原配置创建一个新的待执行任务',
-      confirmText: '创建副本',
+      title: t('task.confirm.retry.title'),
+      message: t('task.confirm.retry.message'),
+      confirmText: t('task.confirm.retry.confirm'),
     })
     if (ok) retryMutation.mutate(task.id)
   }
@@ -141,12 +143,17 @@ export function TaskListPage() {
       return input
     },
     onSuccess: async ({ tasks: targets, action }) => {
-      const verb = action === 'start' ? '启动' : action === 'stop' ? '停止' : '重试'
-      toast.success(`已提交${verb}：${targets.length} 个任务`)
+      const verb =
+        action === 'start'
+          ? t('task.action.start')
+          : action === 'stop'
+            ? t('task.action.stop')
+            : t('task.action.retry')
+      toast.success(t('task.toast.batchSubmitted', { verb, count: targets.length }))
       setSelected([])
       await tasksQuery.refetch()
     },
-    onError: error => toast.error(`批量操作失败：${errorText(error)}`),
+    onError: error => toast.error(t('task.toast.batchFailed', { error: errorText(error) })),
   })
 
   /** 批量动作只作用在状态匹配的任务上，其余跳过并提示 */
@@ -159,7 +166,7 @@ export function TaskListPage() {
           : TERMINAL_TASK_STATES.includes(task.state ?? TASK_STATE.UNSPECIFIED),
     )
     if (targets.length === 0) {
-      toast.info('所选任务里没有符合该操作的状态')
+      toast.info(t('task.toast.batchNoMatch'))
       return
     }
     batch.mutate({ tasks: targets, action })
@@ -175,41 +182,42 @@ export function TaskListPage() {
   const pending = tasks.filter(task => task.state === TASK_STATE.PENDING).length
   const failed = tasks.filter(task => task.state === TASK_STATE.FAILED).length
   const done = tasks.filter(task => TERMINAL_TASK_STATES.includes(task.state ?? TASK_STATE.UNSPECIFIED)).length
-  const emptyTitle = tasks.length === 0 ? '暂无任务' : keyword ? `没有匹配「${keyword}」的任务` : '该状态下暂无任务'
+  const emptyTitle = tasks.length === 0 ? t('task.empty.title') : keyword ? t('task.empty.noMatch', { keyword }) : t('task.empty.filteredTitle')
+  const filterOptions = FILTERS.map(item => ({ value: item.value, label: t(item.labelKey) }))
 
   return (
     <>
       <div className="kpi-grid">
-        <Kpi label="任务总数" value={tasks.length} foot="含待执行与已结束" />
-        <Kpi label="运行中" value={running} tone="info" foot="正在分发或执行" />
-        <Kpi label="待执行" value={pending} foot="创建后等待启动" />
+        <Kpi label={t('task.kpi.total')} value={tasks.length} foot={t('task.kpi.totalFoot')} />
+        <Kpi label={t('task.kpi.running')} value={running} tone="info" foot={t('task.kpi.runningFoot')} />
+        <Kpi label={t('task.kpi.pending')} value={pending} foot={t('task.kpi.pendingFoot')} />
         <Kpi
-          label="已结束"
+          label={t('task.kpi.done')}
           value={done}
           tone="good"
-          foot={failed > 0 ? `其中失败 ${failed} 个` : '完成 / 失败 / 停止'}
+          foot={failed > 0 ? t('task.kpi.doneFootFailed', { count: failed }) : t('task.kpi.doneFoot')}
         />
       </div>
 
       <Panel>
         <PanelHead
-          title="任务列表"
-          subtitle={`共 ${tasks.length} 个 · 当前显示 ${filtered.length} 个`}
+          title={t('task.list.title')}
+          subtitle={t('task.list.subtitle', { total: tasks.length, visible: filtered.length })}
           actions={
             <>
-              <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索任务 ID / 协议 / 目标" />
-              <Segmented options={FILTERS} value={filter} onChange={setFilter} />
+              <SearchInput value={keyword} onChange={setKeyword} placeholder={t('task.list.searchPlaceholder')} />
+              <Segmented options={filterOptions} value={filter} onChange={setFilter} />
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                title="刷新"
+                title={t('shell.refresh')}
                 onClick={() => void tasksQuery.refetch()}
               >
                 <IconRefresh size={15} stroke={1.8} />
               </button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('/plans/new')}>
                 <IconPlus size={14} stroke={1.9} />
-                新建任务
+                {t('task.action.create')}
               </button>
             </>
           }
@@ -217,14 +225,14 @@ export function TaskListPage() {
 
         {selected.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-5 py-2 text-xs">
-            <span className="font-medium">已选 {selected.length} 个</span>
+            <span className="font-medium">{t('task.batch.selected', { count: selected.length })}</span>
             <button
               type="button"
               className="btn btn-xs"
               disabled={batch.isPending}
               onClick={() => runBatch('start')}
             >
-              批量启动
+              {t('task.batch.start')}
             </button>
             <button
               type="button"
@@ -232,7 +240,7 @@ export function TaskListPage() {
               disabled={batch.isPending}
               onClick={() => runBatch('stop')}
             >
-              批量停止
+              {t('task.batch.stop')}
             </button>
             <button
               type="button"
@@ -240,14 +248,14 @@ export function TaskListPage() {
               disabled={batch.isPending}
               onClick={() => runBatch('retry')}
             >
-              批量重试
+              {t('task.batch.retry')}
             </button>
             <button
               type="button"
               className="btn btn-xs btn-ghost ml-auto"
               onClick={() => setSelected([])}
             >
-              取消选择
+              {t('task.batch.clear')}
             </button>
           </div>
         ) : null}
@@ -257,11 +265,11 @@ export function TaskListPage() {
         ) : tasksQuery.isError ? (
           <EmptyState
             icon="!"
-            title="加载任务列表失败"
+            title={t('task.load.failed')}
             hint={errorText(tasksQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void tasksQuery.refetch()}>
-                重新加载
+                {t('run.reload')}
               </button>
             }
           />
@@ -271,13 +279,13 @@ export function TaskListPage() {
             title={emptyTitle}
             hint={
               tasks.length === 0
-                ? '从「压测计划」新建一份压测，提交后任务会先进入待执行队列'
-                : '调整筛选条件或清空搜索词后重试'
+                ? t('task.empty.hintCreate')
+                : t('task.empty.hintFiltered')
             }
             action={
               tasks.length === 0 ? (
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => navigate('/plans/new')}>
-                  新建任务
+                  {t('task.action.create')}
                 </button>
               ) : undefined
             }
@@ -290,21 +298,21 @@ export function TaskListPage() {
                   <th className="w-9">
                     <input
                       type="checkbox"
-                      aria-label="全选当前列表"
+                      aria-label={t('task.list.selectAllAria')}
                       checked={filtered.length > 0 && filtered.every(task => selected.includes(task.id))}
                       onChange={event =>
                         setSelected(event.target.checked ? filtered.map(task => task.id) : [])
                       }
                     />
                   </th>
-                  <th>任务 ID</th>
-                  <th>状态</th>
-                  <th>协议</th>
-                  <th className="cell-num">并发</th>
-                  <th className="cell-num">节点</th>
-                  <th>目标</th>
-                  <th>创建时间</th>
-                  <th className="cell-actions">操作</th>
+                  <th>{t('task.col.id')}</th>
+                  <th>{t('run.col.state')}</th>
+                  <th>{t('run.col.protocol')}</th>
+                  <th className="cell-num">{t('run.col.concurrency')}</th>
+                  <th className="cell-num">{t('task.col.nodes')}</th>
+                  <th>{t('run.col.target')}</th>
+                  <th>{t('task.col.createdAt')}</th>
+                  <th className="cell-actions">{t('task.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -317,7 +325,7 @@ export function TaskListPage() {
                     <td onClick={event => event.stopPropagation()}>
                       <input
                         type="checkbox"
-                        aria-label={`选择 ${task.id}`}
+                        aria-label={t('task.list.selectRowAria', { id: task.id })}
                         checked={selected.includes(task.id)}
                         onChange={() =>
                           setSelected(previous =>
@@ -350,7 +358,7 @@ export function TaskListPage() {
                             disabled={busyTaskId === task.id}
                             onClick={() => void handleStart(task)}
                           >
-                            启动
+                            {t('task.action.start')}
                           </button>
                         ) : null}
                         {task.state === TASK_STATE.RUNNING ? (
@@ -360,7 +368,7 @@ export function TaskListPage() {
                             disabled={busyTaskId === task.id}
                             onClick={() => void handleStop(task)}
                           >
-                            停止
+                            {t('task.action.stop')}
                           </button>
                         ) : null}
                         {TERMINAL_TASK_STATES.includes(task.state ?? TASK_STATE.UNSPECIFIED) ? (
@@ -370,7 +378,7 @@ export function TaskListPage() {
                             disabled={busyTaskId === task.id}
                             onClick={() => void handleRetry(task)}
                           >
-                            重试
+                            {t('task.action.retry')}
                           </button>
                         ) : null}
                         <button
@@ -378,7 +386,7 @@ export function TaskListPage() {
                           className="btn btn-xs"
                           onClick={() => navigate(`/tasks/${task.id}`)}
                         >
-                          详情
+                          {t('task.action.detail')}
                         </button>
                       </div>
                     </td>

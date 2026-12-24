@@ -80,7 +80,7 @@ func parseEvalOptions(args []string) (evalOptions, error) {
 	fs.StringVar(&opts.baseline, "baseline", "", "基线评测 ID，latest 表示最近一次")
 	fs.StringVar(&opts.candidate, "candidate", "", "候选评测 ID（compare 用）")
 	fs.StringVar(&opts.promptVersion, "prompt-version", "", "提示词版本标识（默认场景指纹）")
-	fs.DurationVar(&opts.timeout, "timeout", 90*time.Second, "单场景超时")
+	fs.DurationVar(&opts.timeout, "timeout", 180*time.Second, "单场景超时（含多轮工具调用）")
 	if err := fs.Parse(args); err != nil {
 		return opts, err
 	}
@@ -110,12 +110,12 @@ func runEvalRun(args []string) {
 		exitCode = 1
 		return
 	}
-	settings := assistant.SettingsFromEnv()
+	settings := assistant.EffectiveSettings()
 	baseURL := firstNonEmptyString(opts.baseURL, settings.BaseURL)
 	apiKey := firstNonEmptyString(opts.apiKey, settings.APIKey)
 	modelName := firstNonEmptyString(opts.model, settings.Model)
 	if strings.TrimSpace(baseURL) == "" {
-		fmt.Fprintln(os.Stderr, "缺少模型端点：请设置 GO_STRESS_LLM_BASE_URL 或传入 -base-url")
+		fmt.Fprintln(os.Stderr, "缺少模型端点：在控制台「助手设置」里配置模型，或设置 GO_STRESS_LLM_BASE_URL / 传入 -base-url")
 		exitCode = 1
 		return
 	}
@@ -126,13 +126,19 @@ func runEvalRun(args []string) {
 	}
 
 	toolbox := mcp.NewServer(logger.NewEmptyLogger(), "eval")
+	toolNames := make([]string, 0, len(toolbox.Specs()))
+	for _, spec := range toolbox.Specs() {
+		toolNames = append(toolNames, spec.Name)
+	}
+	// 评测线上同一份系统提示词；指纹用固定时间算，否则每次运行都不同、无法分组对比
 	runner := &eval.Runner{
-		Model: llm.New(baseURL, apiKey, modelName),
-		Tools: toolbox,
+		Model:        llm.New(baseURL, apiKey, modelName),
+		Tools:        toolbox,
+		SystemPrompt: assistant.EvalSystemPrompt(toolNames, toolbox.RunsDir(), time.Now()),
 	}
 	promptVersion := opts.promptVersion
 	if promptVersion == "" {
-		promptVersion = eval.Fingerprint(nil)
+		promptVersion = eval.PromptFingerprint(nil, assistant.EvalSystemPrompt(toolNames, toolbox.RunsDir(), time.Time{}))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()

@@ -4,11 +4,12 @@
  * - 节点按状态着色（等待 / 运行中 / 通过 / 失败 / 跳过）；
  * - 请求节点直接匹配 api_stats，展示请求数、成功率、QPS、P50/P95/P99；
  * - 控制/动作节点聚合可达请求节点的状态；
- * - 点击任意节点查看该步骤的详细指标、状态码、错误归类与配置摘要。
+ * - 点击任意节点查看该步骤的详细指标、状态码、错误归类与配置摘要；
+ * - 步骤上的「失败 N」可点击，直接定位到失败的 Worker 节点与失败明细。
  *
  * [EN] Execution view: overlays live/final per-API metrics on the compiled flow blocks.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   IconActivity,
@@ -18,13 +19,15 @@ import {
   IconGauge,
   IconListDetails,
 } from '@tabler/icons-react'
-import { TASK_STATE, type RealtimePayload, type TaskState } from '@/lib/api'
+import { TASK_STATE, type RealtimePayload, type Slave, type TaskState } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { V1FlowNodeType } from '@/lib/api/business'
 import type { V1Flow, V1FlowNode } from '@/lib/api/business'
 import { FlowChain, type FlowNodeState } from '@/pages/cases/scenario/flow-chain'
 import { metaOf, nodeSummary } from '@/pages/cases/scenario/node-catalog'
 import { flowFromTaskConfig } from './config-flow-view'
+import { SlaveFailureList, slaveFailures } from './slave-failures'
 
 type ApiStats = NonNullable<RealtimePayload['api_stats']>[number]
 
@@ -109,12 +112,24 @@ export function FlowExecutionView({
   configText,
   realtime,
   taskState,
+  taskId = '',
+  slaves = [],
 }: {
   configText: string
   realtime?: RealtimePayload | null
   taskState?: TaskState
+  taskId?: string
+  slaves?: Slave[]
 }) {
+  const { t } = useI18n()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const failureRef = useRef<HTMLDivElement | null>(null)
+
+  /** 选中步骤并滚到「失败节点」 | EN select the step and scroll to its failing slaves */
+  const focusFailures = (node: V1FlowNode) => {
+    setSelectedId(node.id ?? null)
+    requestAnimationFrame(() => failureRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+  }
   const flow = useMemo<V1Flow | null>(() => {
     try {
       return flowFromTaskConfig(JSON.parse(configText))
@@ -196,33 +211,40 @@ export function FlowExecutionView({
   )
   const selectedStats = selectedNode ? statsFor(selectedNode) : undefined
   const selectedState = selectedNode ? stateOf(selectedNode) : undefined
+  const selectedFailures = useMemo(
+    () =>
+      selectedNode && isRequestNode(selectedNode) && num(selectedStats?.failed) > 0
+        ? slaveFailures(realtime, { apiName: selectedStats?.name, apiUrl: selectedStats?.url })
+        : [],
+    [realtime, selectedNode, selectedStats],
+  )
 
   const totalRequests = num(realtime?.total_requests)
   const hasMetrics = Boolean(realtime && (totalRequests > 0 || apiStats.length > 0 || realtime.success_rate))
 
   if (!flow) {
     return (
-      <p className="text-xs text-subtle">
-        当前任务配置无法解析为流程积木（可能是 YAML 或非标准 JSON），可在下方「任务配置」查看原文
-      </p>
+      <p className="text-xs text-subtle">{t('task.flowView.unparsable')}</p>
     )
   }
 
+  const stateLabel = (state: FlowNodeState) => t(`task.exec.state.${state}`)
+
   const summaryCards = [
-    { label: '总请求', value: formatNumber(totalRequests) },
+    { label: t('task.exec.card.totalRequests'), value: formatNumber(totalRequests) },
     {
-      label: '成功率',
+      label: t('run.col.successRate'),
       value: `${formatNumber(num(realtime?.success_rate), 2)}%`,
       tone: num(realtime?.failed_requests) > 0 ? 'danger' : 'good',
     },
-    { label: 'QPS', value: formatNumber(num(realtime?.qps), 1) },
-    { label: 'P95', value: `${formatNumber(num(realtime?.p95_latency), 1)} ms` },
+    { label: t('run.col.qps'), value: formatNumber(num(realtime?.qps), 1) },
+    { label: t('run.col.p95'), value: `${formatNumber(num(realtime?.p95_latency), 1)} ms` },
     {
-      label: '失败',
+      label: t('task.exec.card.failed'),
       value: formatNumber(num(realtime?.failed_requests)),
       tone: num(realtime?.failed_requests) > 0 ? 'danger' : undefined,
     },
-    { label: '已用时', value: `${formatNumber(num(realtime?.elapsed_seconds), 0)} s` },
+    { label: t('task.exec.card.elapsed'), value: `${formatNumber(num(realtime?.elapsed_seconds), 0)} s` },
   ]
 
   const renderMetrics = (node: V1FlowNode) => {
@@ -232,9 +254,23 @@ export function FlowExecutionView({
     const failed = num(stats.failed)
     return (
       <div className="flow-exec-inline">
-        <span>请求 {formatNumber(num(stats.requests))}</span>
-        <span className={clsx(failed > 0 && 'text-danger')}>失败 {formatNumber(failed)}</span>
-        <span>成功率 {formatNumber(num(stats.success_rate), 2)}%</span>
+        <span>{t('task.exec.inline.requests', { count: formatNumber(num(stats.requests)) })}</span>
+        {failed > 0 ? (
+          <button
+            type="button"
+            className="cursor-pointer text-danger underline decoration-dotted underline-offset-2 hover:decoration-solid"
+            title={t('task.exec.inline.failedTip')}
+            onClick={event => {
+              event.stopPropagation()
+              focusFailures(node)
+            }}
+          >
+            {t('task.exec.inline.failed', { count: formatNumber(failed) })} ›
+          </button>
+        ) : (
+          <span>{t('task.exec.inline.failed', { count: formatNumber(failed) })}</span>
+        )}
+        <span>{t('task.exec.inline.successRate', { value: formatNumber(num(stats.success_rate), 2) })}</span>
         <span>P95 {formatNumber(num(stats.p95_ms), 1)} ms</span>
       </div>
     )
@@ -262,9 +298,7 @@ export function FlowExecutionView({
       ) : (
         <p className="flow-exec-hint">
           <IconActivity size={14} stroke={1.8} />
-          {pending
-            ? '任务尚未启动，启动后这里实时显示每个步骤的请求数、成功率与耗时'
-            : '暂无步骤指标上报（任务结束后数据可能已归档，可生成终态报告查看汇总）'}
+          {pending ? t('task.exec.hint.pending') : t('task.exec.hint.archived')}
         </p>
       )}
 
@@ -281,15 +315,7 @@ export function FlowExecutionView({
             {(['waiting', 'running', 'passed', 'failed', 'skipped'] as FlowNodeState[]).map(state => (
               <span key={state} className={clsx('flow-exec-legend-item', `is-${state}`)}>
                 <span className="flow-chain-state-dot" />
-                {state === 'waiting'
-                  ? '等待'
-                  : state === 'running'
-                    ? '运行中'
-                    : state === 'passed'
-                      ? '通过'
-                      : state === 'failed'
-                        ? '失败'
-                        : '跳过'}
+                {stateLabel(state)}
               </span>
             ))}
           </div>
@@ -310,15 +336,7 @@ export function FlowExecutionView({
                 {selectedState ? (
                   <span className={clsx('flow-chain-state', `is-${selectedState}`)}>
                     <span className="flow-chain-state-dot" />
-                    {selectedState === 'waiting'
-                      ? '等待'
-                      : selectedState === 'running'
-                        ? '运行中'
-                        : selectedState === 'passed'
-                          ? '通过'
-                          : selectedState === 'failed'
-                            ? '失败'
-                            : '跳过'}
+                    {stateLabel(selectedState)}
                   </span>
                 ) : null}
               </div>
@@ -327,27 +345,39 @@ export function FlowExecutionView({
                 selectedStats ? (
                   <>
                     <div className="flow-exec-kv-grid">
-                      <MetricCell label="请求数" value={formatNumber(num(selectedStats.requests))} />
+                      <MetricCell label={t('task.exec.metric.requests')} value={formatNumber(num(selectedStats.requests))} />
                       <MetricCell
-                        label="成功率"
+                        label={t('run.col.successRate')}
                         value={`${formatNumber(num(selectedStats.success_rate), 2)}%`}
                         tone={num(selectedStats.failed) > 0 ? 'danger' : 'good'}
                       />
-                      <MetricCell label="QPS" value={formatNumber(num(selectedStats.qps), 1)} />
-                      <MetricCell label="平均耗时" value={`${formatNumber(num(selectedStats.avg_ms), 1)} ms`} />
+                      <MetricCell label={t('run.col.qps')} value={formatNumber(num(selectedStats.qps), 1)} />
+                      <MetricCell label={t('task.exec.metric.avgLatency')} value={`${formatNumber(num(selectedStats.avg_ms), 1)} ms`} />
                       <MetricCell label="P50" value={`${formatNumber(num(selectedStats.p50_ms), 1)} ms`} />
                       <MetricCell label="P90" value={`${formatNumber(num(selectedStats.p90_ms), 1)} ms`} />
-                      <MetricCell label="P95" value={`${formatNumber(num(selectedStats.p95_ms), 1)} ms`} />
+                      <MetricCell label={t('run.col.p95')} value={`${formatNumber(num(selectedStats.p95_ms), 1)} ms`} />
                       <MetricCell label="P99" value={`${formatNumber(num(selectedStats.p99_ms), 1)} ms`} />
-                      <MetricCell label="最小耗时" value={`${formatNumber(num(selectedStats.min_ms), 1)} ms`} />
-                      <MetricCell label="最大耗时" value={`${formatNumber(num(selectedStats.max_ms), 1)} ms`} />
-                      <MetricCell label="成功" value={formatNumber(num(selectedStats.success))} />
-                      <MetricCell label="失败" value={formatNumber(num(selectedStats.failed))} tone={num(selectedStats.failed) > 0 ? 'danger' : undefined} />
-                      <MetricCell label="跳过" value={formatNumber(num(selectedStats.skipped))} />
-                      <MetricCell label="方法" value={selectedStats.method || selectedNode.http?.method || '—'} />
+                      <MetricCell label={t('task.exec.metric.minLatency')} value={`${formatNumber(num(selectedStats.min_ms), 1)} ms`} />
+                      <MetricCell label={t('task.exec.metric.maxLatency')} value={`${formatNumber(num(selectedStats.max_ms), 1)} ms`} />
+                      <MetricCell label={t('task.exec.metric.success')} value={formatNumber(num(selectedStats.success))} />
+                      <MetricCell label={t('task.exec.metric.failed')} value={formatNumber(num(selectedStats.failed))} tone={num(selectedStats.failed) > 0 ? 'danger' : undefined} />
+                      <MetricCell label={t('task.exec.metric.skipped')} value={formatNumber(num(selectedStats.skipped))} />
+                      <MetricCell label={t('task.exec.metric.method')} value={selectedStats.method || selectedNode.http?.method || '—'} />
                     </div>
+                    {num(selectedStats.failed) > 0 ? (
+                      <div className="flow-exec-section" ref={failureRef}>
+                        <span className="flow-exec-section-title">{t('task.exec.section.failedNodes')}</span>
+                        <SlaveFailureList
+                          failures={selectedFailures}
+                          taskId={taskId}
+                          slaves={slaves}
+                          compact
+                          empty={t('task.exec.failuresEmpty')}
+                        />
+                      </div>
+                    ) : null}
                     <div className="flow-exec-section">
-                      <span className="flow-exec-section-title">状态码分布</span>
+                      <span className="flow-exec-section-title">{t('task.exec.section.statusCodes')}</span>
                       {Object.entries(selectedStats.status_codes ?? {}).length > 0 ? (
                         <div className="flow-exec-tags">
                           {Object.entries(selectedStats.status_codes ?? {})
@@ -363,11 +393,11 @@ export function FlowExecutionView({
                             ))}
                         </div>
                       ) : (
-                        <span className="text-xs text-subtle">暂无状态码数据</span>
+                        <span className="text-xs text-subtle">{t('task.exec.statusCodes.empty')}</span>
                       )}
                     </div>
                     <div className="flow-exec-section">
-                      <span className="flow-exec-section-title">错误归类</span>
+                      <span className="flow-exec-section-title">{t('task.exec.section.errors')}</span>
                       {Object.entries(selectedStats.errors ?? {}).length > 0 ? (
                         <ul className="flow-exec-error-list">
                           {Object.entries(selectedStats.errors ?? {})
@@ -384,11 +414,11 @@ export function FlowExecutionView({
                             ))}
                         </ul>
                       ) : (
-                        <span className="text-xs text-subtle">该步骤暂无错误</span>
+                        <span className="text-xs text-subtle">{t('task.exec.errors.empty')}</span>
                       )}
                     </div>
                     <div className="flow-exec-section">
-                      <span className="flow-exec-section-title">请求配置</span>
+                      <span className="flow-exec-section-title">{t('task.exec.section.requestConfig')}</span>
                       <div className="flow-exec-config">
                         <span className="badge badge-muted">{selectedStats.method || selectedNode.http?.method || 'GET'}</span>
                         <span className="mono truncate text-[11px]" title={selectedStats.url || selectedNode.http?.url || selectedNode.http?.path}>
@@ -398,35 +428,37 @@ export function FlowExecutionView({
                       <div className="flow-exec-tags">
                         {(selectedNode.http?.verify?.length ?? 0) > 0 ? (
                           <span className="badge badge-muted">
-                            <IconListDetails size={12} stroke={1.8} /> 断言 {selectedNode.http?.verify?.length} 条
+                            <IconListDetails size={12} stroke={1.8} /> {t('task.exec.config.assertions', { count: selectedNode.http?.verify?.length ?? 0 })}
                           </span>
                         ) : null}
                         {(selectedNode.http?.extractors?.length ?? 0) > 0 ? (
                           <span className="badge badge-muted">
-                            提取器 {selectedNode.http?.extractors?.length} 个
+                            {t('task.exec.config.extractors', { count: selectedNode.http?.extractors?.length ?? 0 })}
                           </span>
                         ) : null}
                         {selectedNode.http?.repeat && selectedNode.http.repeat > 1 ? (
-                          <span className="badge badge-muted">重复 {selectedNode.http.repeat} 次</span>
+                          <span className="badge badge-muted">{t('task.exec.config.repeat', { count: selectedNode.http.repeat })}</span>
                         ) : null}
-                        {selectedNode.http?.once ? <span className="badge badge-muted">仅执行一次</span> : null}
+                        {selectedNode.http?.once ? <span className="badge badge-muted">{t('task.exec.config.once')}</span> : null}
                         {selectedNode.condition ? (
-                          <span className="badge badge-muted">条件 {selectedNode.condition}</span>
+                          <span className="badge badge-muted">{t('task.exec.config.condition', { expr: selectedNode.condition })}</span>
                         ) : null}
                       </div>
                     </div>
                   </>
                 ) : (
                   <p className="flow-exec-detail-empty">
-                    <IconClock size={14} stroke={1.8} /> 该步骤尚未产生指标数据
+                    <IconClock size={14} stroke={1.8} /> {t('task.exec.detail.noMetrics')}
                   </p>
                 )
               ) : (
                 <div className="flow-exec-section">
-                  <span className="flow-exec-section-title">`{metaOf(selectedNode.type).label}` 控制/动作说明</span>
+                  <span className="flow-exec-section-title">
+                    {t('task.exec.detail.controlHint', { label: metaOf(selectedNode.type).label })}
+                  </span>
                   <p className="text-xs text-subtle">{nodeSummary(selectedNode)}</p>
                   <div className="flow-exec-section">
-                    <span className="flow-exec-section-title">下游可达请求节点</span>
+                    <span className="flow-exec-section-title">{t('task.exec.section.reachable')}</span>
                     <ReachableRequests
                       flow={flow}
                       nodes={nodes}
@@ -435,10 +467,10 @@ export function FlowExecutionView({
                     />
                   </div>
                   <div className="flow-exec-section">
-                    <span className="flow-exec-section-title">状态来源</span>
+                    <span className="flow-exec-section-title">{t('task.exec.detail.stateSource')}</span>
                     <p className="flex items-center gap-1.5 text-xs text-subtle">
                       <IconArrowDownRight size={14} stroke={1.8} />
-                      取下游请求节点的聚合状态：任一失败即失败，否则任一运行中即运行中，否则通过
+                      {t('task.exec.detail.stateSourceHint')}
                     </p>
                   </div>
                 </div>
@@ -446,7 +478,7 @@ export function FlowExecutionView({
             </>
           ) : (
             <p className="flow-exec-detail-empty">
-              <IconGauge size={14} stroke={1.8} /> 点击左侧积木查看步骤详情
+              <IconGauge size={14} stroke={1.8} /> {t('task.exec.detail.empty')}
             </p>
           )}
         </aside>
@@ -491,6 +523,7 @@ function ReachableRequests({
   adjacency: Map<string, string[]>
   startId: string
 }) {
+  const { t } = useI18n()
   const names: string[] = []
   const visited = new Set<string>()
   const queue = [...(adjacency.get(startId) ?? [])]
@@ -507,7 +540,7 @@ function ReachableRequests({
     for (const nextId of adjacency.get(id) ?? []) queue.push(nextId)
   }
   if (names.length === 0) {
-    return <span className="text-xs text-subtle">{flow.nodes?.length ? '没有下游请求节点' : '—'}</span>
+    return <span className="text-xs text-subtle">{flow.nodes?.length ? t('task.exec.reachable.none') : '—'}</span>
   }
   return (
     <div className="flow-exec-tags">

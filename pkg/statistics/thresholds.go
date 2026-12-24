@@ -44,6 +44,7 @@ const (
 	metricChecks      = "checks"
 	metricReqs        = "http_reqs"
 	metricQPS         = "qps"
+	metricApdex       = "apdex"
 )
 
 // EvaluateThresholds 评估全部达标线
@@ -151,6 +152,13 @@ func metricValue(metric, sub string, r *Report) (float64, bool) {
 			return 0, false
 		}
 		return r.QPS, true
+
+	case metricApdex:
+		// 没有直方图数据（旧版节点）时算不出 Apdex，按指标不可用处理而不是当作 0 分
+		if (sub != "score" && sub != "value") || r.Apdex == nil {
+			return 0, false
+		}
+		return r.Apdex.Score, true
 	}
 
 	return 0, false

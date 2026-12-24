@@ -21,10 +21,13 @@ import { CronField } from '@/components/cron-field'
 import { Drawer } from '@/components/drawer'
 import { Field } from '@/components/ui'
 import type { CaseItem, Folder, Plan } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import {
   draftFromPlan,
   emptyStage,
   loadPressurePresets,
+  pressurePresetDescription,
+  pressurePresetLabel,
   toPlanInput,
   validateDraft,
   type PlanDraft,
@@ -49,10 +52,10 @@ interface PlanDialogProps {
   onSubmit: (input: ReturnType<typeof toPlanInput>, runAfter: boolean) => void
 }
 
-const MODES: Array<{ value: PlanDraft['mode']; label: string }> = [
-  { value: 'manual', label: '手动' },
-  { value: 'interval', label: '间隔' },
-  { value: 'cron', label: 'cron' },
+const MODES: Array<{ value: PlanDraft['mode']; labelKey: string }> = [
+  { value: 'manual', labelKey: 'plans.mode.manual' },
+  { value: 'interval', labelKey: 'plans.mode.interval' },
+  { value: 'cron', labelKey: 'plans.mode.cron' },
 ]
 
 /** 单个阶段：折叠头 + 用例选择 + 覆盖项 + 更多设置 */
@@ -77,6 +80,7 @@ export function StageCard({
   onRemove: () => void
   onMove: (offset: number) => void
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [advancedOpen, setAdvancedOpen] = useState(false)
   // 拖动排序：记录被拖起的下标，松手落到目标行即可调整阶段内执行顺序
@@ -110,18 +114,22 @@ export function StageCard({
     (preset.requests ? String(preset.requests) : '') === stage.requests.trim()
 
   const advancedSummary = [
-    stage.continueOnError ? '失败后继续' : '',
-    Number(stage.pauseSeconds) > 0 ? `阶段间隔 ${stage.pauseSeconds} 秒` : '',
+    stage.continueOnError ? t('plans.stage.continueOnErrorSummary') : '',
+    Number(stage.pauseSeconds) > 0
+      ? t('plans.stage.pauseSummary', { seconds: stage.pauseSeconds })
+      : '',
   ]
     .filter(Boolean)
     .join(' · ')
   // 折叠时把关键覆盖值带在标题上，不用展开也知道这一阶段跑多大压力
   const overrideSummary = [
-    stage.concurrency.trim() ? `${stage.concurrency.trim()} 并发` : '',
+    stage.concurrency.trim()
+      ? t('plans.stage.overrideConcurrency', { value: stage.concurrency.trim() })
+      : '',
     stage.requests.trim()
-      ? `${stage.requests.trim()} 请求`
+      ? t('plans.stage.overrideRequests', { value: stage.requests.trim() })
       : stage.duration.trim()
-        ? `${stage.duration.trim()} 秒`
+        ? t('plans.stage.overrideDuration', { value: stage.duration.trim() })
         : '',
   ]
     .filter(Boolean)
@@ -167,15 +175,17 @@ export function StageCard({
           type="button"
           className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-fg hover:bg-muted"
           onClick={onToggleExpand}
-          aria-label={expanded ? '收起阶段' : '展开阶段'}
+          aria-label={expanded ? t('plans.stage.collapse') : t('plans.stage.expand')}
         >
           {expanded ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
         </button>
-        <span className="badge badge-muted shrink-0">阶段 {index + 1}</span>
+        <span className="badge badge-muted shrink-0">
+          {t('plans.stage.index', { index: index + 1 })}
+        </span>
         <input
           className="input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[13px] font-medium hover:border-border focus:border-border"
           value={stage.name}
-          placeholder="阶段名称，如 基线 / 峰值"
+          placeholder={t('plans.stage.namePlaceholder')}
           onChange={event => onChange({ name: event.target.value })}
         />
         {!expanded && overrideSummary ? (
@@ -183,11 +193,13 @@ export function StageCard({
             {overrideSummary}
           </span>
         ) : null}
-        <span className="shrink-0 text-xs text-subtle">{stage.cases.length} 个用例</span>
+        <span className="shrink-0 text-xs text-subtle">
+          {t('plans.stages.caseCount', { count: stage.cases.length })}
+        </span>
         <button
           type="button"
           className="btn btn-xs btn-ghost"
-          title="上移"
+          title={t('plans.action.moveUp')}
           disabled={index === 0}
           onClick={() => onMove(-1)}
         >
@@ -196,7 +208,7 @@ export function StageCard({
         <button
           type="button"
           className="btn btn-xs btn-ghost"
-          title="下移"
+          title={t('plans.action.moveDown')}
           disabled={index === total - 1}
           onClick={() => onMove(1)}
         >
@@ -205,7 +217,7 @@ export function StageCard({
         <button
           type="button"
           className="btn btn-xs btn-ghost"
-          title="删除阶段"
+          title={t('plans.stage.remove')}
           disabled={total === 1}
           onClick={onRemove}
         >
@@ -219,7 +231,7 @@ export function StageCard({
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-fg">
-                  执行顺序 · {stage.cases.length} 个用例
+                  {t('plans.stage.orderTitle', { count: stage.cases.length })}
                 </span>
                 {stage.cases.length > 0 ? (
                   <button
@@ -227,14 +239,14 @@ export function StageCard({
                     className="text-[11px] text-subtle transition hover:text-[var(--danger)]"
                     onClick={() => onChange({ cases: [] })}
                   >
-                    清空
+                    {t('plans.stage.clear')}
                   </button>
                 ) : null}
               </div>
               {stage.cases.length === 0 ? (
                 <div className="flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-subtle">
-                  <span>还没有选用例</span>
-                  <span className="text-[11px]">从右侧点选，加入顺序就是执行顺序</span>
+                  <span>{t('plans.stage.noCases')}</span>
+                  <span className="text-[11px]">{t('plans.stage.noCasesHint')}</span>
                 </div>
               ) : (
                 <ol className="flex max-h-[190px] flex-col gap-1 overflow-y-auto">
@@ -261,7 +273,7 @@ export function StageCard({
                       >
                         <span
                           className="shrink-0 cursor-grab text-subtle hover:text-muted-fg active:cursor-grabbing"
-                          title="拖动调整执行顺序"
+                          title={t('plans.stage.dragHint')}
                           draggable
                           onDragStart={event => {
                             setDragIndex(caseIndex)
@@ -276,7 +288,7 @@ export function StageCard({
                           {caseIndex + 1}
                         </span>
                         <span className="min-w-0 flex-1 truncate" title={item?.name ?? caseId}>
-                          {item?.name ?? `已删除的用例 ${caseId}`}
+                          {item?.name ?? t('plans.deletedCase', { id: caseId })}
                           {item?.folder ? (
                             <span className="ml-1 text-subtle">· {item.folder}</span>
                           ) : null}
@@ -284,7 +296,7 @@ export function StageCard({
                         <button
                           type="button"
                           className="btn-remove"
-                          title="上移"
+                          title={t('plans.action.moveUp')}
                           disabled={caseIndex === 0}
                           onClick={() => moveCase(caseIndex, -1)}
                         >
@@ -293,7 +305,7 @@ export function StageCard({
                         <button
                           type="button"
                           className="btn-remove"
-                          title="下移"
+                          title={t('plans.action.moveDown')}
                           disabled={caseIndex === stage.cases.length - 1}
                           onClick={() => moveCase(caseIndex, 1)}
                         >
@@ -302,7 +314,7 @@ export function StageCard({
                         <button
                           type="button"
                           className="btn-remove"
-                          title="移出本阶段"
+                          title={t('plans.case.remove')}
                           onClick={() => toggle(caseId)}
                         >
                           <IconTrash size={12} stroke={1.9} />
@@ -316,28 +328,30 @@ export function StageCard({
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-fg">用例库</span>
+                <span className="text-xs font-medium text-muted-fg">{t('plans.stage.caseLibrary')}</span>
                 {cases.length > 0 ? (
-                  <span className="text-[11px] text-subtle">{availableCases.length} 个可选</span>
+                  <span className="text-[11px] text-subtle">
+                    {t('plans.stage.availableCount', { count: availableCases.length })}
+                  </span>
                 ) : null}
               </div>
               <input
                 className="input h-8"
                 value={keyword}
-                placeholder="搜索用例名称 / 目录 / 标签"
+                placeholder={t('plans.stage.searchCases')}
                 spellCheck={false}
                 onChange={event => setKeyword(event.target.value)}
               />
               <div className="flex max-h-[190px] min-h-[88px] flex-col gap-0.5 overflow-y-auto rounded-lg border border-border p-1">
                 {cases.length === 0 ? (
                   <span className="px-2 py-3 text-xs text-subtle">
-                    用例库为空，先到「用例库」建一份配置
+                    {t('plans.stage.libraryEmpty')}
                   </span>
                 ) : candidates.length === 0 ? (
-                  <span className="px-2 py-3 text-xs text-subtle">没有匹配的用例</span>
+                  <span className="px-2 py-3 text-xs text-subtle">{t('plans.stage.noMatchingCases')}</span>
                 ) : availableCases.length === 0 ? (
                   <span className="px-2 py-3 text-xs text-subtle">
-                    {keyword.trim() ? '匹配的用例都已加入本阶段' : '用例已全部加入本阶段'}
+                    {keyword.trim() ? t('plans.stage.allMatchedAdded') : t('plans.stage.allAdded')}
                   </span>
                 ) : (
                   availableCases.map(item => (
@@ -346,7 +360,7 @@ export function StageCard({
                       type="button"
                       onClick={() => toggle(item.id)}
                       className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition hover:bg-muted"
-                      title={`加入阶段：${item.name}`}
+                      title={t('plans.stage.addCase', { name: item.name })}
                     >
                       <span className="grid h-4 w-4 shrink-0 place-items-center rounded border border-border text-subtle transition group-hover:border-primary group-hover:text-primary">
                         <IconPlus size={10} stroke={2.4} />
@@ -365,40 +379,40 @@ export function StageCard({
           </div>
 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            <Field label="并发覆盖" hint="留空沿用用例">
+            <Field label={t('plans.field.concurrency')} hint={t('plans.field.inheritHint')}>
               <input
                 type="number"
                 min={1}
                 className="input h-8"
                 value={stage.concurrency}
-                placeholder="如 200"
+                placeholder={t('plans.field.concurrencyPlaceholder')}
                 onChange={event => onChange({ concurrency: event.target.value })}
               />
             </Field>
-            <Field label="时长覆盖（秒）" hint="留空沿用用例">
+            <Field label={t('plans.field.duration')} hint={t('plans.field.inheritHint')}>
               <input
                 type="number"
                 min={1}
                 className="input h-8"
                 value={stage.duration}
-                placeholder="如 300"
+                placeholder={t('plans.field.durationPlaceholder')}
                 onChange={event => onChange({ duration: event.target.value })}
               />
             </Field>
-            <Field label="请求数覆盖" hint="优先于时长">
+            <Field label={t('plans.field.requests')} hint={t('plans.field.requestsHint')}>
               <input
                 type="number"
                 min={1}
                 className="input h-8"
                 value={stage.requests}
-                placeholder="如 10000"
+                placeholder={t('plans.field.requestsPlaceholder')}
                 onChange={event => onChange({ requests: event.target.value })}
               />
             </Field>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-subtle">压力预设：</span>
+            <span className="text-[11px] text-subtle">{t('plans.preset.label')}</span>
             {presets.map(preset => {
               const active = isPresetActive(preset)
               return (
@@ -406,7 +420,7 @@ export function StageCard({
                   key={preset.id}
                   type="button"
                   className={clsx('btn btn-xs', active && 'btn-primary')}
-                  title={preset.description}
+                  title={pressurePresetDescription(preset)}
                   aria-pressed={active}
                   onClick={() =>
                     onChange({
@@ -416,12 +430,12 @@ export function StageCard({
                     })
                   }
                 >
-                  {preset.label}
+                  {pressurePresetLabel(preset)}
                 </button>
               )
             })}
             {presets.length === 0 ? (
-              <span className="text-[11px] text-subtle">还没有预设，可在「新建压测」里管理</span>
+              <span className="text-[11px] text-subtle">{t('plans.preset.managerEmptyHint')}</span>
             ) : null}
             {hasOverride ? (
               <button
@@ -429,7 +443,7 @@ export function StageCard({
                 className="ml-auto text-[11px] text-subtle transition hover:underline hover:opacity-70"
                 onClick={clearOverrides}
               >
-                清除覆盖
+                {t('plans.preset.clearOverride')}
               </button>
             ) : null}
           </div>
@@ -442,9 +456,9 @@ export function StageCard({
               onClick={() => setAdvancedOpen(open => !open)}
             >
               {advancedOpen ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
-              <span>更多阶段设置</span>
+              <span>{t('plans.stage.advanced')}</span>
               <span className="text-[11px] text-subtle">
-                · {advancedSummary || '失败处理与阶段间隔'}
+                · {advancedSummary || t('plans.stage.advancedDefault')}
               </span>
             </button>
             {advancedOpen ? (
@@ -456,10 +470,10 @@ export function StageCard({
                     onChange={event => onChange({ continueOnError: event.target.checked })}
                   />
                   <span className="track" />
-                  用例失败后继续执行后续用例
+                  {t('plans.stage.continueOnErrorLabel')}
                 </label>
                 <label className="flex items-center gap-2 text-xs text-muted-fg">
-                  阶段结束等待
+                  {t('plans.stage.pauseLabel')}
                   <input
                     type="number"
                     min={0}
@@ -468,7 +482,7 @@ export function StageCard({
                     placeholder="0"
                     onChange={event => onChange({ pauseSeconds: event.target.value })}
                   />
-                  秒
+                  {t('plans.stage.pauseUnit')}
                 </label>
               </div>
             ) : null}
@@ -490,6 +504,7 @@ export function PlanDialog({
   onClose,
   onSubmit,
 }: PlanDialogProps) {
+  const { t } = useI18n()
   const [draft, setDraft] = useState<PlanDraft>(() => draftFromPlan(plan))
   const [runAfter, setRunAfter] = useState(false)
   const [expanded, setExpanded] = useState<string[]>([])
@@ -535,8 +550,8 @@ export function PlanDialog({
   return (
     <Drawer
       open={open}
-      title={plan ? `编辑计划 · ${plan.name}` : '新建计划'}
-      subtitle={`${draft.stages.length} 个阶段串行执行 · ${totalCases} 个用例`}
+      title={plan ? t('plans.drawer.editTitle', { name: plan.name }) : t('plans.new')}
+      subtitle={t('plans.drawer.subtitle', { stages: draft.stages.length, cases: totalCases })}
       width={820}
       onClose={onClose}
       footer={
@@ -553,11 +568,11 @@ export function PlanDialog({
                 onChange={event => setRunAfter(event.target.checked)}
               />
               <span className="track" />
-              保存后立即运行
+              {t('plans.footer.runAfter')}
             </label>
           )}
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('plans.action.cancel')}
           </button>
           <button
             type="button"
@@ -565,38 +580,44 @@ export function PlanDialog({
             disabled={pending || Boolean(localError)}
             onClick={() => onSubmit(toPlanInput(draft), runAfter)}
           >
-            {pending ? '保存中…' : plan ? '保存' : '创建'}
+            {pending
+              ? t('plans.action.saving')
+              : plan
+                ? t('plans.action.save')
+                : t('plans.action.create')}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-3">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">基本信息</span>
-          <Field label="计划名称" required>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+            {t('plans.section.basic')}
+          </span>
+          <Field label={t('plans.field.name')} required>
             <input
               className="input"
               value={draft.name}
-              placeholder="如 每日基线回归"
+              placeholder={t('plans.field.namePlaceholder')}
               autoFocus
               onChange={event => patch({ name: event.target.value })}
             />
           </Field>
-          <Field label="说明">
+          <Field label={t('plans.field.description')}>
             <input
               className="input"
               value={draft.description}
-              placeholder="这个计划压什么、什么时候跑"
+              placeholder={t('plans.field.descriptionPlaceholder')}
               onChange={event => patch({ description: event.target.value })}
             />
           </Field>
-          <Field label="目录" hint="左侧目录树按这里归类，留空即未分组">
+          <Field label={t('plans.field.folder')} hint={t('plans.field.folderHint')}>
             <Select
               className="select"
               value={draft.folderId}
               onChange={event => patch({ folderId: event.target.value })}
             >
-              <option value="">未分组</option>
+              <option value="">{t('plans.folder.ungrouped')}</option>
               {folders.map(folder => (
                 <option key={folder.id} value={folder.id}>
                   {`${'　'.repeat(Math.max(0, folder.level - 1))}${folder.name}`}
@@ -608,13 +629,15 @@ export function PlanDialog({
 
         <div className="flex flex-col gap-3 border-t border-border pt-4">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-            环境与节点
+            {t('plans.section.execution')}
           </span>
           <PlanExecutionFields draft={draft} onChange={patch} />
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border pt-4">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">触发方式</span>
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
+            {t('plans.section.trigger')}
+          </span>
           <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-border p-1">
             {MODES.map(mode => (
               <button
@@ -628,15 +651,15 @@ export function PlanDialog({
                 )}
                 onClick={() => patch({ mode: mode.value })}
               >
-                {mode.label}
+                {t(mode.labelKey)}
               </button>
             ))}
           </div>
 
           {draft.mode === 'manual' ? (
-            <span className="text-xs text-subtle">只在控制台手动点「运行」时触发</span>
+            <span className="text-xs text-subtle">{t('plans.trigger.manualHint')}</span>
           ) : draft.mode === 'interval' ? (
-            <Field label="间隔（秒）" hint="最小 10 秒；上一次跑完才开始计时">
+            <Field label={t('plans.field.interval')} hint={t('plans.field.intervalHint')}>
               <input
                 type="number"
                 min={10}
@@ -647,7 +670,7 @@ export function PlanDialog({
             </Field>
           ) : (
             <CronField
-              label="cron 表达式"
+              label={t('plans.field.cron')}
               value={draft.cron}
               onChange={value => patch({ cron: value })}
             />
@@ -660,25 +683,25 @@ export function PlanDialog({
               onChange={event => patch({ enabled: event.target.checked })}
             />
             <span className="track" />
-            启用定时调度（手动触发不受影响）
+            {t('plans.trigger.enableLabel')}
           </label>
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border pt-4">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-            目标闸门 · 验收标准（可选）
+            {t('plans.section.goal')}
           </span>
-          <Field label="目标描述" hint="告诉团队这次压测要达成什么">
+          <Field label={t('plans.field.goalDescription')} hint={t('plans.field.goalDescriptionHint')}>
             <input
               className="input"
               value={draft.goalDescription}
-              placeholder="如 核心接口 P95 低于 300ms 且成功率不低于 99%"
+              placeholder={t('plans.field.goalDescriptionPlaceholder')}
               onChange={event => patch({ goalDescription: event.target.value })}
             />
           </Field>
           <Field
-            label="验收标准"
-            hint="每行「指标: 表达式列表」，如 http_req_duration: p(95)<300；支持 http_req_failed: rate<0.01、http_req_success: rate>=0.99、http_reqs: rate>=100"
+            label={t('plans.field.goalCriteria')}
+            hint={t('plans.field.goalCriteriaHint')}
           >
             <textarea
               className="textarea mono"
@@ -694,7 +717,7 @@ export function PlanDialog({
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-subtle">
-              阶段 · 按上下顺序执行
+              {t('plans.section.stages')}
             </span>
             <button
               type="button"
@@ -705,7 +728,7 @@ export function PlanDialog({
                 setExpanded(previous => [...previous, next.id])
               }}
             >
-              <IconPlus size={13} stroke={1.9} /> 添加阶段
+              <IconPlus size={13} stroke={1.9} /> {t('plans.stage.add')}
             </button>
           </div>
 
@@ -733,8 +756,7 @@ export function PlanDialog({
           </div>
 
           <p className="text-xs text-subtle">
-            阶段内的用例串行执行；覆盖项留空即沿用用例自身配置，请求数优先于时长。
-            用例只存 ID，用例更新后计划自动用上新版本。
+            {t('plans.stage.note')}
           </p>
         </div>
       </div>

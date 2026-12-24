@@ -18,16 +18,17 @@ import { Drawer } from '@/components/drawer'
 import { EmptyState, Field, Kpi, Panel, PanelHead, SearchInput, Segmented, TableSkeleton } from '@/components/ui'
 import { api, errorText, type NotifyChannel, type NotifyDelivery, type NotifyKind } from '@/lib/api'
 import { formatDateTime, formatTimeAgo } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { badgeClass } from '@/lib/labels'
 
 const KIND_LABEL: Record<string, string> = {
-  dingtalk: '钉钉群机器人',
-  wecom: '企业微信群机器人',
+  dingtalk: 'notify.kind.dingtalk',
+  wecom: 'notify.kind.wecom',
 }
 
 const KIND_SHORT: Record<string, string> = {
-  dingtalk: '钉',
-  wecom: '企',
+  dingtalk: 'notify.kindShort.dingtalk',
+  wecom: 'notify.kindShort.wecom',
 }
 
 // 品牌色只用于卡片头像与边框：面板本身仍跟随主题，深浅色都不突兀
@@ -37,16 +38,16 @@ const KIND_GRADIENT: Record<string, string> = {
 }
 
 const EVENT_LABEL: Record<string, string> = {
-  task_completed: '任务完成',
-  task_failed: '任务失败',
-  task_stopped: '任务停止',
-  test: '测试消息',
+  task_completed: 'notify.event.taskCompleted',
+  task_failed: 'notify.event.taskFailed',
+  task_stopped: 'notify.event.taskStopped',
+  test: 'notify.event.test',
 }
 
 const CHANNEL_FILTERS: Array<{ value: 'all' | 'enabled' | 'disabled'; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'enabled', label: '已启用' },
-  { value: 'disabled', label: '已停用' },
+  { value: 'all', label: 'notify.filter.all' },
+  { value: 'enabled', label: 'notify.filter.enabled' },
+  { value: 'disabled', label: 'notify.filter.disabled' },
 ]
 
 function eventTone(event: string): 'good' | 'bad' | 'info' | 'muted' {
@@ -153,6 +154,7 @@ function ChannelCard({
   onTest: () => void
   onDelete: () => void
 }) {
+  const { t } = useI18n()
   const kind = channel.kind ?? 'wecom'
   return (
     <div
@@ -160,7 +162,7 @@ function ChannelCard({
         'group relative cursor-pointer overflow-hidden rounded-[12px] border border-border bg-card p-3.5 transition',
         channel.enabled ? 'shadow-sm hover:shadow-md' : 'opacity-70 hover:opacity-90',
       )}
-      title="点击编辑通知渠道"
+      title={t('notify.card.editTitle')}
       onClick={onEdit}
     >
       <span
@@ -172,19 +174,21 @@ function ChannelCard({
           className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-[15px] font-bold text-white shadow-sm"
           style={{ background: KIND_GRADIENT[kind] ?? KIND_GRADIENT.wecom }}
         >
-          {KIND_SHORT[kind] ?? '机'}
+          {KIND_SHORT[kind] ? t(KIND_SHORT[kind]) : t('notify.kindShort.fallback')}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-semibold">{channel.name}</span>
             <span className={clsx(badgeClass(channel.enabled ? 'good' : 'muted'))}>
               <span className="dot" />
-              {channel.enabled ? '已启用' : '已停用'}
+              {channel.enabled ? t('notify.card.enabled') : t('notify.card.disabled')}
             </span>
           </div>
-          <span className="text-xs text-subtle">{KIND_LABEL[kind] ?? kind}</span>
+          <span className="text-xs text-subtle">
+            {KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind}
+          </span>
           <span className="truncate font-mono text-[11px] text-subtle" title={channel.url}>
-            {channel.url || '未配置 webhook'}
+            {channel.url || t('notify.card.noWebhook')}
           </span>
         </div>
         <label className="switch shrink-0" onClick={event => event.stopPropagation()}>
@@ -196,14 +200,14 @@ function ChannelCard({
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className={clsx(badgeClass(channel.on === 'failure' ? 'warn' : 'info'))}>
           <span className="dot" />
-          {channel.on === 'failure' ? '仅失败时推送' : '每轮都推送'}
+          {channel.on === 'failure' ? t('notify.card.onFailure') : t('notify.card.onAlways')}
         </span>
         <div className="flex items-center gap-1" onClick={event => event.stopPropagation()}>
           <button type="button" className="btn btn-xs btn-ghost" disabled={busy} onClick={onTest}>
-            <IconSend size={12} stroke={1.9} /> 测试
+            <IconSend size={12} stroke={1.9} /> {t('notify.card.test')}
           </button>
           <button type="button" className="btn btn-xs btn-ghost" onClick={onEdit}>
-            编辑
+            {t('notify.card.edit')}
           </button>
           <button type="button" className="btn btn-xs btn-ghost" onClick={onDelete}>
             <IconTrash size={12} stroke={1.9} />
@@ -248,6 +252,7 @@ function ChannelDialog({
   onSubmit: (draft: ChannelDraft) => void
   onTest: (draft: ChannelDraft) => void
 }) {
+  const { t } = useI18n()
   const [draft, setDraft] = useState<ChannelDraft>(EMPTY_CHANNEL)
 
   useEffect(() => {
@@ -271,8 +276,8 @@ function ChannelDialog({
   return (
     <Drawer
       open={open}
-      title={channel ? `编辑机器人：${channel.name}` : '新增机器人'}
-      subtitle="webhook 只落盘在 Master，列表与回显都是掩码"
+      title={channel ? t('notify.dialog.titleEdit', { name: channel.name }) : t('notify.dialog.titleCreate')}
+      subtitle={t('notify.dialog.subtitle')}
       width={560}
       onClose={onClose}
       footer={
@@ -283,10 +288,10 @@ function ChannelDialog({
             disabled={pending}
             onClick={() => onTest(draft)}
           >
-            <IconSend size={13} stroke={1.9} /> 发送测试
+            <IconSend size={13} stroke={1.9} /> {t('notify.dialog.sendTest')}
           </button>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('notify.dialog.cancel')}
           </button>
           <button
             type="button"
@@ -294,47 +299,47 @@ function ChannelDialog({
             disabled={pending || !draft.name.trim()}
             onClick={() => onSubmit(draft)}
           >
-            {pending ? '保存中…' : '保存'}
+            {pending ? t('notify.dialog.saving') : t('notify.dialog.save')}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <Field label="名称" required hint="群里认的是这个名字，建议写用途，如「压测告警群」">
+        <Field label={t('notify.dialog.field.name')} required hint={t('notify.dialog.hint.name')}>
           <input
             className="input"
             value={draft.name}
-            placeholder="压测告警群"
+            placeholder={t('notify.dialog.placeholder.name')}
             autoFocus
             onChange={event => patch({ name: event.target.value })}
           />
         </Field>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label="平台">
+          <Field label={t('notify.dialog.field.platform')}>
             <Select
               className="select"
               value={draft.kind}
               onChange={event => patch({ kind: event.target.value as NotifyKind })}
             >
-              <option value="wecom">企业微信群机器人</option>
-              <option value="dingtalk">钉钉群机器人</option>
+              <option value="wecom">{t('notify.kind.wecom')}</option>
+              <option value="dingtalk">{t('notify.kind.dingtalk')}</option>
             </Select>
           </Field>
-          <Field label="触发条件">
+          <Field label={t('notify.dialog.field.on')}>
             <Select
               className="select"
               value={draft.on}
               onChange={event => patch({ on: event.target.value as 'always' | 'failure' })}
             >
-              <option value="always">每轮结束都推送</option>
-              <option value="failure">仅失败时推送</option>
+              <option value="always">{t('notify.dialog.option.onAlways')}</option>
+              <option value="failure">{t('notify.dialog.option.onFailure')}</option>
             </Select>
           </Field>
         </div>
         <Field
-          label="Webhook 地址"
+          label={t('notify.dialog.field.webhook')}
           required
-          hint="已保存的渠道显示掩码；不改动就保持原值。地址只落盘在 Master，列表不回传明文"
+          hint={t('notify.dialog.hint.webhook')}
         >
           <input
             className="input mono"
@@ -355,7 +360,7 @@ function ChannelDialog({
             onChange={event => patch({ enabled: event.target.checked })}
           />
           <span className="track" />
-          保存后立即启用
+          {t('notify.dialog.enableOnSave')}
         </label>
       </div>
     </Drawer>
@@ -363,6 +368,7 @@ function ChannelDialog({
 }
 
 export function NotifyPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
 
@@ -388,7 +394,7 @@ export function NotifyPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['notify'] })
     },
-    onError: error => toast.error('保存通知配置失败', { description: errorText(error) }),
+    onError: error => toast.error(t('notify.toast.saveFailed'), { description: errorText(error) }),
   })
 
   /** 任何改动都立即保存：开关、条件、增删都按「所见即所存」处理 */
@@ -405,13 +411,13 @@ export function NotifyPage() {
   const test = useMutation({
     mutationFn: (input: { id?: string; channel?: Partial<NotifyChannel> }) => api.testNotify(input),
     onSuccess: ({ delivery }) => {
-      toast.success(`测试消息已送达「${delivery.channel}」`, {
-        description: `耗时 ${delivery.latency_ms}ms`,
+      toast.success(t('notify.toast.testSent', { channel: delivery.channel }), {
+        description: t('notify.toast.testLatency', { ms: delivery.latency_ms }),
       })
       void queryClient.invalidateQueries({ queryKey: ['notify'] })
     },
     onError: error => {
-      toast.error('测试发送失败', { description: errorText(error) })
+      toast.error(t('notify.toast.testFailed'), { description: errorText(error) })
       void queryClient.invalidateQueries({ queryKey: ['notify'] })
     },
   })
@@ -446,18 +452,14 @@ export function NotifyPage() {
     commit({ channels: next })
     setDialogOpen(false)
     setEditing(null)
-    toast.success(editing ? '机器人已更新' : '机器人已添加')
+    toast.success(editing ? t('notify.toast.updated') : t('notify.toast.added'))
   }
 
   const removeChannel = async (channel: NotifyChannel) => {
     const ok = await confirm({
-      title: '删除机器人',
-      message: (
-        <>
-          删除「{channel.name}」后，任务结束不再推送到这个群
-        </>
-      ),
-      confirmText: '删除',
+      title: t('notify.delete.title'),
+      message: t('notify.delete.message', { name: channel.name }),
+      confirmText: t('notify.delete.confirm'),
       danger: true,
     })
     if (!ok) return
@@ -470,30 +472,30 @@ export function NotifyPage() {
     <>
       <div className="kpi-grid">
         <Kpi
-          label="机器人渠道"
+          label={t('notify.kpi.channels')}
           value={channels.length}
-          foot={`上限 ${maxChannels} 个 · 已启用 ${enabledCount}`}
+          foot={t('notify.kpi.channelsFoot', { max: maxChannels, enabled: enabledCount })}
         />
         <Kpi
-          label="总开关"
-          value={enabled ? '推送中' : '已暂停'}
+          label={t('notify.kpi.switch')}
+          value={enabled ? t('notify.kpi.switchOn') : t('notify.kpi.switchOff')}
           tone={enabled ? 'good' : 'bad'}
-          foot={enabled ? '任务终态会推给启用的渠道' : '渠道保留配置但不再发送'}
+          foot={enabled ? t('notify.kpi.switchOnFoot') : t('notify.kpi.switchOffFoot')}
         />
-        <Kpi label="最近投递" value={deliveries.length} foot="只保留最近 50 条记录" />
+        <Kpi label={t('notify.kpi.recent')} value={deliveries.length} foot={t('notify.kpi.recentFoot')} />
         <Kpi
-          label="投递失败"
+          label={t('notify.kpi.failed')}
           value={failedCount}
           tone={failedCount > 0 ? 'bad' : 'good'}
-          foot={failedCount > 0 ? '看下方错误原因，常见是 webhook 失效' : 'webhook 均可用'}
+          foot={failedCount > 0 ? t('notify.kpi.failedFoot') : t('notify.kpi.failedFootNone')}
         />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <Panel>
           <PanelHead
-            title="机器人渠道"
-            subtitle="任务完成 / 失败 / 停止时推送结果摘要，默认企业微信，也支持钉钉"
+            title={t('notify.panel.channels.title')}
+            subtitle={t('notify.panel.channels.subtitle')}
             actions={
               <>
                 <label className="switch">
@@ -503,12 +505,12 @@ export function NotifyPage() {
                     onChange={event => commit({ enabled: event.target.checked })}
                   />
                   <span className="track" />
-                  总开关
+                  {t('notify.panel.switch')}
                 </label>
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  title="刷新"
+                  title={t('notify.panel.refresh')}
                   onClick={() => void notifyQuery.refetch()}
                 >
                   <IconRefresh size={15} stroke={1.8} />
@@ -522,7 +524,7 @@ export function NotifyPage() {
                     setDialogOpen(true)
                   }}
                 >
-                  <IconPlus size={14} stroke={1.9} /> 新增机器人
+                  <IconPlus size={14} stroke={1.9} /> {t('notify.panel.add')}
                 </button>
               </>
             }
@@ -536,11 +538,11 @@ export function NotifyPage() {
             <div className="p-5">
               <EmptyState
                 icon="!"
-                title="加载通知配置失败"
+                title={t('notify.loadFailed')}
                 hint={errorText(notifyQuery.error)}
                 action={
                   <button type="button" className="btn btn-sm" onClick={() => void notifyQuery.refetch()}>
-                    重试
+                    {t('notify.retry')}
                   </button>
                 }
               />
@@ -549,8 +551,8 @@ export function NotifyPage() {
             <div className="p-5">
               <EmptyState
                 icon={<IconRobot size={26} stroke={1.6} />}
-                title="还没有接入机器人"
-                hint="在群里添加「自定义机器人」，把 webhook 地址贴进来即可；先发一条测试确认能收到"
+                title={t('notify.empty.title')}
+                hint={t('notify.empty.hint')}
                 action={
                   <button
                     type="button"
@@ -560,7 +562,7 @@ export function NotifyPage() {
                       setDialogOpen(true)
                     }}
                   >
-                    新增第一个机器人
+                    {t('notify.empty.action')}
                   </button>
                 }
               />
@@ -571,14 +573,24 @@ export function NotifyPage() {
                 <SearchInput
                   value={keyword}
                   onChange={setKeyword}
-                  placeholder="搜索机器人名称 / webhook"
+                  placeholder={t('notify.search.placeholder')}
                 />
-                <Segmented options={CHANNEL_FILTERS} value={stateFilter} onChange={setStateFilter} />
-                <span className="text-xs text-subtle">共 {filteredChannels.length} 个</span>
+                <Segmented
+                  options={CHANNEL_FILTERS.map(item => ({ value: item.value, label: t(item.label) }))}
+                  value={stateFilter}
+                  onChange={setStateFilter}
+                />
+                <span className="text-xs text-subtle">
+                  {t('notify.list.count', { count: filteredChannels.length })}
+                </span>
               </div>
               {filteredChannels.length === 0 ? (
                 <div className="p-5">
-                  <EmptyState icon="⌕" title="没有匹配的机器人" hint="调整搜索词或筛选条件后重试" />
+                  <EmptyState
+                    icon="⌕"
+                    title={t('notify.noMatch.title')}
+                    hint={t('notify.noMatch.hint')}
+                  />
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
@@ -608,15 +620,16 @@ export function NotifyPage() {
           )}
 
           <div className="border-t border-border px-5 py-3 text-xs text-muted-fg">
-            配置落在 Master 的 <code>{notifyQuery.data?.config_path || 'notify.json'}</code>（权限 0600，webhook
-            不回传明文）；投递记录只留内存，重启清空
+            {t('notify.footnote.part1')}
+            <code>{notifyQuery.data?.config_path || 'notify.json'}</code>
+            {t('notify.footnote.part2')}
           </div>
         </Panel>
 
         <Panel>
           <PanelHead
-            title="消息预览"
-            subtitle="与真实推送同一份模板，字段取自最近一次任务的结构"
+            title={t('notify.preview.title')}
+            subtitle={t('notify.preview.subtitle')}
           />
           <div className="p-4">
             <div
@@ -635,30 +648,34 @@ export function NotifyPage() {
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-foreground">Go-Stress 助手</span>
-                    <span className="rounded border border-border px-1 py-0.5 text-[10px] text-subtle">
-                      机器人
+                    <span className="text-xs font-semibold text-foreground">
+                      {t('notify.preview.sender')}
                     </span>
-                    <span className="text-[10px] text-subtle">刚刚</span>
+                    <span className="rounded border border-border px-1 py-0.5 text-[10px] text-subtle">
+                      {t('notify.preview.badge')}
+                    </span>
+                    <span className="text-[10px] text-subtle">{t('notify.preview.justNow')}</span>
                   </div>
                   <div className="rounded-[10px] rounded-tl-[2px] border border-border bg-card px-3 py-2.5 shadow-sm">
                     {preview ? (
                       <MessageBody markdown={preview.markdown} />
                     ) : (
-                      <span className="text-xs text-subtle">正在加载模板…</span>
+                      <span className="text-xs text-subtle">{t('notify.preview.loading')}</span>
                     )}
                   </div>
                   <span className="text-[10px] text-subtle">
-                    真实消息以 markdown 形式发到群里，标题为「{preview?.title ?? '压测完成：目标'}」
+                    {t('notify.preview.note', {
+                      title: preview?.title ?? t('notify.preview.defaultTitle'),
+                    })}
                   </span>
                 </div>
               </div>
             </div>
 
             <ul className="mt-3 flex flex-col gap-1.5 text-xs text-muted-fg">
-              <li>· 推送内容：状态、任务 ID、协议与并发、成功率、QPS 与 P95/P99、报告链接</li>
-              <li>· 计划内的任务额外带上计划名与阶段，便于区分是哪一条流水线</li>
-              <li>· 「仅失败时推送」的渠道在任务成功时不发送，避免刷屏</li>
+              <li>· {t('notify.preview.bullet1')}</li>
+              <li>· {t('notify.preview.bullet2')}</li>
+              <li>· {t('notify.preview.bullet3')}</li>
             </ul>
           </div>
         </Panel>
@@ -666,11 +683,11 @@ export function NotifyPage() {
 
       <Panel className="mt-4">
         <PanelHead
-          title="最近投递"
+          title={t('notify.deliveries.title')}
           subtitle={
             deliveries.length > 0
-              ? `${deliveries.length} 条记录 · 失败 ${failedCount} 条`
-              : '测试消息与任务推送都会记在这里'
+              ? t('notify.deliveries.subtitle', { count: deliveries.length, failed: failedCount })
+              : t('notify.deliveries.subtitleEmpty')
           }
           actions={
             <button
@@ -682,28 +699,28 @@ export function NotifyPage() {
                 if (target) test.mutate({ id: target.id })
               }}
             >
-              <IconSend size={13} stroke={1.9} /> 给第一个渠道发测试
+              <IconSend size={13} stroke={1.9} /> {t('notify.deliveries.sendTest')}
             </button>
           }
         />
         {timeline.length === 0 ? (
           <EmptyState
             icon="⇢"
-            title="还没有投递记录"
-            hint="点某个机器人的「测试」，或等下一轮压测结束，这里会显示发送结果与耗时"
+            title={t('notify.deliveries.emptyTitle')}
+            hint={t('notify.deliveries.emptyHint')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>时间</th>
-                  <th>渠道</th>
-                  <th>事件</th>
-                  <th>任务</th>
-                  <th>结果</th>
-                  <th className="cell-num">耗时</th>
-                  <th>错误</th>
+                  <th>{t('notify.col.time')}</th>
+                  <th>{t('notify.col.channel')}</th>
+                  <th>{t('notify.col.event')}</th>
+                  <th>{t('notify.col.task')}</th>
+                  <th>{t('notify.col.result')}</th>
+                  <th className="cell-num">{t('notify.col.latency')}</th>
+                  <th>{t('notify.col.error')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -716,14 +733,14 @@ export function NotifyPage() {
                     <td>
                       <span className={badgeClass(eventTone(item.event))}>
                         <span className="dot" />
-                        {EVENT_LABEL[item.event] ?? item.event}
+                        {EVENT_LABEL[item.event] ? t(EVENT_LABEL[item.event]) : item.event}
                       </span>
                     </td>
                     <td className="font-mono text-xs">{item.task_id || '—'}</td>
                     <td>
                       <span className={badgeClass(item.ok ? 'good' : 'bad')}>
                         <span className="dot" />
-                        {item.ok ? '已送达' : '失败'}
+                        {item.ok ? t('notify.result.delivered') : t('notify.result.failed')}
                       </span>
                     </td>
                     <td className="cell-num">{item.latency_ms}ms</td>

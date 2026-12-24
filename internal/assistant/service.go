@@ -95,6 +95,9 @@ type Settings struct {
 	// Channels 多模型通道：为空时退回 BaseURL/APIKey/Model 的单通道模式
 	// | [EN] multi-channel config; empty falls back to the single BaseURL/APIKey/Model mode
 	Channels []llm.Channel
+	// ActiveChannelID 当前选中的模型通道：路由时优先尝试，失败仍回落到其它通道
+	// | [EN] selected provider channel tried first; other channels remain as failover
+	ActiveChannelID string
 	// DailyTokenLimit 每日 token 上限：0 表示不限制
 	// | [EN] daily token budget, 0 means unlimited
 	DailyTokenLimit int
@@ -107,6 +110,19 @@ type Settings struct {
 	// Language 助手回复语言：zh-CN / zh-TW / en
 	// | [EN] assistant reply language: zh-CN / zh-TW / en
 	Language string
+}
+
+// EffectiveSettings 与控制台一致的生效配置：环境变量打底，llm.json（Web 设置面板保存的）覆盖
+//
+// eval / chat 等命令行入口用它，避免「控制台里配好了模型，命令行却说缺少端点」
+//
+// [EN] Settings as the console sees them: environment defaults overridden by the saved llm.json.
+func EffectiveSettings() Settings {
+	settings := SettingsFromEnv()
+	if stored, found, err := loadStored(settings.ConfigPath); err == nil && found {
+		settings = mergeStored(settings, stored)
+	}
+	return settings
 }
 
 // SettingsFromEnv 从环境变量读取配置
@@ -332,7 +348,11 @@ func (s *Service) snapshot() (Settings, llm.ChatModel) {
 // [EN] fall back to the single-channel settings so legacy configs keep working.
 func (s *Service) applyModel() {
 	if len(s.settings.Channels) > 0 {
-		if router := llm.NewRouter(s.settings.Channels); router != nil {
+		channels := s.settings.Channels
+		if active := strings.TrimSpace(s.settings.ActiveChannelID); active != "" {
+			channels = preferActiveChannel(channels, active, s.settings.Model)
+		}
+		if router := llm.NewRouter(channels); router != nil {
 			s.router = router
 			s.model = router
 			return
@@ -352,6 +372,37 @@ func (s *Service) applyModel() {
 		}
 	}
 	s.model = nil
+}
+
+// preferActiveChannel 把当前选中的通道提到最高优先级
+//
+// 只在通道启用且模型与当前模型一致时提权，避免配置漂移后仍强制走旧通道；
+// 其余通道保持原优先级，主通道不可用时依旧自动故障转移。
+//
+// [EN] Boosts the selected channel to the highest priority when it matches the current
+// [EN] enabled model; other channels keep their priorities as failover candidates.
+func preferActiveChannel(channels []llm.Channel, activeID, model string) []llm.Channel {
+	activeID = strings.TrimSpace(activeID)
+	model = strings.TrimSpace(model)
+	if activeID == "" {
+		return channels
+	}
+	maxPriority := 0
+	found := -1
+	for i, channel := range channels {
+		if channel.Priority > maxPriority {
+			maxPriority = channel.Priority
+		}
+		if channel.ID == activeID && channel.Enabled && (model == "" || channel.Model == model) {
+			found = i
+		}
+	}
+	if found < 0 {
+		return channels
+	}
+	out := append([]llm.Channel(nil), channels...)
+	out[found].Priority = maxPriority + 1
+	return out
 }
 
 // Status 返回配置状态与工具清单（前端据此提示怎么开启）
@@ -388,6 +439,7 @@ func (s *Service) Status() map[string]any {
 		"pet_reminders": loadPetReminders(),
 		// 多通道运行状态与 token 预算：设置页与用量面板展示
 		"channels":            s.channelStats(),
+		"active_channel_id":   settings.ActiveChannelID,
 		"daily_token_limit":   settings.DailyTokenLimit,
 		"monthly_token_limit": settings.MonthlyTokenLimit,
 		"session_token_limit": settings.SessionTokenLimit,
@@ -814,9 +866,12 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 		prepared := make([]pendingCall, 0, len(calls))
 		for _, call := range calls {
 			if settings.MaxToolCalls > 0 && totalCalls >= settings.MaxToolCalls {
-				emit(Event{Type: "error", Message: fmt.Sprintf(
-					"工具调用超过 %d 次，已停止；可用 GO_STRESS_LLM_MAX_TOOL_CALLS 调整（0 表示不限制）", settings.MaxToolCalls)})
-				return nil
+				// 本轮模型发起的调用都要有结果，否则下一次请求的消息序列不合法
+				for _, pending := range calls {
+					messages = append(messages, llmx.ToolResult(pending.ID, "未执行：本轮工具调用次数已达上限"))
+				}
+				return s.concludeWithoutTools(ctx, model, settings, messages, emit, step+1, totalCalls, &totalUsage,
+					fmt.Sprintf("工具调用已达 %d 次上限（GO_STRESS_LLM_MAX_TOOL_CALLS 可调）", settings.MaxToolCalls))
 			}
 			totalCalls++
 
@@ -871,7 +926,47 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 		}
 	}
 
-	emit(Event{Type: "error", Message: fmt.Sprintf("达到 %d 轮工具循环上限，先给出当前结论并请在控制台继续", steps)})
+	return s.concludeWithoutTools(ctx, model, settings, messages, emit, steps, totalCalls, &totalUsage,
+		fmt.Sprintf("工具循环已达 %d 轮上限", steps))
+}
+
+// concludeTimeout 预算用完后收尾回答的超时：只是总结已有信息，不该比一轮正常回答更久
+const concludeTimeout = 90 * time.Second
+
+// concludeWithoutTools 工具预算用完时让模型不带工具再答一轮
+//
+// 以前只发一条「达到上限」的错误，用户看到的是查了一堆资料却没有结论；
+// 现在明确告诉模型不能再调工具，基于已拿到的信息给结论，信息不全就说清缺什么、下一步做什么
+func (s *Service) concludeWithoutTools(ctx context.Context, model llmx.Model, settings Settings, messages []llmx.Message,
+	emit func(Event), steps, toolCalls int, usage *Usage, reason string) error {
+	emit(Event{Type: "meta", Message: reason + "，基于已获得的信息直接给出结论"})
+	messages = append(messages, llmx.User("（系统提示）"+reason+"：不要再调用任何工具，"+
+		"直接基于上面已经获得的信息回答用户；信息不全时说明还缺什么、建议的下一步是什么。"))
+	timeout := settings.Timeout
+	if timeout <= 0 || timeout > concludeTimeout {
+		timeout = concludeTimeout
+	}
+	resp, err := model.StreamGenerateContent(ctx, messages, func(chunk *llmx.Chunk) error {
+		if chunk.Content != "" {
+			emit(Event{Type: "text", Delta: chunk.Content})
+		}
+		return nil
+	}, llmx.WithTemperature(0.3), llmx.WithTimeout(timeout))
+	if err != nil {
+		emit(Event{Type: "error", Message: reason + "，收尾回答失败：" + err.Error()})
+		return nil
+	}
+	answer := ""
+	if resp != nil {
+		usage.PromptTokens += resp.Usage.PromptTokens
+		usage.CompletionTokens += resp.Usage.CompletionTokens
+		usage.TotalTokens += resp.Usage.TotalTokens
+		if len(resp.Choices) > 0 {
+			answer = resp.Choices[0].Text()
+		}
+	}
+	final := *usage
+	emit(Event{Type: "done", Answer: answer, Model: settings.Model, Steps: steps + 1, ToolCalls: toolCalls, Usage: &final})
 	return nil
 }
 

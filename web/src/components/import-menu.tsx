@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { IconChevronDown, IconUpload } from '@tabler/icons-react'
+import { useI18n } from '@/lib/i18n'
 
 export interface ImportMenuItem {
   key: string
@@ -28,13 +29,14 @@ export interface ImportMenuGroup {
 
 export function ImportMenu({
   groups,
-  label = '导入',
+  label,
   disabled,
 }: {
   groups: ImportMenuGroup[]
   label?: string
   disabled?: boolean
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<{ left: number; top: number; width: number } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -102,7 +104,7 @@ export function ImportMenu({
         className="import-menu-panel"
         style={{ position: 'fixed', left: position.left, top: position.top, width: position.width }}
         role="menu"
-        aria-label="导入方式"
+        aria-label={t('components.importMenu.aria')}
       >
         {groups.map(group => (
           <div key={group.label} className="import-menu-group">
@@ -138,7 +140,7 @@ export function ImportMenu({
             </div>
           </div>
         ))}
-        <div className="import-menu-foot">导入的用例会落在当前目录，进入工作台后可继续编排、预检与试跑</div>
+        <div className="import-menu-foot">{t('components.importMenu.foot')}</div>
       </div>
     ) : null
 
@@ -154,7 +156,7 @@ export function ImportMenu({
         onClick={() => setOpen(previous => !previous)}
       >
         <IconUpload size={15} stroke={1.8} />
-        {label}
+        {label ?? t('components.importMenu.label')}
         <IconChevronDown size={13} stroke={2} className="import-menu-chevron" />
       </button>
       {panel ? createPortal(panel, document.body) : null}

@@ -33,15 +33,15 @@ export const DEFAULT_APPEARANCE: Appearance = {
 }
 
 export const COLOR_PRESETS: ColorPreset[] = [
-  { id: 'ink', label: '墨色', color: '#1E293B' },
-  { id: 'blue', label: '蓝色', color: '#2389FF' },
-  { id: 'cyan', label: '青色', color: '#0891B2' },
-  { id: 'teal', label: '蓝绿', color: '#0D9488' },
-  { id: 'green', label: '绿色', color: '#16A34A' },
-  { id: 'violet', label: '紫色', color: '#7C3AED' },
-  { id: 'magenta', label: '洋红', color: '#DB2777' },
-  { id: 'indigo', label: '靛蓝', color: '#4F46E5' },
-  { id: 'slate', label: '石板', color: '#475569' },
+  { id: 'ink', label: 'lib.theme.color.ink', color: '#1E293B' },
+  { id: 'blue', label: 'lib.theme.color.blue', color: '#2389FF' },
+  { id: 'cyan', label: 'lib.theme.color.cyan', color: '#0891B2' },
+  { id: 'teal', label: 'lib.theme.color.teal', color: '#0D9488' },
+  { id: 'green', label: 'lib.theme.color.green', color: '#16A34A' },
+  { id: 'violet', label: 'lib.theme.color.violet', color: '#7C3AED' },
+  { id: 'magenta', label: 'lib.theme.color.magenta', color: '#DB2777' },
+  { id: 'indigo', label: 'lib.theme.color.indigo', color: '#4F46E5' },
+  { id: 'slate', label: 'lib.theme.color.slate', color: '#475569' },
 ]
 
 // 预设主色：明暗两套手工调过，避免自动派生把色相压灰

@@ -21,6 +21,7 @@ import { RowMenu } from '@/components/row-menu'
 import { SearchInput } from '@/components/ui'
 import type { Folder } from '@/lib/api'
 import { buildFolderTree, expandableFolderIds, filterFolderTree, type FolderNode } from '@/lib/folder-tree'
+import { useI18n } from '@/lib/i18n'
 
 /** selectedId：null 表示全部计划，空串表示未分组，其余为目录 ID */
 export type FolderSelection = string | null
@@ -59,6 +60,7 @@ export function PlanTree({
   onRenameFolder,
   onDeleteFolder,
 }: PlanTreeProps) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [creatingParent, setCreatingParent] = useState<string | undefined>(undefined)
@@ -129,7 +131,7 @@ export function PlanTree({
     return (
       <aside className="flex w-[280px] shrink-0 flex-col border-r border-border max-lg:w-full max-lg:border-b max-lg:border-r-0">
         <div className="border-b border-border p-3">
-          <span className="text-xs font-medium text-muted-fg">目录</span>
+          <span className="text-xs font-medium text-muted-fg">{t('plans.tree.title')}</span>
         </div>
         <div className="p-3 text-xs text-subtle">{unavailable}</div>
       </aside>
@@ -143,7 +145,7 @@ export function PlanTree({
         ref={createInputRef}
         className="input h-7 min-w-0 flex-1 px-1.5 text-xs"
         value={draftName}
-        placeholder={parentId ? '子目录名称' : '目录名称'}
+        placeholder={parentId ? t('plans.tree.subfolderPlaceholder') : t('plans.tree.folderPlaceholder')}
         onChange={event => setDraftName(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter') void submitCreate()
@@ -179,7 +181,7 @@ export function PlanTree({
                 event.stopPropagation()
                 toggle(node.id)
               }}
-              aria-label={open ? '收起' : '展开'}
+              aria-label={open ? t('plans.tree.collapse') : t('plans.tree.expand')}
             >
               {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
             </button>
@@ -217,22 +219,22 @@ export function PlanTree({
             <button
               type="button"
               className="grid h-5 w-5 place-items-center rounded text-subtle hover:bg-border/60 hover:text-foreground"
-              title="新建子目录"
+              title={t('plans.tree.newSubfolder')}
               onClick={() => startCreate(node.id)}
             >
               <IconPlus size={12} />
             </button>
             <RowMenu
-              title="目录操作：重命名 / 删除"
+              title={t('plans.tree.menuTitle')}
               width={150}
               items={[
                 {
-                  label: '新建子目录',
+                  label: t('plans.tree.newSubfolder'),
                   icon: <IconFolderPlus size={13} stroke={1.9} />,
                   onSelect: () => startCreate(node.id),
                 },
                 {
-                  label: '重命名',
+                  label: t('plans.tree.rename'),
                   icon: <IconPencil size={13} stroke={1.9} />,
                   onSelect: () => {
                     setRenamingId(node.id)
@@ -240,7 +242,7 @@ export function PlanTree({
                   },
                 },
                 {
-                  label: '删除目录',
+                  label: t('plans.tree.deleteFolder'),
                   icon: <IconTrash size={13} stroke={1.9} />,
                   danger: true,
                   onSelect: () => onDeleteFolder(node),
@@ -264,12 +266,12 @@ export function PlanTree({
           className="tree-search"
           value={keyword}
           onChange={setKeyword}
-          placeholder="搜索目录"
+          placeholder={t('plans.tree.searchPlaceholder')}
         />
         <button
           type="button"
           className="btn btn-xs btn-ghost shrink-0"
-          title={anyExpanded ? '全部收起' : '全部展开'}
+          title={anyExpanded ? t('plans.tree.collapseAll') : t('plans.tree.expandAll')}
           onClick={anyExpanded ? collapseAll : expandAll}
         >
           {anyExpanded ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
@@ -277,10 +279,10 @@ export function PlanTree({
         <button
           type="button"
           className="btn btn-xs shrink-0"
-          title="新建根目录"
+          title={t('plans.tree.newRoot')}
           onClick={() => startCreate('')}
         >
-          <IconFolderPlus size={14} stroke={1.8} /> 新建
+          <IconFolderPlus size={14} stroke={1.8} /> {t('plans.tree.new')}
         </button>
       </div>
 
@@ -295,7 +297,7 @@ export function PlanTree({
           onClick={() => onSelect(null)}
         >
           <IconFolderOpen size={15} stroke={1.7} />
-          <span>全部计划</span>
+          <span>{t('plans.tree.allPlans')}</span>
           <span className="ml-auto text-[11px] tabular-nums text-subtle">{planTotal}</span>
         </div>
 
@@ -309,24 +311,24 @@ export function PlanTree({
           onClick={() => onSelect('')}
         >
           <IconFolder size={15} stroke={1.7} />
-          <span>未分组</span>
+          <span>{t('plans.folder.ungrouped')}</span>
           <span className="ml-auto text-[11px] tabular-nums text-subtle">{ungroupedCount}</span>
         </div>
 
         {creatingParent === '' ? renderCreateInput('') : null}
 
         {loading ? (
-          <div className="p-3 text-xs text-muted-fg">目录载入中…</div>
+          <div className="p-3 text-xs text-muted-fg">{t('plans.tree.loading')}</div>
         ) : error ? (
           <div className="p-3 text-xs text-muted-fg">
-            目录加载失败
+            {t('plans.tree.loadFailed')}
             <button type="button" className="btn btn-xs ml-2" onClick={onRetry}>
-              重试
+              {t('plans.tree.retry')}
             </button>
           </div>
         ) : visibleTree.length === 0 ? (
           <div className="px-2 py-3 text-xs text-subtle">
-            {folders.length === 0 ? '还没有目录，点上方的文件夹图标新建' : '没有匹配的目录'}
+            {folders.length === 0 ? t('plans.tree.emptyHint') : t('plans.tree.noMatch')}
           </div>
         ) : (
           visibleTree.map(node => renderNode(node, 0))
@@ -336,7 +338,7 @@ export function PlanTree({
       <div className="border-t border-border p-2">
         <button type="button" className="btn btn-sm btn-primary w-full" onClick={onCreatePlan}>
           <IconPlus size={14} stroke={1.9} />
-          新建计划
+          {t('plans.new')}
         </button>
       </div>
     </aside>

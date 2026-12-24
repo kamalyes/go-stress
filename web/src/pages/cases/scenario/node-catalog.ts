@@ -25,6 +25,7 @@ import {
   IconWorld,
 } from '@tabler/icons-react'
 import type { TablerIcon } from '@tabler/icons-react'
+import { translate } from '@/lib/i18n'
 import { V1FlowNodeType } from '@/lib/api/business'
 import type { V1FlowNode } from '@/lib/api/business'
 
@@ -47,9 +48,9 @@ export const NODE_TYPE = {
   CHAOS_INJECT: V1FlowNodeType.FLOW_NODE_TYPE_CHAOS_INJECT,
 } as const
 
-export type PaletteGroup = '请求' | '控制流' | '数据' | '脚本' | '故障' | '复用'
+export type PaletteGroup = 'request' | 'control' | 'data' | 'script' | 'chaos' | 'reuse'
 
-export const GROUP_ORDER: PaletteGroup[] = ['请求', '控制流', '数据', '脚本', '故障', '复用']
+export const GROUP_ORDER: PaletteGroup[] = ['request', 'control', 'data', 'script', 'chaos', 'reuse']
 
 export interface NodeTypeMeta {
   type: V1FlowNodeType
@@ -177,9 +178,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.HTTP_REQUEST]: {
     type: NODE_TYPE.HTTP_REQUEST,
     short: 'HTTP_REQUEST',
-    label: 'HTTP 请求',
-    group: '请求',
-    description: '发送一次 HTTP 请求，可带断言、提取器、处理器与脚本钩子',
+    get label() { return translate('cases.node.http.label') },
+    group: 'request',
+    get description() { return translate('cases.node.http.description') },
     icon: IconWorld,
     tone: 'bg-sky-500 text-sky-600',
     request: true,
@@ -188,9 +189,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.GRPC_REQUEST]: {
     type: NODE_TYPE.GRPC_REQUEST,
     short: 'GRPC_REQUEST',
-    label: 'gRPC 请求',
-    group: '请求',
-    description: 'gRPC 一元或流式调用，支持反射与 proto 文件',
+    get label() { return translate('cases.node.grpc.label') },
+    group: 'request',
+    get description() { return translate('cases.node.grpc.description') },
     icon: IconServer,
     tone: 'bg-indigo-500 text-indigo-600',
     request: true,
@@ -198,10 +199,10 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   },
   [NODE_TYPE.WS_SESSION]: {
     type: NODE_TYPE.WS_SESSION,
-    label: 'WebSocket 会话',
+    get label() { return translate('cases.node.ws.label') },
     short: 'WS_SESSION',
-    group: '请求',
-    description: '建立 WebSocket 连接并按顺序发送消息',
+    group: 'request',
+    get description() { return translate('cases.node.ws.description') },
     icon: IconPlugConnected,
     tone: 'bg-cyan-500 text-cyan-600',
     request: true,
@@ -209,10 +210,10 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   },
   [NODE_TYPE.KAFKA_REQUEST]: {
     type: NODE_TYPE.KAFKA_REQUEST,
-    label: 'Kafka 消息',
+    get label() { return translate('cases.node.kafka.label') },
     short: 'KAFKA_REQUEST',
-    group: '请求',
-    description: '按 Kafka 协议发送消息到 topic，支持分区键模板与消息体渲染',
+    group: 'request',
+    get description() { return translate('cases.node.kafka.description') },
     icon: IconSend,
     tone: 'bg-sky-500 text-sky-600',
     request: true,
@@ -220,10 +221,10 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   },
   [NODE_TYPE.REDIS_COMMAND]: {
     type: NODE_TYPE.REDIS_COMMAND,
-    label: 'Redis 命令',
+    get label() { return translate('cases.node.redis.label') },
     short: 'REDIS_COMMAND',
-    group: '请求',
-    description: '按 Redis 协议执行命令，支持追加参数与变量渲染',
+    group: 'request',
+    get description() { return translate('cases.node.redis.description') },
     icon: IconDatabase,
     tone: 'bg-red-500 text-red-600',
     request: true,
@@ -232,9 +233,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.LOOP]: {
     type: NODE_TYPE.LOOP,
     short: 'LOOP',
-    label: '循环块',
-    group: '控制流',
-    description: '下游请求重复执行 times 次（与节点自身 repeat 相乘）',
+    get label() { return translate('cases.node.loop.label') },
+    group: 'control',
+    get description() { return translate('cases.node.loop.description') },
     icon: IconRepeat,
     tone: 'bg-amber-500 text-amber-600',
     request: false,
@@ -243,9 +244,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.BRANCH]: {
     type: NODE_TYPE.BRANCH,
     short: 'BRANCH',
-    label: '分支块',
-    group: '控制流',
-    description: '条件为真时下游才执行；条件沿图向下继承',
+    get label() { return translate('cases.node.branch.label') },
+    group: 'control',
+    get description() { return translate('cases.node.branch.description') },
     icon: IconGitBranch,
     tone: 'bg-orange-500 text-orange-600',
     request: false,
@@ -254,9 +255,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.PARALLEL]: {
     type: NODE_TYPE.PARALLEL,
     short: 'PARALLEL',
-    label: '并行块',
-    group: '控制流',
-    description: '下游分支互不依赖时并行执行，concurrency 为 0 表示不限',
+    get label() { return translate('cases.node.parallel.label') },
+    group: 'control',
+    get description() { return translate('cases.node.parallel.description') },
     icon: IconLayoutColumns,
     tone: 'bg-teal-500 text-teal-600',
     request: false,
@@ -265,9 +266,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.ONCE]: {
     type: NODE_TYPE.ONCE,
     short: 'ONCE',
-    label: '仅一次块',
-    group: '控制流',
-    description: '下游请求每个虚拟用户整个生命周期只执行一次',
+    get label() { return translate('cases.node.once.label') },
+    group: 'control',
+    get description() { return translate('cases.node.once.description') },
     icon: IconCheck,
     tone: 'bg-emerald-500 text-emerald-600',
     request: false,
@@ -276,9 +277,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.WAIT]: {
     type: NODE_TYPE.WAIT,
     short: 'WAIT',
-    label: '等待',
-    group: '控制流',
-    description: '给上游请求追加思考时间；无上游时落到全局 think_time',
+    get label() { return translate('cases.node.wait.label') },
+    group: 'control',
+    get description() { return translate('cases.node.wait.description') },
     icon: IconClock,
     tone: 'bg-yellow-500 text-yellow-600',
     request: false,
@@ -287,9 +288,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.EXTRACT]: {
     type: NODE_TYPE.EXTRACT,
     short: 'EXTRACT',
-    label: '变量提取',
-    group: '数据',
-    description: '从上游请求的响应中提取变量，供后续节点引用',
+    get label() { return translate('cases.node.extract.label') },
+    group: 'data',
+    get description() { return translate('cases.node.extract.description') },
     icon: IconVariable,
     tone: 'bg-violet-500 text-violet-600',
     request: false,
@@ -298,9 +299,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.ASSERT]: {
     type: NODE_TYPE.ASSERT,
     short: 'ASSERT',
-    label: '断言',
-    group: '数据',
-    description: '给上游请求追加断言规则：状态码、响应体、响应头、耗时等',
+    get label() { return translate('cases.node.assert.label') },
+    group: 'data',
+    get description() { return translate('cases.node.assert.description') },
     icon: IconChecklist,
     tone: 'bg-fuchsia-500 text-fuchsia-600',
     request: false,
@@ -309,9 +310,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.SET_VARIABLE]: {
     type: NODE_TYPE.SET_VARIABLE,
     short: 'SET_VARIABLE',
-    label: '设置变量',
-    group: '数据',
-    description: '写入或覆盖流程变量，值支持任意 JSON 类型',
+    get label() { return translate('cases.node.setVariable.label') },
+    group: 'data',
+    get description() { return translate('cases.node.setVariable.description') },
     icon: IconBraces,
     tone: 'bg-purple-500 text-purple-600',
     request: false,
@@ -320,9 +321,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.SCRIPT]: {
     type: NODE_TYPE.SCRIPT,
     short: 'SCRIPT',
-    label: '脚本钩子',
-    group: '脚本',
-    description: '挂到上游请求的请求/响应钩子，或作为全局脚本与定时脚本',
+    get label() { return translate('cases.node.script.label') },
+    group: 'script',
+    get description() { return translate('cases.node.script.description') },
     icon: IconCode,
     tone: 'bg-rose-500 text-rose-600',
     request: false,
@@ -331,9 +332,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.CHAOS_INJECT]: {
     type: NODE_TYPE.CHAOS_INJECT,
     short: 'CHAOS_INJECT',
-    label: '混沌注入',
-    group: '故障',
-    description: '注入延迟、错误与连接中断；整个流程只允许一个混沌来源',
+    get label() { return translate('cases.node.chaos.label') },
+    group: 'chaos',
+    get description() { return translate('cases.node.chaos.description') },
     icon: IconBug,
     tone: 'bg-red-500 text-red-600',
     request: false,
@@ -342,9 +343,9 @@ export const NODE_META: Record<string, NodeTypeMeta> = {
   [NODE_TYPE.SUBFLOW]: {
     type: NODE_TYPE.SUBFLOW,
     short: 'SUBFLOW',
-    label: '子流程',
-    group: '复用',
-    description: '引用或内嵌另一段流程，编译时展开并重连上下游',
+    get label() { return translate('cases.node.subflow.label') },
+    group: 'reuse',
+    get description() { return translate('cases.node.subflow.description') },
     icon: IconStack2,
     tone: 'bg-slate-500 text-slate-600',
     request: false,
@@ -358,9 +359,9 @@ export function metaOf(type: string | undefined): NodeTypeMeta {
   return NODE_META[type ?? ''] ?? {
     type: type ?? NODE_TYPE.HTTP_REQUEST,
     short: shortType(type),
-    label: '未知节点',
-    group: '控制流',
-    description: '未识别的节点类型',
+    get label() { return translate('cases.node.unknown.label') },
+    group: 'control',
+    get description() { return translate('cases.node.unknown.description') },
     icon: IconBraces,
     tone: 'bg-slate-400 text-slate-500',
     request: false,
@@ -449,55 +450,57 @@ export function nodeSummary(node: V1FlowNode): string {
   switch (node.type) {
     case NODE_TYPE.HTTP_REQUEST: {
       const http = node.http
-      if (!http) return '未配置请求'
+      if (!http) return translate('cases.node.summary.httpUnconfigured')
       const method = http.method || 'GET'
       const target = http.url || http.path || http.host || '/'
       return `${method} ${target}`
     }
     case NODE_TYPE.GRPC_REQUEST: {
       const grpc = node.grpc
-      if (!grpc) return '未配置 gRPC'
+      if (!grpc) return translate('cases.node.summary.grpcUnconfigured')
       const service = grpc.service || ''
       const method = grpc.method || ''
-      if (!service && !method) return grpc.proto_file || '未配置服务与方法'
+      if (!service && !method) return grpc.proto_file || translate('cases.node.summary.grpcNoService')
       return `${service}${service && method ? '/' : ''}${method}`
     }
     case NODE_TYPE.WS_SESSION: {
       const ws = node.ws
-      if (!ws) return '未配置 WebSocket'
+      if (!ws) return translate('cases.node.summary.wsUnconfigured')
       const request = ws.request ?? {}
-      const url = request.url || request.path || request.host || '未配置地址'
+      const url = request.url || request.path || request.host || translate('cases.node.summary.wsNoUrl')
       return request.body ? `${url} · ${request.body.slice(0, 24)}` : url
     }
     case NODE_TYPE.KAFKA_REQUEST: {
       const kafka = node.kafka
-      if (!kafka) return '未配置 Kafka 消息'
-      const topic = kafka.topic || '未配置 Topic'
+      if (!kafka) return translate('cases.node.summary.kafkaUnconfigured')
+      const topic = kafka.topic || translate('cases.node.summary.kafkaNoTopic')
       const key = kafka.key ? ` · key ${kafka.key}` : ''
       return `KAFKA ${topic}${key}`
     }
     case NODE_TYPE.REDIS_COMMAND: {
       const redis = node.redis
-      if (!redis) return '未配置 Redis 命令'
+      if (!redis) return translate('cases.node.summary.redisUnconfigured')
       const parts = [redis.command ?? '', ...(redis.args ?? [])].filter(Boolean)
-      return parts.length > 0 ? `REDIS ${parts.join(' ')}` : '未配置 Redis 命令'
+      return parts.length > 0 ? `REDIS ${parts.join(' ')}` : translate('cases.node.summary.redisUnconfigured')
     }
     case NODE_TYPE.WAIT:
-      return node.wait?.duration ? `等待 ${node.wait.duration}` : '等待时长未设置'
+      return node.wait?.duration
+        ? translate('cases.node.summary.waitDuration', { duration: node.wait.duration })
+        : translate('cases.node.summary.waitUnset')
     case NODE_TYPE.SCRIPT: {
       const script = node.script
-      if (!script) return '未配置脚本'
+      if (!script) return translate('cases.node.summary.scriptUnconfigured')
       const hooks = [
-        script.request || script.file ? '请求钩子' : '',
-        script.response || script.response_file ? '响应钩子' : '',
-        script.on_tick || script.on_tick_file ? '定时脚本' : '',
-        script.exec?.command?.length ? '外部命令' : '',
+        script.request || script.file ? translate('cases.node.summary.hookRequest') : '',
+        script.response || script.response_file ? translate('cases.node.summary.hookResponse') : '',
+        script.on_tick || script.on_tick_file ? translate('cases.node.summary.hookTick') : '',
+        script.exec?.command?.length ? translate('cases.node.summary.hookCommand') : '',
       ].filter(Boolean)
-      return `${script.engine || '脚本'} · ${hooks.length > 0 ? hooks.join(' / ') : '未填写钩子'}`
+      return `${script.engine || translate('cases.node.summary.scriptEngineFallback')} · ${hooks.length > 0 ? hooks.join(' / ') : translate('cases.node.summary.noHooks')}`
     }
     case NODE_TYPE.EXTRACT: {
       const ex = node.extract
-      if (!ex) return '未配置提取器'
+      if (!ex) return translate('cases.node.summary.extractUnconfigured')
       const kind = (ex.type || 'jsonpath').toLowerCase()
       const expr =
         kind === 'regex'
@@ -509,48 +512,62 @@ export function nodeSummary(node: V1FlowNode): string {
               : kind === 'boundary'
                 ? `${ex.left_boundary ?? ''}…${ex.right_boundary ?? ''}`
                 : ex.jsonpath
-      return `${ex.name || '变量'} ← ${kind.toUpperCase()} ${expr || ''}`.trim()
+      return `${ex.name || translate('cases.node.summary.variable')} ← ${kind.toUpperCase()} ${expr || ''}`.trim()
     }
     case NODE_TYPE.ASSERT: {
       const count = node.assert?.rules?.length ?? 0
-      return count > 0 ? `${count} 条断言规则` : '还没有断言规则'
+      return count > 0
+        ? translate('cases.node.summary.assertRules', { count })
+        : translate('cases.node.summary.noAssertRules')
     }
     case NODE_TYPE.SET_VARIABLE: {
       const vars = node.set_variable?.variables ?? []
-      if (vars.length === 0) return '还没有变量'
+      if (vars.length === 0) return translate('cases.node.summary.noVariables')
       const first = vars[0]
       const valueText =
         typeof first.value === 'string' ? first.value : JSON.stringify(first.value ?? '')
-      const suffix = vars.length > 1 ? ` 等 ${vars.length} 个` : ''
-      return `${first.name || '变量'} = ${valueText}${suffix}`
+      const suffix = vars.length > 1 ? translate('cases.node.summary.moreVariables', { count: vars.length }) : ''
+      return `${first.name || translate('cases.node.summary.variable')} = ${valueText}${suffix}`
     }
     case NODE_TYPE.LOOP:
-      return `循环 ${node.loop?.times ?? 0} 次`
+      return translate('cases.node.summary.loopTimes', { times: node.loop?.times ?? 0 })
     case NODE_TYPE.BRANCH:
-      return node.branch?.condition ? `条件：${node.branch.condition}` : '条件未设置'
+      return node.branch?.condition
+        ? translate('cases.node.summary.condition', { condition: node.branch.condition })
+        : translate('cases.node.summary.conditionUnset')
     case NODE_TYPE.PARALLEL: {
       const concurrency = node.parallel?.concurrency ?? 0
-      return concurrency > 0 ? `并行度 ${concurrency}` : '并行（不限并发）'
+      return concurrency > 0
+        ? translate('cases.node.summary.parallelism', { count: concurrency })
+        : translate('cases.node.summary.parallelUnlimited')
     }
     case NODE_TYPE.ONCE:
-      return '每个虚拟用户仅执行一次'
+      return translate('cases.node.summary.oncePerVU')
     case NODE_TYPE.SUBFLOW:
       return node.subflow?.flow_id
-        ? `引用 ${node.subflow.flow_id}`
+        ? translate('cases.node.summary.subflowRef', { id: node.subflow.flow_id })
         : node.subflow?.flow
-          ? `内嵌子流程（${node.subflow.flow.nodes?.length ?? 0} 节点）`
-          : '未设置子流程引用'
+          ? translate('cases.node.summary.subflowInline', { count: node.subflow.flow.nodes?.length ?? 0 })
+          : translate('cases.node.summary.subflowUnset')
     case NODE_TYPE.CHAOS_INJECT: {
       const chaos = node.chaos
-      if (!chaos) return '未配置混沌'
+      if (!chaos) return translate('cases.node.summary.chaosUnconfigured')
       const parts = [
-        chaos.latency ? `延迟 ${chaos.latency}` : '',
-        chaos.error_rate ? `错误率 ${Math.round(chaos.error_rate * 100)}%` : '',
-        chaos.drop_rate ? `断连率 ${Math.round(chaos.drop_rate * 100)}%` : '',
+        chaos.latency ? translate('cases.node.summary.chaosLatency', { value: chaos.latency }) : '',
+        chaos.error_rate
+          ? translate('cases.node.summary.chaosErrorRate', { value: Math.round(chaos.error_rate * 100) })
+          : '',
+        chaos.drop_rate
+          ? translate('cases.node.summary.chaosDropRate', { value: Math.round(chaos.drop_rate * 100) })
+          : '',
       ].filter(Boolean)
-      return parts.length > 0 ? parts.join(' · ') : chaos.enabled ? '混沌已启用' : '混沌未启用'
+      return parts.length > 0
+        ? parts.join(' · ')
+        : chaos.enabled
+          ? translate('cases.node.summary.chaosEnabled')
+          : translate('cases.node.summary.chaosDisabled')
     }
     default:
-      return '未识别的节点'
+      return translate('cases.node.summary.unknown')
   }
 }

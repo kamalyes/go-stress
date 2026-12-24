@@ -11,6 +11,10 @@
 package chat
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -118,4 +122,133 @@ func TestLineEditorInsertAndActive(t *testing.T) {
 	editor.insert('x')
 	assert.Equal(t, "x/mo", string(editor.buffer))
 	assert.Equal(t, 1, editor.cursor)
+}
+
+func TestLineEditorPasteFoldAndExpand(t *testing.T) {
+	r := &repl{}
+	editor := &lineEditor{r: r, historyIdx: -1}
+
+	// 短粘贴原样插入，换行保留
+	editor.paste("a\nb")
+	assert.Equal(t, "a\nb", string(editor.buffer))
+
+	// 长粘贴折叠成占位符，发送时展开
+	long := strings.Repeat("line\n", 20) + "end"
+	editor.reset()
+	for _, char := range "看下这段日志：" {
+		editor.insert(char)
+	}
+	editor.paste(long)
+	assert.Equal(t, "看下这段日志：[粘贴 #1 · 21 行]", string(editor.buffer))
+	assert.Equal(t, "看下这段日志："+long, editor.submitText())
+}
+
+func TestLineEditorWordAndLineOps(t *testing.T) {
+	editor := &lineEditor{r: &repl{}, historyIdx: -1}
+	editor.setBuffer("压测 http://a/b 并发 50\n第二行")
+	editor.cursor = len([]rune("压测 http://a/b 并发 50"))
+
+	editor.cursor = editor.wordStart()
+	assert.Equal(t, len([]rune("压测 http://a/b 并发 ")), editor.cursor)
+
+	editor.deleteRange(editor.wordStart(), editor.cursor)
+	assert.Equal(t, "压测 http://a/b 50\n第二行", string(editor.buffer))
+
+	// Ctrl+K 只删到本行行尾，不吃掉换行
+	editor.cursor = len([]rune("压测"))
+	editor.deleteRange(editor.cursor, editor.lineEnd())
+	assert.Equal(t, "压测\n第二行", string(editor.buffer))
+
+	// 上下移动保持显示列，到末行后返回 false 交给历史
+	editor.cursor = 1
+	require.True(t, editor.moveLine(1))
+	assert.Equal(t, len([]rune("压测\n第")), editor.cursor)
+	assert.False(t, editor.moveLine(1))
+	require.True(t, editor.moveLine(-1))
+	assert.Equal(t, 1, editor.cursor)
+	assert.False(t, editor.moveLine(-1))
+}
+
+func TestLineEditorLayoutWrapsByDisplayWidth(t *testing.T) {
+	editor := &lineEditor{r: &repl{}, historyIdx: -1}
+	// 宽 13：每行可用 13-1-2=10 列，中文占两列 → 每行 5 个字
+	editor.setBuffer("一二三四五六七\nab")
+	rows, row, col := editor.layout(13)
+	assert.Equal(t, []string{"一二三四五", "六七", "ab"}, rows)
+	assert.Equal(t, 2, row)
+	assert.Equal(t, 2+2, col)
+
+	// 光标在折行处：落到下一行行首
+	editor.cursor = 5
+	_, row, col = editor.layout(13)
+	assert.Equal(t, 1, row)
+	assert.Equal(t, 2, col)
+
+	// 恰好写满一行且光标在末尾：另起一行，避免终端待换行状态导致错位
+	editor.setBuffer("一二三四五")
+	rows, row, col = editor.layout(13)
+	assert.Len(t, rows, 2)
+	assert.Equal(t, 1, row)
+	assert.Equal(t, 2, col)
+}
+
+func TestPickedSuggestionRunsOnEnter(t *testing.T) {
+	editor := &lineEditor{r: &repl{}, historyIdx: -1}
+	editor.setBuffer("/mo")
+	picked, ok := editor.pickedSuggestion()
+	require.True(t, ok)
+	assert.Equal(t, "model", picked.Name)
+
+	// 已经是完整命令时直接发送
+	editor.setBuffer("/model")
+	_, ok = editor.pickedSuggestion()
+	assert.False(t, ok)
+
+	// 多行输入不弹联想
+	editor.setBuffer("/mo\nx")
+	assert.Empty(t, editor.suggestions)
+}
+
+func TestReadKeyPasteAndShortcuts(t *testing.T) {
+	input := "\x1b[200~第一行\r\n第二行\x1b[201~" + "\x01\x05\x15\x0b\x17\n" + "\x1b\r" + "\x1b[3~" + "\x1b[1;3D" + "\x1bf" + "\x1b[13;2u"
+	keys := newKeyReader(strings.NewReader(input))
+	want := []keyKind{keyPaste, keyLineStart, keyLineEnd, keyKillLeft, keyKillRight, keyWordBack, keyNewline,
+		keyNewline, keyDelete, keyWordLeft, keyWordRight, keyNewline}
+	for i, kind := range want {
+		event, ok := keys.readKey()
+		require.True(t, ok, "第 %d 个按键", i)
+		assert.Equal(t, kind, event.Kind, "第 %d 个按键", i)
+		if i == 0 {
+			assert.Equal(t, "第一行\n第二行", event.Text)
+		}
+	}
+}
+
+func TestInputHistoryPersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "h.jsonl")
+	t.Setenv("GO_STRESS_CHAT_HISTORY", path)
+
+	first := &repl{}
+	first.loadInputHistory()
+	first.appendInputHistory("压测 /ping")
+	first.appendInputHistory("多行\n输入")
+	first.appendInputHistory("多行\n输入") // 连续重复只记一次
+
+	second := &repl{}
+	second.loadInputHistory()
+	assert.Equal(t, []string{"压测 /ping", "多行\n输入"}, second.inputHistory)
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	// Windows 没有 Unix 权限位，Stat 恒为 0666，只在类 Unix 系统上校验仅属主可读写
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
+
+	// 没读过历史文件的会话（管道/测试）不落盘
+	t.Setenv("GO_STRESS_CHAT_HISTORY", filepath.Join(t.TempDir(), "none.jsonl"))
+	pipe := &repl{}
+	pipe.appendInputHistory("x")
+	_, err = os.Stat(historyPath())
+	assert.True(t, os.IsNotExist(err))
 }

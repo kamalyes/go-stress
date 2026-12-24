@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kamalyes/go-logger"
+	stresspb "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/internal/assistant"
 	configpkg "github.com/kamalyes/go-stress/internal/config"
 	coreapidef "github.com/kamalyes/go-stress/internal/core/apidef"
@@ -125,7 +126,16 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 	if db != nil {
 		runStore.SetFactSink(corereport.NewIngest(db, log).Ingest)
 	}
+	// 终态报告的趋势图取聚合器按秒累加的时序
+	runStore.SetSeriesSource(func(taskID string) *stresspb.TimeSeriesData {
+		return m.GetCollector().GetAggregator().GetTimeSeries(taskID, "")
+	})
+	// 延迟分布与 Apdex 取各节点合并后的累计直方图
+	runStore.SetHistogramSource(m.GetCollector().GetAggregator().GetLatencyHistogram)
+	runStore.SetApdexSource(m.GetCollector().GetAggregator().GetApdexCounts)
 	m.SetRunRecorder(runStore)
+	// 阈值熔断：Master 巡检运行中任务，判定口径在运行记录层
+	m.SetAbortJudge(runStore.JudgeAbort)
 
 	// 审计：接了数据库就入库，否则只在内存里留最近 200 条
 	var auditLog *coreaudit.AuditLog

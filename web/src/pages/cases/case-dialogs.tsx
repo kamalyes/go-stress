@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { api, errorText, type CaseItem, type Folder, type PostmanAnalysis, type SwaggerAnalysis } from '@/lib/api'
 import { Drawer } from '@/components/drawer'
 import { formatTimeAgo } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import type { CaseRunOptions } from './case-shared'
 import { CaseModal } from './case-modal'
 
@@ -30,21 +31,22 @@ export function CommitDialog({
   onClose: () => void
   onSubmit: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    if (open) setMessage(`更新 ${caseName}`)
-  }, [open, caseName])
+    if (open) setMessage(t('cases.dialogs.commit.defaultMessage', { name: caseName }))
+  }, [open, caseName, t])
 
   return (
     <CaseModal
       open={open}
-      title="提交用例"
+      title={t('cases.dialogs.commit.title')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -52,18 +54,18 @@ export function CommitDialog({
             disabled={pending || !message.trim()}
             onClick={() => onSubmit(message.trim())}
           >
-            {pending ? '提交中…' : '提交'}
+            {pending ? t('cases.dialogs.commit.submitting') : t('cases.dialogs.commit.submit')}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted-fg">提交会保存内容与元数据，并在「历史」里生成一个可回滚的版本</p>
+        <p className="text-sm text-muted-fg">{t('cases.dialogs.commit.hint')}</p>
         <input
           className="input"
           value={message}
           onChange={event => setMessage(event.target.value)}
-          placeholder="这次改了什么，例如：调高并发到 50"
+          placeholder={t('cases.dialogs.commit.placeholder')}
           autoFocus
         />
       </div>
@@ -87,6 +89,7 @@ export function ZipImportDialog({
   const [folder, setFolder] = useState('')
   const [tags, setTags] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) return
@@ -99,13 +102,13 @@ export function ZipImportDialog({
     <Drawer
       open={open}
       width={620}
-      title="上传 zip 导入用例"
-      subtitle="包内多份配置与公共脚本会一并导入"
+      title={t('cases.dialogs.zip.title')}
+      subtitle={t('cases.dialogs.zip.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -113,15 +116,14 @@ export function ZipImportDialog({
             disabled={!file || pending}
             onClick={() => file && onSubmit({ file, folder, tags })}
           >
-            {pending ? '导入中…' : '开始导入'}
+            {pending ? t('cases.dialogs.swagger.importing') : t('cases.dialogs.zip.start')}
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-fg">
-          包内可同时包含多份配置与公共脚本，脚本的相对路径会被保留；
-          只有含 protocol / apis / host / url 等字段的文件才会被识别为用例
+          {t('cases.dialogs.zip.hint')}
         </p>
         <input
           ref={inputRef}
@@ -131,19 +133,19 @@ export function ZipImportDialog({
           onChange={event => setFile(event.target.files?.[0] ?? null)}
         />
         <button type="button" className="btn btn-sm" onClick={() => inputRef.current?.click()}>
-          <IconUpload size={15} stroke={1.8} /> {file ? file.name : '选择 zip 文件'}
+          <IconUpload size={15} stroke={1.8} /> {file ? file.name : t('cases.dialogs.zip.choose')}
         </button>
         <input
           className="input"
           value={folder}
           onChange={event => setFolder(event.target.value)}
-          placeholder="统一父目录（可选），如 对话服务"
+          placeholder={t('cases.dialogs.zip.folderPlaceholder')}
         />
         <input
           className="input"
           value={tags}
           onChange={event => setTags(event.target.value)}
-          placeholder="附加标签（可选），逗号分隔"
+          placeholder={t('cases.dialogs.zip.tagsPlaceholder')}
         />
       </div>
     </Drawer>
@@ -165,6 +167,7 @@ export function GitImportDialog({
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
   const [folder, setFolder] = useState('')
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) return
@@ -177,13 +180,13 @@ export function GitImportDialog({
     <Drawer
       open={open}
       width={620}
-      title="从 Git 仓库导入"
-      subtitle="浅克隆仓库，识别其中的压测配置文件"
+      title={t('cases.dialogs.git.title')}
+      subtitle={t('cases.dialogs.git.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -191,7 +194,7 @@ export function GitImportDialog({
             disabled={!url.trim() || pending}
             onClick={() => onSubmit({ url: url.trim(), ref: ref.trim(), folder: folder.trim() })}
           >
-            {pending ? '克隆中…' : '克隆并导入'}
+            {pending ? t('cases.dialogs.git.cloning') : t('cases.dialogs.git.clone')}
           </button>
         </div>
       }
@@ -207,16 +210,16 @@ export function GitImportDialog({
           className="input"
           value={ref}
           onChange={event => setRef(event.target.value)}
-          placeholder="分支 / 标签（可选，默认仓库默认分支）"
+          placeholder={t('cases.dialogs.git.refPlaceholder')}
         />
         <input
           className="input"
           value={folder}
           onChange={event => setFolder(event.target.value)}
-          placeholder="统一父目录（可选）"
+          placeholder={t('cases.dialogs.git.folderPlaceholder')}
         />
         <p className="text-xs text-muted-fg">
-          使用浅克隆（--depth 1），仅支持 https / http / ssh / git@ 地址；私有仓库请确认 Master 已配置凭据
+          {t('cases.dialogs.git.hint')}
         </p>
       </div>
     </Drawer>
@@ -243,6 +246,7 @@ export function RunCaseDialog({
   const [concurrency, setConcurrency] = useState('')
   const [duration, setDuration] = useState('')
   const [start, setStart] = useState(true)
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) return
@@ -265,16 +269,20 @@ export function RunCaseDialog({
     <Drawer
       open={open}
       width={560}
-      title={apiName ? `压测接口：${apiName}` : `试跑：${caseName}`}
-      subtitle="覆盖只影响本次任务，不改动用例文件"
+      title={
+        apiName
+          ? t('cases.dialogs.run.titleApi', { name: apiName })
+          : t('cases.dialogs.run.titleCase', { name: caseName })
+      }
+      subtitle={t('cases.dialogs.run.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={submit}>
-            {start ? '创建并启动' : '仅创建任务'}
+            {start ? t('cases.dialogs.run.createAndStart') : t('cases.dialogs.run.createOnly')}
           </button>
         </div>
       }
@@ -282,26 +290,26 @@ export function RunCaseDialog({
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-fg">
           {apiName
-            ? `只压接口「${apiName}」及其 depends_on 依赖链，其余接口不参与本轮负载`
-            : '留空则使用用例里的并发与时长；覆盖只影响本次任务，不改动用例文件'}
+            ? t('cases.dialogs.run.apiHint', { name: apiName })
+            : t('cases.dialogs.run.caseHint')}
         </p>
         <input
           className="input"
           value={concurrency}
           onChange={event => setConcurrency(event.target.value)}
-          placeholder="并发（留空沿用用例）"
+          placeholder={t('cases.dialogs.run.concurrencyPlaceholder')}
           inputMode="numeric"
         />
         <input
           className="input"
           value={duration}
           onChange={event => setDuration(event.target.value)}
-          placeholder="时长（秒，留空沿用用例）"
+          placeholder={t('cases.dialogs.run.durationPlaceholder')}
           inputMode="numeric"
         />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={start} onChange={event => setStart(event.target.checked)} />
-          创建后立即启动
+          {t('cases.dialogs.run.startNow')}
         </label>
       </div>
     </Drawer>
@@ -323,6 +331,7 @@ export function SecretPromptDialog({
   onSubmit: (values: Record<string, string>) => void
 }) {
   const [values, setValues] = useState<Record<string, string>>({})
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) return
@@ -337,13 +346,13 @@ export function SecretPromptDialog({
     <Drawer
       open={open}
       width={560}
-      title="配置凭证"
-      subtitle="缺失的凭证值加密保存在 Master，试跑时自动替换"
+      title={t('cases.dialogs.secret.title')}
+      subtitle={t('cases.dialogs.secret.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -351,14 +360,14 @@ export function SecretPromptDialog({
             disabled={pending || filled.length === 0}
             onClick={() => onSubmit(Object.fromEntries(filled.map(([key, value]) => [key, value.trim()])))}
           >
-            {pending ? '保存中…' : '保存并重新预检'}
+            {pending ? t('cases.dialogs.secret.saving') : t('cases.dialogs.secret.save')}
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-fg">
-          值会加密保存在 Master，试跑时自动替换配置里的引用；Slave 不需要环境变量
+          {t('cases.dialogs.secret.hint')}
         </p>
         {keys.map(key => (
           <label key={key} className="flex flex-col gap-1">
@@ -370,7 +379,7 @@ export function SecretPromptDialog({
               onChange={event =>
                 setValues(previous => ({ ...previous, [key]: event.target.value }))
               }
-              placeholder="输入凭证值"
+              placeholder={t('cases.dialogs.secret.valuePlaceholder')}
               spellCheck={false}
               autoFocus={keys[0] === key}
             />
@@ -394,6 +403,7 @@ export function FromRunDialog({
   onSubmit: (taskId: string) => void
 }) {
   const [taskId, setTaskId] = useState('')
+  const { t } = useI18n()
 
   useEffect(() => {
     if (open) setTaskId('')
@@ -410,13 +420,13 @@ export function FromRunDialog({
     <Drawer
       open={open}
       width={720}
-      title="从运行记录转用例"
-      subtitle="选择一条已完成任务，按它的配置生成可复用的用例"
+      title={t('cases.dialogs.fromRun.title')}
+      subtitle={t('cases.dialogs.fromRun.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -424,16 +434,16 @@ export function FromRunDialog({
             disabled={!taskId || pending}
             onClick={() => onSubmit(taskId)}
           >
-            生成用例
+            {t('cases.dialogs.fromRun.generate')}
           </button>
         </div>
       }
     >
       <div className="flex max-h-[320px] flex-col gap-1 overflow-y-auto">
         {runsQuery.isPending ? (
-          <span className="text-sm text-muted-fg">载入运行记录…</span>
+          <span className="text-sm text-muted-fg">{t('cases.dialogs.fromRun.loading')}</span>
         ) : (runsQuery.data?.runs ?? []).length === 0 ? (
-          <span className="text-sm text-muted-fg">暂无运行记录（Master 重启后内存任务会清空）</span>
+          <span className="text-sm text-muted-fg">{t('cases.dialogs.fromRun.empty')}</span>
         ) : (
           (runsQuery.data?.runs ?? []).map(run => (
             <button
@@ -508,6 +518,7 @@ export function SwaggerImportDialog({
   const [variables, setVariables] = useState<Record<string, string>>({})
   const [analyzing, setAnalyzing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { t } = useI18n()
 
   const isDefinition = purpose === 'definition'
 
@@ -549,19 +560,19 @@ export function SwaggerImportDialog({
       let content = source.trim()
       if (mode === 'file') {
         if (!file) {
-          toast.error('请先选择文档文件')
+          toast.error(t('cases.dialogs.swagger.chooseFile'))
           return
         }
         content = await file.text()
       }
       if (!content) {
-        toast.error('请填写文档地址或粘贴文档内容')
+        toast.error(t('cases.dialogs.swagger.needSource'))
         return
       }
       const result = await api.analyzeSwagger({ source: content, base_url: baseUrl.trim() || undefined, filter: filter.trim() || undefined })
       const ops = result.operations ?? []
       if (ops.length === 0) {
-        toast.error('文档里没有可导入的接口')
+        toast.error(t('cases.dialogs.swagger.noApis'))
         return
       }
       setAnalysis(result)
@@ -570,9 +581,9 @@ export function SwaggerImportDialog({
         Object.fromEntries(Object.entries(result.variables ?? {}).map(([key, value]) => [key, String(value ?? '')])),
       )
       if (!baseUrl.trim() && result.base_url) setBaseUrl(result.base_url)
-      toast.success(`已解析 ${ops.length} 个接口，可勾选并调整导入顺序`)
+      toast.success(t('cases.dialogs.swagger.parsed', { count: ops.length }))
     } catch (error) {
-      toast.error('解析文档失败', { description: errorText(error) })
+      toast.error(t('cases.dialogs.swagger.analyzeFailed'), { description: errorText(error) })
     } finally {
       setAnalyzing(false)
     }
@@ -599,13 +610,17 @@ export function SwaggerImportDialog({
     <Drawer
       open={open}
       width={760}
-      title={isDefinition ? '导入 Swagger / OpenAPI 接口定义' : '导入 Swagger / OpenAPI 用例'}
-      subtitle="解析接口清单、勾选并排序后生成用例/定义；也支持不解析直接全量导入"
+      title={
+        isDefinition
+          ? t('cases.dialogs.swagger.titleDefinition')
+          : t('cases.dialogs.swagger.titleCase')
+      }
+      subtitle={t('cases.dialogs.swagger.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -630,7 +645,11 @@ export function SwaggerImportDialog({
               })
             }
           >
-            {pending ? '导入中…' : isDefinition ? '开始导入定义' : '开始导入用例'}
+            {pending
+              ? t('cases.dialogs.swagger.importing')
+              : isDefinition
+                ? t('cases.dialogs.swagger.startDefinition')
+                : t('cases.dialogs.swagger.startCase')}
           </button>
         </div>
       }
@@ -638,27 +657,27 @@ export function SwaggerImportDialog({
       <div className="swagger-dialog">
         <p className="swagger-dialog-lead">
           {isDefinition
-            ? '每个 path + method 生成一条接口定义；按文档名称与 Swagger 标签自动创建并合并目录，同名定义按下方策略更新或跳过。'
-            : '每个 path + method 生成一个接口并按文档顺序组成一份用例；未选目录时会按文档名称自动创建并合并目录。'}
+            ? t('cases.dialogs.swagger.leadDefinition')
+            : t('cases.dialogs.swagger.leadCase')}
         </p>
 
         <section className="swagger-dialog-section">
           <div className="swagger-dialog-section-head">
-            <span className="swagger-dialog-section-title">文档来源</span>
+            <span className="swagger-dialog-section-title">{t('cases.dialogs.swagger.source')}</span>
             <div className="segmented">
               <button
                 type="button"
                 className={clsx(mode === 'file' && 'is-active')}
                 onClick={() => setMode('file')}
               >
-                上传文件
+                {t('cases.dialogs.swagger.upload')}
               </button>
               <button
                 type="button"
                 className={clsx(mode === 'url' && 'is-active')}
                 onClick={() => setMode('url')}
               >
-                文档地址
+                {t('cases.dialogs.swagger.sourceUrl')}
               </button>
             </div>
           </div>
@@ -680,16 +699,16 @@ export function SwaggerImportDialog({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium text-foreground">{file.name}</span>
                     <span className="block text-[11px] text-subtle">
-                      {(file.size / 1024).toFixed(1)} KB · 点击右侧更换
+                      {t('cases.dialogs.swagger.kbReplace', { size: (file.size / 1024).toFixed(1) })}
                     </span>
                   </span>
                   <button type="button" className="btn btn-xs" onClick={() => inputRef.current?.click()}>
-                    更换
+                    {t('cases.dialogs.swagger.replace')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-xs btn-ghost"
-                    title="移除文件"
+                    title={t('cases.dialogs.swagger.removeFile')}
                     onClick={() => pickFile(null)}
                   >
                     <IconX size={13} stroke={1.8} />
@@ -714,8 +733,12 @@ export function SwaggerImportDialog({
                   <span className="swagger-dropzone-icon">
                     <IconUpload size={20} stroke={1.7} />
                   </span>
-                  <span className="text-xs font-medium text-foreground">点击选择，或将文档拖到此处</span>
-                  <span className="text-[11px] text-subtle">支持 OpenAPI / Swagger 的 JSON、YAML 文件</span>
+                  <span className="text-xs font-medium text-foreground">
+                    {t('cases.dialogs.swagger.dropText')}
+                  </span>
+                  <span className="text-[11px] text-subtle">
+                    {t('cases.dialogs.swagger.supportedFile')}
+                  </span>
                 </button>
               )}
             </>
@@ -725,36 +748,50 @@ export function SwaggerImportDialog({
                 className="input min-h-[108px] font-mono text-[11px]"
                 value={source}
                 onChange={event => setSource(event.target.value)}
-                placeholder={'https://api.example.com/openapi.json\n也可以直接粘贴 OpenAPI / Swagger 的 JSON / YAML 原文'}
+                placeholder={t('cases.dialogs.swagger.sourcePlaceholder')}
               />
-              <span className="text-[11px] text-subtle">填写文档 URL 或粘贴原文；内网地址需要 Master 能访问</span>
+              <span className="text-[11px] text-subtle">
+                {t('cases.dialogs.swagger.sourceHint')}
+              </span>
             </div>
           )}
         </section>
 
         <section className="swagger-dialog-section">
           <div className="swagger-dialog-section-head">
-            <span className="swagger-dialog-section-title">基础设置</span>
+            <span className="swagger-dialog-section-title">
+              {t('cases.dialogs.swagger.baseSettings')}
+            </span>
           </div>
           <div className="swagger-field-grid">
             <label className="swagger-field">
-              <span>{isDefinition ? '名称（可选）' : '用例名称（可选）'}</span>
+              <span>
+                {isDefinition
+                  ? t('cases.dialogs.swagger.nameOptional')
+                  : t('cases.dialogs.swagger.caseNameOptional')}
+              </span>
               <input
                 className="input h-9"
                 value={name}
                 onChange={event => setName(event.target.value)}
-                placeholder="默认取文档标题"
+                placeholder={t('cases.dialogs.swagger.namePlaceholder')}
               />
             </label>
             <label className="swagger-field">
-              <span>{isDefinition ? '导入目录（可选）' : '归属目录'}</span>
+              <span>
+                {isDefinition
+                  ? t('cases.dialogs.swagger.folderDefinition')
+                  : t('cases.dialogs.swagger.folderCase')}
+              </span>
               <Select
                 className="input h-9"
                 value={folderId}
                 onChange={event => setFolderId(event.target.value)}
               >
                 <option value="">
-                  {isDefinition ? '根目录（自动创建文档/标签目录）' : '自动创建文档目录'}
+                  {isDefinition
+                    ? t('cases.dialogs.swagger.folderRootDefinition')
+                    : t('cases.dialogs.swagger.folderRootCase')}
                 </option>
                 {folders.map(folder => (
                   <option key={folder.id} value={folder.id}>
@@ -764,21 +801,21 @@ export function SwaggerImportDialog({
               </Select>
             </label>
             <label className="swagger-field">
-              <span>基础地址（可选）</span>
+              <span>{t('cases.dialogs.swagger.baseUrl')}</span>
               <input
                 className="input h-9"
                 value={baseUrl}
                 onChange={event => setBaseUrl(event.target.value)}
-                placeholder="覆盖文档里的 servers / host"
+                placeholder={t('cases.dialogs.swagger.baseUrlPlaceholder')}
               />
             </label>
             <label className="swagger-field">
-              <span>路径过滤（可选）</span>
+              <span>{t('cases.dialogs.swagger.filter')}</span>
               <input
                 className="input h-9"
                 value={filter}
                 onChange={event => setFilter(event.target.value)}
-                placeholder="只导入包含该关键字的接口"
+                placeholder={t('cases.dialogs.swagger.filterPlaceholder')}
               />
             </label>
           </div>
@@ -789,12 +826,19 @@ export function SwaggerImportDialog({
               disabled={!ready || analyzing}
               onClick={() => void analyzeDocument()}
             >
-              {analyzing ? '解析中…' : analysis ? '重新解析接口' : '解析并选择接口（可选）'}
+              {analyzing
+                ? t('cases.dialogs.swagger.analyzing')
+                : analysis
+                  ? t('cases.dialogs.swagger.reanalyze')
+                  : t('cases.dialogs.swagger.analyze')}
             </button>
             <span className="hint">
               {analysis
-                ? `已解析 ${operations.length} 个接口，已选 ${order.length} 个；不选则按下方设置全量导入`
-                : '不解析则直接按文档全部接口导入；解析后可勾选接口、调整顺序与变量默认值'}
+                ? t('cases.dialogs.swagger.analyzedSelected', {
+                    total: operations.length,
+                    selected: order.length,
+                  })
+                : t('cases.dialogs.swagger.analyzeHint')}
             </span>
           </div>
         </section>
@@ -803,7 +847,10 @@ export function SwaggerImportDialog({
           <section className="swagger-dialog-section">
             <div className="swagger-dialog-section-head">
               <span className="swagger-dialog-section-title">
-                接口选择（{order.length}/{operations.length}）
+                {t('cases.dialogs.swagger.operationSelect', {
+                  selected: order.length,
+                  total: operations.length,
+                })}
               </span>
               <div className="flex gap-1.5">
                 <button
@@ -811,10 +858,10 @@ export function SwaggerImportDialog({
                   className="btn btn-xs"
                   onClick={() => setOrder(operations.map(item => item.index))}
                 >
-                  全选
+                  {t('cases.dialogs.swagger.selectAll')}
                 </button>
                 <button type="button" className="btn btn-xs" onClick={() => setOrder([])}>
-                  清空
+                  {t('cases.dialogs.swagger.clear')}
                 </button>
               </div>
             </div>
@@ -873,7 +920,9 @@ export function SwaggerImportDialog({
             </ol>
             {Object.keys(variables).length > 0 ? (
               <div className="mt-3 flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">变量默认值</span>
+                <span className="text-xs font-medium text-foreground">
+                  {t('cases.dialogs.swagger.variableDefaults')}
+                </span>
                 <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-auto">
                   {Object.entries(variables).map(([key, value]) => (
                     <label key={key} className="flex items-center gap-1.5 text-xs">
@@ -883,7 +932,7 @@ export function SwaggerImportDialog({
                       <input
                         className="input h-8"
                         value={value}
-                        placeholder="变量值"
+                        placeholder={t('cases.dialogs.swagger.variableValue')}
                         onChange={event =>
                           setVariables(prev => ({ ...prev, [key]: event.target.value }))
                         }
@@ -899,19 +948,21 @@ export function SwaggerImportDialog({
         {isDefinition ? (
           <section className="swagger-dialog-section">
             <div className="swagger-dialog-section-head">
-              <span className="swagger-dialog-section-title">同名定义处理</span>
+              <span className="swagger-dialog-section-title">
+                {t('cases.dialogs.swagger.sameName')}
+              </span>
             </div>
             <div className="swagger-choice-grid">
               {[
                 {
                   value: 'overwrite' as const,
-                  title: '覆盖已有定义',
-                  description: '同名定义版本号 +1，引用旧版本的用例会提示同步更新',
+                  title: t('cases.dialogs.swagger.overwriteTitle'),
+                  description: t('cases.dialogs.swagger.overwriteDesc'),
                 },
                 {
                   value: 'skip' as const,
-                  title: '跳过已存在',
-                  description: '只新增文档里新增的接口，不改动已有定义',
+                  title: t('cases.dialogs.swagger.skipTitle'),
+                  description: t('cases.dialogs.swagger.skipDesc'),
                 },
               ].map(option => (
                 <button
@@ -934,7 +985,9 @@ export function SwaggerImportDialog({
         {!isDefinition && mode === 'url' ? (
           <section className="swagger-dialog-section">
             <div className="swagger-dialog-section-head">
-              <span className="swagger-dialog-section-title">定时同步（可选）</span>
+              <span className="swagger-dialog-section-title">
+                {t('cases.dialogs.swagger.schedule')}
+              </span>
             </div>
             <div className="swagger-schedule-box">
               <label className="flex items-start gap-2 text-xs text-foreground">
@@ -945,22 +998,22 @@ export function SwaggerImportDialog({
                   onChange={event => setScheduled(event.target.checked)}
                 />
                 <span>
-                  按固定间隔重新拉取文档并覆盖这份用例
+                  {t('cases.dialogs.swagger.scheduleLabel')}
                   <span className="mt-0.5 block text-[11px] font-normal text-subtle">
-                    定时任务可在顶部「导入 › Swagger 定时同步」里统一查看、立即同步或删除
+                    {t('cases.dialogs.swagger.scheduleHint')}
                   </span>
                 </span>
               </label>
               {scheduled ? (
                 <label className="flex items-center gap-2 text-xs text-muted-fg">
-                  每
+                  {t('cases.dialogs.swagger.every')}
                   <input
                     className="input h-8 w-24"
                     value={intervalMinutes}
                     onChange={event => setIntervalMinutes(event.target.value)}
                     inputMode="numeric"
                   />
-                  分钟同步一次（最小 5 分钟）
+                  {t('cases.dialogs.swagger.minutesSync')}
                 </label>
               ) : null}
             </div>
@@ -1019,6 +1072,7 @@ export function PostmanImportDialog({
   const [variables, setVariables] = useState<Record<string, string>>({})
   const [analyzing, setAnalyzing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { t } = useI18n()
 
   const isDefinition = purpose === 'definition'
   const requests = analysis?.requests ?? []
@@ -1056,13 +1110,13 @@ export function PostmanImportDialog({
       let content = source.trim()
       if (mode === 'file') {
         if (!file) {
-          toast.error('请先选择 Collection 文件')
+          toast.error(t('cases.dialogs.postman.chooseFile'))
           return
         }
         content = await file.text()
       }
       if (!content) {
-        toast.error('请填写集合地址或粘贴 Collection 内容')
+        toast.error(t('cases.dialogs.postman.needSource'))
         return
       }
       const result = await api.analyzePostman({
@@ -1072,7 +1126,7 @@ export function PostmanImportDialog({
       })
       const list = result.requests ?? []
       if (list.length === 0) {
-        toast.error('集合里没有可导入的请求')
+        toast.error(t('cases.dialogs.postman.noRequests'))
         return
       }
       setAnalysis(result)
@@ -1081,9 +1135,9 @@ export function PostmanImportDialog({
         Object.fromEntries(Object.entries(result.variables ?? {}).map(([key, value]) => [key, String(value ?? '')])),
       )
       if (!baseUrl.trim() && result.base_url) setBaseUrl(result.base_url)
-      toast.success(`已解析 ${list.length} 个请求，可勾选并调整导入顺序`)
+      toast.success(t('cases.dialogs.postman.parsed', { count: list.length }))
     } catch (error) {
-      toast.error('解析 Collection 失败', { description: errorText(error) })
+      toast.error(t('cases.dialogs.postman.analyzeFailed'), { description: errorText(error) })
     } finally {
       setAnalyzing(false)
     }
@@ -1109,13 +1163,17 @@ export function PostmanImportDialog({
     <Drawer
       open={open}
       width={760}
-      title={isDefinition ? '导入 Postman Collection 接口定义' : '导入 Postman Collection 用例'}
-      subtitle="解析请求清单、勾选并排序后导入；按集合文件夹路径自动创建并合并目录"
+      title={
+        isDefinition
+          ? t('cases.dialogs.postman.titleDefinition')
+          : t('cases.dialogs.postman.titleCase')
+      }
+      subtitle={t('cases.dialogs.postman.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -1136,7 +1194,11 @@ export function PostmanImportDialog({
               })
             }
           >
-            {pending ? '导入中…' : isDefinition ? '开始导入定义' : '开始导入用例'}
+            {pending
+              ? t('cases.dialogs.swagger.importing')
+              : isDefinition
+                ? t('cases.dialogs.swagger.startDefinition')
+                : t('cases.dialogs.swagger.startCase')}
           </button>
         </div>
       }
@@ -1144,27 +1206,27 @@ export function PostmanImportDialog({
       <div className="swagger-dialog">
         <p className="swagger-dialog-lead">
           {isDefinition
-            ? '每个 Postman 请求生成一条接口定义；按集合文件夹路径自动创建并合并目录，同名定义按下方策略更新或跳过。'
-            : '每个 Postman 请求生成一个接口并按集合顺序组成一份用例；未选目录时会按集合名称自动创建并合并目录。'}
+            ? t('cases.dialogs.postman.leadDefinition')
+            : t('cases.dialogs.postman.leadCase')}
         </p>
 
         <section className="swagger-dialog-section">
           <div className="swagger-dialog-section-head">
-            <span className="swagger-dialog-section-title">集合来源</span>
+            <span className="swagger-dialog-section-title">{t('cases.dialogs.postman.source')}</span>
             <div className="segmented">
               <button
                 type="button"
                 className={clsx(mode === 'file' && 'is-active')}
                 onClick={() => setMode('file')}
               >
-                上传文件
+                {t('cases.dialogs.swagger.upload')}
               </button>
               <button
                 type="button"
                 className={clsx(mode === 'url' && 'is-active')}
                 onClick={() => setMode('url')}
               >
-                集合地址
+                {t('cases.dialogs.postman.sourceUrl')}
               </button>
             </div>
           </div>
@@ -1186,16 +1248,16 @@ export function PostmanImportDialog({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium text-foreground">{file.name}</span>
                     <span className="block text-[11px] text-subtle">
-                      {(file.size / 1024).toFixed(1)} KB · 点击右侧更换
+                      {t('cases.dialogs.swagger.kbReplace', { size: (file.size / 1024).toFixed(1) })}
                     </span>
                   </span>
                   <button type="button" className="btn btn-xs" onClick={() => inputRef.current?.click()}>
-                    更换
+                    {t('cases.dialogs.swagger.replace')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-xs btn-ghost"
-                    title="移除文件"
+                    title={t('cases.dialogs.swagger.removeFile')}
                     onClick={() => pickFile(null)}
                   >
                     <IconX size={13} stroke={1.8} />
@@ -1220,8 +1282,12 @@ export function PostmanImportDialog({
                   <span className="swagger-dropzone-icon">
                     <IconUpload size={20} stroke={1.7} />
                   </span>
-                  <span className="text-xs font-medium text-foreground">点击选择，或将 Collection 拖到此处</span>
-                  <span className="text-[11px] text-subtle">支持 Postman Collection v2.0 / v2.1 的 JSON 文件</span>
+                  <span className="text-xs font-medium text-foreground">
+                    {t('cases.dialogs.postman.dropText')}
+                  </span>
+                  <span className="text-[11px] text-subtle">
+                    {t('cases.dialogs.postman.supportedFile')}
+                  </span>
                 </button>
               )}
             </>
@@ -1231,36 +1297,50 @@ export function PostmanImportDialog({
                 className="input min-h-[108px] font-mono text-[11px]"
                 value={source}
                 onChange={event => setSource(event.target.value)}
-                placeholder={'https://api.example.com/postman_collection.json\n也可以直接粘贴 Postman Collection 的 JSON 原文'}
+                placeholder={t('cases.dialogs.postman.sourcePlaceholder')}
               />
-              <span className="text-[11px] text-subtle">填写集合 URL 或粘贴原文；内网地址需要 Master 能访问</span>
+              <span className="text-[11px] text-subtle">
+                {t('cases.dialogs.postman.sourceHint')}
+              </span>
             </div>
           )}
         </section>
 
         <section className="swagger-dialog-section">
           <div className="swagger-dialog-section-head">
-            <span className="swagger-dialog-section-title">基础设置</span>
+            <span className="swagger-dialog-section-title">
+              {t('cases.dialogs.swagger.baseSettings')}
+            </span>
           </div>
           <div className="swagger-field-grid">
             <label className="swagger-field">
-              <span>{isDefinition ? '名称（可选）' : '用例名称（可选）'}</span>
+              <span>
+                {isDefinition
+                  ? t('cases.dialogs.swagger.nameOptional')
+                  : t('cases.dialogs.swagger.caseNameOptional')}
+              </span>
               <input
                 className="input h-9"
                 value={name}
                 onChange={event => setName(event.target.value)}
-                placeholder="默认取集合名称"
+                placeholder={t('cases.dialogs.postman.namePlaceholder')}
               />
             </label>
             <label className="swagger-field">
-              <span>{isDefinition ? '导入目录（可选）' : '归属目录'}</span>
+              <span>
+                {isDefinition
+                  ? t('cases.dialogs.swagger.folderDefinition')
+                  : t('cases.dialogs.swagger.folderCase')}
+              </span>
               <Select
                 className="input h-9"
                 value={folderId}
                 onChange={event => setFolderId(event.target.value)}
               >
                 <option value="">
-                  {isDefinition ? '根目录（自动创建集合/文件夹目录）' : '自动创建集合目录'}
+                  {isDefinition
+                    ? t('cases.dialogs.postman.folderRootDefinition')
+                    : t('cases.dialogs.postman.folderRootCase')}
                 </option>
                 {folders.map(folder => (
                   <option key={folder.id} value={folder.id}>
@@ -1270,21 +1350,21 @@ export function PostmanImportDialog({
               </Select>
             </label>
             <label className="swagger-field">
-              <span>基础地址（可选）</span>
+              <span>{t('cases.dialogs.swagger.baseUrl')}</span>
               <input
                 className="input h-9"
                 value={baseUrl}
                 onChange={event => setBaseUrl(event.target.value)}
-                placeholder="覆盖集合变量 baseUrl"
+                placeholder={t('cases.dialogs.postman.baseUrlPlaceholder')}
               />
             </label>
             <label className="swagger-field">
-              <span>请求过滤（可选）</span>
+              <span>{t('cases.dialogs.postman.filter')}</span>
               <input
                 className="input h-9"
                 value={filter}
                 onChange={event => setFilter(event.target.value)}
-                placeholder="只导入包含该关键字的请求"
+                placeholder={t('cases.dialogs.postman.filterPlaceholder')}
               />
             </label>
           </div>
@@ -1295,12 +1375,19 @@ export function PostmanImportDialog({
               disabled={!ready || analyzing}
               onClick={() => void analyzeCollection()}
             >
-              {analyzing ? '解析中…' : analysis ? '重新解析请求' : '解析并选择请求（可选）'}
+              {analyzing
+                ? t('cases.dialogs.swagger.analyzing')
+                : analysis
+                  ? t('cases.dialogs.postman.reanalyze')
+                  : t('cases.dialogs.postman.analyze')}
             </button>
             <span className="hint">
               {analysis
-                ? `已解析 ${requests.length} 个请求，已选 ${order.length} 个；不选则按下方设置全量导入`
-                : '不解析则直接按集合全部请求导入；解析后可勾选请求、调整顺序与变量默认值'}
+                ? t('cases.dialogs.postman.analyzedSelected', {
+                    total: requests.length,
+                    selected: order.length,
+                  })
+                : t('cases.dialogs.postman.analyzeHint')}
             </span>
           </div>
         </section>
@@ -1309,7 +1396,10 @@ export function PostmanImportDialog({
           <section className="swagger-dialog-section">
             <div className="swagger-dialog-section-head">
               <span className="swagger-dialog-section-title">
-                请求选择（{order.length}/{requests.length}）
+                {t('cases.dialogs.postman.requestSelect', {
+                  selected: order.length,
+                  total: requests.length,
+                })}
               </span>
               <div className="flex gap-1.5">
                 <button
@@ -1317,10 +1407,10 @@ export function PostmanImportDialog({
                   className="btn btn-xs"
                   onClick={() => setOrder(requests.map(item => item.index ?? 0))}
                 >
-                  全选
+                  {t('cases.dialogs.swagger.selectAll')}
                 </button>
                 <button type="button" className="btn btn-xs" onClick={() => setOrder([])}>
-                  清空
+                  {t('cases.dialogs.swagger.clear')}
                 </button>
               </div>
             </div>
@@ -1382,7 +1472,9 @@ export function PostmanImportDialog({
             </ol>
             {Object.keys(variables).length > 0 ? (
               <div className="mt-3 flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">变量默认值</span>
+                <span className="text-xs font-medium text-foreground">
+                  {t('cases.dialogs.swagger.variableDefaults')}
+                </span>
                 <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-auto">
                   {Object.entries(variables).map(([key, value]) => (
                     <label key={key} className="flex items-center gap-1.5 text-xs">
@@ -1392,7 +1484,7 @@ export function PostmanImportDialog({
                       <input
                         className="input h-8"
                         value={value}
-                        placeholder="变量值"
+                        placeholder={t('cases.dialogs.swagger.variableValue')}
                         onChange={event =>
                           setVariables(prev => ({ ...prev, [key]: event.target.value }))
                         }
@@ -1408,19 +1500,21 @@ export function PostmanImportDialog({
         {isDefinition ? (
           <section className="swagger-dialog-section">
             <div className="swagger-dialog-section-head">
-              <span className="swagger-dialog-section-title">同名定义处理</span>
+              <span className="swagger-dialog-section-title">
+                {t('cases.dialogs.swagger.sameName')}
+              </span>
             </div>
             <div className="swagger-choice-grid">
               {[
                 {
                   value: 'overwrite' as const,
-                  title: '覆盖已有定义',
-                  description: '同名定义版本号 +1，引用旧版本的用例会提示同步更新',
+                  title: t('cases.dialogs.swagger.overwriteTitle'),
+                  description: t('cases.dialogs.swagger.overwriteDesc'),
                 },
                 {
                   value: 'skip' as const,
-                  title: '跳过已存在',
-                  description: '只新增集合里新增的请求，不改动已有定义',
+                  title: t('cases.dialogs.swagger.skipTitle'),
+                  description: t('cases.dialogs.swagger.skipDescCollection'),
                 },
               ].map(option => (
                 <button
@@ -1452,6 +1546,7 @@ export function SwaggerScheduleDialog({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     caseId: '',
@@ -1497,15 +1592,15 @@ export function SwaggerScheduleDialog({
     const caseId = form.caseId.trim()
     const interval = Number(form.interval)
     if (!caseId) {
-      toast.error('先选择要同步的目标用例')
+      toast.error(t('cases.dialogs.sched.needCase'))
       return
     }
     if (!sourceUrl) {
-      toast.error('填 Swagger / OpenAPI 文档地址')
+      toast.error(t('cases.dialogs.sched.needUrl'))
       return
     }
     if (!Number.isFinite(interval) || interval < 5) {
-      toast.error('同步间隔最小 5 分钟')
+      toast.error(t('cases.dialogs.sched.minInterval'))
       return
     }
     setSaving(true)
@@ -1518,13 +1613,16 @@ export function SwaggerScheduleDialog({
         case_id: caseId,
         interval_minutes: Math.trunc(interval),
       })
-      toast.success('定时同步任务已创建', {
-        description: `每 ${result.schedule.interval_minutes} 分钟同步到「${caseName(caseId)}」`,
+      toast.success(t('cases.dialogs.sched.created'), {
+        description: t('cases.dialogs.sched.createdDesc', {
+          interval: result.schedule.interval_minutes,
+          case: caseName(caseId),
+        }),
       })
       setForm(previous => ({ ...previous, name: '', sourceUrl: '', baseUrl: '', filter: '' }))
       refreshAll()
     } catch (error) {
-      toast.error('创建定时同步失败', { description: errorText(error) })
+      toast.error(t('cases.dialogs.sched.createFailed'), { description: errorText(error) })
     } finally {
       setSaving(false)
     }
@@ -1533,20 +1631,20 @@ export function SwaggerScheduleDialog({
   const syncSchedule = async (id: string) => {
     try {
       await api.syncSwaggerSchedule(id)
-      toast.success('已立即同步一次')
+      toast.success(t('cases.dialogs.sched.synced'))
       refreshAll()
     } catch (error) {
-      toast.error('同步失败', { description: errorText(error) })
+      toast.error(t('cases.dialogs.sched.syncFailed'), { description: errorText(error) })
     }
   }
 
   const deleteSchedule = async (id: string) => {
     try {
       await api.deleteSwaggerSchedule(id)
-      toast.success('定时同步任务已删除')
+      toast.success(t('cases.dialogs.sched.deleted'))
       refreshAll()
     } catch (error) {
-      toast.error('删除失败', { description: errorText(error) })
+      toast.error(t('cases.dialogs.sched.deleteFailed'), { description: errorText(error) })
     }
   }
 
@@ -1554,26 +1652,26 @@ export function SwaggerScheduleDialog({
     <Drawer
       open={open}
       width={860}
-      title="Swagger 定时同步"
-      subtitle="按固定间隔重新拉取文档并覆盖目标用例内容"
+      title={t('cases.dialogs.sched.title')}
+      subtitle={t('cases.dialogs.sched.subtitle')}
       onClose={onClose}
     >
       <div className="flex flex-col gap-4">
         <div className="rounded-[10px] border border-border bg-background p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold">新建定时任务</h4>
-            <span className="text-[11px] text-subtle">按固定间隔重新拉取文档并覆盖目标用例内容</span>
+            <h4 className="text-sm font-semibold">{t('cases.dialogs.sched.newTask')}</h4>
+            <span className="text-[11px] text-subtle">{t('cases.dialogs.sched.subtitle')}</span>
           </div>
           <div className="flex flex-col gap-2.5">
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="flex flex-col gap-1 text-xs text-muted-fg">
-                <span>目标用例</span>
+                <span>{t('cases.dialogs.sched.targetCase')}</span>
                 <Select
                   className="input h-8"
                   value={form.caseId}
                   onChange={event => setForm(previous => ({ ...previous, caseId: event.target.value }))}
                 >
-                  <option value="">选择用例…</option>
+                  <option value="">{t('cases.dialogs.sched.chooseCase')}</option>
                   {cases.map(item => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -1582,7 +1680,7 @@ export function SwaggerScheduleDialog({
                 </Select>
               </label>
               <label className="flex flex-col gap-1 text-xs text-muted-fg">
-                <span>同步间隔（分钟，最小 5）</span>
+                <span>{t('cases.dialogs.sched.intervalLabel')}</span>
                 <input
                   className="input h-8"
                   value={form.interval}
@@ -1592,7 +1690,7 @@ export function SwaggerScheduleDialog({
               </label>
             </div>
             <label className="flex flex-col gap-1 text-xs text-muted-fg">
-              <span>文档地址</span>
+              <span>{t('cases.dialogs.sched.docUrl')}</span>
               <input
                 className="input h-8 font-mono text-[11px]"
                 value={form.sourceUrl}
@@ -1604,25 +1702,25 @@ export function SwaggerScheduleDialog({
               <input
                 className="input h-8"
                 value={form.name}
-                placeholder="任务名称（可选）"
+                placeholder={t('cases.dialogs.sched.namePlaceholder')}
                 onChange={event => setForm(previous => ({ ...previous, name: event.target.value }))}
               />
               <input
                 className="input h-8"
                 value={form.baseUrl}
-                placeholder="基础地址（可选）"
+                placeholder={t('cases.dialogs.sched.baseUrlPlaceholder')}
                 onChange={event => setForm(previous => ({ ...previous, baseUrl: event.target.value }))}
               />
               <input
                 className="input h-8"
                 value={form.filter}
-                placeholder="路径过滤（可选）"
+                placeholder={t('cases.dialogs.sched.filterPlaceholder')}
                 onChange={event => setForm(previous => ({ ...previous, filter: event.target.value }))}
               />
             </div>
             <div className="flex items-center justify-end gap-2">
               <button type="button" className="btn btn-sm" onClick={onClose}>
-                关闭
+                {t('cases.dialogs.sched.close')}
               </button>
               <button
                 type="button"
@@ -1630,7 +1728,7 @@ export function SwaggerScheduleDialog({
                 disabled={saving}
                 onClick={() => void createSchedule()}
               >
-                {saving ? '创建中…' : '创建定时任务'}
+                {saving ? t('cases.dialogs.sched.creating') : t('cases.dialogs.sched.create')}
               </button>
             </div>
           </div>
@@ -1638,20 +1736,22 @@ export function SwaggerScheduleDialog({
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-semibold">已有定时任务（{schedules.length}）</h4>
+            <h4 className="text-sm font-semibold">
+              {t('cases.dialogs.sched.existing', { count: schedules.length })}
+            </h4>
             <button
               type="button"
               className="btn btn-xs btn-ghost"
               onClick={() => void schedulesQuery.refetch()}
             >
-              <IconRefresh size={12} stroke={1.8} /> 刷新
+              <IconRefresh size={12} stroke={1.8} /> {t('cases.dialogs.sched.refresh')}
             </button>
           </div>
           {schedulesQuery.isPending ? (
-            <p className="text-xs text-subtle">加载中…</p>
+            <p className="text-xs text-subtle">{t('cases.dialogs.sched.loading')}</p>
           ) : schedules.length === 0 ? (
             <p className="rounded-[8px] border border-dashed border-border px-3 py-4 text-center text-xs text-subtle">
-              还没有定时同步任务：填写上方表单，或在上方「Swagger / OpenAPI」导入并勾选定时同步
+              {t('cases.dialogs.sched.empty')}
             </p>
           ) : (
             <div className="flex flex-col gap-1.5">
@@ -1660,34 +1760,40 @@ export function SwaggerScheduleDialog({
                   key={item.id}
                   className="flex flex-wrap items-center gap-2 rounded-[8px] border border-border px-2.5 py-2 text-[11px]"
                 >
-                  <span className="font-medium">{item.name || '未命名任务'}</span>
-                  <span className="badge badge-muted">目标：{caseName(item.case_id)}</span>
+                  <span className="font-medium">{item.name || t('cases.dialogs.sched.unnamed')}</span>
+                  <span className="badge badge-muted">
+                    {t('cases.dialogs.sched.targetBadge', { name: caseName(item.case_id) })}
+                  </span>
                   <span className="truncate font-mono text-subtle" title={item.source_url}>
                     {item.source_url}
                   </span>
-                  <span className="text-muted-fg">每 {item.interval_minutes} 分钟</span>
+                  <span className="text-muted-fg">
+                    {t('cases.dialogs.sched.everyMinutes', { count: item.interval_minutes })}
+                  </span>
                   {item.last_error ? (
                     <span className="text-danger" title={item.last_error}>
-                      最近失败：{item.last_error}
+                      {t('cases.dialogs.sched.lastError', { error: item.last_error })}
                     </span>
                   ) : (
                     <span className="text-subtle">
-                      {item.last_run_at ? `上次同步 ${formatTimeAgo(item.last_run_at)}` : '尚未同步'}
+                      {item.last_run_at
+                        ? t('cases.dialogs.sched.lastSync', { time: formatTimeAgo(item.last_run_at) })
+                        : t('cases.dialogs.sched.notSynced')}
                     </span>
                   )}
                   <span className="ml-auto flex items-center gap-1">
                     <button
                       type="button"
                       className="btn btn-xs"
-                      title="立即同步一次"
+                      title={t('cases.dialogs.sched.syncTitle')}
                       onClick={() => void syncSchedule(item.id)}
                     >
-                      <IconRefresh size={12} stroke={1.8} /> 同步
+                      <IconRefresh size={12} stroke={1.8} /> {t('cases.dialogs.sched.sync')}
                     </button>
                     <button
                       type="button"
                       className="btn btn-xs btn-ghost text-danger"
-                      title="删除定时任务"
+                      title={t('cases.dialogs.sched.deleteTitle')}
                       onClick={() => void deleteSchedule(item.id)}
                     >
                       <IconTrash size={12} stroke={1.8} />

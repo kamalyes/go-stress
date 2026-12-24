@@ -11,6 +11,7 @@ import yaml from 'js-yaml'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui'
 import { api, errorText, type CaseItem } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { CaseModal } from '@/pages/cases/case-modal'
 import { METHODS, YAML_DUMP_OPTIONS } from '../hooks/create-task-config'
 
@@ -23,6 +24,7 @@ export function QuickCaseDialog({
   onClose: () => void
   onCreated: (item: CaseItem) => void
 }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [method, setMethod] = useState('GET')
@@ -53,12 +55,12 @@ export function QuickCaseDialog({
     },
     onSuccess: data => {
       if (!data.case) return
-      toast.success(`场景已创建：${data.case.name}`)
+      toast.success(t('task.quickCase.toast.created', { name: data.case.name }))
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       onCreated(data.case)
       onClose()
     },
-    onError: error => toast.error('创建场景失败', { description: errorText(error) }),
+    onError: error => toast.error(t('task.quickCase.toast.failed'), { description: errorText(error) }),
   })
 
   const canSubmit = name.trim() !== '' && /^https?:\/\//.test(url.trim()) && !create.isPending
@@ -66,13 +68,13 @@ export function QuickCaseDialog({
   return (
     <CaseModal
       open={open}
-      title="新建场景"
-      subtitle="生成一份最小 HTTP 配置，创建后追加到当前阶段"
+      title={t('task.create.newScenario')}
+      subtitle={t('task.quickCase.subtitle')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('task.action.cancel')}
           </button>
           <button
             type="button"
@@ -80,23 +82,23 @@ export function QuickCaseDialog({
             disabled={!canSubmit}
             onClick={() => create.mutate()}
           >
-            {create.isPending ? '创建中…' : '创建并加入阶段'}
+            {create.isPending ? t('task.quickCase.action.creating') : t('task.quickCase.action.create')}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <Field label="场景名称" required>
+        <Field label={t('task.quickCase.field.name')} required>
           <input
             className="input"
             value={name}
-            placeholder="如 登录接口冒烟"
+            placeholder={t('task.quickCase.placeholder.name')}
             autoFocus
             onChange={event => setName(event.target.value)}
           />
         </Field>
         <div className="grid gap-3 md:grid-cols-[110px_1fr]">
-          <Field label="方法">
+          <Field label={t('task.quickCase.field.method')}>
             <Select className="select" value={method} onChange={event => setMethod(event.target.value)}>
               {METHODS.map(item => (
                 <option key={item} value={item}>
@@ -105,7 +107,7 @@ export function QuickCaseDialog({
               ))}
             </Select>
           </Field>
-          <Field label="目标 URL" required hint="需以 http:// 或 https:// 开头">
+          <Field label={t('task.form.field.url')} required hint={t('task.quickCase.field.urlHint')}>
             <input
               className="input mono"
               value={url}

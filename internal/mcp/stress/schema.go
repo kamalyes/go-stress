@@ -51,6 +51,8 @@ const configSchemaDoc = `# go-stress 配置参考
 | advanced | Advanced | 熔断、重试、渐进、定速、阶段 |
 | verify | VerifyConfig | 单接口断言：单个对象（不是列表）；多接口/多条断言写在 apis[].verify 列表 |
 | thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
+| abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
+| apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
 | notify | object | 结束通知：kind=dingtalk/wecom、url、on=always/failure |
 | storage | string | memory（默认）/ sqlite / badger |
@@ -381,8 +383,32 @@ environments:
 - http_req_failed：rate（0-1）/ count
 - http_req_success、checks、http_reqs
 - qps
+- apdex：子指标 score（0-1，需报告有 Apdex，T 由 apdex_t 决定）
 
-表达式：p(95)<300、rate<0.001、count<5、qps>500全部通过才算达标
+表达式：p(95)<300、rate<0.001、count<5、qps>500、score>0.9；全部通过才算达标
+
+### 阈值熔断 abort_on_fail
+
+达标线默认只在结束时判定；开启熔断后运行中每秒判定一次，过了预热期且样本足够仍不达标就立即停止，
+省掉在已经出问题的系统上继续施压。分布式由 Master 用全部节点的汇总数据判定并停止整个任务。
+
+~~~yaml
+thresholds:
+  http_req_failed: ["rate<0.01"]
+  http_req_duration: ["p(95)<500"]
+abort_on_fail:
+  enabled: true
+  delay: 10s          # 预热期，默认 10s，期间不判定
+  min_requests: 100   # 最少样本数，默认 100
+apdex_t: 300ms        # 可选：Apdex 满意阈值
+~~~
+
+报告里会有 aborted（熔断原因、触发秒数、当时请求数），页面结论显示「已熔断」，进程退出码 99。
+
+### Apdex
+
+满意 = 成功且耗时 ≤ T；可容忍 = 成功且 T < 耗时 ≤ 4T；不满意 = 失败或更慢。
+得分 = (满意 + 可容忍 / 2) / 总数；≥0.94 优秀，≥0.85 良好，≥0.70 一般，≥0.50 较差，更低不可接受。
 
 ## 9. notify 通知
 

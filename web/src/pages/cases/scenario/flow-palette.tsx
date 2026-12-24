@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { SearchInput } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 import type { V1FlowNodeType } from '@/lib/api/business'
 import { groupedCatalog } from './node-catalog'
 
@@ -19,6 +20,7 @@ export function FlowPalette({
   disabled?: boolean
   onAdd: (type: V1FlowNodeType) => void
 }) {
+  const { t, locale } = useI18n()
   const [keyword, setKeyword] = useState('')
   const sections = useMemo(() => {
     const query = keyword.trim().toLowerCase()
@@ -28,39 +30,39 @@ export function FlowPalette({
       .map(section => ({
         ...section,
         items: section.items.filter(item =>
-          [item.label, item.short, item.description, section.group]
+          [item.label, item.short, item.description, t(`cases.palette.group.${section.group}`)]
             .join(' ')
             .toLowerCase()
             .includes(query),
         ),
       }))
       .filter(section => section.items.length > 0)
-  }, [keyword])
+  }, [keyword, locale, t])
 
   return (
     <aside className="flow-palette flex min-w-0 shrink-0 flex-col border-r border-border">
       <div className="border-b border-border px-3 py-2.5">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-[12px] font-semibold">积木面板</span>
-          <span className="text-[10px] text-subtle">点击 / 拖入画布</span>
+          <span className="text-[12px] font-semibold">{t('cases.palette.title')}</span>
+          <span className="text-[10px] text-subtle">{t('cases.palette.hint')}</span>
         </div>
         <div className="flow-palette-search">
-          <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索积木…" />
+          <SearchInput value={keyword} onChange={setKeyword} placeholder={t('cases.palette.searchPlaceholder')} />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 py-2">
         {disabled ? (
           <p className="mb-2 rounded-[8px] border border-dashed border-border px-2.5 py-2 text-[11px] text-subtle">
-            单接口布局只允许一个请求节点，暂不支持添加积木；多步骤编排请在 YAML 视图改为 apis 结构
+            {t('cases.palette.disabledHint')}
           </p>
         ) : null}
         {sections.length === 0 ? (
-          <p className="px-2 py-3 text-[11px] text-subtle">没有匹配的积木</p>
+          <p className="px-2 py-3 text-[11px] text-subtle">{t('cases.palette.empty')}</p>
         ) : null}
         {sections.map(section => (
           <div key={section.group} className="mb-2.5">
             <div className="px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-subtle">
-              {section.group}
+              {t(`cases.palette.group.${section.group}`)}
             </div>
             <div className="flex flex-col gap-1">
               {section.items.map(item => {
@@ -100,7 +102,7 @@ export function FlowPalette({
         ))}
       </div>
       <div className="border-t border-border px-3 py-2 text-[10px] leading-relaxed text-subtle">
-        左右拖动面板右侧分隔条可调整宽度；从节点右侧圆点拖到下游左侧圆点建立依赖
+        {t('cases.palette.footerHint')}
       </div>
     </aside>
   )

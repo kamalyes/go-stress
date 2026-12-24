@@ -1,15 +1,17 @@
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 
 export function NotFoundPage() {
+  const { t } = useI18n()
   return (
     <EmptyState
       icon="?"
-      title="页面不存在"
-      hint="该地址没有对应的控制台页面，可能已被移除或链接有误"
+      title={t('notFound.title')}
+      hint={t('notFound.hint')}
       action={
         <Link className="btn btn-sm" to="/">
-          返回任务列表
+          {t('notFound.back')}
         </Link>
       }
     />

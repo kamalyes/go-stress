@@ -1,6 +1,7 @@
 import yaml from 'js-yaml'
 import type { DataSource, GRPCProbeResult } from '@/lib/api'
 import { Field, Panel, PanelHead } from '@/components/ui'
+import { translate } from '@/lib/i18n'
 import { getFunctionCatalog, templateFunctions } from '@/lib/template-functions'
 
 export type Mode = 'form' | 'config'
@@ -140,15 +141,15 @@ export interface ProcessorDraft {
 }
 
 export const PROCESSOR_KIND_LABEL: Record<ProcessorKind, string> = {
-  sql: '查库',
-  redis: '查缓存',
-  kafka: '查 Kafka',
+  sql: 'task.processor.kind.sql',
+  redis: 'task.processor.kind.redis',
+  kafka: 'task.processor.kind.kafka',
 }
 
 export const PROCESSOR_KIND_HINT: Record<ProcessorKind, string> = {
-  sql: 'SQL 查询',
-  redis: 'Redis 命令',
-  kafka: 'Kafka 消息',
+  sql: 'task.processor.hint.sql',
+  redis: 'task.processor.hint.redis',
+  kafka: 'task.processor.hint.kafka',
 }
 
 export type ScriptEngine = 'lua' | 'js' | 'go' | 'exec'
@@ -169,10 +170,10 @@ export interface ScriptDraft {
 export const SCRIPT_ENGINES: ScriptEngine[] = ['lua', 'js', 'go', 'exec']
 
 export const SCRIPT_ENGINE_LABEL: Record<ScriptEngine, string> = {
-  lua: 'Lua（内置，开销最低）',
-  js: 'JavaScript（goja）',
-  go: 'Go（yaegi，禁止阻塞原语）',
-  exec: 'exec 外部进程（Python 等）',
+  lua: 'task.script.engine.lua',
+  js: 'task.script.engine.js',
+  go: 'task.script.engine.go',
+  exec: 'task.script.engine.exec',
 }
 
 export const DEFAULT_SCRIPT: ScriptDraft = {
@@ -445,9 +446,9 @@ export function checkVariables(variables: VariableRow[]): string | null {
     const name = row.key.trim()
     if (!name) continue
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-      return `变量名「${name}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+      return translate('task.config.error.variableInvalid', { name })
     }
-    if (seen.has(name)) return `变量名「${name}」重复`
+    if (seen.has(name)) return translate('task.config.error.variableDuplicate', { name })
     seen.add(name)
   }
   return null
@@ -455,12 +456,12 @@ export function checkVariables(variables: VariableRow[]): string | null {
 
 /** 自定义函数支持的语言 */
 export const CUSTOM_FUNCTION_LANGS = [
-  { value: 'template', label: '模板表达式（内置函数组合）' },
-  { value: 'js', label: 'JavaScript（goja）' },
-  { value: 'lua', label: 'Lua（gopher-lua）' },
-  { value: 'go', label: 'Go（yaegi）' },
-  { value: 'python', label: 'Python（python3 子进程）' },
-  { value: 'exec', label: '外部命令（exec）' },
+  { value: 'template', label: '模板表达式（内置函数组合）', labelKey: 'task.lang.template' },
+  { value: 'js', label: 'JavaScript（goja）', labelKey: 'task.lang.js' },
+  { value: 'lua', label: 'Lua（gopher-lua）', labelKey: 'task.lang.lua' },
+  { value: 'go', label: 'Go（yaegi）', labelKey: 'task.lang.go' },
+  { value: 'python', label: 'Python（python3 子进程）', labelKey: 'task.lang.python' },
+  { value: 'exec', label: '外部命令（exec）', labelKey: 'task.lang.exec' },
 ] as const
 
 const CUSTOM_FUNCTION_LANG_VALUES = new Set<string>(CUSTOM_FUNCTION_LANGS.map(item => item.value))
@@ -474,33 +475,33 @@ export function checkFunctions(functions: CustomFunctionRow[]): string | null {
     const name = row.key.trim()
     if (!name) continue
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-      return `函数名「${name}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+      return translate('task.config.error.functionInvalid', { name })
     }
-    if (builtin.has(name)) return `函数名「${name}」与内置函数重名，请换一个名字`
-    if (seen.has(name)) return `函数名「${name}」重复`
+    if (builtin.has(name)) return translate('task.config.error.functionBuiltin', { name })
+    if (seen.has(name)) return translate('task.config.error.functionDuplicate', { name })
     seen.add(name)
     const lang = (row.lang || 'template').trim()
     if (!CUSTOM_FUNCTION_LANG_VALUES.has(lang)) {
-      return `自定义函数「${name}」的语言「${lang}」不支持`
+      return translate('task.config.error.functionLangUnsupported', { name, lang })
     }
     if (lang === 'template') {
-      if (!row.template.trim()) return `自定义函数「${name}」缺少函数体模板`
+      if (!row.template.trim()) return translate('task.config.error.functionMissingTemplate', { name })
     } else {
-      if (!row.code.trim()) return `自定义函数「${name}」缺少脚本代码`
+      if (!row.code.trim()) return translate('task.config.error.functionMissingCode', { name })
       if (lang === 'exec' && splitList(row.command).length === 0) {
-        return `自定义函数「${name}」使用 exec 语言时必须填写启动命令`
+        return translate('task.config.error.functionExecCommand', { name })
       }
     }
     const params = splitList(row.params)
     const seenParams = new Set<string>()
     for (const param of params) {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(param)) {
-        return `自定义函数「${name}」的参数名「${param}」不合法：只能包含字母、数字、下划线，且不能以数字开头`
+        return translate('task.config.error.functionParamInvalid', { name, param })
       }
       if (reservedParams.has(param)) {
-        return `自定义函数「${name}」的参数名「${param}」是系统保留字段，请换一个名字`
+        return translate('task.config.error.functionParamReserved', { name, param })
       }
-      if (seenParams.has(param)) return `自定义函数「${name}」的参数「${param}」重复`
+      if (seenParams.has(param)) return translate('task.config.error.functionParamDuplicate', { name, param })
       seenParams.add(param)
     }
   }
@@ -538,29 +539,45 @@ export function checkProcessors(connections: ConnectionDraft[], processors: Proc
   const names = new Set(connections.map(item => item.name.trim()).filter(Boolean))
 
   for (const processor of processors) {
-    const label = `${PROCESSOR_KIND_LABEL[processor.kind]}处理器${processor.name.trim() ? `「${processor.name.trim()}」` : ''}`
-    if (!processor.connection.trim()) return `${label}未选择连接`
-    if (!names.has(processor.connection.trim())) return `${label}引用的连接「${processor.connection.trim()}」不存在`
+    const label = translate('task.config.error.processorLabel', {
+      kind: translate(PROCESSOR_KIND_LABEL[processor.kind]),
+      name: processor.name.trim() ? `「${processor.name.trim()}」` : '',
+    })
+    if (!processor.connection.trim()) return translate('task.config.error.processorNoConnection', { label })
+    if (!names.has(processor.connection.trim())) {
+      return translate('task.config.error.processorConnectionMissing', {
+        label,
+        connection: processor.connection.trim(),
+      })
+    }
     if (processor.kind === 'sql') {
-      if (!processor.query.trim()) return `${label}缺少 SQL 语句`
+      if (!processor.query.trim()) return translate('task.config.error.processorMissingSql', { label })
       if (!processor.output.trim() && splitList(processor.outputVariables).length === 0) {
-        return `${label}需要填写输出变量或结果变量`
+        return translate('task.config.error.processorMissingOutput', { label })
       }
     }
-    if (processor.kind === 'redis' && !processor.command.trim()) return `${label}缺少 Redis 命令`
+    if (processor.kind === 'redis' && !processor.command.trim()) {
+      return translate('task.config.error.processorMissingRedisCommand', { label })
+    }
     if (processor.kind === 'kafka') {
-      if (!processor.topic.trim()) return `${label}缺少 Topic`
-      if (processor.mode === 'produce' && !processor.value.trim()) return `${label}缺少消息体`
-      if (processor.mode === 'consume' && !processor.output.trim()) return `${label}缺少结果变量`
+      if (!processor.topic.trim()) return translate('task.config.error.processorMissingTopic', { label })
+      if (processor.mode === 'produce' && !processor.value.trim()) {
+        return translate('task.config.error.processorMissingValue', { label })
+      }
+      if (processor.mode === 'consume' && !processor.output.trim()) {
+        return translate('task.config.error.processorMissingResultVar', { label })
+      }
     }
   }
 
   for (const conn of connections) {
     const name = conn.name.trim()
     if (!name) continue
-    if (conn.kind === 'sql' && !conn.dsn.trim()) return `连接「${name}」缺少 DSN`
-    if (conn.kind === 'redis' && !conn.addr.trim()) return `连接「${name}」缺少地址`
-    if (conn.kind === 'kafka' && splitList(conn.brokers).length === 0) return `连接「${name}」缺少 Broker`
+    if (conn.kind === 'sql' && !conn.dsn.trim()) return translate('task.config.error.connectionMissingDsn', { name })
+    if (conn.kind === 'redis' && !conn.addr.trim()) return translate('task.config.error.connectionMissingAddr', { name })
+    if (conn.kind === 'kafka' && splitList(conn.brokers).length === 0) {
+      return translate('task.config.error.connectionMissingBroker', { name })
+    }
   }
   return null
 }
@@ -811,17 +828,17 @@ export function checkScript(draft: ScriptDraft): string | null {
 
   const timeout = draft.timeout.trim()
   if (timeout && !/^[0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h)$/.test(timeout)) {
-    return `脚本超时格式不正确：${timeout}，例如 50ms / 1s`
+    return translate('task.config.error.scriptTimeoutFormat', { timeout })
   }
 
   if (!draft.request.trim() && !draft.response.trim()) {
-    return '脚本钩子已启用，但请求钩子与响应钩子都为空'
+    return translate('task.config.error.scriptHooksEmpty')
   }
 
   if (draft.engine === 'exec') {
     const command = draft.command.split('\n').map(item => item.trim()).filter(Boolean)
     if (command.length === 0) {
-      return 'exec 引擎需要填写启动命令，例如 python3 与 runner 路径'
+      return translate('task.config.error.scriptExecCommand')
     }
   }
   return null

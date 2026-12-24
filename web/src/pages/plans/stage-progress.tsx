@@ -11,6 +11,7 @@ import { Link } from 'react-router'
 import { Panel, PanelHead, StatusBadge } from '@/components/ui'
 import type { Plan } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 
 interface StageProgressItem {
   index: number
@@ -26,12 +27,12 @@ interface StageProgressItem {
   finished_at?: string
 }
 
-const STATE_LABEL: Record<string, string> = {
-  pending: '等待执行',
-  running: '执行中',
-  done: '已完成',
-  failed: '失败',
-  skipped: '已停止',
+const STATE_LABEL_KEY: Record<string, string> = {
+  pending: 'plans.stageState.pending',
+  running: 'plans.stageState.running',
+  done: 'plans.stageState.done',
+  failed: 'plans.stageState.failed',
+  skipped: 'plans.stageState.skipped',
 }
 
 /** 兼容生成枚举与领域字符串：统一成小写状态值 */
@@ -96,6 +97,8 @@ export function StageProgress({
   onRetry?: () => void
   busy?: boolean
 }) {
+  const { t } = useI18n()
+  const stateLabel = (state: string) => t(STATE_LABEL_KEY[state] ?? state)
   const items = deriveProgress(plan)
   const failedItems = items.filter(item => normalizeState(item.state) === 'failed')
   const failedStage = failedItems.find(item => item.error) ?? failedItems[0]
@@ -110,21 +113,28 @@ export function StageProgress({
 
   if (total === 0 && !hasFailure) return null
 
+  const subtitle =
+    total === 0
+      ? t('plans.progress.noStages')
+      : [
+          t('plans.progress.summary', { done: doneCount, total }),
+          runningCount > 0 ? t('plans.progress.runningCount', { count: runningCount }) : '',
+          plan.running && plan.current_stage
+            ? t('plans.progress.currentStage', { stage: plan.current_stage })
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+
   return (
     <Panel>
       <PanelHead
-        title="阶段进度"
-        subtitle={
-          total === 0
-            ? '当前计划没有配置阶段'
-            : `${doneCount}/${total} 阶段完成${runningCount > 0 ? ` · ${runningCount} 个执行中` : ''}${
-                plan.running && plan.current_stage ? ` · 当前阶段「${plan.current_stage}」` : ''
-              }`
-        }
+        title={t('plans.progress.title')}
+        subtitle={subtitle}
         actions={
           hasFailure && onRetry && !plan.running ? (
             <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onRetry}>
-              <IconPlayerPlay size={13} stroke={1.9} /> 重新运行
+              <IconPlayerPlay size={13} stroke={1.9} /> {t('plans.progress.rerun')}
             </button>
           ) : null
         }
@@ -138,7 +148,7 @@ export function StageProgress({
                 return (
                   <span
                     key={`${item.name}-${index}`}
-                    title={`${item.name} · ${STATE_LABEL[state] ?? state}`}
+                    title={`${item.name} · ${stateLabel(state)}`}
                     className={clsx(
                       'h-1.5 flex-1 rounded-full transition-colors',
                       state === 'done' && 'bg-success',
@@ -151,7 +161,9 @@ export function StageProgress({
                 )
               })}
             </div>
-            <span className="text-[11px] text-subtle">整体完成度 {overallPercent}%</span>
+            <span className="text-[11px] text-subtle">
+              {t('plans.progress.overall', { percent: overallPercent })}
+            </span>
           </div>
         ) : null}
 
@@ -159,8 +171,12 @@ export function StageProgress({
           <div className="rounded-control border border-danger/40 bg-danger/10 px-3 py-2.5 text-xs text-danger">
             <div className="flex flex-wrap items-center gap-2">
               <IconAlertTriangle size={14} stroke={2} />
-              <span className="font-semibold">失败原因</span>
-              {failedStage?.name ? <span className="opacity-80">阶段「{failedStage.name}」</span> : null}
+              <span className="font-semibold">{t('plans.progress.failureReason')}</span>
+              {failedStage?.name ? (
+                <span className="opacity-80">
+                  {t('plans.progress.failedStage', { stage: failedStage.name })}
+                </span>
+              ) : null}
               {plan.paused_reason ? (
                 <span className="badge badge-muted">{pausedReason}</span>
               ) : null}
@@ -175,7 +191,10 @@ export function StageProgress({
             ) : null}
             {failedStage?.current_case ? (
               <p className="mt-1 text-[11px] opacity-80">
-                失败用例：{caseName(failedStage.current_case)}（{failedStage.current_case}）
+                {t('plans.progress.failedCase', {
+                  name: caseName(failedStage.current_case),
+                  id: failedStage.current_case,
+                })}
               </p>
             ) : null}
           </div>
@@ -211,33 +230,35 @@ export function StageProgress({
                       {state === 'running' ? (
                         <span className="inline-flex items-center gap-1">
                           <IconLoader2 size={10} stroke={2.2} className="animate-spin" />
-                          {STATE_LABEL[state]}
+                          {stateLabel(state)}
                         </span>
                       ) : state === 'done' ? (
                         <span className="inline-flex items-center gap-1">
                           <IconCheck size={10} stroke={2.4} />
-                          {STATE_LABEL[state]}
+                          {stateLabel(state)}
                         </span>
                       ) : state === 'failed' ? (
                         <span className="inline-flex items-center gap-1">
                           <IconX size={10} stroke={2.4} />
-                          {STATE_LABEL[state]}
+                          {stateLabel(state)}
                         </span>
                       ) : state === 'skipped' ? (
                         <span className="inline-flex items-center gap-1">
                           <IconClock size={10} stroke={2.2} />
-                          {STATE_LABEL[state]}
+                          {stateLabel(state)}
                         </span>
                       ) : (
-                        STATE_LABEL[state] ?? state
+                        stateLabel(state)
                       )}
                     </StatusBadge>
                   </div>
 
                   <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-fg">
                     <span className="tabular-nums">
-                      用例 {caseDone}/{caseTotal}
-                      {caseFailed > 0 ? ` · 失败 ${caseFailed}` : ''}
+                      {t('plans.progress.cases', { done: caseDone, total: caseTotal })}
+                      {caseFailed > 0
+                        ? ` · ${t('plans.progress.failedCount', { count: caseFailed })}`
+                        : ''}
                     </span>
                     <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
                       <div
@@ -252,7 +273,7 @@ export function StageProgress({
 
                   {state === 'running' && item.current_case ? (
                     <div className="mt-1 truncate text-[11px] text-muted-fg">
-                      当前用例：{caseName(item.current_case)}
+                      {t('plans.progress.currentCase', { name: caseName(item.current_case) })}
                     </div>
                   ) : null}
                   {item.error ? (
@@ -260,8 +281,10 @@ export function StageProgress({
                   ) : null}
                   {item.started_at ? (
                     <div className="mt-1 text-[10.5px] text-subtle">
-                      开始 {formatDateTime(item.started_at)}
-                      {item.finished_at ? ` · 结束 ${formatDateTime(item.finished_at)}` : ''}
+                      {t('plans.progress.startedAt', { time: formatDateTime(item.started_at) })}
+                      {item.finished_at
+                        ? ` · ${t('plans.progress.finishedAt', { time: formatDateTime(item.finished_at) })}`
+                        : ''}
                     </div>
                   ) : null}
                   {taskIds.length > 0 ? (

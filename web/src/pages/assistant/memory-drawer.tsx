@@ -8,29 +8,30 @@ import { useConfirm } from '@/components/confirm'
 import { Field, SearchInput, Segmented } from '@/components/ui'
 import { api, errorText, type AssistantMemory } from '@/lib/api'
 import { formatDateTime, formatNumber, formatTimeAgo } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { badgeClass, type BadgeTone } from '@/lib/labels'
 
 /** 记忆类别：与服务端 memory.Kind 一一对应 */
-const KIND_META: Record<string, { label: string; tone: BadgeTone }> = {
-  fact: { label: '事实', tone: 'info' },
-  preference: { label: '偏好', tone: 'warn' },
-  conclusion: { label: '结论', tone: 'good' },
+const KIND_META: Record<string, { labelKey: string; tone: BadgeTone }> = {
+  fact: { labelKey: 'assistant.memory.kind.fact', tone: 'info' },
+  preference: { labelKey: 'assistant.memory.kind.preference', tone: 'warn' },
+  conclusion: { labelKey: 'assistant.memory.kind.conclusion', tone: 'good' },
 }
 
 type MemoryKind = 'fact' | 'preference' | 'conclusion'
 type MemoryFilter = 'all' | MemoryKind
 
-const FILTER_OPTIONS: Array<{ value: MemoryFilter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'fact', label: '事实' },
-  { value: 'preference', label: '偏好' },
-  { value: 'conclusion', label: '结论' },
+const FILTER_OPTIONS: Array<{ value: MemoryFilter; labelKey: string }> = [
+  { value: 'all', labelKey: 'assistant.memory.filter.all' },
+  { value: 'fact', labelKey: 'assistant.memory.kind.fact' },
+  { value: 'preference', labelKey: 'assistant.memory.kind.preference' },
+  { value: 'conclusion', labelKey: 'assistant.memory.kind.conclusion' },
 ]
 
-const KIND_OPTIONS: Array<{ value: MemoryKind; label: string }> = [
-  { value: 'fact', label: '事实' },
-  { value: 'preference', label: '偏好' },
-  { value: 'conclusion', label: '结论' },
+const KIND_OPTIONS: Array<{ value: MemoryKind; labelKey: string }> = [
+  { value: 'fact', labelKey: 'assistant.memory.kind.fact' },
+  { value: 'preference', labelKey: 'assistant.memory.kind.preference' },
+  { value: 'conclusion', labelKey: 'assistant.memory.kind.conclusion' },
 ]
 
 /** 一次渲染的条数：记忆上限 2000，全部挂 DOM 会明显卡顿 */
@@ -43,6 +44,7 @@ const PAGE_SIZE = 40
  * 下面按类别与关键词筛选列表；删除只影响记忆，不动会话历史
  */
 export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
 
@@ -67,16 +69,17 @@ export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClos
     mutationFn: () => api.addAssistantMemory(draft.trim(), draftKind),
     onSuccess: () => {
       setDraft('')
-      toast.success('已写入长期记忆，下一轮对话即可召回')
+      toast.success(t('assistant.memory.toast.added'))
       void queryClient.invalidateQueries({ queryKey: ['assistant-memory'] })
     },
-    onError: error => toast.error(`写入记忆失败：${errorText(error)}`),
+    onError: error => toast.error(t('assistant.memory.toast.addFailed', { error: errorText(error) })),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteAssistantMemory(id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['assistant-memory'] }),
-    onError: error => toast.error(`删除记忆失败：${errorText(error)}`),
+    onError: error =>
+      toast.error(t('assistant.memory.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const memories = memoryQuery.data?.memories ?? []
@@ -86,31 +89,37 @@ export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClos
 
   const removeMemory = async (item: AssistantMemory) => {
     const ok = await confirm({
-      title: '删除这条记忆',
+      title: t('assistant.memory.confirm.delete.title'),
       message: (
         <>
-          删除后不会再被召回，会话历史不受影响：
+          {t('assistant.memory.confirm.delete.message')}
           <br />
           <span className="text-muted-fg">{item.text}</span>
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('assistant.memory.confirm.delete.confirm'),
       danger: true,
     })
     if (ok) deleteMutation.mutate(item.id)
   }
 
+  const kindOptions = KIND_OPTIONS.map(item => ({ value: item.value, label: t(item.labelKey) }))
+  const filterOptions = FILTER_OPTIONS.map(item => ({ value: item.value, label: t(item.labelKey) }))
+
   return (
     <Drawer
       open={open}
       width={760}
-      title="长期记忆"
-      subtitle="跨会话复用的结论都在这，下一轮对话按问题相关性自动召回"
+      title={t('assistant.memory.title')}
+      subtitle={t('assistant.memory.subtitle')}
       onClose={onClose}
       footer={
         <>
           <span className="text-xs text-muted-fg">
-            共 {memories.length} 条 · 召回 {formatNumber(stats?.searches)} 次
+            {t('assistant.memory.footer.stats', {
+              count: memories.length,
+              searches: formatNumber(stats?.searches),
+            })}
           </span>
           <button
             type="button"
@@ -118,30 +127,41 @@ export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClos
             disabled={memoryQuery.isFetching}
             onClick={() => void memoryQuery.refetch()}
           >
-            {memoryQuery.isFetching ? '刷新中…' : '刷新'}
+            {memoryQuery.isFetching
+              ? t('assistant.memory.action.refreshing')
+              : t('assistant.memory.action.refresh')}
           </button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="记忆总量" value={`${formatNumber(stats?.total)} / ${formatNumber(stats?.max)}`} />
-          <Stat label="召回次数" value={formatNumber(stats?.searches)} />
-          <Stat label="命中 / 未命中" value={`${formatNumber(stats?.hit_searches)} / ${formatNumber(stats?.miss_searches)}`} />
           <Stat
-            label="关键词降级"
+            label={t('assistant.memory.stat.total')}
+            value={`${formatNumber(stats?.total)} / ${formatNumber(stats?.max)}`}
+          />
+          <Stat label={t('assistant.memory.stat.searches')} value={formatNumber(stats?.searches)} />
+          <Stat
+            label={t('assistant.memory.stat.hitMiss')}
+            value={`${formatNumber(stats?.hit_searches)} / ${formatNumber(stats?.miss_searches)}`}
+          />
+          <Stat
+            label={t('assistant.memory.stat.keywordOnly')}
             value={formatNumber(stats?.keyword_only)}
             tone={stats && stats.keyword_only > 0 && stats.keyword_only === stats.searches ? 'warn' : undefined}
           />
-          <Stat label="召回注入" value={formatNumber(stats?.recall_blocks)} />
-          <Stat label="自动入库" value={formatNumber(stats?.auto_saved)} />
           <Stat
-            label="向量化失败"
+            label={t('assistant.memory.stat.recallBlocks')}
+            value={formatNumber(stats?.recall_blocks)}
+          />
+          <Stat label={t('assistant.memory.stat.autoSaved')} value={formatNumber(stats?.auto_saved)} />
+          <Stat
+            label={t('assistant.memory.stat.embedFailures')}
             value={formatNumber(stats?.embed_failures)}
             tone={stats && stats.embed_failures > 0 ? 'warn' : undefined}
           />
           <Stat
-            label="落盘失败"
+            label={t('assistant.memory.stat.flushErrors')}
             value={formatNumber(stats?.flush_errors)}
             tone={stats && stats.flush_errors > 0 ? 'bad' : undefined}
           />
@@ -149,53 +169,63 @@ export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClos
 
         <div className="rounded-lg border border-border bg-muted px-3 py-2 text-xs text-subtle">
           <p>
-            存储目录：
+            {t('assistant.memory.info.dir')}
             <span className="mono break-all text-muted-fg">{memoryQuery.data?.dir ?? '—'}</span>
           </p>
           <p className="mt-1">
-            召回方式：
+            {t('assistant.memory.info.recallMode')}
             {memoryQuery.data?.embed
-              ? `向量（${memoryQuery.data.embed}）+ 关键词`
-              : '关键词（未配置 GO_STRESS_EMBED_MODEL）'}
+              ? t('assistant.memory.info.recall.embed', { model: memoryQuery.data.embed })
+              : t('assistant.memory.info.recall.keyword')}
           </p>
           {stats?.load_error ? <p className="mt-1 text-[var(--danger)]">{stats.load_error}</p> : null}
         </div>
 
-        <Field label="手动补录" hint="自动提炼漏掉的结论在这里补；写入后按相关性参与召回">
+        <Field label={t('assistant.memory.field.manual.label')} hint={t('assistant.memory.field.manual.hint')}>
           <textarea
             className="textarea mono"
             rows={2}
             spellCheck={false}
             value={draft}
-            placeholder="例如：核心接口 p95 达标线是 300ms"
+            placeholder={t('assistant.memory.field.manual.placeholder')}
             onChange={event => setDraft(event.target.value)}
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Segmented options={KIND_OPTIONS} value={draftKind} onChange={setDraftKind} />
+            <Segmented options={kindOptions} value={draftKind} onChange={setDraftKind} />
             <button
               type="button"
               className="btn btn-sm btn-primary ml-auto"
               disabled={addMutation.isPending || !draft.trim()}
               onClick={() => addMutation.mutate()}
             >
-              {addMutation.isPending ? '写入中…' : '写入记忆'}
+              {addMutation.isPending
+                ? t('assistant.memory.action.saving')
+                : t('assistant.memory.action.save')}
             </button>
           </div>
         </Field>
 
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索记忆内容" />
-            <Segmented options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
+            <SearchInput
+              value={keyword}
+              onChange={setKeyword}
+              placeholder={t('assistant.memory.search.placeholder')}
+            />
+            <Segmented options={filterOptions} value={filter} onChange={setFilter} />
           </div>
 
           {memoryQuery.isPending ? (
-            <p className="text-sm text-subtle">加载中…</p>
+            <p className="text-sm text-subtle">{t('assistant.memory.loading')}</p>
           ) : memoryQuery.isError ? (
-            <p className="text-sm text-[var(--danger)]">读取记忆失败：{errorText(memoryQuery.error)}</p>
+            <p className="text-sm text-[var(--danger)]">
+              {t('assistant.memory.loadFailed', { error: errorText(memoryQuery.error) })}
+            </p>
           ) : items.length === 0 ? (
             <p className="py-6 text-center text-sm text-subtle">
-              {memories.length === 0 ? '还没有记忆：多聊几轮，或用上面的输入框补一条' : '没有匹配的记忆'}
+              {memories.length === 0
+                ? t('assistant.memory.empty.none')
+                : t('assistant.memory.empty.noMatch')}
             </p>
           ) : (
             <>
@@ -215,7 +245,10 @@ export function AssistantMemoryDrawer({ open, onClose }: { open: boolean; onClos
                   className="btn btn-sm"
                   onClick={() => setLimit(current => current + PAGE_SIZE)}
                 >
-                  加载更多（{visible.length}/{items.length}）
+                  {t('assistant.memory.action.loadMore', {
+                    shown: visible.length,
+                    total: items.length,
+                  })}
                 </button>
               ) : null}
             </>
@@ -235,20 +268,24 @@ function MemoryRow({
   removing: boolean
   onDelete: () => void
 }) {
-  const meta = KIND_META[memory.kind] ?? { label: memory.kind || '事实', tone: 'muted' as BadgeTone }
+  const { t } = useI18n()
+  const tone = KIND_META[memory.kind]?.tone ?? ('muted' as BadgeTone)
+  const label = KIND_META[memory.kind]
+    ? t(KIND_META[memory.kind].labelKey)
+    : memory.kind || t('assistant.memory.kind.fact')
 
   return (
     <li className="rounded-lg border border-border bg-card px-3 py-2">
       <div className="flex items-start gap-2">
-        <span className={clsx(badgeClass(meta.tone), 'shrink-0')}>
+        <span className={clsx(badgeClass(tone), 'shrink-0')}>
           <span className="dot" />
-          {meta.label}
+          {label}
         </span>
         <p className="min-w-0 flex-1 break-words text-[13px] leading-relaxed">{memory.text}</p>
         <button
           type="button"
           className="btn-remove shrink-0"
-          title="删除这条记忆"
+          title={t('assistant.memory.confirm.delete.title')}
           disabled={removing}
           onClick={onDelete}
         >
@@ -256,9 +293,15 @@ function MemoryRow({
         </button>
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-subtle">
-        <span>命中 {memory.hits} 次</span>
-        <span>{memory.source === 'auto' ? '自动提炼' : '手动补录'}</span>
-        <span title={formatDateTime(memory.updated_at)}>更新于 {formatTimeAgo(memory.updated_at)}</span>
+        <span>{t('assistant.memory.row.hits', { count: memory.hits })}</span>
+        <span>
+          {memory.source === 'auto'
+            ? t('assistant.memory.row.source.auto')
+            : t('assistant.memory.row.source.manual')}
+        </span>
+        <span title={formatDateTime(memory.updated_at)}>
+          {t('assistant.memory.row.updatedAt', { time: formatTimeAgo(memory.updated_at) })}
+        </span>
       </div>
     </li>
   )

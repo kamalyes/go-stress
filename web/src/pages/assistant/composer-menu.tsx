@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { IconCommand, IconSparkles, IconTerminal2 } from '@tabler/icons-react'
 import type { AssistantAgentRole } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import type { PaletteItem } from './slash'
 
 /**
@@ -28,6 +29,7 @@ export function ComposerMenu({
   onOpenSlash: () => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   // 点外面就关：用文档级监听而不是全屏遮罩，
@@ -62,14 +64,14 @@ export function ComposerMenu({
       <div className="p-1.5">
         <MenuItem
           icon={<IconCommand size={14} stroke={1.7} />}
-          title="使用 / 调用命令和技能"
-          hint="输入 / 也能唤出"
+          title={t('assistant.menu.slash.title')}
+          hint={t('assistant.menu.slash.hint')}
           onClick={onOpenSlash}
         />
       </div>
 
       {commands.length > 0 ? (
-        <Section label="命令">
+        <Section label={t('assistant.menu.section.commands')}>
           {commands.map(item => (
             <MenuItem
               key={item.name}
@@ -84,7 +86,7 @@ export function ComposerMenu({
       ) : null}
 
       {skills.length > 0 ? (
-        <Section label="技能">
+        <Section label={t('assistant.menu.section.skills')}>
           {skills.map(item => (
             <MenuItem
               key={item.name}
@@ -99,7 +101,7 @@ export function ComposerMenu({
       ) : null}
 
       {agents.length > 0 ? (
-        <Section label="子 agent">
+        <Section label={t('assistant.menu.section.agents')}>
           {agents.map(agent => (
             <MenuItem
               key={agent.name}
@@ -110,13 +112,11 @@ export function ComposerMenu({
               onClick={() => onPickAgent(agent.name)}
             />
           ))}
-          <p className="px-2 pb-1.5 text-[11px] text-subtle">
-            选中后本轮直接由该角色执行，过程会以时间线展示
-          </p>
+          <p className="px-2 pb-1.5 text-[11px] text-subtle">{t('assistant.menu.agentsHint')}</p>
         </Section>
       ) : null}
 
-      <Section label={`工具（${tools.length}）`}>
+      <Section label={t('assistant.menu.section.tools', { count: tools.length })}>
         <div className="flex flex-wrap gap-1 px-2 pb-1.5">
           {tools.map(name => (
             <span
@@ -127,7 +127,7 @@ export function ComposerMenu({
             </span>
           ))}
         </div>
-        <p className="px-2 pb-1.5 text-[11px] text-subtle">工具由模型按需调用，不需要你手动指定</p>
+        <p className="px-2 pb-1.5 text-[11px] text-subtle">{t('assistant.menu.toolsHint')}</p>
       </Section>
     </div>
   )

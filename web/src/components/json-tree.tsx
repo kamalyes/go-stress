@@ -6,6 +6,7 @@
  */
 import { useState } from 'react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 
 /** 简单标识符用点号访问，其余键用 ['key'] 形式，保证生成的路径能被 JSONPath 解析 */
 function isPlainKey(key: string): boolean {
@@ -61,6 +62,7 @@ export function JsonTree({
   /** 初始展开深度：响应体很大时只展开前几层 */
   initialOpenDepth?: number
 }) {
+  const { t } = useI18n()
   let data: unknown = value
   if (text !== undefined) {
     try {
@@ -68,7 +70,9 @@ export function JsonTree({
     } catch (error) {
       return (
         <p className="rounded-[8px] border border-border px-3 py-2 text-xs text-warning">
-          当前内容不是合法 JSON，无法展开：{error instanceof Error ? error.message : String(error)}
+          {t('components.jsonTree.invalidJson', {
+            error: error instanceof Error ? error.message : String(error),
+          })}
         </p>
       )
     }
@@ -110,6 +114,7 @@ function TreeNode({
   onPick?: (path: string, value: unknown) => void
   picked?: string
 }) {
+  const { t } = useI18n()
   const isContainer = value !== null && typeof value === 'object'
   const [open, setOpen] = useState(depth < openDepth)
   const entries: Array<[string, unknown]> = !isContainer
@@ -138,13 +143,13 @@ function TreeNode({
           selected && 'bg-primary-soft',
         )}
         style={{ paddingLeft: `${depth * 12}px` }}
-        title={onPick ? `选择 ${path}` : undefined}
+        title={onPick ? t('components.jsonTree.pickPath', { path }) : undefined}
       >
         {isContainer ? (
           <button
             type="button"
             className="mt-[1px] shrink-0 text-subtle"
-            title={open ? '收起' : '展开'}
+            title={open ? t('components.common.collapse') : t('components.common.expand')}
             onClick={event => {
               // 折叠只是看结构，不应该顺手把节点选中
               event.stopPropagation()

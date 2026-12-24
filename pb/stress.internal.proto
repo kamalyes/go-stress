@@ -251,6 +251,12 @@ message ReportStatsRequest {
   double p50_latency = 16;               // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
   double p90_latency = 17;               // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
   repeated uint64 latency_buckets = 18;  // 延迟直方图桶计数（窗口增量，分桶布局与 statistics.LatencyHistogram 一致） | EN Latency histogram bucket counts (per-window deltas, layout matches statistics.LatencyHistogram)
+  int64 first_request_ms = 19;           // 窗口内最早请求的开始时间（Unix 毫秒），Master 据此算施压时长 | EN Start time of the earliest request in the window (Unix ms), used by Master for load duration
+  int64 last_request_ms = 20;            // 窗口内最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request in the window (Unix ms)
+  int64 window_start_ms = 21;            // 上报窗口的开始时刻（上一次刷新，Unix 毫秒）；窗口结束时刻见 timestamp | EN Start of the report window (previous flush, Unix ms); the end is timestamp
+  uint64 apdex_satisfied = 22;           // Apdex 满意数：成功且耗时 ≤ T（窗口增量） | EN Apdex satisfied: succeeded within T (per-window delta)
+  uint64 apdex_tolerating = 23;          // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T（窗口增量） | EN Apdex tolerating: succeeded within (T, 4T] (per-window delta)
+  uint64 apdex_frustrated = 24;          // Apdex 不满意数：失败或耗时 > 4T（窗口增量） | EN Apdex frustrated: failed or slower than 4T (per-window delta)
 }
 
 // 上报响应 | EN Report Response
@@ -570,6 +576,13 @@ message SlaveStats {
   map<string, int64> error_types = 17;     // 错误归类 | EN error distribution
   repeated APIStatsData api_stats = 18;    // 按 API 聚合 | EN per-api statistics
   repeated uint64 latency_buckets = 19;    // 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
+  int64 first_request_ms = 20;             // 最早请求的开始时间（Unix 毫秒） | EN Start time of the earliest request (Unix ms)
+  int64 last_request_ms = 21;              // 最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request (Unix ms)
+  int64 window_end_ms = 22;                // 上报窗口的结束（刷新）时刻（Unix 毫秒），时序据此归属秒 | EN End (flush) time of the report window (Unix ms), used to place it in the time series
+  int64 window_start_ms = 23;              // 上报窗口的开始时刻（Unix 毫秒） | EN Start of the report window (Unix ms)
+  uint64 apdex_satisfied = 24;             // Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T
+  uint64 apdex_tolerating = 25;            // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within (T, 4T]
+  uint64 apdex_frustrated = 26;            // Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than 4T
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves

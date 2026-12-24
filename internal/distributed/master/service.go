@@ -190,11 +190,31 @@ func slaveStatsFromReport(stats *pb.ReportStatsRequest) *pb.SlaveStats {
 		ErrorTypes:      stats.ErrorTypes,
 		ApiStats:        stats.ApiStats,
 		LatencyBuckets:  stats.LatencyBuckets,
+		FirstRequestMs:  stats.FirstRequestMs,
+		LastRequestMs:   stats.LastRequestMs,
+		WindowEndMs:     windowEndMsOf(stats.Timestamp),
+		WindowStartMs:   stats.WindowStartMs,
+		ApdexSatisfied:  stats.ApdexSatisfied,
+		ApdexTolerating: stats.ApdexTolerating,
+		ApdexFrustrated: stats.ApdexFrustrated,
 	}
 
 	// 计算成功率
 	slaveStats.SuccessRate = types.SuccessRatePercent(slaveStats.SuccessRequests, slaveStats.TotalRequests)
 	return slaveStats
+}
+
+// windowEndMsOf 把上报的 timestamp 统一成毫秒
+//
+// 旧版 Slave 按秒发送（与 proto 约定不符），按量级区分：小于 1e12 的视为秒
+func windowEndMsOf(ts int64) int64 {
+	if ts <= 0 {
+		return 0
+	}
+	if ts < 1e12 {
+		return ts * 1000
+	}
+	return ts
 }
 
 // ReportStats 接收统计数据流
@@ -312,6 +332,8 @@ func (s *MasterServiceServer) UnregisterSlave(ctx context.Context, req *pb.Unreg
 		"slave_id", req.SlaveId,
 		"reason", req.Reason)
 
+	// Slave 主动下线：它的连接不会再用，及时关掉
+	s.master.DropSlaveClient(req.SlaveId)
 	if err := s.master.slavePool.Unregister(req.SlaveId); err != nil {
 		return &pb.UnregisterSlaveResponse{
 			Success: false,

@@ -199,7 +199,12 @@ func (hs *consoleServer) handleDetails(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if slaveID == "" {
-		http.Error(w, "slave_id parameter is required", http.StatusBadRequest)
+		// 聚合实时视图只知道任务：向该任务的各节点扇出查询后拼接分页
+		if taskID := query.Get("task_id"); taskID != "" {
+			hs.serveTaskDetails(w, r, taskID, offset, limit, status)
+			return
+		}
+		http.Error(w, "slave_id or task_id parameter is required", http.StatusBadRequest)
 		return
 	}
 

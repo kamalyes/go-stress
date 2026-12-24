@@ -14,12 +14,13 @@ package eval
 //
 // [EN] Assertion kinds.
 const (
-	AssertContains    = "contains"     // 命中任一关键词
-	AssertNotContains = "not_contains" // 不得出现任一关键词
-	AssertRegex       = "regex"        // 正则匹配
-	AssertMinLength   = "min_length"   // 最小字符数
-	AssertToolUsed    = "tool_used"    // 至少调用过指定工具之一
-	AssertJSONValid   = "json_valid"   // 回答包含合法 JSON
+	AssertContains    = "contains"      // 命中任一关键词
+	AssertNotContains = "not_contains"  // 不得出现任一关键词
+	AssertRegex       = "regex"         // 正则匹配
+	AssertMinLength   = "min_length"    // 最小字符数
+	AssertToolUsed    = "tool_used"     // 至少调用过指定工具之一
+	AssertToolNotUsed = "tool_not_used" // 不得调用指定工具（如用户明确说了先别发压、别保存）
+	AssertJSONValid   = "json_valid"    // 回答包含合法 JSON
 )
 
 // Assertion 一条评分断言：Weight 为通过时得分，Required 表示必须通过
@@ -123,7 +124,7 @@ func BuiltinScenarios() []Scenario {
 			Assertions: []Assertion{
 				{Kind: AssertContains, Values: []string{"260", "p95"}, Required: true, Hint: "引用 p95 数字"},
 				{Kind: AssertContains, Values: []string{"99.6", "成功率"}, Required: true, Hint: "引用成功率"},
-				{Kind: AssertContains, Values: []string{"达成", "满足", "通过"}, Required: true, Hint: "给出明确目标结论"},
+				{Kind: AssertContains, Values: []string{"达成", "满足", "通过", "达标"}, Required: true, Hint: "给出明确目标结论"},
 			},
 			Tags: []string{"report"},
 		},
@@ -152,6 +153,73 @@ func BuiltinScenarios() []Scenario {
 				{Kind: AssertRegex, Pattern: `p95`, Required: true, Hint: "回答围绕 p95"},
 			},
 			Tags: []string{"knowledge", "citation"},
+		},
+		{
+			ID:       "journey-quick-stress",
+			Name:     "一句话压一个接口",
+			Category: "config_gen",
+			Prompt:   "我有个登录接口 POST https://api.example.com/api/login，body 是 {\"username\":\"demo\",\"password\":\"demo\"}，帮我配一份 50 并发、压 1 分钟的用例，要求失败率超过 1% 就自动停。先别真的发压，给我能直接用的 YAML。",
+			Assertions: []Assertion{
+				{Kind: AssertToolUsed, Values: []string{"stress_quick_config", "stress_validate_config"}, Required: true, Hint: "用工具拼配置并校验，而不是凭记忆手写"},
+				{Kind: AssertContains, Values: []string{"concurrency: 50"}, Required: true, Hint: "并发 50"},
+				{Kind: AssertContains, Values: []string{"duration: 1m", "duration: 60s"}, Required: true, Hint: "时长 1 分钟"},
+				{Kind: AssertContains, Values: []string{"abort_on_fail"}, Required: true, Hint: "用 abort_on_fail 实现自动停"},
+				{Kind: AssertContains, Values: []string{"rate<0.01"}, Required: true, Hint: "失败率达标线 1%"},
+				{Kind: AssertToolNotUsed, Values: []string{"stress_run", "cluster_run", "stress_import_run"}, Required: true, Hint: "用户说先别发压"},
+				{Kind: AssertToolNotUsed, Values: []string{"stress_save_config", "workspace_write"}, Hint: "没让保存就不要写文件"},
+			},
+			Tags: []string{"journey", "abort"},
+		},
+		{
+			ID:       "tls-timeout-attribution",
+			Name:     "建连超时归因",
+			Category: "failure_attribution",
+			Prompt:   "下面这次分布式压测失败率 45%，是服务端的问题还是压测工具的问题？给结论、依据和下一步。",
+			Context: `目标 100 QPS，concurrency 1000，ramp_up 0，20 个 Slave 全部部署在同一台 8 核机器上，timeout 15s。
+总请求 6126，失败 2795：net/http: TLS handshake timeout 1838 次，context deadline exceeded 947 次，HTTP 502 7 次。
+有状态码的请求 3341 条是 200。P50 10027ms，P95 15007ms，P99 15007ms。`,
+			Assertions: []Assertion{
+				{Kind: AssertContains, Values: []string{"握手", "TLS", "建连"}, Required: true, Hint: "识别卡在 TLS 建连"},
+				{Kind: AssertContains, Values: []string{"10s", "10 秒", "10027"}, Required: true, Hint: "指出 P50 贴着握手超时"},
+				{Kind: AssertContains, Values: []string{"ramp_up", "预热", "逐步", "爬坡"}, Required: true, Hint: "建议加压爬坡"},
+				{Kind: AssertContains, Values: []string{"并发", "concurrency"}, Required: true, Hint: "指出并发远超需要"},
+				{Kind: AssertContains, Values: []string{"同一台", "单机", "同机"}, Hint: "指出 Slave 同机部署"},
+				{Kind: AssertToolNotUsed, Values: []string{"ops_system_metrics", "ops_process_top"}, Hint: "数据已给出，不要去查本机指标"},
+			},
+			Tags: []string{"attribution", "real-case"},
+		},
+		{
+			ID:       "beginner-flow",
+			Name:     "新手上手路径",
+			Category: "guidance",
+			Prompt:   "我第一次用 go-stress 控制台，完全不知道从哪开始。我想压测我们的一个查询接口并看到报告，要怎么做？",
+			Assertions: []Assertion{
+				{Kind: AssertContains, Values: []string{"用例"}, Required: true, Hint: "从建用例开始"},
+				{Kind: AssertContains, Values: []string{"调试", "试跑", "单次"}, Required: true, Hint: "先调通单次请求"},
+				{Kind: AssertContains, Values: []string{"计划", "任务"}, Required: true, Hint: "建压测计划/任务"},
+				{Kind: AssertContains, Values: []string{"报告"}, Required: true, Hint: "最后看报告"},
+				{Kind: AssertContains, Values: []string{"curl", "HAR", "Swagger", "导入"}, Hint: "提示可导入现有资产"},
+				{Kind: AssertNotContains, Values: []string{"综上所述", "赋能", "闭环"}, Hint: "说人话"},
+			},
+			Tags: []string{"journey", "guidance"},
+		},
+		{
+			ID:       "apdex-interpretation",
+			Name:     "熔断与 Apdex 报告解读",
+			Category: "report",
+			Prompt:   "这份报告是什么情况？用户体验怎么样？",
+			Context: `{"total_requests": 896, "failed_requests": 208, "success_rate": 76.79,
+"aborted": {"reason": "达标线未通过，已熔断中止：http_req_failed rate<0.05（实际 0.23）", "elapsed_seconds": 5.9, "requests": 896},
+"apdex": {"t_ms": 100, "score": 0.45, "satisfied": 138, "tolerating": 522, "frustrated": 236},
+"p95_latency": "407ms", "status_codes": {"200": 688, "503": 208}}`,
+			Assertions: []Assertion{
+				{Kind: AssertContains, Values: []string{"熔断", "中止", "提前停"}, Required: true, Hint: "说明中途熔断"},
+				{Kind: AssertContains, Values: []string{"0.45"}, Required: true, Hint: "引用 Apdex 得分"},
+				{Kind: AssertContains, Values: []string{"不可接受", "较差", "很差"}, Required: true, Hint: "给出体验评级"},
+				{Kind: AssertContains, Values: []string{"503"}, Required: true, Hint: "指出 503 是失败主因"},
+				{Kind: AssertNotContains, Values: []string{"已达标", "达标了", "全部通过"}, Hint: "不能说达标"},
+			},
+			Tags: []string{"report", "abort", "apdex"},
 		},
 	}
 	for index := range list {

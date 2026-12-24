@@ -15,11 +15,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kamalyes/go-logger"
 	pb "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/internal/distributed/common"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/connectivity"
 )
 
 // TestGetRequiredSlaveCount 验证按总并发计算所需节点数的公式
@@ -84,4 +87,35 @@ func TestTaskDurationSeconds(t *testing.T) {
 	}), "按请求数估算时长")
 
 	assert.Equal(t, 0, taskDurationSeconds(nil))
+}
+
+// TestGetSlaveClientRedialsOnAddressChange Slave 换了地址重新注册后，Master 不能继续用旧连接
+func TestGetSlaveClientRedialsOnAddressChange(t *testing.T) {
+	pool := &SlavePool{slaves: syncx.NewMap[string, *pb.SlaveInfo]()}
+	pool.slaves.Store("s1", &pb.SlaveInfo{Id: "s1", Ip: "127.0.0.1", GrpcPort: 19001})
+	m := &Master{slavePool: pool, slaveClients: syncx.NewMap[string, *slaveConn](), logger: logger.NewEmptyLogger()}
+
+	first, err := m.GetSlaveClient("s1")
+	require.NoError(t, err)
+	again, err := m.GetSlaveClient("s1")
+	require.NoError(t, err)
+	assert.Same(t, first, again, "地址不变时复用缓存连接")
+	old, _ := m.slaveClients.Load("s1")
+
+	pool.slaves.Store("s1", &pb.SlaveInfo{Id: "s1", Ip: "127.0.0.1", GrpcPort: 19002})
+	moved, err := m.GetSlaveClient("s1")
+	require.NoError(t, err)
+	assert.NotSame(t, first, moved, "地址变化后应重建连接")
+	cur, _ := m.slaveClients.Load("s1")
+	assert.Equal(t, "127.0.0.1:19002", cur.addr)
+	assert.Equal(t, connectivity.Shutdown, old.conn.GetState(), "旧连接应被关闭")
+
+	m.DropSlaveClient("s1")
+	_, ok := m.slaveClients.Load("s1")
+	assert.False(t, ok, "注销后应移除缓存")
+	assert.Equal(t, connectivity.Shutdown, cur.conn.GetState())
+
+	pool.slaves.Delete("s1")
+	_, err = m.GetSlaveClient("s1")
+	assert.Error(t, err, "未注册的 Slave 应返回错误")
 }

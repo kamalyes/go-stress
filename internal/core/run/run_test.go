@@ -17,6 +17,7 @@ import (
 
 	proto "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/internal/config"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -81,7 +82,7 @@ func TestEvaluateTaskThresholds(t *testing.T) {
 		TimeRange:       &proto.TimeRange{Start: timestamppb.Now()},
 	}, task)
 
-	results := evaluateTaskThresholds(task, report)
+	results := statistics.EvaluateThresholds(taskConfigOf(task).Thresholds, report)
 	require.Len(t, results, 2)
 
 	// p95=120ms 不满足 <100，失败率 0 满足
@@ -99,4 +100,48 @@ func TestSpecHash(t *testing.T) {
 	assert.NotEqual(t, a, c)
 	assert.Len(t, a, 16)
 	assert.Empty(t, specHash(nil))
+}
+
+// TestJudgeAbortAndFinalize 分布式熔断：过了预热与样本门槛才判定，只触发一次，
+// 原因写进终态报告；Apdex 达标线依赖合并直方图
+func TestJudgeAbortAndFinalize(t *testing.T) {
+	cfg := config.Config{
+		Thresholds:  map[string][]string{"http_req_failed": {"rate<0.01"}, "apdex": {"score>0.9"}},
+		AbortOnFail: &config.AbortOnFailConfig{Enabled: true, Delay: time.Second, MinRequests: 50},
+		ApdexT:      200 * time.Millisecond,
+	}
+	data, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	store := NewRunStore(t.TempDir(), time.Hour, nil)
+	h := statistics.NewLatencyHistogram()
+	for i := 0; i < 100; i++ {
+		h.Record(50 * time.Millisecond)
+	}
+	store.SetHistogramSource(func(string) []uint64 { return h.Snapshot() })
+
+	stats := &proto.AggregatedStats{
+		TotalRequests: 100, SuccessRequests: 80, FailedRequests: 20,
+		TimeRange: &proto.TimeRange{Start: timestamppb.Now()},
+	}
+
+	// 预热期内不判定
+	warm := &proto.Task{Id: "warm", ConfigData: data, StartedAt: timestamppb.Now()}
+	_, abort := store.JudgeAbort(warm, stats)
+	assert.False(t, abort)
+
+	task := &proto.Task{Id: "hot", ConfigData: data, StartedAt: timestamppb.New(time.Now().Add(-5 * time.Second))}
+	reason, abort := store.JudgeAbort(task, stats)
+	require.True(t, abort)
+	assert.Contains(t, reason, "http_req_failed")
+	assert.Contains(t, reason, "apdex", "20% 失败按保守口径扣满意，Apdex 0.8 也未达标")
+
+	_, again := store.JudgeAbort(task, stats)
+	assert.False(t, again, "同一任务只熔断一次")
+
+	// 未开启熔断的任务从不判定
+	cfg.AbortOnFail = nil
+	plain, _ := json.Marshal(cfg)
+	_, abort = store.JudgeAbort(&proto.Task{Id: "plain", ConfigData: plain, StartedAt: task.StartedAt}, stats)
+	assert.False(t, abort)
 }

@@ -3,6 +3,7 @@ import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction }
 import { IconPlus } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource, type GRPCProbeResult } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
@@ -67,6 +68,7 @@ export function TaskFormFields({
   setScript,
   variableNames,
 }: TaskFormFieldsProps) {
+  const { t } = useI18n()
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }))
   }
@@ -86,12 +88,12 @@ export function TaskFormFields({
   const grpcStreamKind = !grpcMethodInfo
     ? ''
     : grpcMethodInfo.client_streaming && grpcMethodInfo.server_streaming
-      ? '双向流'
+      ? t('task.form.grpc.stream.bidi')
       : grpcMethodInfo.client_streaming
-        ? '客户端流'
+        ? t('task.form.grpc.stream.client')
         : grpcMethodInfo.server_streaming
-          ? '服务端流'
-          : '一元调用'
+          ? t('task.form.grpc.stream.server')
+          : t('task.form.grpc.stream.unary')
   const grpcStreaming = Boolean(
     grpcMethodInfo && (grpcMethodInfo.client_streaming || grpcMethodInfo.server_streaming),
   )
@@ -99,7 +101,7 @@ export function TaskFormFields({
   /** 连通性测试：确认端口、反射与可选 service/method */
   const runProbe = async () => {
     if (!form.url.trim()) {
-      toast.error('请先填写 gRPC 地址')
+      toast.error(t('task.form.toast.grpcAddrRequired'))
       return
     }
     const metadata: Record<string, string> = {}
@@ -117,14 +119,14 @@ export function TaskFormFields({
       })
       setProbe(result)
       if (!result.reachable) {
-        toast.error(result.error || '目标不可达')
+        toast.error(result.error || t('task.form.toast.unreachable'))
         return
       }
       if (!result.reflection) {
-        toast.warning('端口可达，但服务未开启反射')
+        toast.warning(t('task.form.toast.reflectionOff'))
         return
       }
-      toast.success(`连通正常：${result.services.length} 个服务`)
+      toast.success(t('task.form.toast.probeOk', { count: result.services.length }))
       // 首次探测直接带上第一个服务与方法，少两次手填
       if (!form.grpcService && result.services.length > 0) {
         const service = result.services[0]
@@ -134,7 +136,7 @@ export function TaskFormFields({
         }
       }
     } catch (error) {
-      toast.error(`探测失败：${errorText(error)}`)
+      toast.error(t('task.form.toast.probeFailed', { error: errorText(error) }))
     } finally {
       setProbing(false)
     }
@@ -157,36 +159,36 @@ export function TaskFormFields({
       <Section
         title={
           isGRPC
-            ? 'gRPC 目标'
+            ? t('task.form.target.grpc')
             : isKafka
-              ? 'Kafka 目标'
+              ? t('task.form.target.kafka')
               : isRedis
-                ? 'Redis 目标'
+                ? t('task.form.target.redis')
                 : isWebSocket
-                  ? 'WebSocket 目标'
-                  : '请求目标'
+                  ? t('task.form.target.websocket')
+                  : t('task.form.target.http')
         }
         note={
           isGRPC
-            ? '填 host:port；先连通性测试可直接选服务与方法'
+            ? t('task.form.target.noteGrpc')
             : isKafka
-              ? '每条请求发一条 Kafka 消息：body 是消息值，key 是分区键'
+              ? t('task.form.target.noteKafka')
               : isRedis
-                ? '每条请求执行一条 Redis 命令：command 为整行命令，args 为追加参数'
+                ? t('task.form.target.noteRedis')
                 : isWebSocket
-                  ? '每条请求复用连接发送一条文本消息并读取一条响应；握手与读超时取下方「超时时间」'
-                  : 'URL 与路径会拼接为最终请求地址；HTTPS 直接使用 https:// 地址即可'
+                  ? t('task.form.target.noteWebsocket')
+                  : t('task.form.target.noteHttp')
         }
         actions={
           isGRPC ? (
             <button type="button" className="btn btn-xs" disabled={probing} onClick={runProbe}>
-              {probing ? '探测中…' : '连通性测试'}
+              {probing ? t('task.form.probe.running') : t('task.form.probe.button')}
             </button>
           ) : undefined
         }
       >
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-          <Field label="协议" required>
+          <Field label={t('run.col.protocol')} required>
             <Select
               className="select"
               value={form.protocol}
@@ -211,7 +213,7 @@ export function TaskFormFields({
 
           {isGRPC ? (
             <>
-              <Field label="gRPC 地址" required className="md:col-span-2" hint="host:port，如 127.0.0.1:50051">
+              <Field label={t('task.form.field.grpcAddr')} required className="md:col-span-2" hint={t('task.form.field.grpcAddrHint')}>
                 <TemplateInput
                   value={form.url}
                   variables={variableNames} customFunctions={customFunctionDocs}
@@ -220,12 +222,12 @@ export function TaskFormFields({
                 />
               </Field>
               <Field
-                label="服务名"
+                label={t('task.form.field.grpcService')}
                 required
                 hint={
                   grpcServices.length > 0
-                    ? '来自反射探测结果；也可手动输入'
-                    : '开启反射时点「连通性测试」可直接下拉选择'
+                    ? t('task.form.field.grpcServiceHintProbed')
+                    : t('task.form.field.grpcServiceHint')
                 }
               >
                 {grpcServices.length > 0 && !grpcManual ? (
@@ -240,7 +242,7 @@ export function TaskFormFields({
                       updateForm('grpcMethod', methods[0]?.name ?? '')
                     }}
                   >
-                    <option value="">请选择服务</option>
+                    <option value="">{t('task.form.field.grpcServicePlaceholder')}</option>
                     {grpcServices.map(service => (
                       <option key={service.name} value={service.name}>
                         {service.name}
@@ -261,18 +263,18 @@ export function TaskFormFields({
                     className="mt-1 self-start text-[11px] text-primary hover:underline"
                     onClick={() => setGrpcManual(value => !value)}
                   >
-                    {grpcManual ? '使用探测结果' : '手动输入'}
+                    {grpcManual ? t('task.form.field.useProbe') : t('task.form.field.manualInput')}
                   </button>
                 ) : null}
               </Field>
-              <Field label="方法名" required hint="不含服务名，如 SayHello">
+              <Field label={t('task.form.field.grpcMethod')} required hint={t('task.form.field.grpcMethodHint')}>
                 {grpcMethods.length > 0 && !grpcManual ? (
                   <Select
                     className="select mono"
                     value={form.grpcMethod}
                     onChange={event => updateForm('grpcMethod', event.target.value)}
                   >
-                    <option value="">请选择方法</option>
+                    <option value="">{t('task.form.field.grpcMethodPlaceholder')}</option>
                     {grpcMethods.map(method => (
                       <option key={method.name} value={method.name}>
                         {method.name}（{method.input} → {method.output}）
@@ -288,17 +290,17 @@ export function TaskFormFields({
                   />
                 )}
               </Field>
-              <Field label="反射模式" hint="服务注册 reflection 时可免 proto 文件">
+              <Field label={t('task.form.field.grpcReflection')} hint={t('task.form.field.grpcReflectionHint')}>
                 <Select
                   className="select"
                   value={form.grpcReflection ? 'on' : 'off'}
                   onChange={event => updateForm('grpcReflection', event.target.value === 'on')}
                 >
-                  <option value="on">开启（推荐）</option>
-                  <option value="off">关闭</option>
+                  <option value="on">{t('task.form.option.onRecommended')}</option>
+                  <option value="off">{t('task.form.option.off')}</option>
                 </Select>
               </Field>
-              <Field label="proto 文件" hint="关闭反射时必填；相对路径按配置所在目录解析">
+              <Field label={t('task.form.field.protoFile')} hint={t('task.form.field.protoFileHint')}>
                 <input
                   className="input mono"
                   value={form.grpcProtoFile}
@@ -313,27 +315,27 @@ export function TaskFormFields({
                   value={form.grpcTLS ? 'on' : 'off'}
                   onChange={event => updateForm('grpcTLS', event.target.value === 'on')}
                 >
-                  <option value="off">关闭（明文）</option>
-                  <option value="on">开启</option>
+                  <option value="off">{t('task.form.option.offPlain')}</option>
+                  <option value="on">{t('task.form.option.on')}</option>
                 </Select>
               </Field>
-              <Field label="证书校验">
+              <Field label={t('task.form.field.certVerify')}>
                 <Select
                   className="select"
                   value={form.grpcInsecure ? 'insecure' : 'strict'}
                   disabled={!form.grpcTLS}
                   onChange={event => updateForm('grpcInsecure', event.target.value === 'insecure')}
                 >
-                  <option value="strict">严格校验</option>
-                  <option value="insecure">跳过校验（测试环境）</option>
+                  <option value="strict">{t('task.form.option.strictVerify')}</option>
+                  <option value="insecure">{t('task.form.option.skipVerify')}</option>
                 </Select>
               </Field>
               <Field
-                label="编解码"
+                label={t('task.form.field.codec')}
                 hint={
                   form.grpcCodec === 'binary'
-                    ? '请求体填 base64 的 protobuf 字节；响应按 base64 展示'
-                    : '按 proto 消息结构收发 JSON（protojson）'
+                    ? t('task.form.field.codecBinaryHint')
+                    : t('task.form.field.codecJsonHint')
                 }
               >
                 <Select
@@ -343,16 +345,16 @@ export function TaskFormFields({
                     updateForm('grpcCodec', event.target.value === 'binary' ? 'binary' : 'json')
                   }
                 >
-                  <option value="json">JSON（protojson）</option>
-                  <option value="binary">Binary（base64 线格式）</option>
+                  <option value="json">{t('task.form.option.codecJson')}</option>
+                  <option value="binary">{t('task.form.option.codecBinary')}</option>
                 </Select>
               </Field>
               <Field
-                label="流式消息数"
+                label={t('task.form.field.streamMessages')}
                 hint={
                   grpcStreaming
-                    ? `${grpcStreamKind}：客户端流为发送条数，服务端流为最多保留的响应数`
-                    : '方法的调用类型由探测结果决定；一元调用填了也不会生效'
+                    ? t('task.form.field.streamMessagesHintStreaming', { kind: grpcStreamKind })
+                    : t('task.form.field.streamMessagesHint')
                 }
               >
                 <input
@@ -364,7 +366,7 @@ export function TaskFormFields({
                   onChange={event => updateForm('grpcStreamMessages', Number(event.target.value))}
                 />
               </Field>
-              <Field label="发送间隔（毫秒）" hint="客户端流连发时的间隔，0 表示不等待">
+              <Field label={t('task.form.field.streamInterval')} hint={t('task.form.field.streamIntervalHint')}>
                 <input
                   type="number"
                   min={0}
@@ -378,11 +380,22 @@ export function TaskFormFields({
               {probe ? (
                 <div className="rounded-lg border border-border bg-muted px-3 py-2.5 text-xs md:col-span-2">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span>TCP {probe.tcp_latency_ms}ms · {probe.reachable ? '可达' : '不可达'}</span>
                     <span>
-                      反射 {probe.reflection ? `可用 · ${probe.reflection_latency_ms}ms` : '不可用'}
+                      {t('task.form.probe.tcp', {
+                        latency: probe.tcp_latency_ms,
+                        status: probe.reachable ? t('task.form.probe.reachable') : t('task.form.probe.unreachable'),
+                      })}
                     </span>
-                    {probe.reflection ? <span>{probe.services.length} 个服务</span> : null}
+                    <span>
+                      {t('task.form.probe.reflection', {
+                        status: probe.reflection
+                          ? t('task.form.probe.reflectionAvailable', { latency: probe.reflection_latency_ms })
+                          : t('task.form.probe.reflectionUnavailable'),
+                      })}
+                    </span>
+                    {probe.reflection ? (
+                      <span>{t('task.form.probe.services', { count: probe.services.length })}</span>
+                    ) : null}
                   </div>
                   {probe.error ? (
                     <p className="mt-1" style={{ color: 'var(--danger)' }}>
@@ -396,10 +409,10 @@ export function TaskFormFields({
           ) : isKafka ? (
             <>
               <Field
-                label="Broker 地址"
+                label={t('task.form.field.kafkaBrokers')}
                 required
                 className="md:col-span-2"
-                hint="多个用逗号分隔，如 127.0.0.1:9092,127.0.0.1:9093"
+                hint={t('task.form.field.kafkaBrokersHint')}
               >
                 <input
                   className="input mono"
@@ -408,7 +421,7 @@ export function TaskFormFields({
                   onChange={event => updateForm('kafkaBrokers', event.target.value)}
                 />
               </Field>
-              <Field label="Topic" required hint="apis[].topic 可覆盖">
+              <Field label={t('task.form.field.kafkaTopic')} required hint={t('task.form.field.kafkaTopicHint')}>
                 <TemplateInput
                   value={form.kafkaTopic}
                   variables={variableNames} customFunctions={customFunctionDocs}
@@ -416,7 +429,7 @@ export function TaskFormFields({
                   onChange={value => updateForm('kafkaTopic', value)}
                 />
               </Field>
-              <Field label="分区键（Key）" hint="同 key 稳定落同一分区；支持 {{.变量}} 与 {{函数}}">
+              <Field label={t('task.form.field.kafkaKey')} hint={t('task.form.field.kafkaKeyHint')}>
                 <TemplateInput
                   value={form.kafkaKey}
                   variables={variableNames} customFunctions={customFunctionDocs}
@@ -425,11 +438,11 @@ export function TaskFormFields({
                 />
               </Field>
               <Field
-                label="消息编码"
+                label={t('task.form.field.kafkaCodec')}
                 hint={
                   form.kafkaCodec === 'protobuf'
-                    ? '请求体按 protojson 写 JSON，客户端序列化为 protobuf 二进制'
-                    : '请求体原样作为消息值（JSON / 文本）'
+                    ? t('task.form.field.kafkaCodecProtoHint')
+                    : t('task.form.field.kafkaCodecRawHint')
                 }
               >
                 <Select
@@ -439,11 +452,11 @@ export function TaskFormFields({
                     updateForm('kafkaCodec', event.target.value === 'protobuf' ? 'protobuf' : 'raw')
                   }
                 >
-                  <option value="raw">raw（原样字节）</option>
-                  <option value="protobuf">protobuf（JSON → 二进制）</option>
+                  <option value="raw">{t('task.form.option.kafkaRaw')}</option>
+                  <option value="protobuf">{t('task.form.option.kafkaProtobuf')}</option>
                 </Select>
               </Field>
-              <Field label="压缩算法">
+              <Field label={t('task.form.field.kafkaCompression')}>
                 <Select
                   className="select"
                   value={form.kafkaCompression}
@@ -456,20 +469,20 @@ export function TaskFormFields({
                   <option value="zstd">zstd</option>
                 </Select>
               </Field>
-              <Field label="写入确认（Acks）" hint="leader / none 会自动关闭幂等生产者">
+              <Field label={t('task.form.field.kafkaAcks')} hint={t('task.form.field.kafkaAcksHint')}>
                 <Select
                   className="select"
                   value={form.kafkaAcks}
                   onChange={event => updateForm('kafkaAcks', event.target.value)}
                 >
-                  <option value="all">all（全部 ISR）</option>
+                  <option value="all">{t('task.form.option.kafkaAcksAll')}</option>
                   <option value="leader">leader</option>
                   <option value="none">none</option>
                 </Select>
               </Field>
               {form.kafkaCodec === 'protobuf' ? (
                 <>
-                  <Field label="proto 文件" required hint="相对路径按配置所在目录解析">
+                  <Field label={t('task.form.field.protoFile')} required hint={t('task.form.field.protoFileRelativeHint')}>
                     <input
                       className="input mono"
                       value={form.kafkaProtoFile}
@@ -477,7 +490,7 @@ export function TaskFormFields({
                       onChange={event => updateForm('kafkaProtoFile', event.target.value)}
                     />
                   </Field>
-                  <Field label="消息类型" required hint="支持全名或短名，如 demo.Event">
+                  <Field label={t('task.form.field.kafkaMessageType')} required hint={t('task.form.field.kafkaMessageTypeHint')}>
                     <input
                       className="input mono"
                       value={form.kafkaMessageType}
@@ -487,7 +500,7 @@ export function TaskFormFields({
                   </Field>
                 </>
               ) : null}
-              <Field label="热点倾斜比例" hint="0-1，如 0.2 表示 20% 流量打热点键">
+              <Field label={t('task.form.field.kafkaHotKeyRatio')} hint={t('task.form.field.kafkaHotKeyRatioHint')}>
                 <input
                   type="number"
                   min={0}
@@ -498,7 +511,7 @@ export function TaskFormFields({
                   onChange={event => updateForm('kafkaHotKeyRatio', Number(event.target.value))}
                 />
               </Field>
-              <Field label="热点分区键" hint="多个用逗号分隔，按轮转均匀命中">
+              <Field label={t('task.form.field.kafkaHotKeys')} hint={t('task.form.field.kafkaHotKeysHint')}>
                 <input
                   className="input mono"
                   value={form.kafkaHotKeys}
@@ -507,9 +520,9 @@ export function TaskFormFields({
                 />
               </Field>
               <Field
-                label="Topic 白名单"
+                label={t('task.form.field.kafkaAllowedTopics')}
                 className="md:col-span-2"
-                hint="非空时只允许发往这些 topic，防止误灌生产 topic"
+                hint={t('task.form.field.kafkaAllowedTopicsHint')}
               >
                 <input
                   className="input mono"
@@ -521,7 +534,7 @@ export function TaskFormFields({
             </>
           ) : isRedis ? (
             <>
-              <Field label="Redis 地址" required hint="host:port，如 127.0.0.1:6379">
+              <Field label={t('task.form.field.redisAddr')} required hint={t('task.form.field.redisAddrHint')}>
                 <input
                   className="input mono"
                   value={form.redisAddr}
@@ -529,7 +542,7 @@ export function TaskFormFields({
                   onChange={event => updateForm('redisAddr', event.target.value)}
                 />
               </Field>
-              <Field label="库序号（DB）">
+              <Field label={t('task.form.field.redisDB')}>
                 <input
                   type="number"
                   min={0}
@@ -538,14 +551,14 @@ export function TaskFormFields({
                   onChange={event => updateForm('redisDB', Number(event.target.value))}
                 />
               </Field>
-              <Field label="用户名" hint="ACL 用户名，可选">
+              <Field label={t('task.form.field.redisUsername')} hint={t('task.form.field.redisUsernameHint')}>
                 <input
                   className="input mono"
                   value={form.redisUsername}
                   onChange={event => updateForm('redisUsername', event.target.value)}
                 />
               </Field>
-              <Field label="密码" hint="支持 ${ENV} 引用环境变量">
+              <Field label={t('task.form.field.redisPassword')} hint={t('task.form.field.redisPasswordHint')}>
                 <input
                   type="password"
                   className="input mono"
@@ -553,7 +566,7 @@ export function TaskFormFields({
                   onChange={event => updateForm('redisPassword', event.target.value)}
                 />
               </Field>
-              <Field label="连接池上限" hint="并发高时连接池要跟上，避免每请求新建连接">
+              <Field label={t('task.form.field.redisPoolSize')} hint={t('task.form.field.redisPoolSizeHint')}>
                 <input
                   type="number"
                   min={0}
@@ -563,10 +576,10 @@ export function TaskFormFields({
                 />
               </Field>
               <Field
-                label="命令（Command）"
+                label={t('task.form.field.redisCommand')}
                 required
                 className="md:col-span-2"
-                hint="整行命令，支持引号包裹；支持 {{.变量}} 与 {{函数}}"
+                hint={t('task.form.field.redisCommandHint')}
               >
                 <TemplateInput
                   value={form.redisCommand}
@@ -576,9 +589,9 @@ export function TaskFormFields({
                 />
               </Field>
               <Field
-                label="追加参数（Args）"
+                label={t('task.form.field.redisArgs')}
                 className="md:col-span-2"
-                hint="每行一个参数，逐项渲染并拼在命令后，参数内空格不会被拆开"
+                hint={t('task.form.field.redisArgsHint')}
               >
                 <TemplateTextarea
                   rows={2}
@@ -592,10 +605,10 @@ export function TaskFormFields({
           ) : isWebSocket ? (
             <>
               <Field
-                label="WebSocket 地址"
+                label={t('task.form.field.wsAddr')}
                 required
                 className="md:col-span-2"
-                hint="需以 ws:// 或 wss:// 开头；填 http:// / https:// 会自动转换"
+                hint={t('task.form.field.wsAddrHint')}
               >
                 <TemplateInput
                   value={form.url}
@@ -607,7 +620,7 @@ export function TaskFormFields({
             </>
           ) : (
             <>
-              <Field label="请求方法" required>
+              <Field label={t('task.form.field.method')} required>
                 <Select
                   className="select"
                   value={form.method}
@@ -620,7 +633,7 @@ export function TaskFormFields({
                   ))}
                 </Select>
               </Field>
-              <Field label="目标 URL" required className="md:col-span-2" hint="输入 {{ 可补全变量与函数">
+              <Field label={t('task.form.field.url')} required className="md:col-span-2" hint={t('task.form.field.urlHint')}>
                 <TemplateInput
                   value={form.url}
                   variables={variableNames} customFunctions={customFunctionDocs}
@@ -628,7 +641,7 @@ export function TaskFormFields({
                   onChange={value => updateForm('url', value)}
                 />
               </Field>
-              <Field label="请求路径" className="md:col-span-2">
+              <Field label={t('task.form.field.path')} className="md:col-span-2">
                 <TemplateInput
                   value={form.path}
                   variables={variableNames} customFunctions={customFunctionDocs}
@@ -641,9 +654,9 @@ export function TaskFormFields({
         </div>
       </Section>
 
-      <Section title="负载参数" note="并发与请求数决定压测强度">
+      <Section title={t('task.form.load.title')} note={t('task.form.load.note')}>
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          <Field label="并发数" required>
+          <Field label={t('task.create.pressure.concurrency')} required>
             <input
               type="number"
               min={1}
@@ -652,7 +665,7 @@ export function TaskFormFields({
               onChange={event => updateForm('concurrency', Number(event.target.value))}
             />
           </Field>
-          <Field label="每并发请求数" required hint="持续时长 > 0 时本项不生效">
+          <Field label={t('task.create.pressure.requests')} required hint={t('task.form.load.requestsHint')}>
             <input
               type="number"
               min={1}
@@ -661,7 +674,7 @@ export function TaskFormFields({
               onChange={event => updateForm('requests', Number(event.target.value))}
             />
           </Field>
-          <Field label="持续时间（秒）" hint="填 0 按每并发请求数执行；> 0 时按时长压测">
+          <Field label={t('task.form.field.duration')} hint={t('task.form.load.durationHint')}>
             <input
               type="number"
               min={0}
@@ -670,7 +683,7 @@ export function TaskFormFields({
               onChange={event => updateForm('duration', Number(event.target.value))}
             />
           </Field>
-          <Field label="超时时间（秒）">
+          <Field label={t('task.form.field.timeout')}>
             <input
               type="number"
               min={1}
@@ -679,7 +692,7 @@ export function TaskFormFields({
               onChange={event => updateForm('timeout', Number(event.target.value))}
             />
           </Field>
-          <Field label="渐进启动（秒）" hint="逐步增加并发，避免瞬时冲击">
+          <Field label={t('task.form.field.rampUp')} hint={t('task.form.field.rampUpHint')}>
             <input
               type="number"
               min={0}
@@ -692,8 +705,8 @@ export function TaskFormFields({
       </Section>
 
       <Section
-        title="静态变量（常量）"
-        note="定义一次到处复用：在任意输入框写 {{.变量名}} 引用；值支持 {{randomInt 1 100}} 等函数，加载配置时求值"
+        title={t('task.form.variables.title')}
+        note={t('task.form.variables.note')}
         actions={
           <div className="flex flex-wrap gap-2">
             <button
@@ -701,7 +714,7 @@ export function TaskFormFields({
               className="btn btn-xs"
               onClick={() => addVariableExample('token', '{{randomUUID}}')}
             >
-              + 示例 token
+              {t('task.form.variables.exampleToken')}
             </button>
             <button
               type="button"
@@ -716,7 +729,7 @@ export function TaskFormFields({
                 ])
               }
             >
-              一键生成测试数据
+              {t('task.form.variables.generateData')}
             </button>
             <button
               type="button"
@@ -724,15 +737,15 @@ export function TaskFormFields({
               onClick={() => setVariables(prev => [...prev, { key: '', value: '' }])}
             >
               <IconPlus size={12} stroke={2} />
-              添加变量
+              {t('task.form.variables.add')}
             </button>
           </div>
         }
       >
         {variables.length === 0 ? (
           <p className="text-xs text-subtle">
-            还没有静态变量。常量和随机数据可以先在这里定义，再在 URL / Header / Body 里用{' '}
-            <code className="mono">{'{{.名称}}'}</code> 引用
+            {t('task.form.variables.emptyPrefix')}{' '}
+            <code className="mono">{'{{.名称}}'}</code> {t('task.form.variables.emptySuffix')}
           </p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -740,7 +753,7 @@ export function TaskFormFields({
               <div className="key-value-item" key={index}>
                 <input
                   className="input mono"
-                  placeholder="变量名，如 token"
+                  placeholder={t('task.form.variables.keyPlaceholder')}
                   value={row.key}
                   onChange={event =>
                     setVariables(prev =>
@@ -754,7 +767,7 @@ export function TaskFormFields({
                   value={row.value}
                   variables={variableNames} customFunctions={customFunctionDocs}
                   mono
-                  placeholder="值，如 {{randomUUID}} 或固定值"
+                  placeholder={t('task.form.variables.valuePlaceholder')}
                   onChange={value =>
                     setVariables(prev =>
                       prev.map((item, itemIndex) =>
@@ -777,8 +790,8 @@ export function TaskFormFields({
       </Section>
 
       <Section
-        title="自定义函数"
-        note="支持模板表达式与 JS / Lua / Go / Python 脚本，写好后在任意输入框直接调用：{{函数名 参数}}"
+        title={t('task.form.functions.title')}
+        note={t('task.form.functions.note')}
       >
         <CustomFunctionEditor
           functions={customFunctions}
@@ -795,12 +808,12 @@ export function TaskFormFields({
       <Section
         title={
           isGRPC
-            ? 'Metadata 与请求体'
+            ? t('task.form.content.titleGrpc')
             : isKafka
-              ? '消息头与消息体'
+              ? t('task.form.content.titleKafka')
               : isWebSocket
-                ? '请求头与消息体'
-                : '请求内容'
+                ? t('task.form.content.titleWebsocket')
+                : t('task.form.content.titleHttp')
         }
         actions={
           <button
@@ -809,7 +822,11 @@ export function TaskFormFields({
             onClick={() => setHeaders(prev => [...prev, { key: '', value: '' }])}
           >
             <IconPlus size={12} stroke={2} />
-            {isGRPC ? '添加 Metadata' : isKafka ? '添加消息头' : '添加请求头'}
+            {isGRPC
+              ? t('task.form.content.addMetadata')
+              : isKafka
+                ? t('task.form.content.addKafkaHeader')
+                : t('task.form.content.addHeader')}
           </button>
         }
       >
@@ -819,7 +836,11 @@ export function TaskFormFields({
               <input
                 className="input mono"
                 placeholder={
-                  isGRPC ? 'Metadata 键，如 authorization' : isKafka ? '消息头键，如 X-Trace' : 'Header 名称'
+                  isGRPC
+                    ? t('task.form.content.keyPlaceholderGrpc')
+                    : isKafka
+                      ? t('task.form.content.keyPlaceholderKafka')
+                      : t('task.form.content.keyPlaceholderHttp')
                 }
                 value={header.key}
                 onChange={event =>
@@ -836,10 +857,10 @@ export function TaskFormFields({
                 mono
                 placeholder={
                   isGRPC
-                    ? 'Metadata 值，如 Bearer {{.token}}'
+                    ? t('task.form.content.valuePlaceholderGrpc')
                     : isKafka
-                      ? '消息头值，如 {{randomUUID}}'
-                      : 'Header 值，支持 {{.token}}'
+                      ? t('task.form.content.valuePlaceholderKafka')
+                      : t('task.form.content.valuePlaceholderHttp')
                 }
                 onChange={value =>
                   setHeaders(prev =>
@@ -864,31 +885,31 @@ export function TaskFormFields({
           label={
             isGRPC
               ? form.grpcCodec === 'binary'
-                ? '请求消息（base64 protobuf）'
-                : '请求消息（JSON）'
+                ? t('task.form.content.bodyLabelGrpcBinary')
+                : t('task.form.content.bodyLabelGrpcJson')
               : isKafka
                 ? form.kafkaCodec === 'protobuf'
-                  ? '消息体（JSON，转 protobuf）'
-                  : '消息体（消息值）'
+                  ? t('task.form.content.bodyLabelKafkaProtobuf')
+                  : t('task.form.content.bodyLabelKafka')
                 : isWebSocket
-                  ? '发送消息（文本帧）'
-                  : '请求体（Body）'
+                  ? t('task.form.content.bodyLabelWebsocket')
+                  : t('task.form.content.bodyLabelHttp')
           }
           className="mt-3"
           hint={
             isGRPC
               ? form.grpcCodec === 'binary'
-                ? '填 base64 编码后的 protobuf 字节；留空表示空消息'
+                ? t('task.form.content.bodyHintGrpcBinary')
                 : grpcStreaming
-                  ? '可填 JSON 数组，每个元素一帧；填单个对象时按「流式消息数」重复发送'
-                  : '按 proto 消息结构填 JSON，如 {"name":"demo"}'
+                  ? t('task.form.content.bodyHintGrpcStream')
+                  : t('task.form.content.bodyHintGrpcJson')
               : isKafka
                 ? form.kafkaCodec === 'protobuf'
-                  ? '按 proto 消息结构填 JSON，客户端序列化为 protobuf 二进制'
-                  : '作为 Kafka 消息值原样发送，支持 {{.变量}} 与 {{函数}}'
+                  ? t('task.form.content.bodyHintKafkaProtobuf')
+                  : t('task.form.content.bodyHintKafka')
                 : isWebSocket
-                  ? '每条请求发送一帧文本消息，随后读取一帧响应；支持 {{.变量}} 与 {{函数}}'
-                  : '支持 {{.变量}} 与 {{函数}}，例如 {{randomUUID}}'
+                  ? t('task.form.content.bodyHintWebsocket')
+                  : t('task.form.content.bodyHintHttp')
           }
         >
           <TemplateTextarea
@@ -904,8 +925,8 @@ export function TaskFormFields({
       )}
 
       <Section
-        title="混沌注入"
-        note="在压测侧模拟延迟与故障，验证下游容错；概率按每条请求独立计算"
+        title={t('task.form.chaos.title')}
+        note={t('task.form.chaos.note')}
         actions={
           <label className="flex items-center gap-2 text-xs text-subtle">
             <input
@@ -913,12 +934,12 @@ export function TaskFormFields({
               checked={form.chaosEnabled}
               onChange={event => updateForm('chaosEnabled', event.target.checked)}
             />
-            启用
+            {t('task.form.chaos.enable')}
           </label>
         }
       >
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          <Field label="注入延迟（ms）" hint="每条请求发出前等待">
+          <Field label={t('task.form.chaos.latency')} hint={t('task.form.chaos.latencyHint')}>
             <input
               type="number"
               min={0}
@@ -928,7 +949,7 @@ export function TaskFormFields({
               onChange={event => updateForm('chaosLatency', Number(event.target.value))}
             />
           </Field>
-          <Field label="延迟抖动（ms）" hint="在 ±抖动范围内随机">
+          <Field label={t('task.form.chaos.jitter')} hint={t('task.form.chaos.jitterHint')}>
             <input
               type="number"
               min={0}
@@ -938,7 +959,7 @@ export function TaskFormFields({
               onChange={event => updateForm('chaosJitter', Number(event.target.value))}
             />
           </Field>
-          <Field label="错误率（%）" hint="按概率返回 500 并记为失败">
+          <Field label={t('task.form.chaos.errorRate')} hint={t('task.form.chaos.errorRateHint')}>
             <input
               type="number"
               min={0}
@@ -949,7 +970,7 @@ export function TaskFormFields({
               onChange={event => updateForm('chaosErrorRate', Number(event.target.value))}
             />
           </Field>
-          <Field label="断连率（%）" hint="按概率直接断开，模拟网络故障">
+          <Field label={t('task.form.chaos.dropRate')} hint={t('task.form.chaos.dropRateHint')}>
             <input
               type="number"
               min={0}
@@ -960,7 +981,7 @@ export function TaskFormFields({
               onChange={event => updateForm('chaosDropRate', Number(event.target.value))}
             />
           </Field>
-          <Field label="错误文案" className="md:col-span-2" hint="留空使用内置文案">
+          <Field label={t('task.form.chaos.message')} className="md:col-span-2" hint={t('task.form.chaos.messageHint')}>
             <input
               className="input mono"
               disabled={!form.chaosEnabled}
@@ -972,7 +993,7 @@ export function TaskFormFields({
         </div>
       </Section>
 
-      <Section title="数据源连接" note="处理器按名字引用，密码支持 ${ENV} 环境变量">
+      <Section title={t('task.form.connections.title')} note={t('task.form.connections.note')}>
         <ConnectionEditor
           connections={connections}
           setConnections={setConnections}
@@ -980,7 +1001,7 @@ export function TaskFormFields({
         />
       </Section>
 
-      <Section title="前置处理器" note="请求发出前执行：查表 / 查 Redis / 查 Kafka，结果直接变成变量">
+      <Section title={t('task.form.preProcessors.title')} note={t('task.form.preProcessors.note')}>
         <ProcessorEditor
           processors={preProcessors}
           setProcessors={setPreProcessors}
@@ -989,7 +1010,7 @@ export function TaskFormFields({
         />
       </Section>
 
-      <Section title="后置处理器" note="响应返回后执行：写库 / 回写缓存 / 发消息，可用 {{.response_body}}">
+      <Section title={t('task.form.postProcessors.title')} note={t('task.form.postProcessors.note')}>
         <ProcessorEditor
           processors={postProcessors}
           setProcessors={setPostProcessors}
@@ -998,13 +1019,13 @@ export function TaskFormFields({
         />
       </Section>
 
-      <Section title="脚本钩子" note="请求前按真实请求体算值，响应后改写变量；内置函数与模板函数同集">
+      <Section title={t('task.form.script.title')} note={t('task.form.script.note')}>
         <ScriptEditor script={script} setScript={setScript} />
       </Section>
 
       <Section
-        title="断言与变量提取"
-        note="断言失败计入失败请求；提取结果可作为后续请求变量"
+        title={t('task.form.verify.title')}
+        note={t('task.form.verify.note')}
         actions={
           <div className="flex gap-2">
             <button
@@ -1020,7 +1041,7 @@ export function TaskFormFields({
               }
             >
               <IconPlus size={12} stroke={2} />
-              添加断言
+              {t('task.form.verify.addRule')}
             </button>
             <button
               type="button"
@@ -1028,13 +1049,13 @@ export function TaskFormFields({
               onClick={() => setExtractors(prev => [...prev, { name: '', type: 'jsonpath', value: '' }])}
             >
               <IconPlus size={12} stroke={2} />
-              添加提取器
+              {t('task.form.verify.addExtractor')}
             </button>
           </div>
         }
       >
         {verify.length === 0 && extractors.length === 0 ? (
-          <p className="text-xs text-subtle">未配置断言与提取器，默认按响应状态码判定请求成功</p>
+          <p className="text-xs text-subtle">{t('task.form.verify.emptyHint')}</p>
         ) : null}
 
         <div className="flex flex-col gap-2">
@@ -1048,7 +1069,7 @@ export function TaskFormFields({
                 ×
               </button>
               <div className="rule-grid pr-8">
-                <Field label="断言类型">
+                <Field label={t('task.form.verify.type')}>
                   <Select
                     className="select"
                     value={rule.type}
@@ -1061,14 +1082,14 @@ export function TaskFormFields({
                     }
                   >
                     <option value="STATUS_CODE" disabled={isGRPC}>
-                      {isGRPC ? '状态码（gRPC 无状态码）' : '状态码'}
+                      {isGRPC ? t('task.form.verify.typeStatusGrpc') : t('task.form.verify.typeStatus')}
                     </option>
-                    <option value="JSONPATH">JSON 路径</option>
-                    <option value="CONTAINS">包含文本</option>
+                    <option value="JSONPATH">{t('task.form.verify.typeJsonPath')}</option>
+                    <option value="CONTAINS">{t('task.form.verify.typeContains')}</option>
                   </Select>
                 </Field>
                 {rule.type === 'JSONPATH' ? (
-                  <Field label="JSON 路径">
+                  <Field label={t('task.form.verify.typeJsonPath')}>
                     <input
                       className="input mono"
                       placeholder="$.data.status"
@@ -1083,10 +1104,24 @@ export function TaskFormFields({
                     />
                   </Field>
                 ) : null}
-                <Field label={rule.type === 'STATUS_CODE' ? '期望状态码' : rule.type === 'JSONPATH' ? '期望值' : '包含文本'}>
+                <Field
+                  label={
+                    rule.type === 'STATUS_CODE'
+                      ? t('task.form.verify.expectStatus')
+                      : rule.type === 'JSONPATH'
+                        ? t('task.form.verify.expectValue')
+                        : t('task.form.verify.typeContains')
+                  }
+                >
                   <input
                     className="input mono"
-                    placeholder={rule.type === 'STATUS_CODE' ? '200' : rule.type === 'CONTAINS' ? 'success' : '期望值'}
+                    placeholder={
+                      rule.type === 'STATUS_CODE'
+                        ? '200'
+                        : rule.type === 'CONTAINS'
+                          ? 'success'
+                          : t('task.form.verify.expectValue')
+                    }
                     value={rule.expect}
                     onChange={event =>
                       setVerify(prev =>
@@ -1111,7 +1146,7 @@ export function TaskFormFields({
                 ×
               </button>
               <div className="rule-grid pr-8">
-                <Field label="变量名称">
+                <Field label={t('task.form.verify.varName')}>
                   <input
                     className="input mono"
                     placeholder="user_id"
@@ -1125,7 +1160,7 @@ export function TaskFormFields({
                     }
                   />
                 </Field>
-                <Field label="提取方式">
+                <Field label={t('task.form.verify.extractorType')}>
                   <Select
                     className="select"
                     value={extractor.type}
@@ -1139,18 +1174,18 @@ export function TaskFormFields({
                       )
                     }
                   >
-                    <option value="jsonpath">JSON 路径</option>
-                    <option value="regex">正则表达式</option>
-                    <option value="header">响应头</option>
+                    <option value="jsonpath">{t('task.form.verify.typeJsonPath')}</option>
+                    <option value="regex">{t('task.form.verify.typeRegex')}</option>
+                    <option value="header">{t('task.form.verify.typeHeader')}</option>
                   </Select>
                 </Field>
                 <Field
                   label={
                     extractor.type === 'jsonpath'
-                      ? 'JSON 路径'
+                      ? t('task.form.verify.typeJsonPath')
                       : extractor.type === 'regex'
-                        ? '正则表达式'
-                        : '响应头名称'
+                        ? t('task.form.verify.typeRegex')
+                        : t('task.form.verify.headerName')
                   }
                   className="md:col-span-2"
                 >

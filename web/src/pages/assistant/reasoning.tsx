@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { IconChevronRight } from '@tabler/icons-react'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 思考过程面板
@@ -9,6 +10,7 @@ import { IconChevronRight } from '@tabler/icons-react'
  * 这里把思考增量实时铺开：生成中自动滚到底部，正文开始后自动收起，可手动展开回看
  */
 export function ReasoningPanel({ text, live }: { text: string; live: boolean }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(live)
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -27,7 +29,7 @@ export function ReasoningPanel({ text, live }: { text: string; live: boolean }) 
   return (
     <div className={`reasoning${open ? ' is-open' : ''}${live ? ' is-live' : ''}`}>
       <button type="button" className="reasoning-head" onClick={() => setOpen(value => !value)}>
-        <span>{live ? '思考中…' : '思考过程'}</span>
+        <span>{live ? t('assistant.reasoning.thinking') : t('assistant.reasoning.title')}</span>
         {live ? <span className="reasoning-dot" aria-hidden /> : null}
         <IconChevronRight size={12} stroke={2} className="reasoning-caret" />
       </button>

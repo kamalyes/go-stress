@@ -151,10 +151,18 @@ func (v *HTTPVerifier) verifyJSONPath(resp *Response) (bool, error) {
 	}
 
 	// 使用 validator.ValidateJSONPath 进行验证
+	// 快路径：按路径扫描字节取值，不反序列化整个响应；
+	// 取不到（JSON 非法或路径不存在）时退回 go-argus，保证失败文案一致
 	var compareResult validator.CompareResult
-	if v.config.Expect != nil {
+	actual, found := lookupJSONPath(resp.Body, v.config.JSONPath)
+	switch {
+	case found && v.config.Expect != nil:
+		compareResult = validator.CompareStrings(fmt.Sprint(actual), fmt.Sprint(v.config.Expect), operator)
+	case found:
+		compareResult = validator.CompareResult{Expect: "path exists", Success: true}
+	case v.config.Expect != nil:
 		compareResult = validator.ValidateJSONPath(resp.Body, v.config.JSONPath, v.config.Expect, operator)
-	} else {
+	default:
 		// 没有期望值，只验证路径存在
 		compareResult = validator.ValidateJSONPathExists(resp.Body, v.config.JSONPath)
 	}
@@ -372,6 +380,14 @@ func (v *HTTPVerifier) checkBody(resp *Response, trim bool) (string, error) {
 			return strings.TrimSpace(string(resp.Body)), nil
 		}
 		return string(resp.Body), nil
+	}
+
+	if value, found := lookupJSONPath(resp.Body, v.config.JSONPath); found {
+		text := jsonValueText(value)
+		if trim {
+			text = strings.TrimSpace(text)
+		}
+		return text, nil
 	}
 
 	extractResult := validator.ValidateJSONPathExists(resp.Body, v.config.JSONPath)

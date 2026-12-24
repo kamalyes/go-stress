@@ -13,10 +13,12 @@ import { DiffView } from '@/components/diff-view'
 import { api, errorText } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { Drawer } from '@/components/drawer'
+import { useI18n } from '@/lib/i18n'
 
 export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { t } = useI18n()
   const [selected, setSelected] = useState<string | null>(null)
 
   const listQuery = useQuery({
@@ -41,13 +43,13 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
   const restore = useMutation({
     mutationFn: (id: string) => api.restoreCaseSnapshot(id),
     onSuccess: () => {
-      toast.success('用例库已回滚', { description: '回滚前的状态已自动存为快照' })
+      toast.success(t('cases.snapshots.restoredToast'), { description: t('cases.snapshots.restoredDesc') })
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       void queryClient.invalidateQueries({ queryKey: ['case-snapshots'] })
       void queryClient.invalidateQueries({ queryKey: ['case-snapshot-diff'] })
       onClose()
     },
-    onError: error => toast.error('回滚失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.snapshots.restoreFailed'), { description: errorText(error) }),
   })
 
   const snapshots = listQuery.data?.snapshots ?? []
@@ -58,13 +60,13 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
     <Drawer
       open={open}
       width={960}
-      title="用例库快照"
-      subtitle="每次写用例前自动留存，最多保留 20 份"
+      title={t('cases.snapshots.title')}
+      subtitle={t('cases.snapshots.subtitle')}
       onClose={onClose}
       footer={
         <>
           <span className="mr-auto text-xs text-muted-fg">
-            每次写用例前自动留存，最多保留 20 份
+            {t('cases.snapshots.subtitle')}
           </span>
           <button
             type="button"
@@ -74,7 +76,7 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
               if (selected) void diffQuery.refetch()
             }}
           >
-            <IconRefresh size={14} stroke={1.8} /> 刷新
+            <IconRefresh size={14} stroke={1.8} /> {t('cases.common.refresh')}
           </button>
           <button
             type="button"
@@ -83,15 +85,15 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
             onClick={async () => {
               if (!current) return
               const ok = await confirm({
-                title: '回滚用例库',
-                message: `全部用例将恢复到 ${formatDateTime(current.created_at)} 的快照；之后新导入的用例会被移除。回滚前的状态会自动存为新快照。`,
+                title: t('cases.snapshots.restoreConfirmTitle'),
+                message: t('cases.snapshots.restoreConfirmMsg', { time: formatDateTime(current.created_at) }),
                 danger: true,
-                confirmText: '回滚',
+                confirmText: t('cases.snapshots.restoreConfirmButton'),
               })
               if (ok) restore.mutate(current.id)
             }}
           >
-            {restore.isPending ? '回滚中…' : '回滚到该快照'}
+            {restore.isPending ? t('cases.snapshots.restoring') : t('cases.snapshots.restoreButton')}
           </button>
         </>
       }
@@ -99,10 +101,10 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
       <div className="flex h-[calc(100dvh-14rem)] min-h-[360px] gap-3">
         <div className="w-48 shrink-0 overflow-y-auto rounded-md border border-border">
           {listQuery.isPending ? (
-            <p className="p-3 text-xs text-muted-fg">加载中…</p>
+            <p className="p-3 text-xs text-muted-fg">{t('cases.snapshots.loading')}</p>
           ) : snapshots.length === 0 ? (
             <p className="p-3 text-xs text-muted-fg">
-              还没有快照。下一次新建、提交或导入用例时会自动生成。
+              {t('cases.snapshots.empty')}
             </p>
           ) : (
             snapshots.map(item => (
@@ -118,8 +120,8 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
                   <IconClock size={12} stroke={1.8} />
                   {formatDateTime(item.created_at)}
                 </span>
-                <span className="truncate text-fg">{item.note || '自动快照'}</span>
-                <span className="text-[11px] text-subtle">{item.files?.length ?? 0} 个文件</span>
+                <span className="truncate text-fg">{item.note || t('cases.snapshots.autoSnapshot')}</span>
+                <span className="text-[11px] text-subtle">{t('cases.snapshots.filesCount', { count: item.files?.length ?? 0 })}</span>
               </button>
             ))
           )}
@@ -127,13 +129,13 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
 
         <div className="min-w-0 flex-1 overflow-auto rounded-md border border-border bg-muted/30 p-3">
           {!selected ? (
-            <p className="text-xs text-muted-fg">选择左侧快照查看与当前用例库的差异</p>
+            <p className="text-xs text-muted-fg">{t('cases.snapshots.selectHint')}</p>
           ) : diffQuery.isPending ? (
-            <p className="text-xs text-muted-fg">对比中…</p>
+            <p className="text-xs text-muted-fg">{t('cases.snapshots.comparing')}</p>
           ) : diffQuery.isError ? (
             <p className="text-xs text-danger">{errorText(diffQuery.error)}</p>
           ) : changes.length === 0 ? (
-            <p className="text-xs text-muted-fg">当前用例库与该快照一致</p>
+            <p className="text-xs text-muted-fg">{t('cases.snapshots.identical')}</p>
           ) : (
             <div className="flex flex-col gap-3">
               {changes.map(change => (
@@ -148,7 +150,11 @@ export function CaseSnapshotDialog({ open, onClose }: { open: boolean; onClose: 
                             : 'text-warning'
                       }
                     >
-                      {change.type === 'added' ? '新增' : change.type === 'removed' ? '删除' : '修改'}
+                      {change.type === 'added'
+                        ? t('cases.snapshots.changeAdded')
+                        : change.type === 'removed'
+                          ? t('cases.snapshots.changeRemoved')
+                          : t('cases.snapshots.changeModified')}
                     </span>{' '}
                     <span className="font-mono text-[11px]">{change.path}</span>
                   </p>

@@ -1,4 +1,5 @@
 import type { AssistantEvent } from '@/lib/api'
+import { translate } from '@/lib/i18n'
 import type { AgentStep, AgentTrace, ChatMessage, ToolRun, ToolStatus } from './types'
 
 /**
@@ -67,7 +68,7 @@ export function applyEvent(message: ChatMessage, event: AssistantEvent): ChatMes
       }
 
     case 'error':
-      return { ...message, state: 'error', error: event.message || '会话失败' }
+      return { ...message, state: 'error', error: event.message || translate('assistant.event.sessionFailed') }
 
     // 用户主动停止：按正常结束收尾，保留已经看到的内容
     case 'stopped':
@@ -122,7 +123,11 @@ function upsertAgentStep(tools: ToolRun[], event: AssistantEvent): ToolRun[] {
   const step: AgentStep = {
     seq,
     kind: event.kind === 'model' ? 'model' : 'tool',
-    label: event.name || (event.kind === 'model' ? `第 ${event.step ?? 0} 步决策` : '工具调用'),
+    label:
+      event.name ||
+      (event.kind === 'model'
+        ? translate('assistant.event.modelStep', { step: event.step ?? 0 })
+        : translate('assistant.event.toolCall')),
     detail: event.detail,
     status,
     elapsed: event.elapsed_ms,
@@ -165,7 +170,7 @@ function finishAgent(tools: ToolRun[], event: AssistantEvent): ToolRun[] {
         ...tool.agent,
         state: failed ? ('error' as const) : ('done' as const),
         answer: event.answer,
-        error: failed ? event.message || '子 agent 执行失败' : undefined,
+        error: failed ? event.message || translate('assistant.event.agentFailed') : undefined,
         stepCount: event.steps,
         toolCalls: event.tool_calls,
         elapsed: event.elapsed_ms,

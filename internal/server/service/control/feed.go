@@ -92,21 +92,38 @@ func (f *ConsoleFeed) RealtimePayloadFor(slaveID, taskID string) (*proto.Realtim
 		trendKey += "@" + taskID
 	}
 
+	// 有任务时用聚合器在上报入口按秒累加的时序；推帧差分只留给「无任务、全量累计」视图兜底
+	//
+	// 推帧差分的缺陷见 master.taskSeries：页面打开前的请求丢失、整秒缺点、
+	// 延迟是累计值、任务结束后继续补平线
+	var series *proto.TimeSeriesData
+	if taskID != "" {
+		series = f.sched.TimeSeries(taskID, slaveID)
+	}
+
 	var payload *proto.RealtimePayload
 	if slaveID != "" {
 		slaveStats, ok := stats.BySlave[slaveID]
 		if !ok {
 			return nil, false
 		}
-		f.trend.observe(trendKey, slaveStats.TotalRequests, slaveStats.Qps,
-			slaveStats.AvgLatency, slaveStats.P50Latency, slaveStats.P95Latency, slaveStats.P99Latency)
+		if taskID == "" {
+			f.trend.observe(trendKey, slaveStats.TotalRequests, slaveStats.Qps,
+				slaveStats.AvgLatency, slaveStats.P50Latency, slaveStats.P95Latency, slaveStats.P99Latency)
+		}
 		payload = corerun.NewRealtimePayloadFromSlave(slaveStats, slaveID, taskID)
 	} else {
-		f.trend.observe(trendKey, stats.TotalRequests, stats.TotalQps,
-			stats.AvgLatency, stats.P50Latency, stats.P95Latency, stats.P99Latency)
+		if taskID == "" {
+			f.trend.observe(trendKey, stats.TotalRequests, stats.TotalQps,
+				stats.AvgLatency, stats.P50Latency, stats.P95Latency, stats.P99Latency)
+		}
 		payload = corerun.NewRealtimePayloadFromAggregated(stats, taskID)
 	}
-	payload.Timeseries = f.trend.snapshot(trendKey)
+	if taskID != "" {
+		payload.Timeseries = series
+	} else {
+		payload.Timeseries = f.trend.snapshot(trendKey)
+	}
 
 	// 报告页的已用时长与完成态：Slave 侧由 Report 自带，Master 在这里补齐
 	payload.ElapsedSeconds = elapsedSecondsOf(task, stats)

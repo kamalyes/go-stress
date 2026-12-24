@@ -13,6 +13,7 @@ import { useConfirm } from '@/components/confirm'
 import { Drawer } from '@/components/drawer'
 import { EmptyState, Field, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 import { api, errorText, type AssistantAgentRole } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** 与后端 validateRole 保持一致的角色名规则 */
 const ROLE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -75,6 +76,7 @@ function parseBoundedInt(raw: string): number {
 }
 
 export function AgentsPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const listQuery = useQuery({ queryKey: ['assistant-agents'], queryFn: api.assistantAgents })
@@ -101,9 +103,9 @@ export function AgentsPage() {
   const closeEditor = async () => {
     if (dirty) {
       const ok = await confirm({
-        title: '放弃修改',
-        message: '抽屉里还有未保存的修改，确定关闭吗？',
-        confirmText: '放弃修改',
+        title: t('agents.confirmDiscard.title'),
+        message: t('agents.confirmDiscard.message'),
+        confirmText: t('agents.confirmDiscard.confirm'),
         danger: true,
       })
       if (!ok) return
@@ -132,16 +134,16 @@ export function AgentsPage() {
     const nameConflict = editorMode !== 'edit' && existingNames.has(name)
     return {
       name: !ROLE_NAME_RE.test(name)
-        ? '角色名只允许小写字母、数字与连字符，长度 1-32'
+        ? t('agents.validation.nameInvalid')
         : nameConflict
-          ? `角色 ${name} 已存在，换个名字`
+          ? t('agents.validation.nameTaken', { name })
           : '',
-      systemPrompt: form.systemPrompt.trim() === '' ? '系统提示词不能为空' : '',
-      maxSteps: !Number.isFinite(maxSteps) || maxSteps < 0 || maxSteps > 64 ? '最大步数范围 0-64' : '',
-      timeoutSeconds: !Number.isFinite(timeout) || timeout < 0 || timeout > 600 ? '超时范围 0-600 秒' : '',
-      tokenBudget: !Number.isFinite(budget) || budget < 0 ? 'token 预算不能为负数' : '',
+      systemPrompt: form.systemPrompt.trim() === '' ? t('agents.validation.systemPromptRequired') : '',
+      maxSteps: !Number.isFinite(maxSteps) || maxSteps < 0 || maxSteps > 64 ? t('agents.validation.maxSteps') : '',
+      timeoutSeconds: !Number.isFinite(timeout) || timeout < 0 || timeout > 600 ? t('agents.validation.timeout') : '',
+      tokenBudget: !Number.isFinite(budget) || budget < 0 ? t('agents.validation.tokenBudget') : '',
     }
-  }, [existingNames, editorMode, form])
+  }, [existingNames, editorMode, form, t])
 
   const invalid = Object.values(validation).some(Boolean)
 
@@ -160,29 +162,29 @@ export function AgentsPage() {
         token_budget: parseBoundedInt(form.tokenBudget),
       }),
     onSuccess: result => {
-      toast.success(`角色 ${result.agent.name} 已保存`)
+      toast.success(t('agents.toast.saved', { name: result.agent.name }))
       setEditorOpen(false)
       setForm(EMPTY_FORM)
       setBaseline(JSON.stringify(EMPTY_FORM))
       void queryClient.invalidateQueries({ queryKey: ['assistant-agents'] })
     },
-    onError: error => toast.error(`保存失败：${errorText(error)}`),
+    onError: error => toast.error(t('agents.toast.saveFailed', { error: errorText(error) })),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (name: string) => api.deleteAssistantAgent(name),
     onSuccess: () => {
-      toast.success('角色已删除')
+      toast.success(t('agents.toast.deleted'))
       void queryClient.invalidateQueries({ queryKey: ['assistant-agents'] })
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('agents.toast.deleteFailed', { error: errorText(error) })),
   })
 
   const handleDelete = async (role: AssistantAgentRole) => {
     const ok = await confirm({
-      title: '删除角色',
-      message: `确定删除自定义角色「${role.title || role.name}」吗？`,
-      confirmText: '删除',
+      title: t('agents.delete.title'),
+      message: t('agents.delete.message', { name: role.title || role.name }),
+      confirmText: t('agents.delete.confirm'),
       danger: true,
     })
     if (ok) deleteMutation.mutate(role.name)
@@ -202,32 +204,30 @@ export function AgentsPage() {
 
   const editorTitle =
     editorMode === 'create'
-      ? '新建角色'
+      ? t('agents.editor.titleCreate')
       : editorMode === 'copy'
-        ? `复制角色：${form.name}`
-        : `编辑角色：${form.title || form.name}`
+        ? t('agents.editor.titleCopy', { name: form.name })
+        : t('agents.editor.titleEdit', { name: form.title || form.name })
 
   const editorSubtitle =
-    editorMode === 'edit'
-      ? '角色名创建后不可修改；保存后下一轮对话立即生效'
-      : '角色名用于 task(role=...) 引用；保存后下一轮对话立即生效'
+    editorMode === 'edit' ? t('agents.editor.subtitleEdit') : t('agents.editor.subtitleCreate')
 
   return (
     <div className="flex flex-col gap-4">
       <Panel>
         <PanelHead
-          title="角色列表"
+          title={t('agents.list.title')}
           subtitle={
             keyword.trim()
-              ? `匹配 ${filteredAgents.length} / ${agents.length} 个角色`
-              : `内置 ${builtinCount} 个 · 自定义 ${agents.length - builtinCount} 个`
+              ? t('agents.list.matched', { matched: filteredAgents.length, total: agents.length })
+              : t('agents.list.counts', { builtin: builtinCount, custom: agents.length - builtinCount })
           }
           actions={
             <div className="flex items-center gap-2">
               <SmartSearchInput value={keyword} onChange={setKeyword} />
               <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
                 <IconPlus size={14} stroke={1.8} />
-                新建角色
+                {t('agents.list.create')}
               </button>
             </div>
           }
@@ -237,34 +237,34 @@ export function AgentsPage() {
         ) : listQuery.isError ? (
           <EmptyState
             icon="!"
-            title="加载角色失败"
+            title={t('agents.list.loadFailed')}
             hint={errorText(listQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void listQuery.refetch()}>
-                重新加载
+                {t('agents.list.reload')}
               </button>
             }
           />
         ) : agents.length === 0 ? (
           <EmptyState
             icon="🤖"
-            title="还没有角色"
-            hint="点击右上角「新建角色」，或从内置角色复制一份再修改"
+            title={t('agents.list.emptyTitle')}
+            hint={t('agents.list.emptyHint')}
             action={
               <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
                 <IconPlus size={14} stroke={1.8} />
-                新建角色
+                {t('agents.list.create')}
               </button>
             }
           />
         ) : filteredAgents.length === 0 ? (
           <EmptyState
             icon="🔍"
-            title="没有匹配的角色"
-            hint={`没有找到包含「${keyword.trim()}」的角色`}
+            title={t('agents.list.noMatchTitle')}
+            hint={t('agents.list.noMatchHint', { keyword: keyword.trim() })}
             action={
               <button type="button" className="btn btn-sm" onClick={() => setKeyword('')}>
-                清空搜索
+                {t('agents.list.clearSearch')}
               </button>
             }
           />
@@ -273,12 +273,12 @@ export function AgentsPage() {
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>角色</th>
-                  <th>来源</th>
-                  <th>工具白名单</th>
-                  <th>模型 / 技能</th>
-                  <th>步数 / 超时 / 预算</th>
-                  <th className="cell-actions">操作</th>
+                  <th>{t('agents.col.role')}</th>
+                  <th>{t('agents.col.source')}</th>
+                  <th>{t('agents.col.tools')}</th>
+                  <th>{t('agents.col.modelSkills')}</th>
+                  <th>{t('agents.col.limits')}</th>
+                  <th className="cell-actions">{t('agents.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -299,7 +299,7 @@ export function AgentsPage() {
                     </td>
                     <td>
                       <StatusBadge tone={role.builtin ? 'info' : 'good'}>
-                        {role.builtin ? '内置' : '自定义'}
+                        {role.builtin ? t('agents.builtin') : t('agents.custom')}
                       </StatusBadge>
                     </td>
                     <td className="cell-muted">
@@ -309,28 +309,32 @@ export function AgentsPage() {
                           title={role.tools.join(', ')}
                         >
                           <span className="min-w-0 flex-1 truncate">{role.tools.join(', ')}</span>
-                          <span className="shrink-0 text-[11px] text-subtle">{role.tools.length} 个</span>
+                          <span className="shrink-0 text-[11px] text-subtle">
+                            {t('agents.toolCount', { count: role.tools.length })}
+                          </span>
                         </div>
                       ) : (
-                        '继承全部'
+                        t('agents.inheritAll')
                       )}
                     </td>
                     <td className="cell-muted">
                       <div className="max-w-[180px]">
-                        <div className="truncate" title={role.model || '默认'}>
-                          模型：{role.model || '默认'}
+                        <div className="truncate" title={role.model || t('agents.default')}>
+                          {t('agents.modelLabel', { model: role.model || t('agents.default') })}
                         </div>
                         <div
                           className="truncate"
                           title={role.skills?.length ? role.skills.join(', ') : '—'}
                         >
-                          技能：{role.skills?.length ? role.skills.join(', ') : '—'}
+                          {t('agents.skillsLabel', {
+                            skills: role.skills?.length ? role.skills.join(', ') : '—',
+                          })}
                         </div>
                       </div>
                     </td>
                     <td className="cell-num">
-                      {role.max_steps || '默认'} / {role.timeout_seconds || '默认'}s /{' '}
-                      {role.token_budget || '不限'}
+                      {role.max_steps || t('agents.default')} / {role.timeout_seconds || t('agents.default')}s /{' '}
+                      {role.token_budget || t('agents.unlimited')}
                     </td>
                     <td className="cell-actions">
                       <div className="flex items-center justify-end gap-1">
@@ -339,14 +343,14 @@ export function AgentsPage() {
                           className="btn btn-xs btn-ghost"
                           onClick={() => handleEdit(role)}
                         >
-                          编辑
+                          {t('agents.edit')}
                         </button>
                         <button
                           type="button"
                           className="btn btn-xs btn-ghost"
                           onClick={() => handleCopy(role)}
                         >
-                          <IconCopy size={12} stroke={1.8} /> 复制
+                          <IconCopy size={12} stroke={1.8} /> {t('agents.copy')}
                         </button>
                         {role.builtin ? null : (
                           <button
@@ -354,7 +358,7 @@ export function AgentsPage() {
                             className="btn btn-xs btn-ghost text-danger"
                             onClick={() => void handleDelete(role)}
                           >
-                            <IconTrash size={12} stroke={1.8} /> 删除
+                            <IconTrash size={12} stroke={1.8} /> {t('agents.delete')}
                           </button>
                         )}
                       </div>
@@ -376,7 +380,7 @@ export function AgentsPage() {
         footer={
           <>
             <button type="button" className="btn btn-sm" onClick={() => void closeEditor()}>
-              取消
+              {t('agents.cancel')}
             </button>
             <button
               type="button"
@@ -384,7 +388,7 @@ export function AgentsPage() {
               disabled={saveMutation.isPending || invalid}
               onClick={() => saveMutation.mutate()}
             >
-              {saveMutation.isPending ? '保存中…' : '保存角色'}
+              {saveMutation.isPending ? t('agents.saving') : t('agents.save')}
             </button>
           </>
         }
@@ -392,13 +396,13 @@ export function AgentsPage() {
         <div className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
-              label="角色名"
+              label={t('agents.field.name')}
               required
               hint={
                 validation.name ? (
                   <span className="text-danger">{validation.name}</span>
                 ) : (
-                  '小写字母、数字与连字符，创建后不可改名'
+                  t('agents.hint.name')
                 )
               }
             >
@@ -411,46 +415,46 @@ export function AgentsPage() {
                 onChange={event => patch('name', event.target.value)}
               />
             </Field>
-            <Field label="展示名">
+            <Field label={t('agents.field.title')}>
               <input
                 className="input"
                 value={form.title}
-                placeholder="SQL 审计"
+                placeholder={t('agents.placeholder.title')}
                 onChange={event => patch('title', event.target.value)}
               />
             </Field>
-            <Field label="适用场景">
+            <Field label={t('agents.field.description')}>
               <input
                 className="input"
                 value={form.description}
-                placeholder="一句话说明这个角色适合做什么"
+                placeholder={t('agents.placeholder.description')}
                 onChange={event => patch('description', event.target.value)}
               />
             </Field>
           </div>
 
           <Field
-            label="系统提示词"
+            label={t('agents.field.systemPrompt')}
             required
             hint={
               validation.systemPrompt ? (
                 <span className="text-danger">{validation.systemPrompt}</span>
               ) : (
-                '角色执行时作为 system 消息注入，写清职责、步骤与输出格式'
+                t('agents.hint.systemPrompt')
               )
             }
           >
             <textarea
               className="input mono min-h-[120px]"
               value={form.systemPrompt}
-              placeholder="你是……先……再……结论必须带文件路径与证据"
+              placeholder={t('agents.placeholder.systemPrompt')}
               aria-invalid={Boolean(validation.systemPrompt)}
               onChange={event => patch('systemPrompt', event.target.value)}
             />
           </Field>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="工具白名单" hint="逗号分隔，留空表示继承全部工具">
+            <Field label={t('agents.field.tools')} hint={t('agents.hint.tools')}>
               <input
                 className="input mono"
                 value={form.tools}
@@ -458,7 +462,7 @@ export function AgentsPage() {
                 onChange={event => patch('tools', event.target.value)}
               />
             </Field>
-            <Field label="模型通道" hint="main / agent / embedding 或通道自定义角色">
+            <Field label={t('agents.field.model')} hint={t('agents.hint.model')}>
               <input
                 className="input mono"
                 value={form.model}
@@ -466,7 +470,7 @@ export function AgentsPage() {
                 onChange={event => patch('model', event.target.value)}
               />
             </Field>
-            <Field label="附加技能" hint="逗号分隔，只在该角色执行时注入">
+            <Field label={t('agents.field.skills')} hint={t('agents.hint.skills')}>
               <input
                 className="input mono"
                 value={form.skills}
@@ -478,12 +482,12 @@ export function AgentsPage() {
 
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
-              label="最大步数"
+              label={t('agents.field.maxSteps')}
               hint={
                 validation.maxSteps ? (
                   <span className="text-danger">{validation.maxSteps}</span>
                 ) : (
-                  '0 表示使用默认值 14，范围 0-64'
+                  t('agents.hint.maxSteps')
                 )
               }
             >
@@ -497,12 +501,12 @@ export function AgentsPage() {
               />
             </Field>
             <Field
-              label="超时秒数"
+              label={t('agents.field.timeout')}
               hint={
                 validation.timeoutSeconds ? (
                   <span className="text-danger">{validation.timeoutSeconds}</span>
                 ) : (
-                  '0 表示默认 180 秒，范围 0-600'
+                  t('agents.hint.timeout')
                 )
               }
             >
@@ -516,12 +520,12 @@ export function AgentsPage() {
               />
             </Field>
             <Field
-              label="Token 预算"
+              label={t('agents.field.tokenBudget')}
               hint={
                 validation.tokenBudget ? (
                   <span className="text-danger">{validation.tokenBudget}</span>
                 ) : (
-                  '0 表示不限制'
+                  t('agents.hint.tokenBudget')
                 )
               }
             >
@@ -542,6 +546,7 @@ export function AgentsPage() {
 
 /** 带搜索图标的轻量输入框；不引新依赖，直接复用现有 input 样式 */
 function SmartSearchInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { t } = useI18n()
   return (
     <div className="relative">
       <IconSearch
@@ -552,7 +557,7 @@ function SmartSearchInput({ value, onChange }: { value: string; onChange: (value
       <input
         className="input h-7 w-44 pl-7 text-xs"
         value={value}
-        placeholder="搜索角色"
+        placeholder={t('agents.placeholder.search')}
         onChange={event => onChange(event.target.value)}
       />
     </div>

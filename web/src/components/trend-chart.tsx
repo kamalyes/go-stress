@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { useI18n } from '@/lib/i18n'
 
 export interface TrendPoint {
   /** 秒级时间戳 */
@@ -22,15 +23,16 @@ export function TrendChart({
   points,
   color = 'var(--chart-3)',
   height = 180,
-  emptyText = '暂无采样数据',
+  emptyText,
 }: TrendChartProps) {
+  const { t } = useI18n()
   const rawId = useId()
   const gradientId = `trend-${rawId.replace(/[^a-zA-Z0-9]/g, '')}`
 
   if (points.length < 2) {
     return (
       <div className="flex items-center justify-center text-xs text-subtle" style={{ height }}>
-        {emptyText}
+        {emptyText ?? t('components.trendChart.empty')}
       </div>
     )
   }

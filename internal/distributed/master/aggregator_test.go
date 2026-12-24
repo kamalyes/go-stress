@@ -243,3 +243,46 @@ func TestAggregationAPIHistogramPercentiles(t *testing.T) {
 	assert.InDelta(t, 100.0, got.ApiStats[0].P95Ms, 1.0)
 	assert.InDelta(t, 100.0, got.ApiStats[0].P99Ms, 1.0)
 }
+
+// TestGetLatencyHistogram 跨节点合并累计直方图：同节点多窗口累加，节点间相加，返回副本
+func TestGetLatencyHistogram(t *testing.T) {
+	agg := NewDataAggregator()
+	assert.Nil(t, agg.GetLatencyHistogram("none"))
+
+	h := statistics.NewLatencyHistogram()
+	h.Record(10 * time.Millisecond)
+	one := h.Snapshot()
+
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 1, LatencyBuckets: one})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 1, LatencyBuckets: one})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 1, LatencyBuckets: one})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "old", TotalRequests: 5}) // 旧版节点没有直方图
+
+	merged := agg.GetLatencyHistogram("t")
+	var total uint64
+	for _, n := range merged {
+		total += n
+	}
+	assert.EqualValues(t, 3, total)
+
+	merged[0] += 100 // 改返回值不能影响聚合器内部状态
+	again := agg.GetLatencyHistogram("t")
+	assert.NotEqual(t, merged[0], again[0])
+
+	agg.Add(&proto.SlaveStats{TaskId: "plain", SlaveId: "s1", TotalRequests: 1})
+	assert.Nil(t, agg.GetLatencyHistogram("plain"), "没有任何直方图时返回 nil")
+}
+
+// TestGetApdexCounts 各节点计数累加；有节点没带计数（旧版）时返回 nil，不拿残缺数据冒充全部
+func TestGetApdexCounts(t *testing.T) {
+	agg := NewDataAggregator()
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 3, ApdexSatisfied: 2, ApdexFrustrated: 1})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 1, ApdexTolerating: 1})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 2, ApdexSatisfied: 2})
+	got := agg.GetApdexCounts("t")
+	assert.Equal(t, &statistics.ApdexCounts{Satisfied: 4, Tolerating: 1, Frustrated: 1}, got)
+
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "old", TotalRequests: 5})
+	assert.Nil(t, agg.GetApdexCounts("t"))
+	assert.Nil(t, agg.GetApdexCounts("none"))
+}

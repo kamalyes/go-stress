@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner'
 import type { DataSourceTestResult } from '@/lib/api'
 import { Drawer } from '@/components/drawer'
+import { useI18n } from '@/lib/i18n'
 import { EngineIcon } from './db-icon'
 import {
   ENGINES,
@@ -65,13 +66,14 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 /** 连接串预览：默认把密码打点，点眼睛再看全量，复制始终是完整值 */
 function DsnPreview({ value }: { value: string }) {
   const [revealed, setRevealed] = useState(false)
+  const { t } = useI18n()
   return (
     <div className="dbc__preview">
       <input className="dbc__input is-mono" readOnly value={revealed ? value : hideSecret(value)} />
       <button
         type="button"
         className="dbc__icon"
-        title={revealed ? '隐藏密码' : '显示密码'}
+        title={revealed ? t('datasource.conn.hidePassword') : t('datasource.conn.showPassword')}
         onClick={() => setRevealed(current => !current)}
       >
         {revealed ? <EyeOff size={12} strokeWidth={2} /> : <Eye size={12} strokeWidth={2} />}
@@ -79,13 +81,13 @@ function DsnPreview({ value }: { value: string }) {
       <button
         type="button"
         className="dbc__icon"
-        title="复制连接串"
+        title={t('datasource.conn.copyDsn')}
         disabled={!value}
         onClick={() => {
           void navigator.clipboard
             ?.writeText(value)
-            .then(() => toast.success('连接串已复制'))
-            .catch(() => toast.error('复制失败'))
+            .then(() => toast.success(t('datasource.conn.dsnCopied')))
+            .catch(() => toast.error(t('datasource.common.copyFailed')))
         }}
       >
         <Copy size={12} strokeWidth={2} />
@@ -111,6 +113,7 @@ export function ConnectionDialog({
   onSave,
   onClose,
 }: ConnectionDialogProps) {
+  const { t, locale } = useI18n()
   const [initial] = useState(() => {
     const engine = engineOf(value)
     const parsed = engine === 'mysql' || engine === 'postgres' ? parseSQLDSN(value.dsn || '') : null
@@ -220,53 +223,53 @@ export function ConnectionDialog({
     return ENGINES.filter(item => {
       if (category !== 'all' && item.category !== category) return false
       if (!text) return true
-      return `${item.label} ${item.desc} ${item.keywords}`.toLowerCase().includes(text)
+      return `${item.label} ${t(item.descKey)} ${item.keywords}`.toLowerCase().includes(text)
     })
-  }, [category, keyword])
+  }, [category, keyword, locale, t])
 
   const parseURL = () => {
     const text = urlInput.trim()
     if (!text) {
-      toast.error('先粘贴一条连接串')
+      toast.error(t('datasource.conn.pasteDsnFirst'))
       return
     }
     if (isSQL) {
       const fields = parseSQLDSN(text)
       if (!fields) {
-        toast.error('这条连接串认不出结构，可以用下面的字段手填')
+        toast.error(t('datasource.conn.unrecognizedDsn'))
         return
       }
       applySQL({ ...fields, port: fields.port || meta.defaultPort })
       setDsnMode('fields')
-      toast.success('已解析到表单')
+      toast.success(t('datasource.conn.parsed'))
       return
     }
     if (engine === 'redis') {
       const fields = parseRedisURL(text)
       if (!fields) {
-        toast.error('redis 连接串解析失败')
+        toast.error(t('datasource.conn.redisParseFailed'))
         return
       }
       applyRedis(fields)
-      toast.success('已解析到表单')
+      toast.success(t('datasource.conn.parsed'))
       return
     }
     setBrokers(text)
     onChange({ type: 'kafka', brokers: text })
-    toast.success('已填入 Broker 列表')
+    toast.success(t('datasource.conn.brokersFilled'))
   }
 
   return (
     <Drawer
       open
       width={760}
-      title={isNew ? '新建连接' : `编辑连接 · ${value.name}`}
+      title={isNew ? t('datasource.conn.new') : t('datasource.conn.editTitle', { name: value.name })}
       subtitle={
         isNew
           ? step === 'pick'
-            ? '选一个引擎，下一步填连接参数'
-            : '连接串可以粘贴自动解析，试连通过再保存'
-          : '改完保存即可生效'
+            ? t('datasource.conn.pickSubtitle')
+            : t('datasource.conn.configSubtitle')
+          : t('datasource.conn.editSubtitle')
       }
       onClose={onClose}
     >
@@ -280,13 +283,13 @@ export function ConnectionDialog({
                 <input
                   value={keyword}
                   onChange={event => setKeyword(event.target.value)}
-                  placeholder="搜索数据库类型"
+                  placeholder={t('datasource.conn.searchEngine')}
                 />
               </div>
             </div>
 
             <div className="dbc__pick-body">
-              <nav className="dbc__cats" aria-label="数据库分类">
+              <nav className="dbc__cats" aria-label={t('datasource.conn.categoriesAria')}>
                 {ENGINE_CATEGORIES.map(item => (
                   <button
                     key={item.key}
@@ -294,14 +297,14 @@ export function ConnectionDialog({
                     className={category === item.key ? 'dbc__cat is-active' : 'dbc__cat'}
                     onClick={() => setCategory(item.key)}
                   >
-                    {item.label}
+                    {t(item.labelKey)}
                   </button>
                 ))}
               </nav>
 
               <div className="dbc__cards">
                 {visibleEngines.length === 0 ? (
-                  <p className="dbc__empty">没有匹配的引擎，换个关键词试试</p>
+                  <p className="dbc__empty">{t('datasource.conn.noEngineMatch')}</p>
                 ) : (
                   visibleEngines.map(item => (
                     <button
@@ -315,7 +318,7 @@ export function ConnectionDialog({
                         <EngineIcon engine={item.key} size={26} />
                       </span>
                       <span className="dbc__card-label">{item.label}</span>
-                      <span className="dbc__card-desc">{item.desc}</span>
+                      <span className="dbc__card-desc">{t(item.descKey)}</span>
                     </button>
                   ))
                 )}
@@ -325,7 +328,7 @@ export function ConnectionDialog({
         ) : (
           <div className="dbc__step" key="config">
             <div className="dbc__form">
-              <Row label="类型">
+              <Row label={t('datasource.conn.field.type')}>
                 <button
                   type="button"
                   className="dbc__engine-row"
@@ -333,16 +336,16 @@ export function ConnectionDialog({
                     setPicked(engine)
                     setStep('pick')
                   }}
-                  title="重新选择引擎"
+                  title={t('datasource.conn.reselectEngine')}
                 >
                   <EngineIcon engine={engine} size={15} />
                   <span className="dbc__engine-name">{meta.label}</span>
-                  <span className="dbc__engine-desc">{meta.desc}</span>
+                  <span className="dbc__engine-desc">{t(meta.descKey)}</span>
                   <Pencil size={11} strokeWidth={2} className="dbc__engine-pencil" />
                 </button>
               </Row>
 
-              <Row label="名称" hint="任务配置里按这个名字引用">
+              <Row label={t('datasource.conn.field.name')} hint={t('datasource.conn.nameHint')}>
                 <input
                   ref={nameRef}
                   className="dbc__input is-mono"
@@ -354,7 +357,7 @@ export function ConnectionDialog({
 
               {isSQL ? (
                 <>
-                  <Row label="连接串" hint="可以粘贴现成的 URL 让下面自动解析">
+                  <Row label={t('datasource.conn.field.dsn')} hint={t('datasource.conn.dsnHint')}>
                     <div className="dbc__inline">
                       <input
                         className="dbc__input is-mono"
@@ -368,7 +371,7 @@ export function ConnectionDialog({
                           }
                         }}
                       />
-                      <button type="button" className="dbc__icon" title="解析连接串" onClick={parseURL}>
+                      <button type="button" className="dbc__icon" title={t('datasource.conn.parseDsn')} onClick={parseURL}>
                         <Link2 size={12} strokeWidth={2} />
                       </button>
                     </div>
@@ -376,7 +379,7 @@ export function ConnectionDialog({
 
                   {dsnMode === 'fields' ? (
                     <>
-                      <Row label="主机">
+                      <Row label={t('datasource.conn.field.host')}>
                         <div className="dbc__inline">
                           <input
                             className="dbc__input is-mono"
@@ -394,7 +397,7 @@ export function ConnectionDialog({
                           </span>
                         </div>
                       </Row>
-                      <Row label="用户名">
+                      <Row label={t('datasource.conn.field.user')}>
                         <input
                           className="dbc__input is-mono"
                           value={sqlFields.user}
@@ -402,7 +405,7 @@ export function ConnectionDialog({
                           onChange={event => applySQL({ ...sqlFields, user: event.target.value })}
                         />
                       </Row>
-                      <Row label="密码" hint="支持 ${ENV} 占位符，保存后由服务端替换">
+                      <Row label={t('datasource.conn.field.password')} hint={t('datasource.conn.passwordHint')}>
                         <input
                           className="dbc__input is-mono"
                           type="password"
@@ -412,7 +415,7 @@ export function ConnectionDialog({
                           onChange={event => applySQL({ ...sqlFields, password: event.target.value })}
                         />
                       </Row>
-                      <Row label="库名">
+                      <Row label={t('datasource.conn.field.database')}>
                         <input
                           className="dbc__input is-mono"
                           value={sqlFields.database}
@@ -420,7 +423,7 @@ export function ConnectionDialog({
                           onChange={event => applySQL({ ...sqlFields, database: event.target.value })}
                         />
                       </Row>
-                      <Row label="额外参数">
+                      <Row label={t('datasource.conn.field.params')}>
                         <input
                           className="dbc__input is-mono"
                           value={sqlFields.params}
@@ -428,7 +431,7 @@ export function ConnectionDialog({
                           onChange={event => applySQL({ ...sqlFields, params: event.target.value })}
                         />
                       </Row>
-                      <Row label="生成连接串">
+                      <Row label={t('datasource.conn.field.generatedDsn')}>
                         <DsnPreview value={buildSQLDSN(engine, sqlFields)} />
                       </Row>
                       <Row label="">
@@ -440,13 +443,13 @@ export function ConnectionDialog({
                             setRawDSN(buildSQLDSN(engine, sqlFields))
                           }}
                         >
-                          直接编辑 DSN
+                          {t('datasource.conn.editDsnRaw')}
                         </button>
                       </Row>
                     </>
                   ) : (
                     <>
-                      <Row label="DSN" hint="按驱动原始写法填，保存时不会做任何改写">
+                      <Row label="DSN" hint={t('datasource.conn.rawDsnHint')}>
                         <textarea
                           className="dbc__input is-mono is-area"
                           rows={3}
@@ -465,7 +468,7 @@ export function ConnectionDialog({
                           onClick={() => {
                             const fields = parseSQLDSN(rawDSN)
                             if (!fields) {
-                              toast.error('这条 DSN 拆不成字段，继续用原始写法吧')
+                              toast.error(t('datasource.conn.dsnSplitFailed'))
                               return
                             }
                             setSqlFields(fields)
@@ -473,7 +476,7 @@ export function ConnectionDialog({
                             applySQL(fields)
                           }}
                         >
-                          拆成表单字段
+                          {t('datasource.conn.splitToFields')}
                         </button>
                       </Row>
                     </>
@@ -483,7 +486,7 @@ export function ConnectionDialog({
 
               {engine === 'redis' ? (
                 <>
-                  <Row label="连接串" hint="粘贴 redis:// 串可直接解析">
+                  <Row label={t('datasource.conn.field.dsn')} hint={t('datasource.conn.redisDsnHint')}>
                     <div className="dbc__inline">
                       <input
                         className="dbc__input is-mono"
@@ -497,12 +500,12 @@ export function ConnectionDialog({
                           }
                         }}
                       />
-                      <button type="button" className="dbc__icon" title="解析连接串" onClick={parseURL}>
+                      <button type="button" className="dbc__icon" title={t('datasource.conn.parseDsn')} onClick={parseURL}>
                         <Link2 size={12} strokeWidth={2} />
                       </button>
                     </div>
                   </Row>
-                  <Row label="地址">
+                  <Row label={t('datasource.conn.field.addr')}>
                     <div className="dbc__inline">
                       <input
                         className="dbc__input is-mono"
@@ -520,7 +523,7 @@ export function ConnectionDialog({
                       </span>
                     </div>
                   </Row>
-                  <Row label="库序号">
+                  <Row label={t('datasource.conn.field.dbIndex')}>
                     <input
                       className="dbc__input is-mono"
                       value={redisFields.db}
@@ -528,7 +531,7 @@ export function ConnectionDialog({
                       onChange={event => applyRedis({ ...redisFields, db: event.target.value })}
                     />
                   </Row>
-                  <Row label="ACL 用户名" hint="Redis 6+ 可选">
+                  <Row label={t('datasource.conn.field.aclUser')} hint={t('datasource.conn.aclUserHint')}>
                     <input
                       className="dbc__input is-mono"
                       value={redisFields.user}
@@ -536,7 +539,7 @@ export function ConnectionDialog({
                       onChange={event => applyRedis({ ...redisFields, user: event.target.value })}
                     />
                   </Row>
-                  <Row label="密码" hint="留空表示无密码，支持 ${ENV}">
+                  <Row label={t('datasource.conn.field.password')} hint={t('datasource.conn.redisPasswordHint')}>
                     <input
                       className="dbc__input is-mono"
                       type="password"
@@ -546,7 +549,7 @@ export function ConnectionDialog({
                       onChange={event => applyRedis({ ...redisFields, password: event.target.value })}
                     />
                   </Row>
-                  <Row label="连接串预览">
+                  <Row label={t('datasource.conn.field.dsnPreview')}>
                     <DsnPreview value={buildRedisURL(redisFields)} />
                   </Row>
                 </>
@@ -554,7 +557,7 @@ export function ConnectionDialog({
 
               {engine === 'kafka' ? (
                 <>
-                  <Row label="Broker 列表" hint="多个地址用逗号分隔，保存时按顺序尝试">
+                  <Row label={t('datasource.conn.field.brokers')} hint={t('datasource.conn.brokersHint')}>
                     <textarea
                       className="dbc__input is-mono is-area"
                       rows={3}
@@ -566,15 +569,15 @@ export function ConnectionDialog({
                       }}
                     />
                   </Row>
-                  <Row label="连接串">
+                  <Row label={t('datasource.conn.field.dsn')}>
                     <div className="dbc__inline">
                       <input
                         className="dbc__input is-mono"
                         value={urlInput}
-                        placeholder="粘贴 broker 列表快速填入"
+                        placeholder={t('datasource.conn.pasteBrokers')}
                         onChange={event => setUrlInput(event.target.value)}
                       />
-                      <button type="button" className="dbc__icon" title="填入 Broker 列表" onClick={parseURL}>
+                      <button type="button" className="dbc__icon" title={t('datasource.conn.fillBrokers')} onClick={parseURL}>
                         <Link2 size={12} strokeWidth={2} />
                       </button>
                     </div>
@@ -591,7 +594,7 @@ export function ConnectionDialog({
               <>
                 <EngineIcon engine={picked} size={14} />
                 <span className="dbc__picked">
-                  已选择: <b>{pickedMeta.label}</b>
+                  {t('datasource.conn.picked')} <b>{pickedMeta.label}</b>
                 </span>
               </>
             ) : isNew ? (
@@ -604,7 +607,7 @@ export function ConnectionDialog({
                 }}
               >
                 <ArrowLeft size={12} strokeWidth={2} />
-                上一步
+                {t('datasource.conn.prev')}
               </button>
             ) : null}
 
@@ -612,7 +615,7 @@ export function ConnectionDialog({
               testing ? (
                 <span className="dbc__status is-busy">
                   <Loader2 size={11} className="dbc__spin" />
-                  正在试连…
+                  {t('datasource.conn.testing')}
                 </span>
               ) : testResult ? (
                 <span
@@ -625,11 +628,13 @@ export function ConnectionDialog({
                     <X size={11} strokeWidth={2.6} />
                   )}
                   <span className="dbc__status-text">
-                    {testResult.ok ? `连接成功 · ${testResult.latency_ms.toFixed(1)} ms` : testResult.message}
+                    {testResult.ok
+                      ? t('datasource.conn.testOk', { latency: testResult.latency_ms.toFixed(1) })
+                      : testResult.message}
                   </span>
                 </span>
               ) : (
-                <span className="dbc__status is-idle">保存前建议先试连一次</span>
+                <span className="dbc__status is-idle">{t('datasource.conn.testSuggest')}</span>
               )
             ) : null}
           </div>
@@ -637,22 +642,22 @@ export function ConnectionDialog({
           <div className="dbc__foot-right">
             {step === 'pick' ? (
               <button type="button" className="dbc__btn is-primary" onClick={() => chooseEngine(picked)}>
-                下一步
+                {t('datasource.conn.next')}
                 <ArrowRight size={12} strokeWidth={2.2} />
               </button>
             ) : (
               <>
                 <button type="button" className="dbc__btn is-ghost" onClick={onClose}>
-                  取消
+                  {t('datasource.common.cancel')}
                 </button>
                 <button
                   type="button"
                   className="dbc__btn"
                   disabled={testing || saving}
                   onClick={onTest}
-                  title="真实建连并做一次读操作，不用先起名字"
+                  title={t('datasource.conn.testHint')}
                 >
-                  {testing ? '试连中…' : '试连'}
+                  {testing ? t('datasource.conn.testBusy') : t('datasource.conn.test')}
                 </button>
                 <button
                   type="button"
@@ -660,7 +665,11 @@ export function ConnectionDialog({
                   disabled={saving || testing}
                   onClick={onSave}
                 >
-                  {saving ? '保存中…' : isNew ? '保存并连接' : '保存'}
+                  {saving
+                    ? t('datasource.common.saving')
+                    : isNew
+                      ? t('datasource.conn.saveAndConnect')
+                      : t('datasource.common.save')}
                   <ChevronRight size={12} strokeWidth={2.4} />
                 </button>
               </>

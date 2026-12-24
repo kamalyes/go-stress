@@ -1,6 +1,7 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import { IconCopy, IconExternalLink, IconHelpCircle } from '@tabler/icons-react'
 import { copyText } from '@/lib/clipboard'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 轻量 Markdown：只认 ``` 代码块与行内 code
@@ -56,6 +57,7 @@ function CodeBlock({
   code: string
   onUseConfig?: (yaml: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="overflow-hidden rounded-[8px] border border-border bg-muted">
       <div className="flex items-center justify-between border-b border-border px-2.5 py-1">
@@ -67,7 +69,7 @@ function CodeBlock({
               onClick={() => onUseConfig(code)}
               className="rounded px-1.5 py-0.5 text-[11px] text-primary transition hover:bg-primary/10"
             >
-              新建压测
+              {t('assistant.richText.newPlan')}
             </button>
           ) : null}
           <button
@@ -76,7 +78,7 @@ function CodeBlock({
             className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-subtle transition hover:bg-muted hover:text-foreground"
           >
             <IconCopy size={11} stroke={1.8} />
-            复制
+            {t('components.common.copy')}
           </button>
         </div>
       </div>
@@ -146,6 +148,7 @@ function InlineCode({
   tools: Set<string>
   onAsk?: (question: string) => void
 }) {
+  const { t } = useI18n()
   const trimmed = value.trim()
 
   if (URL_RE.test(trimmed)) {
@@ -162,8 +165,8 @@ function InlineCode({
     return (
       <button
         type="button"
-        onClick={() => onAsk(`${trimmed} 怎么用？给我参数说明和一个能直接跑的例子`)}
-        title="问 AI 这个工具的用法"
+        onClick={() => onAsk(t('assistant.richText.askTool', { tool: trimmed }))}
+        title={t('assistant.richText.askToolTitle')}
         className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-primary/10 px-1 py-0.5 font-mono text-[12px] text-primary underline decoration-dotted underline-offset-2 transition hover:bg-primary/20"
       >
         {value}
@@ -177,12 +180,13 @@ function InlineCode({
 
 // ExternalChip 可点击的地址：新窗口打开，带外链小图标
 function ExternalChip({ href, label }: { href: string; label: string }) {
+  const { t } = useI18n()
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer noopener"
-      title={`在浏览器打开 ${href}`}
+      title={t('assistant.richText.openInBrowser', { href })}
       className="mx-0.5 inline-flex max-w-full items-center gap-0.5 rounded bg-primary/10 px-1 py-0.5 font-mono text-[12px] text-primary underline decoration-dotted underline-offset-2 transition hover:bg-primary/20"
     >
       <span className="truncate">{label}</span>

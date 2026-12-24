@@ -203,6 +203,59 @@ export function clearPositions(caseId: string): void {
   }
 }
 
+export interface FlowDraft {
+  flow: V1Flow
+  savedAt: number
+}
+
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+function draftKey(caseId: string): string {
+  return `go-stress:flow-draft:${caseId}`
+}
+
+/** 读取本机未保存草稿，过期或损坏时自动清理 */
+export function loadFlowDraft(caseId: string): FlowDraft | null {
+  if (!caseId) return null
+  try {
+    const raw = localStorage.getItem(draftKey(caseId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as FlowDraft
+    if (!parsed?.flow || !Number.isFinite(parsed.savedAt)) {
+      localStorage.removeItem(draftKey(caseId))
+      return null
+    }
+    if (Date.now() - parsed.savedAt > DRAFT_TTL_MS) {
+      localStorage.removeItem(draftKey(caseId))
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+export function saveFlowDraft(caseId: string, flow: V1Flow): void {
+  if (!caseId) return
+  try {
+    localStorage.setItem(
+      draftKey(caseId),
+      JSON.stringify({ flow: normalizeFlow(flow), savedAt: Date.now() } satisfies FlowDraft),
+    )
+  } catch {
+    // 隐私模式或配额满时放弃草稿，不影响正常编辑
+  }
+}
+
+export function clearFlowDraft(caseId: string): void {
+  if (!caseId) return
+  try {
+    localStorage.removeItem(draftKey(caseId))
+  } catch {
+    // 同上
+  }
+}
+
 /** 变量值 → 输入框文本：字符串原样，其余序列化成 JSON */
 export function valueToText(value: unknown): string {
   if (value === undefined || value === null) return ''

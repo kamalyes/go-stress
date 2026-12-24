@@ -21,6 +21,7 @@ import {
   type DataSource,
   type StartTaskOptions,
 } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { CronField } from '@/components/cron-field'
 import { DataSourcePicker } from '@/components/datasource-picker'
@@ -93,7 +94,13 @@ type NodeMode = PlanDraft['nodeMode']
 type ExecutionMode = PlanDraft['executionMode']
 type TriggerMode = PlanDraft['mode']
 
-const WIZARD_STEPS = ['基本信息', '场景配置', '压力配置', '环境与节点', '触发与运行'] as const
+const WIZARD_STEPS = [
+  'task.create.step.basic',
+  'task.create.step.scenario',
+  'task.create.step.pressure',
+  'task.create.step.environment',
+  'task.create.step.trigger',
+] as const
 
 interface PressureValues {
   concurrency: number
@@ -116,18 +123,18 @@ function parsePressure(
 ): { values?: PressureValues; error?: string } {
   const concurrency = Number(concurrencyText)
   if (!Number.isFinite(concurrency) || concurrency < 1) {
-    return { error: '并发数必须是大于 0 的数字' }
+    return { error: translate('task.create.error.concurrency') }
   }
   const durationSeconds = durationText.trim() === '' ? 0 : Number(durationText)
   if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
-    return { error: '持续时长必须是大于等于 0 的秒数' }
+    return { error: translate('task.create.error.duration') }
   }
   const requests = requestsText.trim() === '' ? 0 : Number(requestsText)
   if (!Number.isFinite(requests) || requests < 0) {
-    return { error: '每并发请求数必须是大于等于 0 的整数' }
+    return { error: translate('task.create.error.requests') }
   }
   if (durationSeconds < 1 && requests < 1) {
-    return { error: '持续时长（秒）与请求数至少填一个' }
+    return { error: translate('task.create.error.durationOrRequests') }
   }
   return {
     values: {
@@ -139,6 +146,7 @@ function parsePressure(
 }
 
 export function CreateTaskPage() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -148,7 +156,9 @@ export function CreateTaskPage() {
   const importedConfig = (location.state as { configText?: string } | null)?.configText ?? ''
 
   const [kind, setKind] = useState<CreateKind>(search.get('kind') === 'plan' ? 'plan' : 'single')
-  const [step, setStep] = useState(importedConfig ? 1 : 0)
+  // 单次压测是最常见的用法：直接从「场景配置」开始，不让新手先面对「执行方式」这种概念选择；
+  // 想改成计划时点「上一步」即可回到第 1 步切换
+  const [step, setStep] = useState(importedConfig || search.get('kind') !== 'plan' ? 1 : 0)
   const [submitting, setSubmitting] = useState(false)
 
   // 基本信息（单次压测不落库，仅计划模式使用）
@@ -220,7 +230,7 @@ export function CreateTaskPage() {
     setLanguage('yaml')
     setConfigText(importedConfig)
     setConfigTouched(false)
-    toast.success('已从导入向导生成配置，确认后即可继续')
+    toast.success(t('task.create.toast.importedConfig'))
     navigate(location.pathname + location.search, { replace: true, state: null })
   }, [importedConfig, location.pathname, location.search, navigate])
 
@@ -228,7 +238,7 @@ export function CreateTaskPage() {
   const applyPublicDataSources = (items: DataSource[]) => {
     const drafts = items.map(draftFromDataSource)
     setConnections(prev => [...prev.filter(item => !drafts.some(draft => draft.name === item.name)), ...drafts])
-    toast.success(`已装配 ${items.length} 个公共数据源`)
+    toast.success(t('task.create.toast.dataSourcesApplied', { count: items.length }))
   }
 
   /** 补全候选：静态变量 + 提取器与处理器的产出 + 后端内置的响应变量 */
@@ -293,7 +303,7 @@ export function CreateTaskPage() {
     setConfigText(yaml.dump(formConfig, YAML_DUMP_OPTIONS))
     setLanguage('yaml')
     setConfigTouched(false)
-    toast.success('已从表单导入配置')
+    toast.success(t('task.create.toast.importedFromForm'))
   }
 
   const switchLanguage = (next: ConfigLanguage) => {
@@ -306,7 +316,7 @@ export function CreateTaskPage() {
       }
       setLanguage(next)
     } catch (error) {
-      toast.error(`格式转换失败：${errorText(error)}`)
+      toast.error(t('task.create.toast.convertFailed', { error: errorText(error) }))
     }
   }
 
@@ -317,9 +327,9 @@ export function CreateTaskPage() {
       } else {
         setConfigText(yaml.dump(yaml.load(configText) ?? {}, YAML_DUMP_OPTIONS))
       }
-      toast.success('配置已格式化')
+      toast.success(t('task.create.toast.formatted'))
     } catch (error) {
-      toast.error(`格式化失败：${errorText(error)}`)
+      toast.error(t('task.create.toast.formatFailed', { error: errorText(error) }))
     }
   }
 
@@ -329,58 +339,60 @@ export function CreateTaskPage() {
         string,
         unknown
       > | null
-      if (!parsed || typeof parsed !== 'object') throw new Error('配置内容为空')
-      if (!parsed.protocol) throw new Error('缺少必填字段：protocol')
+      if (!parsed || typeof parsed !== 'object') throw new Error(t('task.create.error.emptyConfig'))
+      if (!parsed.protocol) throw new Error(t('task.create.error.protocolRequired'))
       const protocol = String(parsed.protocol).toLowerCase()
       if (!PROTOCOLS.includes(protocol)) {
-        throw new Error(`协议不支持，可选：${PROTOCOLS.join(' / ')}`)
+        throw new Error(t('task.create.error.protocolUnsupported', { protocols: PROTOCOLS.join(' / ') }))
       }
       // 必填项按协议区分：Kafka 看 topic、Redis 看 command，不能一律要求 url
       // [EN] Required fields differ per protocol: Kafka uses topic, Redis uses command, only HTTP-like protocols need url.
       if (protocol === 'kafka') {
         const kafka = (parsed.kafka ?? {}) as Record<string, unknown>
         const brokers = Array.isArray(kafka.brokers) ? kafka.brokers : []
-        if (brokers.length === 0) throw new Error('Kafka 协议需要填写 kafka.brokers')
-        if (!parsed.topic && !kafka.topic) throw new Error('Kafka 协议需要填写 topic 或 kafka.topic')
+        if (brokers.length === 0) throw new Error(t('task.create.error.kafkaBrokers'))
+        if (!parsed.topic && !kafka.topic) throw new Error(t('task.create.error.kafkaTopic'))
       } else if (protocol === 'redis') {
         const redis = (parsed.redis ?? {}) as Record<string, unknown>
-        if (!redis.addr) throw new Error('Redis 协议需要填写 redis.addr')
-        if (!parsed.command) throw new Error('Redis 协议需要填写 command')
+        if (!redis.addr) throw new Error(t('task.create.error.redisAddr'))
+        if (!parsed.command) throw new Error(t('task.create.error.redisCommand'))
       } else if (protocol === 'grpc') {
-        if (!parsed.url) throw new Error('gRPC 协议需要填写 url（host:port）')
+        if (!parsed.url) throw new Error(t('task.create.error.grpcUrl'))
         const grpc = (parsed.grpc ?? {}) as Record<string, unknown>
-        if (!grpc.service || !grpc.method) throw new Error('gRPC 协议需要填写 grpc.service 与 grpc.method')
+        if (!grpc.service || !grpc.method) throw new Error(t('task.create.error.grpcServiceMethod'))
       } else {
         const hasURL = Boolean(parsed.url)
         const hasAPIs = Boolean(parsed.host) && Array.isArray(parsed.apis) && parsed.apis.length > 0
-        if (!hasURL && !hasAPIs) throw new Error('缺少必填字段：url，或多接口的 host + apis')
+        if (!hasURL && !hasAPIs) throw new Error(t('task.create.error.urlRequired'))
       }
-      if (parsed.concurrency && Number(parsed.concurrency) < 1) throw new Error('并发数必须大于 0')
+      if (parsed.concurrency && Number(parsed.concurrency) < 1) throw new Error(t('task.create.error.concurrencyPositive'))
 
       const scriptBlock = parsed.script as Record<string, unknown> | undefined
       if (scriptBlock) {
         const engine = String(scriptBlock.engine ?? 'lua').toLowerCase()
         if (!SCRIPT_ENGINES.includes(engine as ScriptEngine)) {
-          throw new Error(`脚本引擎不支持：${engine}，可选 ${SCRIPT_ENGINES.join(' / ')}`)
+          throw new Error(
+            t('task.create.error.scriptEngineUnsupported', { engine, engines: SCRIPT_ENGINES.join(' / ') }),
+          )
         }
         if (!scriptBlock.request && !scriptBlock.response) {
-          throw new Error('script 段没有 request 或 response')
+          throw new Error(t('task.create.error.scriptBlock'))
         }
         const timeout = scriptBlock.timeout
         if (timeout && !/^[0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h)$/.test(String(timeout))) {
-          throw new Error(`脚本超时格式不正确：${String(timeout)}`)
+          throw new Error(t('task.create.error.scriptTimeout', { timeout: String(timeout) }))
         }
         if (engine === 'exec') {
           const execConfig = scriptBlock.exec as Record<string, unknown> | undefined
           const command = execConfig?.command
           if (!Array.isArray(command) || command.length === 0) {
-            throw new Error('exec 引擎缺少 exec.command')
+            throw new Error(t('task.create.error.execCommand'))
           }
         }
       }
-      toast.success('配置校验通过')
+      toast.success(t('task.create.toast.validated'))
     } catch (error) {
-      toast.error(`配置校验失败：${errorText(error)}`)
+      toast.error(t('task.create.toast.validateFailed', { error: errorText(error) }))
     }
   }
 
@@ -399,42 +411,42 @@ export function CreateTaskPage() {
     applyOverrides: boolean,
   ): { config?: Record<string, unknown>; error?: string } => {
     if (mode === 'flow') {
-      return { error: '请先在积木模式点「编译并使用配置」，把积木编译成配置后再进入下一步' }
+      return { error: t('task.create.error.flowNeedCompile') }
     }
     let raw = ''
     if (mode === 'form') {
       if (form.duration <= 0 && form.requests <= 0) {
-        return { error: '持续时间与每并发请求数至少填一个' }
+        return { error: t('task.create.error.formDurationOrRequests') }
       }
       if (form.protocol === 'grpc') {
-        if (!form.url.trim()) return { error: '请填写 gRPC 地址（host:port）' }
+        if (!form.url.trim()) return { error: t('task.create.error.grpcAddr') }
         if (!form.grpcService.trim() || !form.grpcMethod.trim()) {
-          return { error: 'gRPC 需要服务名与方法名，可先点「连通性测试」从下拉里选' }
+          return { error: t('task.create.error.grpcServiceMethodPick') }
         }
         if (!form.grpcReflection && !form.grpcProtoFile.trim()) {
-          return { error: '关闭反射时需要填写 proto 文件（相对路径按配置所在目录解析）' }
+          return { error: t('task.create.error.grpcProto') }
         }
       }
       if (form.protocol === 'kafka') {
-        if (splitList(form.kafkaBrokers).length === 0) return { error: '请填写 Kafka Broker 地址' }
-        if (!form.kafkaTopic.trim()) return { error: '请填写 Kafka Topic' }
+        if (splitList(form.kafkaBrokers).length === 0) return { error: t('task.create.error.kafkaBrokerAddr') }
+        if (!form.kafkaTopic.trim()) return { error: t('task.create.error.kafkaTopicRequired') }
         if (form.kafkaCodec === 'protobuf' && (!form.kafkaProtoFile.trim() || !form.kafkaMessageType.trim())) {
-          return { error: 'Kafka protobuf 编码需要填写 proto 文件与消息类型' }
+          return { error: t('task.create.error.kafkaProto') }
         }
       }
       if (form.protocol === 'redis') {
-        if (!form.redisAddr.trim()) return { error: '请填写 Redis 地址（host:port）' }
-        if (!form.redisCommand.trim()) return { error: '请填写 Redis 命令' }
+        if (!form.redisAddr.trim()) return { error: t('task.create.error.redisAddrRequired') }
+        if (!form.redisCommand.trim()) return { error: t('task.create.error.redisCommandRequired') }
       }
       if (form.protocol === 'websocket') {
         const target = form.url.trim()
-        if (!target) return { error: '请填写 WebSocket 地址' }
+        if (!target) return { error: t('task.create.error.wsAddr') }
         if (!/^(wss?|https?):\/\//i.test(target)) {
-          return { error: 'WebSocket 地址需以 ws:// 或 wss:// 开头' }
+          return { error: t('task.create.error.wsScheme') }
         }
       }
       if (form.protocol === 'http' && !form.url.trim()) {
-        return { error: '请填写目标 URL' }
+        return { error: t('task.create.error.targetUrlRequired') }
       }
       if (
         form.chaosEnabled &&
@@ -443,7 +455,7 @@ export function CreateTaskPage() {
         form.chaosErrorRate <= 0 &&
         form.chaosDropRate <= 0
       ) {
-        return { error: '混沌注入已启用，但延迟、抖动、错误率、断连率全为 0' }
+        return { error: t('task.create.error.chaosZero') }
       }
       const variableProblem = checkVariables(variables)
       if (variableProblem) return { error: variableProblem }
@@ -456,17 +468,17 @@ export function CreateTaskPage() {
       raw = JSON.stringify(formConfig)
     } else {
       raw = configText.trim()
-      if (!raw) return { error: '请先填写配置内容' }
+      if (!raw) return { error: t('task.create.error.configEmpty') }
     }
 
     let parsed: unknown
     try {
       parsed = mode === 'form' ? JSON.parse(raw) : language === 'json' ? JSON.parse(raw) : yaml.load(raw)
     } catch (error) {
-      return { error: `配置格式错误：${errorText(error)}` }
+      return { error: t('task.create.error.configFormat', { error: errorText(error) }) }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { error: '配置内容需为对象' }
+      return { error: t('task.create.error.configNotObject') }
     }
     const config: Record<string, unknown> = { ...(parsed as Record<string, unknown>) }
     if (applyOverrides) {
@@ -522,17 +534,19 @@ export function CreateTaskPage() {
   }
 
   const validateStages = (): string | null => {
-    if (planStages.length === 0) return '至少需要一个阶段'
+    if (planStages.length === 0) return t('task.create.error.minStage')
     const emptyIndex = planStages.findIndex(stage => stage.cases.length === 0)
     if (emptyIndex >= 0) {
-      return `「${planStages[emptyIndex].name.trim() || `阶段 ${emptyIndex + 1}`}」还没有选择用例`
+      return t('task.create.error.stageNoCases', {
+        name: planStages[emptyIndex].name.trim() || t('task.create.error.stageName', { index: emptyIndex + 1 }),
+      })
     }
     return null
   }
 
   const validateStep = (index: number): string | null => {
     if (index === 0) {
-      if (kind === 'plan' && !planName.trim()) return '请填写压测计划名称'
+      if (kind === 'plan' && !planName.trim()) return t('task.create.error.planNameRequired')
       return null
     }
     if (index === 1) {
@@ -544,13 +558,13 @@ export function CreateTaskPage() {
     }
     if (index === 2) return pressure.error ?? null
     if (index === 3) {
-      if (nodeMode === 'specific' && slaveIds.length === 0) return '已选择指定节点，请至少勾选一个执行节点'
-      if (nodeMode === 'region' && !slaveRegion.trim()) return '已选择按区域执行，请填写区域名称'
+      if (nodeMode === 'specific' && slaveIds.length === 0) return t('task.create.error.specificNodesRequired')
+      if (nodeMode === 'region' && !slaveRegion.trim()) return t('task.create.error.regionRequired')
       return null
     }
     if (kind === 'plan') {
       const built = buildPlanDraft()
-      if (!built.draft) return built.error ?? '计划配置不完整'
+      if (!built.draft) return built.error ?? t('task.create.error.planIncomplete')
       return validateDraft(built.draft)
     }
     return null
@@ -594,7 +608,7 @@ export function CreateTaskPage() {
       if (kind === 'single') {
         const built = buildSingleConfig(true)
         if (!built.config) {
-          toast.error(built.error ?? '配置无效')
+          toast.error(built.error ?? t('task.create.error.invalidConfig'))
           return
         }
         const payload =
@@ -603,11 +617,16 @@ export function CreateTaskPage() {
             : yaml.dump(built.config, YAML_DUMP_OPTIONS)
         const created = await api.createTask(payload)
         const taskId = created.task_id ?? ''
-        if (!taskId) throw new Error('接口未返回任务 ID')
+        if (!taskId) throw new Error(t('task.create.error.missingTaskId'))
         if (runAfter) await api.startTask(taskId, startOptionsForSingle())
-        toast.success(runAfter ? `任务已创建并启动：${taskId}` : `任务已创建：${taskId}`, {
-          description: '已进入任务详情',
-        })
+        toast.success(
+          runAfter
+            ? t('task.create.toast.taskCreatedStarted', { id: taskId })
+            : t('task.create.toast.taskCreated', { id: taskId }),
+          {
+            description: t('task.create.toast.enteredTaskDetail'),
+          },
+        )
         void queryClient.invalidateQueries({ queryKey: ['tasks'] })
         navigate(`/tasks/${taskId}`)
         return
@@ -615,7 +634,7 @@ export function CreateTaskPage() {
 
       const built = buildPlanDraft()
       if (!built.draft) {
-        toast.error(built.error ?? '计划配置不完整')
+        toast.error(built.error ?? t('task.create.error.planIncomplete'))
         return
       }
       const problem = validateDraft(built.draft)
@@ -625,17 +644,17 @@ export function CreateTaskPage() {
       }
       const created = await api.createPlan(toPlanInput(built.draft))
       const planId = created.plan?.id ?? ''
-      if (!planId) throw new Error('接口未返回计划 ID')
+      if (!planId) throw new Error(t('task.create.error.missingPlanId'))
       if (runAfter) await api.runPlan(planId)
       toast.success(
         runAfter
-          ? `计划已创建并开始执行：${created.plan?.name ?? ''}`
-          : `计划已创建：${created.plan?.name ?? ''}`,
+          ? t('task.create.toast.planCreatedStarted', { name: created.plan?.name ?? '' })
+          : t('task.create.toast.planCreated', { name: created.plan?.name ?? '' }),
       )
       void queryClient.invalidateQueries({ queryKey: ['plans'] })
       navigate(`/plans/${planId}`)
     } catch (error) {
-      toast.error('创建失败', { description: errorText(error) })
+      toast.error(t('task.create.toast.createFailed'), { description: errorText(error) })
     } finally {
       setSubmitting(false)
     }
@@ -663,11 +682,11 @@ export function CreateTaskPage() {
   }
 
   const durationQuick = [
-    { seconds: 30, label: '30秒' },
-    { seconds: 60, label: '1分钟' },
-    { seconds: 300, label: '5分钟' },
-    { seconds: 600, label: '10分钟' },
-    { seconds: 1800, label: '30分钟' },
+    { seconds: 30, label: t('task.create.quick.30s') },
+    { seconds: 60, label: t('task.create.quick.1m') },
+    { seconds: 300, label: t('task.create.quick.5m') },
+    { seconds: 600, label: t('task.create.quick.10m') },
+    { seconds: 1800, label: t('task.create.quick.30m') },
   ]
 
   const addStage = () => {
@@ -676,11 +695,11 @@ export function CreateTaskPage() {
     setExpandedStages(prev => [...prev, stage.id])
   }
 
-  const title = kind === 'plan' ? '压测计划 · 新建' : '压测计划 · 新建单次压测'
+  const title = kind === 'plan' ? t('task.create.title.plan') : t('task.create.title.single')
   const subtitle =
     kind === 'plan'
-      ? '压测计划包含压测任务：按 MeterSphere 向导配置基本信息 → 场景编排 → 压力配置 → 环境与节点 → 触发与运行'
-      : '单次压测是计划的一种执行方式：同样走统一向导，可选择环境、压力预设和节点范围；保存后直达任务详情'
+      ? t('task.create.subtitle.plan')
+      : t('task.create.subtitle.single')
 
   return (
     <>
@@ -695,20 +714,20 @@ export function CreateTaskPage() {
                   <button
                     type="button"
                     className="btn btn-sm btn-ghost"
-                    onClick={() => navigate('/har')}
-                    title="从浏览器 HAR 录制生成配置：可重排步骤、配置步骤间变量注入"
+                    onClick={() => navigate('/cases?tool=har')}
+                    title={t('task.create.harTitle')}
                   >
                     <IconFileImport size={15} stroke={1.7} />
-                    从 HAR 导入
+                    {t('task.create.fromHar')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm btn-ghost"
                     onClick={() => navigate('/cases?import=swagger')}
-                    title="在用例库统一入口导入 Swagger 2.0 / OpenAPI 3 文档，解析勾选接口后生成用例"
+                    title={t('task.create.swaggerTitle')}
                   >
                     <IconFileImport size={15} stroke={1.7} />
-                    从 Swagger / OpenAPI 导入
+                    {t('task.create.fromSwagger')}
                   </button>
                   <div className="segmented">
                     <button
@@ -716,14 +735,14 @@ export function CreateTaskPage() {
                       className={mode === 'form' ? 'is-active' : undefined}
                       onClick={() => setMode('form')}
                     >
-                      表单模式
+                      {t('task.create.mode.form')}
                     </button>
                     <button
                       type="button"
                       className={mode === 'flow' ? 'is-active' : undefined}
                       onClick={() => setMode('flow')}
                     >
-                      积木模式
+                      {t('task.create.mode.flow')}
                     </button>
                     <button
                       type="button"
@@ -731,7 +750,7 @@ export function CreateTaskPage() {
                       onClick={() => {
                         if (mode === 'form') {
                           if (configTouched) {
-                            toast.info('已保留配置模式的手工修改，需要表单覆盖时请点「从表单导入」')
+                            toast.info(t('task.create.toast.keepManualConfig'))
                           } else {
                             importFromForm()
                           }
@@ -739,24 +758,24 @@ export function CreateTaskPage() {
                         setMode('config')
                       }}
                     >
-                      配置模式
+                      {t('task.create.mode.config')}
                     </button>
                   </div>
                 </>
               ) : null}
               {kind === 'plan' && step === 1 ? (
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setQuickCaseOpen(true)}>
-                  <IconPlus size={15} stroke={1.7} /> 新建场景
+                  <IconPlus size={15} stroke={1.7} /> {t('task.create.newScenario')}
                 </button>
               ) : null}
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
                 onClick={() => setPaletteOpen(true)}
-                title="查看可用的模板函数与变量写法"
+                title={t('task.create.functionPaletteTitle')}
               >
                 <IconBook size={15} stroke={1.7} />
-                函数手册
+                {t('task.create.functionPalette')}
               </button>
             </div>
           }
@@ -792,7 +811,7 @@ export function CreateTaskPage() {
                 >
                   {done ? <IconCheck size={10} stroke={2.4} /> : index + 1}
                 </span>
-                {label}
+                {t(label)}
               </button>
             )
           })}
@@ -809,9 +828,9 @@ export function CreateTaskPage() {
           {step === 0 ? (
             <div className="flex flex-col gap-4 px-5 py-5">
               <div>
-                <h3 className="text-sm font-semibold">选择执行方式</h3>
+                <h3 className="text-sm font-semibold">{t('task.create.step0.title')}</h3>
                 <p className="mt-1 text-xs text-subtle">
-                  单次压测与压测计划共用同一套场景、压力、环境与节点配置；单次压测创建后直接进入任务详情，计划可周期调度
+                  {t('task.create.step0.subtitle')}
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -826,11 +845,11 @@ export function CreateTaskPage() {
                   onClick={() => setKind('single')}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">单次压测</span>
-                    {kind === 'single' ? <span className="badge badge-info">当前</span> : null}
+                    <span className="text-sm font-semibold">{t('task.create.kind.single')}</span>
+                    {kind === 'single' ? <span className="badge badge-info">{t('task.create.kind.current')}</span> : null}
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-muted-fg">
-                    一次性执行一份配置，不占计划列表；可选保存后立即启动
+                    {t('task.create.kind.singleDesc')}
                   </p>
                 </button>
                 <button
@@ -844,33 +863,33 @@ export function CreateTaskPage() {
                   onClick={() => setKind('plan')}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">压测计划</span>
-                    {kind === 'plan' ? <span className="badge badge-info">当前</span> : null}
+                    <span className="text-sm font-semibold">{t('task.create.kind.plan')}</span>
+                    {kind === 'plan' ? <span className="badge badge-info">{t('task.create.kind.current')}</span> : null}
                   </div>
                   <p className="mt-1 text-xs leading-relaxed text-muted-fg">
-                    多个阶段串行/并行编排，支持手动、间隔或 Cron 定时触发
+                    {t('task.create.kind.planDesc')}
                   </p>
                 </button>
               </div>
 
               {kind === 'plan' ? (
                 <div className="grid gap-3 md:grid-cols-2">
-                  <Field label="计划名称" required>
+                  <Field label={t('task.create.field.planName')} required>
                     <input
                       className="input"
                       value={planName}
-                      placeholder="如 核心链路夜间基线"
+                      placeholder={t('task.create.field.planNamePlaceholder')}
                       autoFocus
                       onChange={event => setPlanName(event.target.value)}
                     />
                   </Field>
-                  <Field label="所属目录" hint="可选：按目录归类压测计划">
+                  <Field label={t('task.create.field.folder')} hint={t('task.create.field.folderHint')}>
                     <Select
                       className="select"
                       value={folderId}
                       onChange={event => setFolderId(event.target.value)}
                     >
-                      <option value="">未分组</option>
+                      <option value="">{t('task.create.field.folderNone')}</option>
                       {folders.map(folder => (
                         <option key={folder.id} value={folder.id}>
                           {folder.name}
@@ -878,18 +897,18 @@ export function CreateTaskPage() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="说明" hint="可选：写清楚这份计划压什么、什么时候跑">
+                  <Field label={t('task.create.field.description')} hint={t('task.create.field.descriptionHint')}>
                     <input
                       className="input"
                       value={planDescription}
-                      placeholder="例如 每晚 2 点对核心接口做基线回归"
+                      placeholder={t('task.create.field.descriptionPlaceholder')}
                       onChange={event => setPlanDescription(event.target.value)}
                     />
                   </Field>
                 </div>
               ) : (
                 <div className="rounded-[8px] border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-muted-fg">
-                  单次压测不占用计划列表，也不保存名称；如需长期保留或周期执行，请切换到「压测计划」
+                  {t('task.create.step0.singleHint')}
                 </div>
               )}
             </div>
@@ -904,7 +923,7 @@ export function CreateTaskPage() {
                   setLanguage('yaml')
                   setConfigTouched(true)
                   setMode('config')
-                  toast.success('积木已编译为配置，可继续下一步')
+                  toast.success(t('task.create.toast.flowCompiled'))
                 }}
               />
             ) : mode === 'form' ? (
@@ -936,10 +955,10 @@ export function CreateTaskPage() {
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted px-5 py-3.5">
                   <span className="text-xs text-subtle">
-                    表单模式会实时生成等价配置，可切到配置模式查看与微调
+                    {t('task.create.form.hint')}
                   </span>
                   <button type="button" className="btn btn-sm" onClick={openPreview}>
-                    预览配置
+                    {t('task.create.form.preview')}
                   </button>
                 </div>
               </>
@@ -947,7 +966,7 @@ export function CreateTaskPage() {
               <div className="border-t border-border first:border-t-0">
                 <div className="px-5 py-4">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">配置内容</h3>
+                    <h3 className="text-sm font-semibold">{t('task.create.config.title')}</h3>
                     <div className="flex flex-wrap items-center gap-2">
                       <Select
                         className="select"
@@ -959,13 +978,13 @@ export function CreateTaskPage() {
                         <option value="json">JSON</option>
                       </Select>
                       <button type="button" className="btn btn-xs" onClick={formatConfigText}>
-                        格式化
+                        {t('task.create.config.format')}
                       </button>
                       <button type="button" className="btn btn-xs" onClick={validateConfigText}>
-                        校验
+                        {t('task.create.config.validate')}
                       </button>
                       <button type="button" className="btn btn-xs" onClick={importFromForm}>
-                        从表单导入
+                        {t('task.create.config.importFromForm')}
                       </button>
                       <button
                         type="button"
@@ -974,10 +993,10 @@ export function CreateTaskPage() {
                           setConfigText(DEFAULT_CONFIG)
                           setConfigTouched(true)
                           setLanguage('yaml')
-                          toast.success('已重置为默认模板')
+                          toast.success(t('task.create.toast.templateReset'))
                         }}
                       >
-                        重置模板
+                        {t('task.create.config.resetTemplate')}
                       </button>
                     </div>
                   </div>
@@ -992,7 +1011,7 @@ export function CreateTaskPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted px-5 py-3.5">
                   <span className="text-xs text-subtle">
-                    支持完整 YAML / JSON 配置，创建前可用「校验」做本地字段检查
+                    {t('task.create.config.hint')}
                   </span>
                 </div>
               </div>
@@ -1003,22 +1022,22 @@ export function CreateTaskPage() {
             <div className="flex flex-col gap-3 px-5 py-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">场景编排</h3>
+                  <h3 className="text-sm font-semibold">{t('task.create.plan.scenarioTitle')}</h3>
                   <p className="mt-0.5 text-xs text-subtle">
-                    从用例库选用例组成阶段，阶段内按顺序执行；选不到现成用例可直接新建场景
+                    {t('task.create.plan.scenarioSubtitle')}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" className="btn btn-sm" onClick={() => setQuickCaseOpen(true)}>
-                    <IconPlus size={14} stroke={1.8} /> 新建场景
+                    <IconPlus size={14} stroke={1.8} /> {t('task.create.newScenario')}
                   </button>
                   <button type="button" className="btn btn-sm" onClick={addStage}>
-                    <IconPlus size={14} stroke={1.8} /> 添加阶段
+                    <IconPlus size={14} stroke={1.8} /> {t('task.create.plan.addStage')}
                   </button>
                 </div>
               </div>
               {casesQuery.isError ? (
-                <p className="text-xs text-danger">用例加载失败：{errorText(casesQuery.error)}</p>
+                <p className="text-xs text-danger">{t('task.create.plan.casesLoadFailed', { error: errorText(casesQuery.error) })}</p>
               ) : null}
               <div className="flex flex-col gap-2.5">
                 {planStages.map((stage, index) => (
@@ -1065,9 +1084,9 @@ export function CreateTaskPage() {
             <div className="flex flex-col gap-4 px-5 py-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">压力配置</h3>
+                  <h3 className="text-sm font-semibold">{t('task.create.pressure.title')}</h3>
                   <p className="mt-1 text-xs text-subtle">
-                    选一个常用预设快速填充，或直接改下面三个数字；预设可动态配置，时长与请求数二选一，优先按时长
+                    {t('task.create.pressure.subtitle')}
                   </p>
                 </div>
                 <button
@@ -1075,12 +1094,16 @@ export function CreateTaskPage() {
                   className="btn btn-sm btn-ghost"
                   onClick={() => setPresetDialogOpen(true)}
                 >
-                  管理预设
+                  {t('task.create.pressure.managePresets')}
                 </button>
               </div>
               <div className="grid gap-3 transition-all md:grid-cols-3">
                 {pressurePresets.map(preset => {
                   const active = pressurePreset === preset.id
+                  const loadLabel =
+                    preset.durationSeconds > 0
+                      ? t('task.create.pressure.seconds', { count: preset.durationSeconds })
+                      : t('task.create.pressure.requestsPerConcurrency', { count: preset.requests })
                   return (
                     <button
                       key={preset.id}
@@ -1095,23 +1118,20 @@ export function CreateTaskPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold">{preset.label}</span>
-                        {active ? <span className="badge badge-info">已选</span> : null}
+                        {active ? <span className="badge badge-info">{t('task.create.pressure.selected')}</span> : null}
                       </div>
                       <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">
                         {preset.description ||
-                          `${preset.concurrency} 并发 · ${
-                            preset.durationSeconds > 0
-                              ? `${preset.durationSeconds} 秒`
-                              : `${preset.requests} 请求/并发`
-                          }`}
+                          t('task.create.pressure.presetSummary', {
+                            concurrency: preset.concurrency,
+                            load: loadLabel,
+                          })}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-subtle">
-                        <span className="rounded bg-muted px-1.5 py-0.5">{preset.concurrency} 并发</span>
                         <span className="rounded bg-muted px-1.5 py-0.5">
-                          {preset.durationSeconds > 0
-                            ? `${preset.durationSeconds} 秒`
-                            : `${preset.requests} 请求/并发`}
+                          {t('task.create.pressure.concurrencyBadge', { count: preset.concurrency })}
                         </span>
+                        <span className="rounded bg-muted px-1.5 py-0.5">{loadLabel}</span>
                       </div>
                     </button>
                   )
@@ -1127,27 +1147,31 @@ export function CreateTaskPage() {
                   onClick={() => applyPreset('custom')}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold">自定义</span>
-                    {pressurePreset === 'custom' ? <span className="badge badge-info">已选</span> : null}
+                    <span className="text-sm font-semibold">{t('task.create.pressure.custom')}</span>
+                    {pressurePreset === 'custom' ? <span className="badge badge-info">{t('task.create.pressure.selected')}</span> : null}
                   </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">
-                    按下方填写的并发 / 时长 / 请求数执行
+                    {t('task.create.pressure.customDesc')}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-subtle">
                     <span className="rounded bg-muted px-1.5 py-0.5">
-                      {pressureConcurrency || 0} 并发
+                      {t('task.create.pressure.concurrencyBadge', { count: pressureConcurrency || 0 })}
                     </span>
                     <span className="rounded bg-muted px-1.5 py-0.5">
                       {Number(pressureDuration) > 0
-                        ? `${pressureDuration} 秒`
-                        : `${pressureRequests || 0} 请求/并发`}
+                        ? t('task.create.pressure.seconds', { count: pressureDuration })
+                        : t('task.create.pressure.requestsPerConcurrency', { count: pressureRequests || 0 })}
                     </span>
                   </div>
                 </button>
               </div>
 
               <div className="grid gap-3 md:grid-cols-3">
-                <Field label="并发数" required hint={`当前 ${pressureConcurrency || 0} 并发`}>
+                <Field
+                  label={t('task.create.pressure.concurrency')}
+                  required
+                  hint={t('task.create.pressure.concurrencyHint', { count: pressureConcurrency || 0 })}
+                >
                   <input
                     type="number"
                     min={1}
@@ -1159,14 +1183,14 @@ export function CreateTaskPage() {
                     }}
                   />
                 </Field>
-                <Field label="持续时长（秒）" hint="填了时长就按时长压测">
+                <Field label={t('task.create.pressure.duration')} hint={t('task.create.pressure.durationHint')}>
                   <div className="flex flex-col gap-1.5">
                     <input
                       type="number"
                       min={0}
                       className="input"
                       value={pressureDuration}
-                      placeholder="如 60"
+                      placeholder={t('task.create.pressure.durationPlaceholder')}
                       onChange={event => {
                         setPressureDuration(event.target.value)
                         setPressurePreset('custom')
@@ -1194,13 +1218,13 @@ export function CreateTaskPage() {
                     </div>
                   </div>
                 </Field>
-                <Field label="每并发请求数" hint="不按时长时按每并发请求数压测（总请求数 = 并发 × 该值）">
+                <Field label={t('task.create.pressure.requests')} hint={t('task.create.pressure.requestsHint')}>
                   <input
                     type="number"
                     min={0}
                     className="input"
                     value={pressureRequests}
-                    placeholder="如 10000"
+                    placeholder={t('task.create.pressure.requestsPlaceholder')}
                     onChange={event => {
                       setPressureRequests(event.target.value)
                       setPressurePreset('custom')
@@ -1211,8 +1235,8 @@ export function CreateTaskPage() {
 
               <div className="rounded-[8px] border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-muted-fg">
                 {kind === 'plan'
-                  ? '这里配置的压力参数会套用到没有单独写覆盖值的阶段；单个阶段可在「压测计划」里继续微调'
-                  : '下一步会把并发 / 时长（或请求数）叠加到当前压测配置里，配置模式手写的其他字段保持不变'}
+                  ? t('task.create.pressure.infoPlan')
+                  : t('task.create.pressure.infoSingle')}
               </div>
             </div>
           ) : null}
@@ -1221,20 +1245,20 @@ export function CreateTaskPage() {
           {step === 3 ? (
             <div className="flex flex-col gap-3 px-5 py-5">
               <div>
-                <h3 className="text-sm font-semibold">环境与节点</h3>
+                <h3 className="text-sm font-semibold">{t('task.create.env.title')}</h3>
                 <p className="mt-1 text-xs text-subtle">
-                  对应 MeterSphere 的环境与资源池选择：环境决定地址/请求头/变量，节点决定由哪些执行器跑
+                  {t('task.create.env.subtitle')}
                 </p>
               </div>
               <PlanExecutionFields
                 draft={{ environment, executionMode, nodeMode, slaveRegion, slaveIds }}
                 onChange={patchExecution}
                 showExecutionMode={kind === 'plan'}
-                environmentLabel="执行环境"
+                environmentLabel={t('task.create.env.environmentLabel')}
               />
               {kind === 'single' ? (
                 <div className="rounded-[8px] border border-border bg-muted/40 px-3 py-2.5 text-xs leading-relaxed text-muted-fg">
-                  节点范围会在「保存后立即运行」时用于启动任务；如果只保存任务，可稍后在任务详情里再选节点启动
+                  {t('task.create.env.singleHint')}
                 </div>
               ) : null}
             </div>
@@ -1244,54 +1268,61 @@ export function CreateTaskPage() {
           {step === 4 ? (
             <div className="flex flex-col gap-4 px-5 py-5">
               <div>
-                <h3 className="text-sm font-semibold">触发与运行</h3>
+                <h3 className="text-sm font-semibold">{t('task.create.trigger.title')}</h3>
                 <p className="mt-1 text-xs text-subtle">
-                  确认执行摘要，并选择保存后是否立即运行一次
+                  {t('task.create.trigger.subtitle')}
                 </p>
               </div>
 
               <div className="grid gap-2 rounded-[10px] border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <span className="text-subtle">执行方式：</span>
-                  {kind === 'plan' ? '压测计划' : '单次压测'}
-                  {kind === 'plan' && planStages.length > 0 ? ` · ${planStages.length} 个阶段` : ''}
+                  <span className="text-subtle">{t('task.create.summary.mode')}</span>
+                  {kind === 'plan' ? t('task.create.kind.plan') : t('task.create.kind.single')}
+                  {kind === 'plan' && planStages.length > 0
+                    ? t('task.create.summary.stagesSuffix', { count: planStages.length })
+                    : ''}
                 </div>
                 <div>
-                  <span className="text-subtle">环境：</span>
-                  {environment || '不使用环境'}
+                  <span className="text-subtle">{t('task.create.summary.environment')}</span>
+                  {environment || t('task.create.summary.noEnvironment')}
                 </div>
                 <div>
-                  <span className="text-subtle">节点：</span>
+                  <span className="text-subtle">{t('task.create.summary.nodes')}</span>
                   {nodeMode === 'all'
-                    ? '全部可用节点'
+                    ? t('task.create.summary.allNodes')
                     : nodeMode === 'region'
-                      ? `区域 ${slaveRegion || '—'}`
-                      : `${slaveIds.length} 个指定节点`}
+                      ? t('task.create.summary.region', { region: slaveRegion || '—' })
+                      : t('task.create.summary.specificNodes', { count: slaveIds.length })}
                 </div>
                 <div>
-                  <span className="text-subtle">压力：</span>
-                  {pressureConcurrency} 并发 ·{' '}
-                  {Number(pressureDuration) > 0
-                    ? `${pressureDuration} 秒`
-                    : `${pressureRequests || 0} 请求`}
+                  <span className="text-subtle">{t('task.create.summary.pressure')}</span>
+                  {t('task.create.summary.pressureValue', {
+                    concurrency: pressureConcurrency,
+                    load:
+                      Number(pressureDuration) > 0
+                        ? t('task.create.pressure.seconds', { count: pressureDuration })
+                        : t('task.create.summary.requestsUnit', { count: pressureRequests || 0 }),
+                  })}
                 </div>
                 {kind === 'plan' ? (
                   <div>
-                    <span className="text-subtle">阶段执行：</span>
-                    {executionMode === 'parallel' ? '并行执行' : '串行执行'}
+                    <span className="text-subtle">{t('task.create.summary.stageExecution')}</span>
+                    {executionMode === 'parallel'
+                      ? t('task.create.summary.parallel')
+                      : t('task.create.summary.sequential')}
                   </div>
                 ) : null}
               </div>
 
               {kind === 'plan' ? (
                 <>
-                  <Field label="触发方式" hint="手动：只在列表点执行；间隔/Cron：保存并启用后按计划触发">
+                  <Field label={t('task.create.trigger.mode')} hint={t('task.create.trigger.modeHint')}>
                     <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-border p-1">
                       {(
                         [
-                          { value: 'manual', label: '手动触发' },
-                          { value: 'interval', label: '间隔触发' },
-                          { value: 'cron', label: 'Cron 表达式' },
+                          { value: 'manual', label: t('task.create.trigger.manual') },
+                          { value: 'interval', label: t('task.create.trigger.interval') },
+                          { value: 'cron', label: t('task.create.trigger.cron') },
                         ] as const
                       ).map(item => (
                         <button
@@ -1312,7 +1343,7 @@ export function CreateTaskPage() {
                   </Field>
 
                   {triggerMode === 'interval' ? (
-                    <Field label="间隔秒数" hint="最小 10 秒">
+                    <Field label={t('task.create.trigger.intervalLabel')} hint={t('task.create.trigger.intervalHint')}>
                       <input
                         type="number"
                         min={10}
@@ -1334,7 +1365,7 @@ export function CreateTaskPage() {
                         checked={planEnabled}
                         onChange={event => setPlanEnabled(event.target.checked)}
                       />
-                      保存后启用定时调度
+                      {t('task.create.trigger.enableSchedule')}
                     </label>
                   ) : null}
                 </>
@@ -1349,11 +1380,11 @@ export function CreateTaskPage() {
                 />
                 <span>
                   {kind === 'plan'
-                    ? '保存计划后立即执行一次（使用上面的环境、节点与执行方式）'
-                    : '创建任务后立即启动压测（按上面选择的节点范围调度）'}
+                    ? t('task.create.trigger.runAfterPlan')
+                    : t('task.create.trigger.runAfterSingle')}
                   {runAfter ? (
                     <span className="block text-subtle">
-                      如果节点范围不可用，页面会提示启动失败，但任务本身仍会保留
+                      {t('task.create.trigger.runAfterHint')}
                     </span>
                   ) : null}
                 </span>
@@ -1369,20 +1400,30 @@ export function CreateTaskPage() {
               disabled={step === 0 || submitting}
               onClick={() => setStep(prev => Math.max(0, prev - 1))}
             >
-              <IconArrowLeft size={14} stroke={1.8} /> 上一步
+              <IconArrowLeft size={14} stroke={1.8} /> {t('task.create.action.prev')}
             </button>
             <div className="flex items-center gap-2">
               <span className="text-xs text-subtle">
-                第 {step + 1} / {WIZARD_STEPS.length} 步 · {WIZARD_STEPS[step]}
+                {t('task.create.stepIndicator', {
+                  current: step + 1,
+                  total: WIZARD_STEPS.length,
+                  label: t(WIZARD_STEPS[step]),
+                })}
               </span>
               {step < WIZARD_STEPS.length - 1 ? (
                 <button type="button" className="btn btn-sm btn-primary" onClick={goNext}>
-                  下一步 <IconArrowRight size={14} stroke={1.8} />
+                  {t('task.create.action.next')} <IconArrowRight size={14} stroke={1.8} />
                 </button>
               ) : (
                 <button type="submit" className="btn btn-sm btn-primary" disabled={submitting}>
                   <IconRocket size={14} stroke={1.8} />
-                  {submitting ? '提交中…' : runAfter ? '创建并运行' : kind === 'plan' ? '创建计划' : '创建任务'}
+                  {submitting
+                    ? t('task.create.action.submitting')
+                    : runAfter
+                      ? t('task.create.action.createAndRun')
+                      : kind === 'plan'
+                        ? t('task.create.action.createPlan')
+                        : t('task.create.action.createTask')}
                 </button>
               )}
             </div>
@@ -1393,12 +1434,12 @@ export function CreateTaskPage() {
       <Drawer
         open={Boolean(preview)}
         width={880}
-        title="配置预览"
-        subtitle="提交前核对最终生成的 YAML / JSON"
+        title={t('task.create.preview.title')}
+        subtitle={t('task.create.preview.subtitle')}
         onClose={() => setPreview(null)}
         footer={
           <button type="button" className="btn btn-sm ml-auto" onClick={() => setPreview(null)}>
-            关闭
+            {t('task.create.preview.close')}
           </button>
         }
       >
@@ -1441,7 +1482,7 @@ export function CreateTaskPage() {
           setPressurePreset(prev =>
             prev === 'custom' || list.some(item => item.id === prev) ? prev : 'custom',
           )
-          toast.success(`已保存 ${list.length} 个压力预设`)
+          toast.success(t('task.create.toast.presetsSaved', { count: list.length }))
           setPresetDialogOpen(false)
         }}
       />

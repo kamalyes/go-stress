@@ -85,11 +85,11 @@ export type Engine = 'mysql' | 'postgres' | 'redis' | 'kafka'
 
 export type EngineCategory = 'sql' | 'cache' | 'mq'
 
-export const ENGINE_CATEGORIES: { key: EngineCategory | 'all'; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'sql', label: '关系型' },
-  { key: 'cache', label: '缓存' },
-  { key: 'mq', label: '消息队列' },
+export const ENGINE_CATEGORIES: { key: EngineCategory | 'all'; labelKey: string }[] = [
+  { key: 'all', labelKey: 'datasource.engine.cat.all' },
+  { key: 'sql', labelKey: 'datasource.engine.cat.sql' },
+  { key: 'cache', labelKey: 'datasource.engine.cat.cache' },
+  { key: 'mq', labelKey: 'datasource.engine.cat.mq' },
 ]
 
 export interface EngineMeta {
@@ -97,7 +97,7 @@ export interface EngineMeta {
   label: string
   category: EngineCategory
   /** 卡片上的一句话说明 */
-  desc: string
+  descKey: string
   defaultPort: string
   /** 连接串样例，填到输入框的 placeholder 里 */
   sample: string
@@ -110,7 +110,7 @@ export const ENGINES: EngineMeta[] = [
     key: 'mysql',
     label: 'MySQL',
     category: 'sql',
-    desc: 'MySQL / MariaDB 兼容',
+    descKey: 'datasource.engine.mysql.desc',
     defaultPort: '3306',
     sample: 'mysql://root:pass@127.0.0.1:3306/shop',
     keywords: 'mysql mariadb 关系型 sql',
@@ -119,7 +119,7 @@ export const ENGINES: EngineMeta[] = [
     key: 'postgres',
     label: 'PostgreSQL',
     category: 'sql',
-    desc: '含 schema / 外键 / DDL',
+    descKey: 'datasource.engine.postgres.desc',
     defaultPort: '5432',
     sample: 'postgres://postgres:pass@127.0.0.1:5432/app?sslmode=disable',
     keywords: 'postgres postgresql pg 关系型 sql',
@@ -128,7 +128,7 @@ export const ENGINES: EngineMeta[] = [
     key: 'redis',
     label: 'Redis',
     category: 'cache',
-    desc: '命令控制台与键浏览',
+    descKey: 'datasource.engine.redis.desc',
     defaultPort: '6379',
     sample: 'redis://:pass@127.0.0.1:6379/0',
     keywords: 'redis 缓存 kv',
@@ -137,7 +137,7 @@ export const ENGINES: EngineMeta[] = [
     key: 'kafka',
     label: 'Kafka',
     category: 'mq',
-    desc: 'Topic 列表与消息回读',
+    descKey: 'datasource.engine.kafka.desc',
     defaultPort: '9092',
     sample: '127.0.0.1:9092,127.0.0.1:9093',
     keywords: 'kafka 消息 队列 topic',

@@ -12,6 +12,7 @@ import { Select } from '@/components/select'
 import { TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import type { FunctionDebugResult } from '@/lib/api'
 import type { CustomFunctionDoc } from '@/lib/template-functions'
 import {
@@ -36,8 +37,7 @@ func Request(c *rt.GoContext) error {
   exec: 'vars["__result"] = "..."',
 }
 
-const SCRIPT_HINT =
-  '参数与静态变量在 vars 里按名字读取；JS / Lua 可直接 return，其他语言写 vars.__result（Go 用 c.Set("__result", ...)）'
+const SCRIPT_HINT_KEY = 'components.customFunction.scriptHint'
 
 export function emptyCustomFunction(): CustomFunctionRow {
   return { key: '', lang: 'template', params: '', template: '', code: '', command: '', description: '' }
@@ -52,7 +52,7 @@ export const CUSTOM_FUNCTION_EXAMPLES: CustomFunctionRow[] = [
     template: '{{hmacSHA256Base64 .secret .data}}',
     code: '',
     command: '',
-    description: '模板表达式：生成 HMAC-SHA256 签名',
+    description: 'components.customFunction.example.template',
   },
   {
     key: 'signJs',
@@ -61,7 +61,7 @@ export const CUSTOM_FUNCTION_EXAMPLES: CustomFunctionRow[] = [
     template: '',
     code: "return hmacSHA256(vars.secret, vars.data)",
     command: '',
-    description: 'JavaScript：生成 HMAC-SHA256 签名',
+    description: 'components.customFunction.example.js',
   },
   {
     key: 'signPy',
@@ -70,7 +70,7 @@ export const CUSTOM_FUNCTION_EXAMPLES: CustomFunctionRow[] = [
     template: '',
     code: 'vars["__result"] = hmacSHA256(vars["secret"], vars["data"])',
     command: '',
-    description: 'Python：生成 HMAC-SHA256 签名',
+    description: 'components.customFunction.example.python',
   },
 ]
 
@@ -94,6 +94,7 @@ export function CustomFunctionEditor({
   debugVariables,
   showDescription = true,
 }: CustomFunctionEditorProps) {
+  const { t } = useI18n()
   const update = (index: number, patch: Partial<CustomFunctionRow>) => {
     setFunctions(prev => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)))
   }
@@ -101,7 +102,13 @@ export function CustomFunctionEditor({
   const addExamples = () => {
     setFunctions(prev => {
       const existing = new Set(prev.map(row => row.key.trim()))
-      return [...prev, ...CUSTOM_FUNCTION_EXAMPLES.filter(item => !existing.has(item.key))]
+      return [
+        ...prev,
+        ...CUSTOM_FUNCTION_EXAMPLES.filter(item => !existing.has(item.key)).map(item => ({
+          ...item,
+          description: translate(item.description),
+        })),
+      ]
     })
   }
 
@@ -126,14 +133,14 @@ export function CustomFunctionEditor({
           onClick={() => setFunctions(prev => [...prev, emptyCustomFunction()])}
         >
           <IconPlus size={12} stroke={2} />
-          添加函数
+          {t('components.customFunction.addFunction')}
         </button>
         <button type="button" className="btn btn-xs" onClick={addExamples}>
-          一键添加示例（模板 / JS / Python）
+          {t('components.customFunction.addExamples')}
         </button>
         {functions.length === 0 ? (
           <span className="self-center text-[11px] text-subtle">
-            写好后在任意输入框直接调用 <code className="mono">{'{{函数名 参数}}'}</code>
+            {t('components.customFunction.usageHint')} <code className="mono">{'{{函数名 参数}}'}</code>
           </span>
         ) : null}
       </div>
@@ -158,6 +165,7 @@ function CustomFunctionCard({
   onChange: (patch: Partial<CustomFunctionRow>) => void
   onRemove: () => void
 }) {
+  const { t } = useI18n()
   const [debugOpen, setDebugOpen] = useState(false)
   const [debugTab, setDebugTab] = useState<'input' | 'result'>('input')
   const [debugArgs, setDebugArgs] = useState<Record<string, string>>({})
@@ -167,7 +175,7 @@ function CustomFunctionCard({
 
   const lang = row.lang || 'template'
   const params = splitList(row.params)
-  const name = row.key.trim() || '函数名'
+  const name = row.key.trim() || t('components.customFunction.functionName')
   const usage = `{{${[name, ...params].join(' ')}}}`
   const issue = row.key.trim() ? checkFunctions([row]) : null
   const debugVarNames = Object.keys(debugVariables ?? {}).filter(Boolean)
@@ -182,9 +190,9 @@ function CustomFunctionCard({
   const copyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(`已复制 ${label}`)
+      toast.success(t('components.customFunction.copied', { label }))
     } catch {
-      toast.error('复制失败，请手动选中复制')
+      toast.error(t('lib.clipboard.copyFailed'))
     }
   }
 
@@ -215,11 +223,15 @@ function CustomFunctionCard({
 
   return (
     <div className="rule-item">
-      <button type="button" className="btn-remove" onClick={onRemove} title="删除函数">
+      <button type="button" className="btn-remove" onClick={onRemove} title={t('components.customFunction.deleteFunction')}>
         ×
       </button>
       <div className="rule-grid pr-8">
-        <Field label="函数名" required hint={`调用：${usage}`}>
+        <Field
+          label={t('components.customFunction.functionName')}
+          required
+          hint={t('components.customFunction.callUsage', { usage })}
+        >
           <input
             className="input mono"
             placeholder="sign"
@@ -227,7 +239,7 @@ function CustomFunctionCard({
             onChange={event => patch({ key: event.target.value })}
           />
         </Field>
-        <Field label="语言" hint="模板写内置函数组合；脚本用参数名读取入参">
+        <Field label={t('components.customFunction.language')} hint={t('components.customFunction.languageHint')}>
           <Select className="select" value={lang} onChange={event => patch({ lang: event.target.value })}>
             {CUSTOM_FUNCTION_LANGS.map(item => (
               <option key={item.value} value={item.value}>
@@ -236,7 +248,7 @@ function CustomFunctionCard({
             ))}
           </Select>
         </Field>
-        <Field label="参数（逗号分隔）" hint="函数体里按名字读取，无参留空">
+        <Field label={t('components.customFunction.params')} hint={t('components.customFunction.paramsHint')}>
           <input
             className="input mono"
             placeholder="secret, data"
@@ -245,10 +257,10 @@ function CustomFunctionCard({
           />
         </Field>
         {showDescription ? (
-          <Field label="说明" hint="显示在函数助手里">
+          <Field label={t('components.customFunction.description')} hint={t('components.customFunction.descriptionHint')}>
             <input
               className="input"
-              placeholder="生成请求签名"
+              placeholder={t('components.customFunction.descriptionPlaceholder')}
               value={row.description}
               onChange={event => patch({ description: event.target.value })}
             />
@@ -257,10 +269,10 @@ function CustomFunctionCard({
 
         {lang === 'template' ? (
           <Field
-            label="函数体模板"
+            label={t('components.customFunction.template')}
             required
             className="md:col-span-2"
-            hint="支持内置函数、自定义函数、{{.参数名}} 与 {{.变量名}}"
+            hint={t('components.customFunction.templateHint')}
           >
             <TemplateTextarea
               rows={2}
@@ -276,10 +288,10 @@ function CustomFunctionCard({
           <>
             {lang === 'exec' ? (
               <Field
-                label="启动命令（逗号分隔）"
+                label={t('components.customFunction.command')}
                 required
                 className="md:col-span-2"
-                hint="示例：python3, /path/to/runner.py"
+                hint={t('components.customFunction.commandHint')}
               >
                 <input
                   className="input mono"
@@ -290,17 +302,17 @@ function CustomFunctionCard({
               </Field>
             ) : null}
             <Field
-              label="脚本代码"
+              label={t('components.customFunction.code')}
               required
               className="md:col-span-2"
-              hint={SCRIPT_HINT}
+              hint={t(SCRIPT_HINT_KEY)}
             >
               <div className="lc-code-shell">
                 <div className="lc-code-bar">
                   <span>
                     {CUSTOM_FUNCTION_LANGS.find(item => item.value === lang)?.label ?? lang}
                   </span>
-                  <span>Tab 缩进 2 空格</span>
+                  <span>{t('components.customFunction.tabHint')}</span>
                 </div>
                 <textarea
                   className="lc-code"
@@ -334,18 +346,20 @@ function CustomFunctionCard({
           onClick={() => setDebugOpen(open => !open)}
         >
           <IconPlayerPlay size={12} stroke={2} />
-          {debugOpen ? '收起调试' : '调试'}
+          {debugOpen
+            ? t('components.customFunction.collapseDebug')
+            : t('components.customFunction.debug')}
         </button>
         <button
           type="button"
           className="btn btn-xs"
-          onClick={() => void copyText(usage, '调用写法')}
+          onClick={() => void copyText(usage, t('components.customFunction.usageLabel'))}
         >
           <IconCopy size={12} stroke={2} />
-          复制调用
+          {t('components.customFunction.copyUsage')}
         </button>
         <span className="text-[11px] text-subtle">
-          填参数直接试跑，确认返回值后再用于任务
+          {t('components.customFunction.debugHint')}
         </span>
       </div>
 
@@ -358,14 +372,14 @@ function CustomFunctionCard({
                 className={clsx('lc-tab', debugTab === 'input' && 'is-active')}
                 onClick={() => setDebugTab('input')}
               >
-                测试参数
+                {t('components.customFunction.testParams')}
               </button>
               <button
                 type="button"
                 className={clsx('lc-tab', debugTab === 'result' && 'is-active')}
                 onClick={() => setDebugTab('result')}
               >
-                运行结果
+                {t('components.customFunction.runResult')}
                 {result ? (
                   <span className={clsx('lc-tab-dot', result.ok ? 'ok' : 'fail')} />
                 ) : null}
@@ -384,7 +398,9 @@ function CustomFunctionCard({
                 onClick={() => void runDebug()}
               >
                 <IconPlayerPlay size={12} stroke={2.4} />
-                {debugging ? '运行中…' : '运行'}
+                {debugging
+                  ? t('components.customFunction.running')
+                  : t('components.customFunction.run')}
               </button>
             </div>
           </div>
@@ -398,7 +414,7 @@ function CustomFunctionCard({
                       <input
                         className="lc-input"
                         value={debugArgs[param] ?? ''}
-                        placeholder={`输入 ${param}`}
+                        placeholder={t('components.customFunction.paramPlaceholder', { name: param })}
                         spellCheck={false}
                         onChange={event =>
                           setDebugArgs(prev => ({ ...prev, [param]: event.target.value }))
@@ -408,20 +424,22 @@ function CustomFunctionCard({
                   ))}
                   {debugVarNames.length > 0 ? (
                     <p className="lc-note">
-                      可用静态变量：{debugVarNames.map(item => `{{.${item}}}`).join('、')}
+                      {t('components.customFunction.availableVars', {
+                        vars: debugVarNames.map(item => `{{.${item}}}`).join('、'),
+                      })}
                     </p>
                   ) : null}
                 </div>
               ) : (
-                <p className="lc-note">这个函数没有参数，直接点右上角「运行」即可</p>
+                <p className="lc-note">{t('components.customFunction.noParamsHint')}</p>
               )
             ) : debugging ? (
-              <p className="lc-note">正在运行…</p>
+              <p className="lc-note">{t('components.customFunction.runningHint')}</p>
             ) : failure ? (
               <>
                 <div className="lc-status fail">
                   <IconAlertTriangle size={14} stroke={2} />
-                  调试请求失败
+                  {t('components.customFunction.debugFailed')}
                 </div>
                 <pre className="lc-output lc-output-error">{failure}</pre>
               </>
@@ -430,29 +448,33 @@ function CustomFunctionCard({
                 <>
                   <div className="lc-status ok">
                     <IconCircleCheck size={14} stroke={2} />
-                    运行通过
+                    {t('components.customFunction.runPassed')}
                     <button
                       type="button"
                       className="btn btn-xs ml-auto"
-                      onClick={() => void copyText(result.output, '返回结果')}
+                      onClick={() =>
+                        void copyText(result.output, t('components.customFunction.resultLabel'))
+                      }
                     >
                       <IconCopy size={12} stroke={2} />
-                      复制结果
+                      {t('components.customFunction.copyResult')}
                     </button>
                   </div>
-                  <pre className="lc-output">{result.output || '（空字符串）'}</pre>
+                  <pre className="lc-output">
+                    {result.output || t('components.customFunction.emptyString')}
+                  </pre>
                 </>
               ) : (
                 <>
                   <div className="lc-status fail">
                     <IconAlertTriangle size={14} stroke={2} />
-                    运行失败
+                    {t('components.customFunction.runFailed')}
                   </div>
                   <pre className="lc-output lc-output-error">{result.error}</pre>
                 </>
               )
             ) : (
-              <p className="lc-note">点右上角「运行」查看结果</p>
+              <p className="lc-note">{t('components.customFunction.runHint')}</p>
             )}
           </div>
         </div>

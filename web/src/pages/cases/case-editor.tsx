@@ -7,7 +7,7 @@
  * - 顶栏只保留返回、信息保存与删除；预检/试跑在非编排页签出现，编排页签由画布工具条负责
  */
 import { Select } from '@/components/select'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -24,14 +24,15 @@ import clsx from 'clsx'
 import { StatusBadge } from '@/components/ui'
 import type { CaseItem, CaseValidation, Folder } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import type { CaseDraft } from './case-shared'
 
 export type CaseTab = 'flow' | 'preview' | 'history'
 
-const TABS: Array<{ value: CaseTab; label: string }> = [
-  { value: 'flow', label: '编排' },
-  { value: 'preview', label: '预览' },
-  { value: 'history', label: '历史' },
+const TABS: Array<{ value: CaseTab; labelKey: string }> = [
+  { value: 'flow', labelKey: 'cases.editor.tab.flow' },
+  { value: 'preview', labelKey: 'cases.editor.tab.preview' },
+  { value: 'history', labelKey: 'cases.editor.tab.history' },
 ]
 
 export function CaseEditor({
@@ -100,6 +101,19 @@ export function CaseEditor({
   onNext: () => void
   children: ReactNode
 }) {
+  const { t } = useI18n()
+  // Cmd/Ctrl + S 同时保存用例信息；画布里的快捷键负责保存流程，两者可一起生效
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
+      if (!metadataDirty || savingMetadata) return
+      event.preventDefault()
+      onSaveMetadata()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [metadataDirty, savingMetadata, onSaveMetadata])
+
   return (
     <div
       className="drawer drawer-case-workspace"
@@ -112,18 +126,18 @@ export function CaseEditor({
           <button
             type="button"
             className="btn btn-sm btn-ghost shrink-0"
-            title="返回用例库"
+            title={t('cases.editor.backToLibrary')}
             onClick={onClose}
           >
             <IconArrowLeft size={16} stroke={1.8} />
-            用例库
+            {t('cases.editor.backLabel')}
           </button>
           <span className="flex shrink-0 items-center">
             <button
               type="button"
               className="btn btn-sm btn-ghost px-1.5"
               disabled={!prevCaseName}
-              title={prevCaseName ? `上一个用例：${prevCaseName}` : '已经是第一个用例'}
+              title={prevCaseName ? t('cases.editor.prevCase', { name: prevCaseName }) : t('cases.editor.firstCase')}
               onClick={onPrev}
             >
               <IconChevronLeft size={15} stroke={1.8} />
@@ -132,7 +146,7 @@ export function CaseEditor({
               type="button"
               className="btn btn-sm btn-ghost px-1.5"
               disabled={!nextCaseName}
-              title={nextCaseName ? `下一个用例：${nextCaseName}` : '已经是最后一个用例'}
+              title={nextCaseName ? t('cases.editor.nextCase', { name: nextCaseName }) : t('cases.editor.lastCase')}
               onClick={onNext}
             >
               <IconChevronRight size={15} stroke={1.8} />
@@ -142,11 +156,11 @@ export function CaseEditor({
           <input
             className="input h-8 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[15px] font-semibold hover:border-border focus:border-border focus:bg-card"
             value={draft.name}
-            placeholder="用例名称"
+            placeholder={t('cases.editor.namePlaceholder')}
             onChange={event => onChange({ name: event.target.value })}
           />
-          {metadataDirty ? <span className="shrink-0 text-[11px] text-warning">信息未保存</span> : null}
-          {flowDirty ? <span className="shrink-0 text-[11px] text-warning">流程未保存</span> : null}
+          {metadataDirty ? <span className="shrink-0 text-[11px] text-warning">{t('cases.editor.metaUnsaved')}</span> : null}
+          {flowDirty ? <span className="shrink-0 text-[11px] text-warning">{t('cases.editor.flowUnsaved')}</span> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {metadataDirty ? (
@@ -154,20 +168,20 @@ export function CaseEditor({
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                title="撤销用例信息的修改"
+                title={t('cases.editor.resetMetaTitle')}
                 onClick={onResetMetadata}
               >
-                还原信息
+                {t('cases.editor.resetMeta')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
                 disabled={savingMetadata}
-                title="只保存名称、目录与标签，不改动用例正文"
+                title={t('cases.editor.saveMetaTitle')}
                 onClick={onSaveMetadata}
               >
                 <IconDeviceFloppy size={14} stroke={1.8} />
-                {savingMetadata ? '保存中…' : '保存信息'}
+                {savingMetadata ? t('cases.editor.saving') : t('cases.editor.saveMeta')}
               </button>
             </>
           ) : null}
@@ -177,19 +191,19 @@ export function CaseEditor({
                 type="button"
                 className="btn btn-sm"
                 disabled={validating || flowDirty}
-                title={flowDirty ? '流程还有未保存修改，请先回「编排」保存版本' : '预检用例配置'}
+                title={flowDirty ? t('cases.editor.validateTitleBlocked') : t('cases.editor.validateTitle')}
                 onClick={onValidate}
               >
-                预检
+                {t('cases.editor.validate')}
               </button>
               <button
                 type="button"
                 className="btn btn-sm"
                 disabled={flowDirty}
-                title={flowDirty ? '流程还有未保存修改，请先回「编排」保存版本' : '试跑这份用例'}
+                title={flowDirty ? t('cases.editor.validateTitleBlocked') : t('cases.editor.runTitle')}
                 onClick={onRun}
               >
-                <IconPlayerPlay size={14} stroke={1.8} /> 试跑
+                <IconPlayerPlay size={14} stroke={1.8} /> {t('cases.editor.run')}
               </button>
             </>
           )}
@@ -199,8 +213,8 @@ export function CaseEditor({
             disabled={exporting || flowDirty || metadataDirty}
             title={
               flowDirty || metadataDirty
-                ? '还有未保存的修改，保存后再导出'
-                : '导出为 Postman Collection v2.1'
+                ? t('cases.editor.exportBlocked')
+                : t('cases.editor.exportPostman')
             }
             onClick={onExportPostman}
           >
@@ -212,17 +226,17 @@ export function CaseEditor({
             disabled={exporting || flowDirty || metadataDirty}
             title={
               flowDirty || metadataDirty
-                ? '还有未保存的修改，保存后再导出'
-                : '导出为 OpenAPI 3 YAML'
+                ? t('cases.editor.exportBlocked')
+                : t('cases.editor.exportOpenApi')
             }
             onClick={onExportOpenAPI}
           >
             <IconDownload size={14} stroke={1.8} /> OpenAPI
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" title="删除用例" onClick={onDelete}>
+          <button type="button" className="btn btn-sm btn-ghost" title={t('cases.editor.deleteTitle')} onClick={onDelete}>
             <IconTrash size={15} stroke={1.8} />
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" title="关闭" onClick={onClose}>
+          <button type="button" className="btn btn-sm btn-ghost" title={t('cases.common.close')} onClick={onClose}>
             <IconX size={16} stroke={1.8} />
           </button>
         </div>
@@ -230,13 +244,13 @@ export function CaseEditor({
 
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
         <label className="flex items-center gap-1.5 text-xs text-muted-fg">
-          <span className="shrink-0">目录</span>
+          <span className="shrink-0">{t('cases.editor.folder')}</span>
           <Select
             className="input h-8 w-40"
             value={draft.folderId}
             onChange={event => onChange({ folderId: event.target.value })}
           >
-            <option value="">未分组</option>
+            <option value="">{t('cases.editor.ungrouped')}</option>
             {folders.map(folder => (
               <option key={folder.id} value={folder.id}>
                 {folder.path}
@@ -245,12 +259,12 @@ export function CaseEditor({
           </Select>
         </label>
         <label className="flex items-center gap-1.5 text-xs text-muted-fg">
-          <span className="shrink-0">标签</span>
+          <span className="shrink-0">{t('cases.editor.tags')}</span>
           <input
             className="input h-8 w-44"
             value={draft.tags}
             onChange={event => onChange({ tags: event.target.value })}
-            placeholder="逗号分隔"
+            placeholder={t('cases.editor.tagsPlaceholder')}
           />
         </label>
         <span className="text-[11px] text-subtle">
@@ -264,7 +278,7 @@ export function CaseEditor({
               className={clsx(item.value === tab && 'is-active')}
               onClick={() => onTabChange(item.value)}
             >
-              {item.label}
+              {t(item.labelKey)}
             </button>
           ))}
         </div>
@@ -274,39 +288,39 @@ export function CaseEditor({
         {tab !== 'flow' && error ? (
           <div className="empty-state">
             <div className="empty-icon">!</div>
-            <p className="empty-title">载入用例失败</p>
+            <p className="empty-title">{t('cases.editor.loadFailed')}</p>
             <span className="empty-hint">{error}</span>
             <button type="button" className="btn btn-sm mt-3" onClick={onRetry}>
-              重试
+              {t('cases.common.retry')}
             </button>
           </div>
         ) : (
           children
         )}
-        {tab !== 'flow' && loading ? <div className="text-sm text-muted-fg">载入用例内容…</div> : null}
+        {tab !== 'flow' && loading ? <div className="text-sm text-muted-fg">{t('cases.editor.loading')}</div> : null}
 
         {tab !== 'flow' && validation ? (
           <div className="rounded-[10px] border border-border bg-background p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               {validation.ok ? (
                 <StatusBadge tone="good">
-                  <IconCircleCheck size={13} stroke={1.8} /> 预检通过
+                  <IconCircleCheck size={13} stroke={1.8} /> {t('cases.editor.validPassed')}
                 </StatusBadge>
               ) : (
                 <StatusBadge tone="bad">
-                  <IconAlertTriangle size={13} stroke={1.8} /> 预检未通过
+                  <IconAlertTriangle size={13} stroke={1.8} /> {t('cases.editor.validFailed')}
                 </StatusBadge>
               )}
               {validation.protocol ? <span className="text-muted-fg">{validation.protocol}</span> : null}
               {validation.target ? <code className="text-xs">{validation.target}</code> : null}
-              {validation.concurrency ? <span className="text-muted-fg">并发 {validation.concurrency}</span> : null}
+              {validation.concurrency ? <span className="text-muted-fg">{t('cases.editor.concurrency', { count: validation.concurrency })}</span> : null}
               {validation.duration_seconds ? (
-                <span className="text-muted-fg">时长 {validation.duration_seconds}s</span>
+                <span className="text-muted-fg">{t('cases.editor.duration', { value: validation.duration_seconds })}</span>
               ) : null}
-              {validation.requests ? <span className="text-muted-fg">请求数 {validation.requests}</span> : null}
-              {validation.api_count ? <span className="text-muted-fg">接口 {validation.api_count}</span> : null}
+              {validation.requests ? <span className="text-muted-fg">{t('cases.editor.requests', { count: validation.requests })}</span> : null}
+              {validation.api_count ? <span className="text-muted-fg">{t('cases.editor.apis', { count: validation.api_count })}</span> : null}
               {validation.has_script ? (
-                <span className="text-muted-fg">脚本 {validation.script_engine || ''}</span>
+                <span className="text-muted-fg">{t('cases.editor.script', { engine: validation.script_engine || '' })}</span>
               ) : null}
             </div>
             {validation.error ? (
@@ -315,19 +329,19 @@ export function CaseEditor({
             {validation.provided_env?.length ? (
               <p className="mt-2 flex items-start gap-1.5 text-xs text-success">
                 <IconCircleCheck size={14} stroke={1.8} className="mt-0.5 shrink-0" />
-                已由凭证库提供：{validation.provided_env.join('、')}
+                {t('cases.editor.providedEnv', { names: validation.provided_env.join(t('cases.common.listSeparator')) })}
               </p>
             ) : null}
             {validation.missing_env?.length ? (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-warning">
                 <IconAlertTriangle size={14} stroke={1.8} className="shrink-0" />
-                <span>缺少凭证：{validation.missing_env.join('、')}，下发后实际取值可能为空</span>
+                <span>{t('cases.editor.missingEnv', { names: validation.missing_env.join(t('cases.common.listSeparator')) })}</span>
                 <button
                   type="button"
                   className="btn btn-xs"
                   onClick={() => onConfigureSecrets(validation.missing_env ?? [])}
                 >
-                  立即配置
+                  {t('cases.editor.configureNow')}
                 </button>
               </div>
             ) : null}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { IconGridDots } from '@tabler/icons-react'
+import { useI18n } from '@/lib/i18n'
 
 const HIDE_KEY = 'go-stress.assistant.tips'
 const ROTATE_MS = 12000
@@ -11,6 +12,7 @@ const ROTATE_MS = 12000
  * 后端加词、改词之后刷新页面或开新一轮对话就能看到，不用重新发版
  */
 export function TipCarousel({ tips }: { tips: string[] }) {
+  const { t } = useI18n()
   const [hidden, setHidden] = useState(loadHidden)
   const [index, setIndex] = useState(0)
 
@@ -44,7 +46,7 @@ export function TipCarousel({ tips }: { tips: string[] }) {
           }
         }}
       >
-        不再显示
+        {t('assistant.tip.hide')}
       </button>
     </div>
   )

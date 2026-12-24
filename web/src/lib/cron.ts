@@ -5,14 +5,15 @@
  * 支持 * / 数值 / a-b / 步长 / 逗号列表；日与周同时限定时按标准 cron 语义取「或」。
  * 前端预览只用于配置时确认效果，是否无解以保存时 Master 的校验为准
  */
+import { translate } from './i18n'
 
 /** 常用 cron 模板：覆盖「每天 / 工作日 / 每小时 / 每周」这几类，少让人手写 */
 export const CRON_PRESETS: Array<{ label: string; expr: string }> = [
-  { label: '每天 02:00', expr: '0 2 * * *' },
-  { label: '工作日 09:30', expr: '30 9 * * 1-5' },
-  { label: '每 6 小时', expr: '0 */6 * * *' },
-  { label: '每小时', expr: '0 * * * *' },
-  { label: '每周一 08:00', expr: '0 8 * * 1' },
+  { label: 'lib.cron.preset.dailyAt2', expr: '0 2 * * *' },
+  { label: 'lib.cron.preset.weekdays930', expr: '30 9 * * 1-5' },
+  { label: 'lib.cron.preset.every6Hours', expr: '0 */6 * * *' },
+  { label: 'lib.cron.preset.hourly', expr: '0 * * * *' },
+  { label: 'lib.cron.preset.monday8', expr: '0 8 * * 1' },
 ]
 
 export interface ParsedCron {
@@ -95,7 +96,15 @@ export function isValidCron(expr: string): boolean {
   return parseCron(expr) !== null
 }
 
-const CRON_WEEK_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const CRON_WEEK_LABEL = [
+  'lib.cron.weekday.sun',
+  'lib.cron.weekday.mon',
+  'lib.cron.weekday.tue',
+  'lib.cron.weekday.wed',
+  'lib.cron.weekday.thu',
+  'lib.cron.weekday.fri',
+  'lib.cron.weekday.sat',
+]
 
 function pad(value: string): string {
   return value.padStart(2, '0')
@@ -109,25 +118,25 @@ export function describeCron(expr: string): string {
   const time = /^\d+$/.test(minute) && /^\d+$/.test(hour) ? `${pad(hour)}:${pad(minute)}` : ''
 
   if (minute.startsWith('*/') && hour === '*' && dom === '*' && month === '*' && dow === '*') {
-    return `每 ${minute.slice(2)} 分钟`
+    return translate('lib.cron.everyNMinutes', { n: minute.slice(2) })
   }
   if (minute === '0' && hour.startsWith('*/') && dom === '*' && month === '*' && dow === '*') {
-    return `每 ${hour.slice(2)} 小时`
+    return translate('lib.cron.everyNHours', { n: hour.slice(2) })
   }
   if (minute === '0' && hour === '*' && dom === '*' && month === '*' && dow === '*') {
-    return '每小时整点'
+    return translate('lib.cron.hourlyOnTheHour')
   }
   if (time && dom === '*' && month === '*' && dow === '*') {
-    return `每天 ${time}`
+    return translate('lib.cron.dailyAt', { time })
   }
   if (time && dom === '*' && month === '*' && /^\d+$/.test(dow)) {
-    return `每${CRON_WEEK_LABEL[Number(dow) % 7]} ${time}`
+    return translate('lib.cron.weeklyAt', { day: translate(CRON_WEEK_LABEL[Number(dow) % 7]), time })
   }
   if (time && dom === '*' && month === '*' && dow === '1-5') {
-    return `工作日 ${time}`
+    return translate('lib.cron.weekdaysAt', { time })
   }
   if (time && /^\d+$/.test(dom) && month === '*' && dow === '*') {
-    return `每月 ${dom} 日 ${time}`
+    return translate('lib.cron.monthlyOnDay', { day: dom, time })
   }
   return expr
 }
@@ -192,8 +201,8 @@ export function relativeCronDay(date: Date, now: Date = new Date()): string {
   const target = new Date(date.getFullYear(), date.getMonth(), date.getDate())
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   const diff = Math.round((target.getTime() - base.getTime()) / 86400000)
-  if (diff === 0) return '今天'
-  if (diff === 1) return '明天'
-  if (diff === 2) return '后天'
-  return CRON_WEEK_LABEL[date.getDay()]
+  if (diff === 0) return translate('lib.cron.today')
+  if (diff === 1) return translate('lib.cron.tomorrow')
+  if (diff === 2) return translate('lib.cron.dayAfterTomorrow')
+  return translate(CRON_WEEK_LABEL[date.getDay()])
 }

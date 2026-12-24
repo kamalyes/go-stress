@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import type { CaseDebugResult, CaseExtractorResult, CasePreviewExtractor, CasePreviewProcessor, Folder } from '@/lib/api'
 import { JsonTree } from '@/components/json-tree'
 import { Drawer } from '@/components/drawer'
+import { useI18n } from '@/lib/i18n'
 import {
   CODE_LANGS,
   EMPTY_FORM_ROW,
@@ -35,6 +36,7 @@ export function KVEditor({
   valuePlaceholder: string
   showEncode?: boolean
 }) {
+  const { t } = useI18n()
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchText, setBatchText] = useState('')
 
@@ -62,7 +64,7 @@ export function KVEditor({
     onChange(next.length > 0 ? next : [{ ...EMPTY_ROW }])
     setBatchText('')
     setBatchOpen(false)
-    toast.success(added > 0 ? `已添加 ${added} 行` : '已按批量内容更新参数')
+    toast.success(added > 0 ? t('cases.kv.addedRows', { count: added }) : t('cases.kv.updatedBatch'))
   }
 
   return (
@@ -94,13 +96,13 @@ export function KVEditor({
                   onChange(rows.map((item, i) => (i === index ? { ...item, encode: event.target.checked } : item)))
                 }
               />
-              编码
+              {t('cases.kv.encode')}
             </label>
           ) : null}
           <button
             type="button"
             className="btn btn-xs btn-ghost"
-            title="删除这一行"
+            title={t('cases.kv.deleteRow')}
             onClick={() => onChange(rows.filter((_, i) => i !== index))}
           >
             <IconTrash size={13} stroke={1.8} />
@@ -109,10 +111,10 @@ export function KVEditor({
       ))}
       <div className="flex items-center gap-2">
         <button type="button" className="btn btn-xs" onClick={() => onChange([...rows, { ...EMPTY_ROW }])}>
-          <IconPlus size={13} stroke={1.8} /> 添加一行
+          <IconPlus size={13} stroke={1.8} /> {t('cases.kv.addRow')}
         </button>
         <button type="button" className="btn btn-xs btn-ghost" onClick={() => setBatchOpen(open => !open)}>
-          批量添加
+          {t('cases.kv.batchAdd')}
         </button>
       </div>
       {batchOpen ? (
@@ -121,16 +123,16 @@ export function KVEditor({
             className="input min-h-[90px] w-full font-mono text-[11px]"
             value={batchText}
             onChange={event => setBatchText(event.target.value)}
-            placeholder={'参数名:参数值\nContent-Type:application/json\nauthorization:Bearer xxx'}
+            placeholder={t('cases.kv.batchPlaceholder')}
           />
           <div className="flex items-center gap-2">
             <button type="button" className="btn btn-xs btn-primary" onClick={applyBatch}>
-              应用
+              {t('cases.kv.apply')}
             </button>
             <button type="button" className="btn btn-xs btn-ghost" onClick={() => setBatchOpen(false)}>
-              取消
+              {t('cases.common.cancel')}
             </button>
-            <span className="text-[11px] text-subtle">每行一条，重名以最后一条为准</span>
+            <span className="text-[11px] text-subtle">{t('cases.kv.batchHint')}</span>
           </div>
         </div>
       ) : null}
@@ -140,6 +142,7 @@ export function KVEditor({
 
 /** 表单编辑器：form-data / urlencoded 的参数表，列与 v3 对齐 */
 export function FormTable({ rows, onChange }: { rows: FormRow[]; onChange: (rows: FormRow[]) => void }) {
+  const { t } = useI18n()
   const patch = (index: number, field: keyof FormRow, value: string) => {
     onChange(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
   }
@@ -149,10 +152,10 @@ export function FormTable({ rows, onChange }: { rows: FormRow[]; onChange: (rows
         <table className="gs-table">
           <thead>
             <tr>
-              <th>参数名</th>
-              <th>类型</th>
-              <th>参数值</th>
-              <th>说明</th>
+              <th>{t('cases.form.colName')}</th>
+              <th>{t('cases.form.colType')}</th>
+              <th>{t('cases.form.colValue')}</th>
+              <th>{t('cases.form.colDesc')}</th>
               <th style={{ width: 40 }} />
             </tr>
           </thead>
@@ -197,7 +200,7 @@ export function FormTable({ rows, onChange }: { rows: FormRow[]; onChange: (rows
                   <button
                     type="button"
                     className="btn btn-xs btn-ghost"
-                    title="删除这一行"
+                    title={t('cases.kv.deleteRow')}
                     onClick={() => onChange(rows.filter((_, i) => i !== index))}
                   >
                     <IconTrash size={12} stroke={1.8} />
@@ -209,7 +212,7 @@ export function FormTable({ rows, onChange }: { rows: FormRow[]; onChange: (rows
         </table>
       </div>
       <button type="button" className="btn btn-xs w-fit" onClick={() => onChange([...rows, { ...EMPTY_FORM_ROW }])}>
-        <IconPlus size={13} stroke={1.8} /> 添加一行
+        <IconPlus size={13} stroke={1.8} /> {t('cases.kv.addRow')}
       </button>
     </div>
   )
@@ -217,13 +220,14 @@ export function FormTable({ rows, onChange }: { rows: FormRow[]; onChange: (rows
 
 /** JSON 请求体的树形展开：对齐 v3 请求体里的「展开 json 子节点」 */
 export function JsonTreeBody({ value }: { value: string }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   if (!value.trim()) return null
   let parsed: unknown
   try {
     parsed = JSON.parse(value)
   } catch {
-    return <p className="text-[11px] text-warning">当前内容不是合法 JSON，展开前请先格式化</p>
+    return <p className="text-[11px] text-warning">{t('cases.jsonTree.invalid')}</p>
   }
   return (
     <div className="rounded-[8px] border border-border">
@@ -233,7 +237,7 @@ export function JsonTreeBody({ value }: { value: string }) {
         onClick={() => setOpen(current => !current)}
       >
         {open ? <IconChevronDown size={12} stroke={1.8} /> : <IconChevronRight size={12} stroke={1.8} />}
-        <IconBraces size={12} stroke={1.8} /> JSON 子节点
+        <IconBraces size={12} stroke={1.8} /> {t('cases.jsonTree.children')}
       </button>
       {open ? (
         <div className="max-h-56 overflow-auto border-t border-border px-2 py-1.5 font-mono text-[11px]">
@@ -336,6 +340,7 @@ function countMatches(text: string, keyword: string): number {
 
 /** 响应体展示：原文 / JSON 树 / HTML 预览，支持搜索、复制、下载与从节点生成断言 / 提取器片段 */
 export function ResponseBodyView({ body, contentType }: { body?: string; contentType?: string }) {
+  const { t } = useI18n()
   const [mode, setMode] = useState<'raw' | 'tree' | 'preview'>('raw')
   const [picked, setPicked] = useState('')
   const [pickedValue, setPickedValue] = useState<unknown>(undefined)
@@ -366,27 +371,27 @@ export function ResponseBodyView({ body, contentType }: { body?: string; content
     setPickedValue(value)
     try {
       await navigator.clipboard.writeText(path)
-      toast.success(`已复制 ${path}`, { description: '可直接粘到断言或后置提取的 JSONPath' })
+      toast.success(t('cases.response.copiedPath', { path }), { description: t('cases.response.copiedPathDesc') })
     } catch {
-      toast.error('复制失败', { description: `路径是 ${path}，请手动选中复制` })
+      toast.error(t('cases.response.copyFailed'), { description: t('cases.response.copyFailedPathDesc', { path }) })
     }
   }
 
   const copySnippet = async (label: string, content: string) => {
     try {
       await navigator.clipboard.writeText(content)
-      toast.success(`已复制${label}`, { description: '可直接粘到用例 / 接口定义的 YAML 里' })
+      toast.success(t('cases.response.copied', { label }), { description: t('cases.response.copiedSnippetDesc') })
     } catch {
-      toast.error('复制失败')
+      toast.error(t('cases.response.copyFailed'))
     }
   }
 
   const copyBody = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success('已复制响应体')
+      toast.success(t('cases.response.copiedBody'))
     } catch {
-      toast.error('复制失败')
+      toast.error(t('cases.response.copyFailed'))
     }
   }
 
@@ -405,16 +410,16 @@ export function ResponseBodyView({ body, contentType }: { body?: string; content
       <div className="flex flex-wrap items-center gap-2">
         <div className="segmented w-fit">
           <button type="button" className={clsx(mode === 'raw' && 'is-active')} onClick={() => setMode('raw')}>
-            原文
+            {t('cases.response.raw')}
           </button>
           {isJSON ? (
             <button type="button" className={clsx(mode === 'tree' && 'is-active')} onClick={() => setMode('tree')}>
-              JSON 树
+              {t('cases.response.jsonTree')}
             </button>
           ) : null}
           {isHTML ? (
             <button type="button" className={clsx(mode === 'preview' && 'is-active')} onClick={() => setMode('preview')}>
-              HTML 预览
+              {t('cases.response.htmlPreview')}
             </button>
           ) : null}
         </div>
@@ -426,24 +431,24 @@ export function ResponseBodyView({ body, contentType }: { body?: string; content
                 className="input h-7 w-full pl-7 text-[11px]"
                 value={keyword}
                 onChange={event => setKeyword(event.target.value)}
-                placeholder="搜索响应体内容"
+                placeholder={t('cases.response.searchPlaceholder')}
               />
             </div>
             {keyword.trim() ? (
-              <span className="shrink-0 text-[11px] text-subtle">{matches > 0 ? `${matches} 处匹配` : '无匹配'}</span>
+              <span className="shrink-0 text-[11px] text-subtle">{matches > 0 ? t('cases.response.matches', { count: matches }) : t('cases.response.noMatch')}</span>
             ) : null}
           </div>
         ) : mode === 'tree' ? (
-          <span className="text-[11px] text-subtle">点任意节点复制 JSONPath，并可直接生成断言 / 提取器片段</span>
+          <span className="text-[11px] text-subtle">{t('cases.response.treeHint')}</span>
         ) : (
-          <span className="text-[11px] text-subtle">沙箱 iframe 渲染，不执行脚本、不加载外部资源</span>
+          <span className="text-[11px] text-subtle">{t('cases.response.previewHint')}</span>
         )}
         <div className="ml-auto flex items-center gap-1">
-          <button type="button" className="btn btn-xs btn-ghost" title="复制响应体" onClick={() => void copyBody()}>
-            <IconCopy size={12} stroke={1.8} /> 复制
+          <button type="button" className="btn btn-xs btn-ghost" title={t('cases.response.copyBodyTitle')} onClick={() => void copyBody()}>
+            <IconCopy size={12} stroke={1.8} /> {t('cases.response.copy')}
           </button>
-          <button type="button" className="btn btn-xs btn-ghost" title="下载响应体" onClick={downloadBody}>
-            <IconDownload size={12} stroke={1.8} /> 下载
+          <button type="button" className="btn btn-xs btn-ghost" title={t('cases.response.downloadBodyTitle')} onClick={downloadBody}>
+            <IconDownload size={12} stroke={1.8} /> {t('cases.response.download')}
           </button>
         </div>
       </div>
@@ -454,18 +459,18 @@ export function ResponseBodyView({ body, contentType }: { body?: string; content
           <button
             type="button"
             className="btn btn-xs"
-            title="生成 verify 断言片段"
-            onClick={() => void copySnippet('断言片段', assertionSnippet(picked, pickedValue))}
+            title={t('cases.response.assertionSnippetTitle')}
+            onClick={() => void copySnippet(t('cases.response.assertionSnippetLabel'), assertionSnippet(picked, pickedValue))}
           >
-            复制断言 YAML
+            {t('cases.response.copyAssertionYaml')}
           </button>
           <button
             type="button"
             className="btn btn-xs"
-            title="生成 extractors 提取器片段"
-            onClick={() => void copySnippet('提取器片段', extractorSnippet(picked))}
+            title={t('cases.response.extractorSnippetTitle')}
+            onClick={() => void copySnippet(t('cases.response.extractorSnippetLabel'), extractorSnippet(picked))}
           >
-            复制提取器 YAML
+            {t('cases.response.copyExtractorYaml')}
           </button>
         </div>
       ) : null}
@@ -479,7 +484,7 @@ export function ResponseBodyView({ body, contentType }: { body?: string; content
         />
       ) : isHTML && mode === 'preview' ? (
         <iframe
-          title="响应 HTML 预览"
+          title={t('cases.response.previewIframeTitle')}
           sandbox=""
           srcDoc={text}
           className="h-[46vh] w-full rounded-[8px] border border-border bg-white"
@@ -501,29 +506,30 @@ export function CookieList({
   cookies?: string[] | null
   onUseCookie?: (header: string) => void
 }) {
+  const { t } = useI18n()
   const parsed = useMemo(() => parseSetCookies(cookies), [cookies])
   if (parsed.length === 0) {
-    return <Hint text="本次响应没有 Set-Cookie；需要携带 Cookie 时可在请求头里手动添加 Cookie" />
+    return <Hint text={t('cases.cookie.none')} />
   }
   const header = cookieHeaderFrom(parsed)
   const copyHeader = async () => {
     try {
       await navigator.clipboard.writeText(header)
-      toast.success('已复制 Cookie 请求头')
+      toast.success(t('cases.cookie.copiedHeader'))
     } catch {
-      toast.error('复制失败')
+      toast.error(t('cases.response.copyFailed'))
     }
   }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-subtle">共 {parsed.length} 个 Cookie</span>
+        <span className="text-[11px] text-subtle">{t('cases.cookie.count', { count: parsed.length })}</span>
         <button type="button" className="btn btn-xs" onClick={() => void copyHeader()}>
-          <IconCopy size={12} stroke={1.8} /> 复制 Cookie 头
+          <IconCopy size={12} stroke={1.8} /> {t('cases.cookie.copyHeader')}
         </button>
         {onUseCookie ? (
           <button type="button" className="btn btn-xs btn-primary" onClick={() => onUseCookie(header)}>
-            写入请求头
+            {t('cases.cookie.applyHeader')}
           </button>
         ) : null}
       </div>
@@ -531,9 +537,9 @@ export function CookieList({
         <table className="gs-table">
           <thead>
             <tr>
-              <th style={{ width: '22%' }}>名称</th>
-              <th style={{ width: '32%' }}>值</th>
-              <th>属性</th>
+              <th style={{ width: '22%' }}>{t('cases.cookie.colName')}</th>
+              <th style={{ width: '32%' }}>{t('cases.cookie.colValue')}</th>
+              <th>{t('cases.cookie.colAttrs')}</th>
             </tr>
           </thead>
           <tbody>
@@ -561,6 +567,7 @@ export function CodeSnippetDrawer({
   request: CodeRequest | null
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const [lang, setLang] = useState<CodeLang>('curl')
   const code = useMemo(() => (request ? generateCode(lang, request) : ''), [lang, request])
   const label = CODE_LANGS.find(item => item.value === lang)?.label ?? lang
@@ -568,15 +575,17 @@ export function CodeSnippetDrawer({
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(code)
-      toast.success(`已复制 ${label} 代码`)
+      toast.success(t('cases.snippet.copied', { lang: label }))
     } catch {
-      toast.error('复制失败')
+      toast.error(t('cases.response.copyFailed'))
     }
   }
 
   const downloadCode = () => {
     const ext: Record<CodeLang, string> = {
       curl: 'sh',
+      httpie: 'sh',
+      wget: 'sh',
       go: 'go',
       python: 'py',
       javascript: 'js',
@@ -596,19 +605,19 @@ export function CodeSnippetDrawer({
     <Drawer
       open={open}
       width={720}
-      title="生成代码"
-      subtitle="把当前调试请求转成可直接运行的代码片段，{{变量}} 会原样保留"
+      title={t('cases.snippet.title')}
+      subtitle={t('cases.snippet.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            关闭
+            {t('cases.common.close')}
           </button>
           <button type="button" className="btn btn-sm" onClick={downloadCode}>
-            <IconDownload size={13} stroke={1.8} /> 下载
+            <IconDownload size={13} stroke={1.8} /> {t('cases.snippet.download')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => void copyCode()}>
-            <IconCopy size={13} stroke={1.8} /> 复制代码
+            <IconCopy size={13} stroke={1.8} /> {t('cases.snippet.copyCode')}
           </button>
         </div>
       }
@@ -627,7 +636,7 @@ export function CodeSnippetDrawer({
           ))}
         </div>
         <pre className="max-h-[58vh] overflow-auto rounded-[8px] border border-border bg-background p-3 font-mono text-[11px] leading-relaxed">
-          {code || '(没有可生成的请求)'}
+          {code || t('cases.snippet.empty')}
         </pre>
       </div>
     </Drawer>
@@ -642,6 +651,7 @@ export function ExtractorList({
   extractors: CasePreviewExtractor[]
   results: CaseExtractorResult[]
 }) {
+  const { t } = useI18n()
   // 调试结果按变量名索引：配置项与结果一一对齐展示
   const byName = useMemo(() => {
     const map = new Map<string, CaseExtractorResult>()
@@ -653,23 +663,23 @@ export function ExtractorList({
 
   if (extractors.length === 0) {
     return (
-      <Hint text="该接口没有配置后置提取器：在用例 YAML 的 apis[].extractors 里加一条后，这里会列出会提取哪些变量" />
+      <Hint text={t('cases.extract.none')} />
     )
   }
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[11px] text-subtle">
-        调试会按同一套提取器算一遍变量值，但不写入变量表：下一次请求不会自动带上这些值
+        {t('cases.extract.hint')}
       </p>
       <div className="overflow-x-auto">
         <table className="gs-table">
           <thead>
             <tr>
-              <th style={{ width: '20%' }}>变量名</th>
-              <th style={{ width: '13%' }}>类型</th>
-              <th style={{ width: '11%' }}>来源</th>
-              <th>表达式</th>
-              <th style={{ width: '24%' }}>本次取值</th>
+              <th style={{ width: '20%' }}>{t('cases.extract.colName')}</th>
+              <th style={{ width: '13%' }}>{t('cases.extract.colType')}</th>
+              <th style={{ width: '11%' }}>{t('cases.extract.colSource')}</th>
+              <th>{t('cases.extract.colExpr')}</th>
+              <th style={{ width: '24%' }}>{t('cases.extract.colValue')}</th>
             </tr>
           </thead>
           <tbody>
@@ -695,7 +705,7 @@ export function ExtractorList({
                         {hit.value}
                       </span>
                     ) : (
-                      <span className="text-[11px] text-subtle">先执行一次查看取值</span>
+                      <span className="text-[11px] text-subtle">{t('cases.extract.runFirst')}</span>
                     )}
                   </td>
                 </tr>
@@ -731,11 +741,12 @@ export function ProcessorPanel({
   scriptEngine?: string
   scriptSource?: string
 }) {
-  const label = phase === 'pre' ? '前置' : '后置'
+  const { t } = useI18n()
+  const label = phase === 'pre' ? t('cases.processor.preLabel') : t('cases.processor.postLabel')
   const description =
     phase === 'pre'
-      ? '前置处理器在请求发送前执行：查库取 token、查缓存补参数，产出的变量会渲染进本次请求的 URL / 头 / 体'
-      : '后置处理器在响应返回后执行：把结果写回库、写缓存或投递消息队列'
+      ? t('cases.processor.preDesc')
+      : t('cases.processor.postDesc')
 
   // 变量表只列真正有值的项：大用例的静态变量全列出来反而淹没有效信息
   const variables = useMemo(() => Object.entries(result?.variables ?? {}), [result])
@@ -752,35 +763,36 @@ export function ProcessorPanel({
           onChange={event => onToggle(event.target.checked)}
         />
         <span className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium">调试时真实执行{label}处理器</span>
+          <span className="text-xs font-medium">{t('cases.processor.runLabel', { label })}</span>
           <span className="text-[11px] text-subtle">
-            打开后按压测同口径执行，会真实读写数据库 / 缓存 / 消息队列
+            {t('cases.processor.runHint')}
           </span>
         </span>
       </label>
 
       {processors.length === 0 ? (
         <Hint
-          text={`用例未配置${label}处理器；需要查库取 token 或落库留痕时，在用例 YAML 的 ${
-            phase === 'pre' ? 'pre_processors' : 'post_processors'
-          } 里配置`}
+          text={t('cases.processor.noneHint', {
+            label,
+            key: phase === 'pre' ? 'pre_processors' : 'post_processors',
+          })}
         />
       ) : (
         <div className="overflow-x-auto">
           <table className="gs-table">
             <thead>
               <tr>
-                <th style={{ width: '22%' }}>名称</th>
-                <th style={{ width: '10%' }}>类型</th>
-                <th>语句</th>
-                <th style={{ width: '16%' }}>输出变量</th>
-                <th style={{ width: '10%' }}>失败策略</th>
+                <th style={{ width: '22%' }}>{t('cases.processor.colName')}</th>
+                <th style={{ width: '10%' }}>{t('cases.processor.colType')}</th>
+                <th>{t('cases.processor.colStatement')}</th>
+                <th style={{ width: '16%' }}>{t('cases.processor.colOutput')}</th>
+                <th style={{ width: '10%' }}>{t('cases.processor.colOnError')}</th>
               </tr>
             </thead>
             <tbody>
               {processors.map((item, index) => (
                 <tr key={`${item.name ?? item.type}-${index}`}>
-                  <td>{item.name || `${label}处理器 ${index + 1}`}</td>
+                  <td>{item.name || t('cases.processor.defaultName', { label, index: index + 1 })}</td>
                   <td>
                     <span className="badge badge-muted">{item.type || '—'}</span>
                   </td>
@@ -800,24 +812,24 @@ export function ProcessorPanel({
 
       {result?.processor_error ? (
         <p className="rounded-[8px] border border-border px-3 py-2 text-xs text-danger">
-          处理器执行失败：{result.processor_error}
+          {t('cases.processor.failed', { error: result.processor_error })}
         </p>
       ) : null}
 
       {result?.processors_run ? (
         <div className="flex flex-col gap-1.5">
           <span className="text-[11px] text-muted-fg">
-            上一次调试执行后的可用变量（{variables.length} 个）：
+            {t('cases.processor.varsAvailable', { count: variables.length })}
           </span>
           {variables.length === 0 ? (
-            <span className="text-[11px] text-subtle">没有产出变量</span>
+            <span className="text-[11px] text-subtle">{t('cases.processor.noVars')}</span>
           ) : (
             <div className="overflow-hidden rounded-[8px] border border-border">
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '32%' }}>变量名</th>
-                    <th>值</th>
+                    <th style={{ width: '32%' }}>{t('cases.processor.varName')}</th>
+                    <th>{t('cases.processor.varValue')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -841,13 +853,15 @@ export function ProcessorPanel({
       {/* 脚本钩子：go-stress 支持 lua / js / go / exec 四类引擎，调试时按需真实执行 */}
       <div className="flex flex-col gap-2 rounded-[8px] border border-border p-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium">{label}脚本</span>
+          <span className="text-xs font-medium">{t('cases.processor.scriptLabel', { label })}</span>
           <span className="badge badge-muted">
-            {scriptEngine ? `引擎 ${scriptEngine}` : '未配置'}
+            {scriptEngine ? t('cases.processor.engine', { engine: scriptEngine }) : t('cases.processor.notConfigured')}
           </span>
           {result?.scripts_run ? (
             <span className="text-[11px] text-success">
-              本次已执行{result.script_engine ? `（${result.script_engine}）` : ''}
+              {result.script_engine
+                ? t('cases.processor.scriptExecutedEngine', { engine: result.script_engine })
+                : t('cases.processor.scriptExecuted', { engine: '' })}
             </span>
           ) : null}
         </div>
@@ -858,8 +872,7 @@ export function ProcessorPanel({
           </pre>
         ) : (
           <p className="text-[11px] text-subtle">
-            用例没有{label}脚本。脚本写在「编辑」页签的 YAML 里：script.request / script.response，
-            引擎可选 lua / js / go / exec（exec 由外部命令执行，例如 python3）
+            {t('cases.processor.noScript', { label })}
           </p>
         )}
 
@@ -871,16 +884,16 @@ export function ProcessorPanel({
             onChange={event => onToggleScripts(event.target.checked)}
           />
           <span className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium">调试时执行脚本钩子</span>
+            <span className="text-xs font-medium">{t('cases.processor.runScriptLabel')}</span>
             <span className="text-[11px] text-subtle">
-              脚本会真实运行：能改写本次请求、读写变量，也可能有库表 / 外部调用等副作用
+              {t('cases.processor.runScriptHint')}
             </span>
           </span>
         </label>
 
         {result?.script_error ? (
           <p className="rounded-[8px] border border-border px-3 py-2 text-xs text-danger">
-            脚本执行失败：{result.script_error}
+            {t('cases.processor.scriptFailed', { error: result.script_error })}
           </p>
         ) : null}
       </div>
@@ -890,13 +903,14 @@ export function ProcessorPanel({
 
 export function HeaderTable({
   headers,
-  empty = '没有响应头',
+  empty,
 }: {
   headers?: Record<string, string> | null
   empty?: string
 }) {
+  const { t } = useI18n()
   const entries = Object.entries(headers ?? {})
-  if (entries.length === 0) return <p className="text-xs text-subtle">{empty}</p>
+  if (entries.length === 0) return <p className="text-xs text-subtle">{empty ?? t('cases.headers.noResponseHeaders')}</p>
   return (
     <div className="overflow-hidden rounded-[8px] border border-border">
       <table className="gs-table">
@@ -942,6 +956,7 @@ export function SaveCaseDialog({
   onClose: () => void
   onSubmit: (options: { name: string; folderId: string; concurrency: number; requests: number }) => void
 }) {
+  const { t } = useI18n()
   const [name, setName] = useState(defaultName)
   const [folderId, setFolderId] = useState('')
   const [concurrency, setConcurrency] = useState('10')
@@ -963,13 +978,13 @@ export function SaveCaseDialog({
     <Drawer
       open={open}
       width={560}
-      title="保存为新用例"
-      subtitle="把这次调试好的接口直接存成用例，后续可继续编排与压测"
+      title={t('cases.saveCase.title')}
+      subtitle={t('cases.saveCase.subtitle')}
       onClose={onClose}
       footer={
         <div className="ml-auto flex gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('cases.common.cancel')}
           </button>
           <button
             type="button"
@@ -984,21 +999,21 @@ export function SaveCaseDialog({
               })
             }
           >
-            {pending ? '保存中…' : '保存'}
+            {pending ? t('cases.saveCase.saving') : t('cases.saveCase.save')}
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-xs text-muted-fg">
-          按当前调试参数生成一份只含该接口的用例，之后可在用例库里继续编辑或压测
+          {t('cases.saveCase.hint')}
         </p>
-        <FieldLabel label="用例名称">
+        <FieldLabel label={t('cases.saveCase.name')}>
           <input className="input" value={name} onChange={event => setName(event.target.value)} />
         </FieldLabel>
-        <FieldLabel label="所属目录">
+        <FieldLabel label={t('cases.saveCase.folder')}>
           <Select className="input" value={folderId} onChange={event => setFolderId(event.target.value)}>
-            <option value="">未分组</option>
+            <option value="">{t('cases.saveCase.ungrouped')}</option>
             {folders.map(folder => (
               <option key={folder.id} value={folder.id}>
                 {folder.path}
@@ -1007,7 +1022,7 @@ export function SaveCaseDialog({
           </Select>
         </FieldLabel>
         <div className="grid gap-2 sm:grid-cols-2">
-          <FieldLabel label="并发">
+          <FieldLabel label={t('cases.saveCase.concurrency')}>
             <input
               className="input"
               value={concurrency}
@@ -1015,7 +1030,7 @@ export function SaveCaseDialog({
               onChange={event => setConcurrency(event.target.value)}
             />
           </FieldLabel>
-          <FieldLabel label="每并发请求数">
+          <FieldLabel label={t('cases.saveCase.requestsPerConcurrency')}>
             <input
               className="input"
               value={requests}

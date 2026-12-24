@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource, type DataSourceType, type DataSourceTestResult, type SQLTable } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { useConfirm } from '@/components/confirm'
 import { DragHandle, useDragWidth } from '@/components/drag-handle'
 import { formatDateTime } from '@/lib/format'
@@ -79,6 +80,7 @@ async function copyText(text: string): Promise<boolean> {
 export function DataSourcePage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { t } = useI18n()
 
   const [editing, setEditing] = useState<Draft | null>(null)
   const [editingIsNew, setEditingIsNew] = useState(false)
@@ -161,26 +163,26 @@ export function DataSourcePage() {
   const saveMutation = useMutation({
     mutationFn: (draft: Draft) => api.saveDataSource(toPayload(draft)),
     onSuccess: saved => {
-      toast.success(`数据源 ${saved.name} 已保存`)
+      toast.success(t('datasource.conn.saved', { name: saved.name }))
       setEditing(null)
       setTestResult(null)
       setActiveName(saved.name)
       void queryClient.invalidateQueries({ queryKey: ['datasources'] })
     },
-    onError: error => toast.error(`保存失败：${errorText(error)}`),
+    onError: error => toast.error(t('datasource.common.saveFailed', { error: errorText(error) })),
   })
 
   const deleteMutation = useMutation({
     mutationFn: (name: string) => api.deleteDataSource(name),
     onSuccess: (_data, name) => {
-      toast.success(`数据源 ${name} 已删除`)
+      toast.success(t('datasource.conn.deleted', { name }))
       if (activeName === name) {
         setActiveName('')
         setWorkbenchOpen(false)
       }
       void queryClient.invalidateQueries({ queryKey: ['datasources'] })
     },
-    onError: error => toast.error(`删除失败：${errorText(error)}`),
+    onError: error => toast.error(t('datasource.common.deleteFailed', { error: errorText(error) })),
   })
 
   const openEditor = (item?: DataSource) => {
@@ -200,9 +202,9 @@ export function DataSourcePage() {
     try {
       const result = await api.testDataSource(toPayload(editing))
       setTestResult(result)
-      if (!result.ok) toast.error(`连接失败：${result.message}`)
+      if (!result.ok) toast.error(t('datasource.conn.connectFailedPlain', { message: result.message }))
     } catch (error) {
-      toast.error(`试连失败：${errorText(error)}`)
+      toast.error(t('datasource.conn.testFailed', { error: errorText(error) }))
     } finally {
       setTesting(false)
     }
@@ -212,20 +214,20 @@ export function DataSourcePage() {
     try {
       const result = await api.testDataSource(item)
       if (result.ok) {
-        toast.success(`${item.name} 连接成功（${result.latency_ms.toFixed(1)} ms）`)
+        toast.success(t('datasource.conn.connectOk', { name: item.name, latency: result.latency_ms.toFixed(1) }))
       } else {
-        toast.error(`${item.name} 连接失败：${result.message}`)
+        toast.error(t('datasource.conn.connectFailed', { name: item.name, message: result.message }))
       }
     } catch (error) {
-      toast.error(`试连失败：${errorText(error)}`)
+      toast.error(t('datasource.conn.testFailed', { error: errorText(error) }))
     }
   }
 
   const remove = async (item: DataSource) => {
     const ok = await confirm({
-      title: '删除数据源',
-      message: `删除后已装配好的任务不受影响，但新建任务将无法再选择「${item.name}」`,
-      confirmText: '删除',
+      title: t('datasource.conn.delete.title'),
+      message: t('datasource.conn.delete.message', { name: item.name }),
+      confirmText: t('datasource.common.delete'),
       danger: true,
     })
     if (ok) deleteMutation.mutate(item.name)
@@ -234,11 +236,11 @@ export function DataSourcePage() {
   /** 没有可用连接时给出明确反馈，而不是点了没反应 */
   const requireSQL = (): DataSource | undefined => {
     if (!active) {
-      toast.info('还没有连接，先新建或选择一个连接')
+      toast.info(t('datasource.conn.pickFirst'))
       return undefined
     }
     if (active.type !== 'sql') {
-      toast.info(`${active.name} 不是 SQL 连接，请选择一个 SQL 连接`)
+      toast.info(t('datasource.conn.notSql', { name: active.name }))
       return undefined
     }
     return active
@@ -247,7 +249,7 @@ export function DataSourcePage() {
   const openQuery = (name?: string) => {
     const target = name ?? active?.name
     if (!target) {
-      toast.info('还没有连接，先新建或选择一个连接')
+      toast.info(t('datasource.conn.pickFirst'))
       return
     }
     setActiveName(target)
@@ -284,7 +286,7 @@ export function DataSourcePage() {
   /** 测试当前连接：没选连接时提示，避免按钮看起来失效 */
   const testCurrent = () => {
     if (!active) {
-      toast.info('还没有连接，先新建或选择一个连接')
+      toast.info(t('datasource.conn.pickFirst'))
       return
     }
     void testSaved(active)
@@ -294,31 +296,33 @@ export function DataSourcePage() {
     <>
       <div className="dbx">
         <div className="dbx__appbar">
-          <span className="dbx__brand">
-            <Database size={14} strokeWidth={2} />
-            数据源
-          </span>
           <button type="button" className="dbx__menu-item" onClick={() => openEditor()}>
             <Plus size={13} strokeWidth={1.9} />
-            新建连接
+            {t('datasource.conn.new')}
           </button>
           <button
             type="button"
             className="dbx__menu-item"
             onClick={() => openQuery(active?.name)}
-            title={active ? `打开 ${active.name} 的${active.type === 'sql' ? '查询台' : '控制台'}` : '先新建或选择一个连接'}
+            title={
+              active
+                ? t(active.type === 'sql' ? 'datasource.conn.openQueryTitle' : 'datasource.conn.openConsoleTitle', {
+                    name: active.name,
+                  })
+                : t('datasource.conn.pickFirst')
+            }
           >
             <Table2 size={13} strokeWidth={1.9} />
-            {active?.type === 'sql' ? '新建查询' : '打开控制台'}
+            {active?.type === 'sql' ? t('datasource.query.new') : t('datasource.console.open')}
           </button>
           <button
             type="button"
             className={listOpen ? 'dbx__menu-item is-active' : 'dbx__menu-item'}
             onClick={() => openList(active?.name)}
-            title="按 dbx 的表页浏览表、行数、大小与更新时间"
+            title={t('datasource.tables.browseHint')}
           >
             <Rows3 size={13} strokeWidth={1.9} />
-            表清单
+            {t('datasource.tables.title')}
           </button>
           <button
             type="button"
@@ -330,39 +334,39 @@ export function DataSourcePage() {
               setListOpen(false)
               setTableKey('')
             }}
-            title="按外键关系画 ER 图"
+            title={t('datasource.er.hint')}
           >
             <Network size={13} strokeWidth={1.9} />
-            ER 图
+            {t('datasource.er.title')}
           </button>
           <button
             type="button"
             className="dbx__menu-item"
             onClick={() => void listQuery.refetch()}
-            title="刷新连接与结构"
+            title={t('datasource.conn.refreshHint')}
           >
             <RefreshCw size={13} strokeWidth={1.9} />
-            刷新
+            {t('datasource.common.refresh')}
           </button>
           <button
             type="button"
             className="dbx__menu-item"
             onClick={() => {
               if (!active) {
-                toast.info('还没有连接，先新建或选择一个连接')
+                toast.info(t('datasource.conn.pickFirst'))
                 return
               }
               openEditor(active)
             }}
           >
             <Settings2 size={13} strokeWidth={1.9} />
-            连接设置
+            {t('datasource.conn.settings')}
           </button>
           <span className="dbx__appbar-right">
             <button
               type="button"
               className="dbx__icon-btn"
-              title="试连当前连接"
+              title={t('datasource.conn.testCurrentTitle')}
               onClick={testCurrent}
             >
               <PlugZap size={14} strokeWidth={1.8} />
@@ -370,10 +374,10 @@ export function DataSourcePage() {
             <button
               type="button"
               className="dbx__icon-btn"
-              title="编辑当前连接"
+              title={t('datasource.conn.editCurrent')}
               onClick={() => {
                 if (!active) {
-                  toast.info('还没有连接，先新建或选择一个连接')
+                  toast.info(t('datasource.conn.pickFirst'))
                   return
                 }
                 openEditor(active)
@@ -384,10 +388,10 @@ export function DataSourcePage() {
             <button
               type="button"
               className="dbx__icon-btn is-danger"
-              title="删除当前连接"
+              title={t('datasource.conn.deleteCurrent')}
               onClick={() => {
                 if (!active) {
-                  toast.info('还没有连接，先新建或选择一个连接')
+                  toast.info(t('datasource.conn.pickFirst'))
                   return
                 }
                 void remove(active)
@@ -401,11 +405,11 @@ export function DataSourcePage() {
         <div className="dbx__body">
           <aside className="dbx__sidebar" style={{ width: sidebar.width }}>
             <div className="dbx__side-tools">
-              <span>连接 {items.length}</span>
-              <button type="button" title="刷新" onClick={() => void listQuery.refetch()}>
+              <span>{t('datasource.conn.count', { count: items.length })}</span>
+              <button type="button" title={t('datasource.common.refresh')} onClick={() => void listQuery.refetch()}>
                 <RefreshCw size={12} strokeWidth={2} />
               </button>
-              <button type="button" title="新增连接" onClick={() => openEditor()}>
+              <button type="button" title={t('datasource.conn.new')} onClick={() => openEditor()}>
                 <Plus size={12} strokeWidth={2} />
               </button>
             </div>
@@ -415,10 +419,10 @@ export function DataSourcePage() {
               <input
                 value={connKeyword}
                 onChange={event => setConnKeyword(event.target.value)}
-                placeholder="搜索连接"
+                placeholder={t('datasource.conn.searchPlaceholder')}
               />
               {connKeyword ? (
-                <button type="button" title="清空" onClick={() => setConnKeyword('')}>
+                <button type="button" title={t('datasource.common.clear')} onClick={() => setConnKeyword('')}>
                   <X size={11} strokeWidth={2} />
                 </button>
               ) : null}
@@ -426,15 +430,15 @@ export function DataSourcePage() {
 
             <div className="dbx__conn-list">
               {listQuery.isPending ? (
-                <p className="dbx__hint">加载中…</p>
+                <p className="dbx__hint">{t('datasource.common.loading')}</p>
               ) : items.length === 0 ? (
                 <p className="dbx__hint">
-                  还没有连接
+                  {t('datasource.conn.emptyTitle')}
                   <br />
-                  新建一个 SQL / Redis / Kafka 连接，压测任务也能直接复用
+                  {t('datasource.conn.emptyHint')}
                 </p>
               ) : visibleItems.length === 0 ? (
-                <p className="dbx__hint">没有叫「{connKeyword.trim()}」的连接</p>
+                <p className="dbx__hint">{t('datasource.conn.noMatch', { keyword: connKeyword.trim() })}</p>
               ) : (
                 visibleItems.map(item => (
                   <div
@@ -453,7 +457,7 @@ export function DataSourcePage() {
                       onDoubleClick={() => {
                         openQuery(item.name)
                       }}
-                      title={`${item.name} · ${targetOf(item)}（双击打开查询，右键更多操作）`}
+                      title={t('datasource.conn.itemTitle', { name: item.name, target: targetOf(item) })}
                     >
                       <DbIcon item={item} size={13} />
                       <span className="dbx__conn-name">{item.name}</span>
@@ -462,7 +466,7 @@ export function DataSourcePage() {
                     <button
                       type="button"
                       className="dbx__conn-more"
-                      title="更多操作"
+                      title={t('datasource.conn.more')}
                       onClick={event => {
                         event.stopPropagation()
                         setActiveName(item.name)
@@ -495,11 +499,11 @@ export function DataSourcePage() {
                 onBrowseTables={schema => openList(active.name, schema)}
               />
             ) : active ? (
-              <p className="dbx__hint">选中 SQL 连接后，这里会列出库表结构</p>
+              <p className="dbx__hint">{t('datasource.conn.sqlSchemaHint')}</p>
             ) : null}
           </aside>
 
-          <DragHandle onPointerDown={sidebar.start} title="拖动调整侧栏宽度" />
+          <DragHandle onPointerDown={sidebar.start} title={t('datasource.layout.dragSidebar')} />
 
           <main className="dbx__main">
             {workbenchOpen && active ? (
@@ -523,7 +527,7 @@ export function DataSourcePage() {
                       }}
                     >
                       <History size={12} strokeWidth={2} />
-                      欢迎页
+                      {t('datasource.welcome.title')}
                     </button>
                   </span>
                 </div>
@@ -584,21 +588,21 @@ export function DataSourcePage() {
                   <div className="dbx__stat">
                     <span className="dbx__stat-label">
                       <Database size={12} strokeWidth={2} />
-                      连接
+                      {t('datasource.stat.connections')}
                     </span>
                     <span className="dbx__stat-value">{items.length}</span>
                   </div>
                   <div className="dbx__stat">
                     <span className="dbx__stat-label">
                       <Table2 size={12} strokeWidth={2} />
-                      可查询 SQL
+                      {t('datasource.stat.sqlQueryable')}
                     </span>
                     <span className="dbx__stat-value">{sqlCount}</span>
                   </div>
                   <div className="dbx__stat">
                     <span className="dbx__stat-label">
                       <History size={12} strokeWidth={2} />
-                      最近查询
+                      {t('datasource.stat.recentQueries')}
                     </span>
                     <span className="dbx__stat-value">{recentCount}</span>
                   </div>
@@ -608,14 +612,14 @@ export function DataSourcePage() {
                   <div className="dbx__card">
                     <div className="dbx__card-head">
                       <Sparkles size={13} strokeWidth={2} />
-                      快速开始
+                      {t('datasource.welcome.quickStart')}
                     </div>
                     {items.length === 0 ? (
                       <div className="dbx__card-empty">
-                        <p className="dbx__card-hint">还没有连接，先新建一个再开始查询</p>
+                        <p className="dbx__card-hint">{t('datasource.welcome.emptyHint')}</p>
                         <button type="button" className="btn btn-sm" onClick={() => openEditor()}>
                           <Plus size={13} strokeWidth={2} />
-                          新建连接
+                          {t('datasource.conn.new')}
                         </button>
                       </div>
                     ) : (
@@ -644,15 +648,15 @@ export function DataSourcePage() {
                   <div className="dbx__card">
                     <div className="dbx__card-head">
                       <Settings2 size={13} strokeWidth={2} />
-                      常用操作
+                      {t('datasource.welcome.commonActions')}
                     </div>
                     <button type="button" className="dbx__action" onClick={() => openEditor()}>
                       <Plus size={13} strokeWidth={2} />
-                      新建连接
+                      {t('datasource.conn.new')}
                     </button>
                     <button type="button" className="dbx__action" onClick={() => openQuery(active?.name)}>
                       <Table2 size={13} strokeWidth={2} />
-                      新建查询
+                      {t('datasource.query.new')}
                     </button>
                     <button
                       type="button"
@@ -660,22 +664,25 @@ export function DataSourcePage() {
                       onClick={() => openList(active?.name)}
                     >
                       <Rows3 size={13} strokeWidth={2} />
-                      表清单
+                      {t('datasource.tables.title')}
                     </button>
                     <button type="button" className="dbx__action" onClick={openHistory}>
                       <History size={13} strokeWidth={2} />
-                      历史查询
+                      {t('datasource.history.open')}
                     </button>
                     <button type="button" className="dbx__action" onClick={testCurrent}>
                       <PlugZap size={13} strokeWidth={2} />
-                      测试当前连接
+                      {t('datasource.conn.testCurrent')}
                     </button>
                   </div>
                 </div>
 
                 {active ? (
                   <p className="dbx__footer">
-                    {active.name} · 最后更新 {active.updated_at ? formatDateTime(active.updated_at) : '—'}
+                    {t('datasource.welcome.footer', {
+                      name: active.name,
+                      time: active.updated_at ? formatDateTime(active.updated_at) : '—',
+                    })}
                   </p>
                 ) : null}
               </div>
@@ -700,7 +707,7 @@ export function DataSourcePage() {
             }}
           >
             <Table2 size={12} strokeWidth={1.9} />
-            {connMenu.item.type === 'sql' ? '打开查询' : '打开控制台'}
+            {connMenu.item.type === 'sql' ? t('datasource.query.open') : t('datasource.console.open')}
           </button>
           <button
             type="button"
@@ -712,7 +719,7 @@ export function DataSourcePage() {
             }}
           >
             <Rows3 size={12} strokeWidth={1.9} />
-            浏览表清单
+            {t('datasource.tables.browse')}
           </button>
           <button
             type="button"
@@ -723,7 +730,7 @@ export function DataSourcePage() {
             }}
           >
             <Settings2 size={12} strokeWidth={1.9} />
-            编辑连接
+            {t('datasource.conn.edit')}
           </button>
           <button
             type="button"
@@ -734,7 +741,7 @@ export function DataSourcePage() {
             }}
           >
             <PlugZap size={12} strokeWidth={1.9} />
-            试连一次
+            {t('datasource.conn.testOnce')}
           </button>
           <button
             type="button"
@@ -742,14 +749,14 @@ export function DataSourcePage() {
             onClick={() => {
               const name = connMenu.item.name
               void copyText(name).then(ok => {
-                if (ok) toast.success(`已复制 ${name}`)
-                else toast.error('复制失败，手动选中连接名吧')
+                if (ok) toast.success(t('datasource.common.copied', { name }))
+                else toast.error(t('datasource.conn.copyFailedManual'))
               })
               setConnMenu(null)
             }}
           >
             <Copy size={12} strokeWidth={1.9} />
-            复制名称
+            {t('datasource.conn.copyName')}
           </button>
           <span className="dbx__ctx-sep" />
           <button
@@ -762,7 +769,7 @@ export function DataSourcePage() {
             }}
           >
             <Trash2 size={12} strokeWidth={1.9} />
-            删除连接
+            {t('datasource.conn.delete')}
           </button>
         </div>
       ) : null}
@@ -778,7 +785,7 @@ export function DataSourcePage() {
           onTest={() => void runTest()}
           onSave={() => {
             if (!editing.name.trim()) {
-              toast.error('请先填写连接名称')
+              toast.error(t('datasource.conn.nameRequired'))
               return
             }
             saveMutation.mutate(editing)

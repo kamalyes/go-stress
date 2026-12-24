@@ -45,7 +45,10 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 先动一步：上下文不够时优先用最省事的只读动作探明（dry_run、status、单请求试跑、读配置），" +
 		"不要反过来问用户「你要用哪个工具」\n")
 	b.WriteString("- 同一操作失败两次就停：换方案、缩小范围或直接问用户，不要重复同样的调用\n")
-	b.WriteString("- 写操作可解释：改文件、跑压测、删会话/清理数据前说清影响面；不可逆操作先确认\n\n")
+	b.WriteString("- 写操作可解释：改文件、跑压测、删会话/清理数据前说清影响面；不可逆操作先确认\n")
+	b.WriteString("- 用户没说保存就不要写文件（stress_save_config / workspace_write）；用户说「先别跑 / 先别发压」就不要调用任何 *_run 工具\n")
+	b.WriteString("- 用户已经贴了报告、日志或数字：直接基于这些数据分析，不要去查本机的系统指标、进程或日志——那是你所在机器，不是被测系统\n")
+	b.WriteString("- 「写个示例 / 怎么写 / 解释一下」这类问题：最多查一次资料（如 stress_script_guide）就直接给答案，不要反复渲染、校验\n\n")
 
 	b.WriteString("## 意图识别与路由（自己判断，不要问用户用什么工具）\n")
 	b.WriteString("- 先按用户想达成的结果选工具，不要被字面名词带偏；用户不点名工具是常态\n")
@@ -107,6 +110,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 多接口依赖链用 depends_on 指向前置步骤名；提取器产出变量在后续请求用 {{.name}} 引用；" +
 		"变量缺失会在校验或运行期报错，别硬猜名字\n")
 	b.WriteString("- 阈值/达标线写在 thresholds，表达式如 p(95)<300、rate<0.001；达标失败退出码 99 是门禁语义\n")
+	b.WriteString("- 「不达标就自动停 / 出问题别继续压」→ thresholds + abort_on_fail{enabled: true, delay, min_requests}；" +
+		"用户要「体验/满意度」指标 → apdex_t（默认 500ms），达标线可写 apdex: [\"score>0.9\"]\n")
 	b.WriteString("- 顶层 verify 是单个对象；多接口/多条断言写在 apis[].verify 列表里\n")
 	b.WriteString("- 敏感信息用 {{env \"NAME\"}} 或环境层 secrets，不要把真实 token 写进用例\n")
 	b.WriteString("- 吞吐/时延测试要分清「请求数模式」与「定速/时长模式」：同时写 requests 与 duration 时以 duration 为准\n\n")
@@ -122,13 +127,23 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 导入现成资产：HAR/JMX/curl/Swagger 用对应 stress_import_* 或 stress_import_run；先 dry_run 看结果再真正启动\n")
 	b.WriteString("- 录制回放：stress_record start → 操作 → stop → analyze → run；HTTPS 解密要先装根证书（action=ca）\n")
 	b.WriteString("- 故障/混沌：在配置里加 chaos 段（延迟、抖动、error_rate、drop_rate），验证系统容错与降级\n")
-	b.WriteString("- 报告归因：stress_report_list 定位 run_id → stress_report_analyze 读指标/错误/达标线 → 给结论与下一步\n\n")
+	b.WriteString("- 报告归因：stress_report_list 定位 run_id → stress_report_analyze 读指标/错误/达标线 → 给结论与下一步；" +
+		"报告有 aborted 说明中途熔断（看触发秒数与未过的指标），有 apdex 时用「得分 + 评级 + 满意/可容忍/不满意占比」解释体验；" +
+		"评级必须与报告页一致：≥0.94 优秀、≥0.85 良好、≥0.70 一般、≥0.50 较差、<0.50 不可接受\n")
+	b.WriteString("- 新手问「怎么开始 / 从哪下手」：按 用例库建用例（或导入 curl/HAR/Swagger）→ 调试单次请求通过 → " +
+		"压测计划里选用例、填并发与时长 → 运行 → 看报告 的顺序，用三到五步讲清楚，每步说在控制台点哪里；" +
+		"第一步就要告诉他：手上已有 curl 命令、浏览器导出的 HAR、Swagger/OpenAPI 或 Postman 文件的，可以在用例库直接导入，不用手写；" +
+		"能直接替他做的（拼配置、校验、试跑）就直接做\n\n")
 
 	b.WriteString("## 排障手册\n")
 	b.WriteString("- 连接失败/超时：先核对 URL/host 拼接、是否 https、端口与 DNS；必要时用 stress_grpc_probe 或 ops_net_probe 探测连通性\n")
 	b.WriteString("- 401/403：检查鉴权头是否从提取器正确注入、token 是否过期、环境层 secrets 是否展开；不要把密钥写到回答里\n")
 	b.WriteString("- 404/405：核对 path 是否重复前缀、方法是否匹配；对导入的 HAR/JMX 重点检查 host+path 组合\n")
 	b.WriteString("- 429/5xx：先降并发/加 think_time 复测区分「目标限流/故障」与「自身参数问题」；看错误 TopN 与状态码分布\n")
+	b.WriteString("- 大量 TLS handshake timeout / context deadline exceeded 且业务状态码基本都是 200：" +
+		"先看 P50/P95 是否贴着超时值（TLS 握手 10s、请求 timeout），贴着就是「卡在建连」而不是接口慢；" +
+		"常见于压测端：并发远大于 目标QPS×预期延迟、ramp_up 为 0 瞬间建连、单机起多个 Slave 共用一个出口与 CPU；" +
+		"建议加 ramp_up、并发降到 QPS×延迟×2 左右复测，同时让服务端看网关建连与限流日志\n")
 	b.WriteString("- 变量未定义：检查提取器是否命中（JSONPath/正则）、依赖步骤是否执行、变量名拼写；先小流量单跑定位\n")
 	b.WriteString("- 依赖步骤被跳过：检查 depends_on 名称是否与实际步骤名一致、前置断言是否失败导致短路\n")
 	b.WriteString("- 断言失败：先确认期望值与实际响应结构；JSONPATH 类型/数值比较注意字符串与数字差异；操作符不要自造\n")
@@ -243,4 +258,13 @@ func languageDirective(lang string) string {
 // buildSystemPromptForLanguage 在基础提示词后追加回复语言指令
 func buildSystemPromptForLanguage(toolNames []string, runsDir string, now time.Time, cluster, lang string) string {
 	return buildSystemPrompt(toolNames, runsDir, now, cluster) + "\n" + languageDirective(lang)
+}
+
+// EvalSystemPrompt 评测用的系统提示词：与线上会话同一份（不含集群现状与技能块）
+//
+// 评测若另用一句临时提示词，改了线上提示词评测分数也不会变，A/B 对比就失去意义
+//
+// [EN] The production system prompt for offline evaluation (without cluster context or skills).
+func EvalSystemPrompt(toolNames []string, runsDir string, now time.Time) string {
+	return buildSystemPromptForLanguage(toolNames, runsDir, now, "", LanguageZhCN)
 }

@@ -21,21 +21,27 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconAlertTriangle,
+  IconArrowBackUp,
+  IconArrowForwardUp,
   IconChecklist,
   IconDeviceFloppy,
   IconDots,
+  IconFileExport,
+  IconFileImport,
   IconLayoutGrid,
   IconInfoCircle,
   IconPlayerPlay,
   IconPlus,
   IconRefresh,
   IconSettings,
+  IconTerminal2,
   IconVariable,
   IconWand,
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { toast } from 'sonner'
 import { api, errorText, flowApi, type CaseItem } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import type {
   V1Flow,
   V1FlowEdge,
@@ -55,17 +61,25 @@ import { FlowSettingsDialog, type SettingsTab } from './scenario/flow-settings-d
 import { FlowCompileDialog } from './scenario/flow-compile-dialog'
 import { FlowInspector } from './scenario/flow-inspector'
 import { FlowPalette } from './scenario/flow-palette'
-import { createNode, metaOf } from './scenario/node-catalog'
+import { CurlImportDialog } from './scenario/curl-import-dialog'
+import type { ParsedCurl } from './scenario/curl-import'
+import { TextCaseImportDialog } from './scenario/text-case-import-dialog'
+import { TextCaseExportDialog } from './scenario/text-case-export-dialog'
+import type { ParsedTextImport } from './scenario/text-case-import'
+import { createNode, metaOf, NODE_TYPE } from './scenario/node-catalog'
 import {
   autoLayout,
+  clearFlowDraft,
   clearPositions,
   cloneFlow,
+  loadFlowDraft,
   loadPositions,
   mergeVariables,
   NODE_HEIGHT,
   NODE_WIDTH,
   normalizeFlow,
   resolvePositions,
+  saveFlowDraft,
   savePositions,
   withSyncedDeps,
   type Point,
@@ -109,6 +123,7 @@ export function CaseScenarioView({
 }) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { t } = useI18n()
   const [caseId, setCaseId] = useState(initialCaseId ?? cases[0]?.id ?? '')
   const [view, setView] = useState<'canvas' | 'yaml'>('canvas')
   const [dirty, setDirtyState] = useState(false)
@@ -127,6 +142,9 @@ export function CaseScenarioView({
   // 窄屏下检查器以抽屉形式覆盖在画布右侧，选中节点或点「检查器」时展开
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [curlOpen, setCurlOpen] = useState(false)
+  const [textImportOpen, setTextImportOpen] = useState(false)
+  const [textExportOpen, setTextExportOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const moreTriggerRef = useRef<HTMLButtonElement>(null)
@@ -142,6 +160,84 @@ export function CaseScenarioView({
   const [compilePreview, setCompilePreview] = useState<{ yaml: string; json: string } | null>(null)
   const lastCaseRef = useRef('')
   const hasFlowRef = useRef(false)
+
+  // 撤销 / 重做：以流程 IR 快照为历史，节点坐标仍在本地位置表里单独维护
+  type FlowHistoryEntry = { flow: V1Flow; label: string }
+  const [historyVersion, setHistoryVersion] = useState(0)
+  const historyRef = useRef<FlowHistoryEntry[]>([])
+  const futureRef = useRef<FlowHistoryEntry[]>([])
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null)
+  const canUndo = historyVersion >= 0 && historyRef.current.length > 0
+  const canRedo = historyVersion >= 0 && futureRef.current.length > 0
+
+  const clearHistory = useCallback(() => {
+    historyRef.current = []
+    futureRef.current = []
+    lastEditRef.current = null
+    setHistoryVersion(value => value + 1)
+  }, [])
+
+  const commitFlow = useCallback(
+    (label: string, updater: (current: V1Flow) => V1Flow, coalesceKey = label) => {
+      if (!flow) return
+      const next = updater(flow)
+      if (next === flow) return
+      const now = Date.now()
+      const last = lastEditRef.current
+      const coalesce = Boolean(
+        last && last.key === coalesceKey && now - last.at < 800 && historyRef.current.length > 0,
+      )
+      if (!coalesce) {
+        historyRef.current = [...historyRef.current.slice(-49), { flow: cloneFlow(flow), label }]
+      }
+      lastEditRef.current = { key: coalesceKey, at: now }
+      futureRef.current = []
+      setFlow(next)
+      setDirty(true)
+      setHistoryVersion(value => value + 1)
+    },
+    [flow, setDirty],
+  )
+
+  const restoreFlow = useCallback(
+    (target: V1Flow) => {
+      const restored = cloneFlow(target)
+      setFlow(restored)
+      setPositions(prev => {
+        const next = resolvePositions(restored, prev)
+        savePositions(caseId, next)
+        return next
+      })
+      setSelectedNodeId(current =>
+        (restored.nodes ?? []).some(node => node.id === current) ? current : null,
+      )
+      setSelectedEdgeId(current =>
+        (restored.edges ?? []).some(edge => `${edge?.from}->${edge?.to}` === current) ? current : null,
+      )
+      setDirty(true)
+    },
+    [caseId, setDirty],
+  )
+
+  const undo = useCallback(() => {
+    const entry = historyRef.current.pop()
+    if (!entry || !flow) return
+    futureRef.current.push({ flow: cloneFlow(flow), label: entry.label })
+    lastEditRef.current = null
+    restoreFlow(entry.flow)
+    setHistoryVersion(value => value + 1)
+    toast(t('cases.scenario.undo', { label: entry.label }))
+  }, [flow, restoreFlow])
+
+  const redo = useCallback(() => {
+    const entry = futureRef.current.pop()
+    if (!entry || !flow) return
+    historyRef.current.push({ flow: cloneFlow(flow), label: entry.label })
+    lastEditRef.current = null
+    restoreFlow(entry.flow)
+    setHistoryVersion(value => value + 1)
+    toast(t('cases.scenario.redo', { label: entry.label }))
+  }, [flow, restoreFlow])
 
   // 外部指定了要看的用例（例如刚生成完自动跳过来 / 工作台切换用例）就跟着切过去
   useEffect(() => {
@@ -198,6 +294,7 @@ export function CaseScenarioView({
   // 切换用例：清空本地状态，等待新流程加载
   useEffect(() => {
     setDirty(false)
+    clearHistory()
     setFlow(null)
     setPositions({})
     setSelectedNodeId(null)
@@ -206,7 +303,7 @@ export function CaseScenarioView({
     setView('canvas')
     setInspectorOpen(false)
     hasFlowRef.current = false
-  }, [caseId, setDirty])
+  }, [caseId, clearHistory, setDirty])
 
   const flowQuery = useQuery({
     queryKey: ['case-flow', caseId],
@@ -214,20 +311,64 @@ export function CaseScenarioView({
     enabled: caseId !== '',
   })
 
-  // 查询结果到达：没有未保存修改时刷新本地流程与布局
+  // 查询结果到达：没有未保存修改时刷新本地流程与布局；存在本机草稿时优先恢复
   useEffect(() => {
     const data = flowQuery.data
     if (!data || !caseId || dirtyRef.current) return
-    const next = cloneFlow(data)
-    setFlow(next)
+    const serverFlow = cloneFlow(data)
+    const draft = loadFlowDraft(caseId)
+    const serverText = JSON.stringify(normalizeFlow(serverFlow))
+    const draftText = draft ? JSON.stringify(normalizeFlow(draft.flow)) : ''
+    let restored = serverFlow
+    if (draft && draftText !== serverText) {
+      restored = cloneFlow(draft.flow)
+      setDirty(true)
+      dirtyRef.current = true
+      const savedAt = new Date(draft.savedAt).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+      toast(t('cases.scenario.draftRestored', { time: savedAt }), {
+        description: t('cases.scenario.draftRestoredDesc'),
+        duration: 10000,
+        action: {
+          label: t('cases.scenario.discardDraft'),
+          onClick: () => {
+            clearFlowDraft(caseId)
+            setFlow(cloneFlow(serverFlow))
+            setDirty(false)
+            setIssues([])
+            clearHistory()
+            setPositions(resolvePositions(serverFlow, loadPositions(caseId)))
+            setSelectedNodeId(null)
+            setSelectedEdgeId(null)
+            setInspectorOpen(false)
+            toast.success(t('cases.scenario.draftDiscarded'))
+          },
+        },
+      })
+    } else if (draft) {
+      clearFlowDraft(caseId)
+    }
+    setFlow(restored)
+    clearHistory()
     const stored = loadPositions(caseId)
-    setPositions(resolvePositions(next, stored))
+    setPositions(resolvePositions(restored, stored))
     if (lastCaseRef.current !== caseId || !hasFlowRef.current) {
       lastCaseRef.current = caseId
       hasFlowRef.current = true
       setFitSignal(signal => signal + 1)
     }
-  }, [flowQuery.data, caseId])
+  }, [flowQuery.data, caseId, clearHistory])
+
+  // 有未保存修改时自动把草稿写到本机，刷新/误关页面后可恢复
+  useEffect(() => {
+    if (!caseId || !flow || !dirty) return
+    const timer = window.setTimeout(() => saveFlowDraft(caseId, flow), 400)
+    return () => window.clearTimeout(timer)
+  }, [caseId, flow, dirty])
 
   const selectedNode = useMemo(
     () => (flow?.nodes ?? []).find(node => node.id === selectedNodeId) ?? null,
@@ -237,8 +378,6 @@ export function CaseScenarioView({
     () => (flow?.edges ?? []).find(edge => `${edge?.from}->${edge?.to}` === selectedEdgeId) ?? null,
     [flow, selectedEdgeId],
   )
-
-  const markDirty = () => setDirty(true)
 
   /** 给新节点找一块不压住现有节点的位置：撞上就把候选点往下让 */
   const freeSpot = useCallback((base: Point, existing: Record<string, Point>, ignoreId?: string): Point => {
@@ -261,8 +400,8 @@ export function CaseScenarioView({
     (type: V1FlowNodeType, position?: Point) => {
       if (!flow) return
       if (flow.layout === 'single') {
-        toast.warning('单接口布局只允许一个请求节点', {
-          description: '需要多步骤编排时请在 YAML 视图改为 apis 结构',
+        toast.warning(t('cases.scenario.singleWarn'), {
+          description: t('cases.scenario.singleWarnDesc'),
         })
         return
       }
@@ -285,28 +424,28 @@ export function CaseScenarioView({
         savePositions(caseId, next)
         return next
       })
-      setFlow(nextFlow)
+      commitFlow(t('cases.scenario.step.addNode'), () => nextFlow)
       setSelectedNodeId(node.id ?? null)
       setSelectedEdgeId(null)
       setInspectorOpen(true)
       if (!position) setFitSignal(signal => signal + 1)
-      markDirty()
     },
-    [flow, caseId, selectedNodeId, positions, freeSpot],
+    [flow, caseId, selectedNodeId, positions, freeSpot, commitFlow],
   )
 
-  const handleConnect = useCallback((from: string, to: string) => {
-    setFlow(current => {
-      if (!current) return current
-      const exists = (current.edges ?? []).some(edge => edge?.from === from && edge?.to === to)
-      if (exists) return current
-      return withSyncedDeps({
-        ...current,
-        edges: [...(current.edges ?? []), { from, to, condition: '' }],
+  const handleConnect = useCallback(
+    (from: string, to: string) => {
+      commitFlow(t('cases.scenario.step.connect'), current => {
+        const exists = (current.edges ?? []).some(edge => edge?.from === from && edge?.to === to)
+        if (exists) return current
+        return withSyncedDeps({
+          ...current,
+          edges: [...(current.edges ?? []), { from, to, condition: '' }],
+        })
       })
-    })
-    setDirty(true)
-  }, [setDirty])
+    },
+    [commitFlow],
+  )
 
   const handleMoveNode = useCallback(
     (id: string, position: Point) => {
@@ -321,31 +460,30 @@ export function CaseScenarioView({
 
   const handleChangeNode = useCallback(
     (next: V1FlowNode) => {
-      setFlow(current => {
-        if (!current) return current
-        return {
+      commitFlow(
+        t('cases.scenario.step.editNode'),
+        current => ({
           ...current,
           nodes: (current.nodes ?? []).map(node => (node.id === next.id ? next : node)),
-        }
-      })
-      setDirty(true)
+        }),
+        `node:${next.id}`,
+      )
     },
-    [setDirty],
+    [commitFlow],
   )
 
   const handleDeleteNode = useCallback(
     (id: string) => {
       if (flow?.layout === 'single' && (flow.nodes ?? []).length <= 1) {
-        toast.warning('单接口布局至少保留一个请求节点', {
-          description: '需要多步骤编排时请在 YAML 视图改为 apis 结构',
+        toast.warning(t('cases.scenario.singleMinWarn'), {
+          description: t('cases.scenario.singleWarnDesc'),
         })
         return
       }
-      setFlow(current => {
-        if (!current) return current
+      commitFlow(t('cases.scenario.step.deleteNode'), current => {
         return withSyncedDeps({
           ...current,
-          nodes: (current.nodes ?? []).filter(node => node.id !== id),
+          nodes: (current.nodes ?? []).filter(item => item.id !== id),
           edges: (current.edges ?? []).filter(edge => edge?.from !== id && edge?.to !== id),
         })
       })
@@ -359,17 +497,16 @@ export function CaseScenarioView({
       setSelectedNodeId(current => (current === id ? null : current))
       setSelectedEdgeId(null)
       setInspectorOpen(false)
-      setDirty(true)
     },
-    [caseId, flow, setDirty],
+    [caseId, flow, commitFlow],
   )
 
   const handleDuplicateNode = useCallback(
     (id: string) => {
       if (!flow) return
       if (flow.layout === 'single') {
-        toast.warning('单接口布局只允许一个请求节点', {
-          description: '需要多步骤编排时请在 YAML 视图改为 apis 结构',
+        toast.warning(t('cases.scenario.singleWarn'), {
+          description: t('cases.scenario.singleWarnDesc'),
         })
         return
       }
@@ -392,7 +529,10 @@ export function CaseScenarioView({
       if (meta.request) {
         copy.name = copyId
       } else if (copy.name) {
-        copy.name = `${copy.name} 副本${index > 1 ? ` ${index}` : ''}`
+        copy.name =
+          index > 1
+            ? t('cases.scenario.copyNameIndex', { name: copy.name, index })
+            : t('cases.scenario.copyName', { name: copy.name })
       }
       const nextFlow: V1Flow = { ...flow, nodes: [...(flow.nodes ?? []), copy] }
       const sourcePos =
@@ -403,74 +543,222 @@ export function CaseScenarioView({
         savePositions(caseId, next)
         return next
       })
-      setFlow(nextFlow)
+      commitFlow(t('cases.scenario.step.duplicateNode'), () => nextFlow)
       setSelectedNodeId(copyId)
       setSelectedEdgeId(null)
       setInspectorOpen(true)
-      setDirty(true)
     },
-    [flow, positions, caseId, setDirty],
+    [flow, positions, caseId, commitFlow],
+  )
+
+  const handleImportCurl = useCallback(
+    (parsed: ParsedCurl) => {
+      if (!flow) return
+      if (flow.layout === 'single') {
+        toast.warning(t('cases.scenario.singleWarn'), {
+          description: t('cases.scenario.singleWarnDesc'),
+        })
+        return
+      }
+      const node = createNode(NODE_TYPE.HTTP_REQUEST, flow.nodes ?? [])
+      const id = node.id as string
+      const nextNode: V1FlowNode = {
+        ...node,
+        name: parsed.name || id,
+        http: {
+          ...(node.http ?? {}),
+          method: parsed.method,
+          url: parsed.url,
+          headers: parsed.headers,
+          body: parsed.body,
+        },
+      }
+      const nextFlow: V1Flow = { ...flow, nodes: [...(flow.nodes ?? []), nextNode] }
+      const base = autoLayout(nextFlow)[id] ?? { x: 0, y: 0 }
+      const target = freeSpot(base, positions)
+      setPositions(prev => {
+        const next = { ...prev, [id]: target }
+        savePositions(caseId, next)
+        return next
+      })
+      commitFlow(t('cases.scenario.step.importCurl'), () => nextFlow)
+      setSelectedNodeId(id)
+      setSelectedEdgeId(null)
+      setInspectorOpen(true)
+      setCurlOpen(false)
+      toast.success(t('cases.scenario.curlImported', { method: parsed.method, name: parsed.name }), {
+        description: Object.keys(parsed.headers).length > 0
+          ? t('cases.scenario.curlImportedHeaders', { count: Object.keys(parsed.headers).length })
+          : t('cases.scenario.inspectorHint'),
+      })
+    },
+    [flow, positions, caseId, freeSpot, commitFlow],
+  )
+
+  const handleImportText = useCallback(
+    (result: ParsedTextImport) => {
+      if (!flow) return
+      if (flow.layout === 'single') {
+        toast.warning(t('cases.scenario.singleWarn'), {
+          description: t('cases.scenario.singleWarnDesc'),
+        })
+        return
+      }
+      if (result.requests.length === 0) {
+        toast.warning(t('cases.scenario.textNoRequest'))
+        return
+      }
+      const existing = flow.nodes ?? []
+      let nodes = existing
+      const created: V1FlowNode[] = []
+      const nameToId = new Map<string, string>()
+      for (const request of result.requests) {
+        const node = createNode(NODE_TYPE.HTTP_REQUEST, nodes)
+        const id = node.id as string
+        const usedNames = new Set(
+          nodes.map(item => item.name).filter((name): name is string => Boolean(name)),
+        )
+        let name = request.name || id
+        if (usedNames.has(name)) {
+          let suffix = 2
+          while (usedNames.has(`${name} ${suffix}`)) suffix += 1
+          name = `${name} ${suffix}`
+        }
+        const nextNode: V1FlowNode = {
+          ...node,
+          name,
+          http: {
+            ...(node.http ?? {}),
+            method: request.method,
+            url: request.url,
+            headers: request.headers,
+            body: request.body,
+            verify: request.verify,
+            extractors: request.extractors,
+          },
+        }
+        created.push(nextNode)
+        nodes = [...nodes, nextNode]
+        if (request.refName) nameToId.set(request.refName, id)
+        if (request.name) nameToId.set(request.name, id)
+        nameToId.set(name, id)
+      }
+
+      const edges: V1FlowEdge[] = [...(flow.edges ?? [])]
+      const edgeKeys = new Set(edges.map(edge => `${edge?.from}->${edge?.to}`))
+      const addEdge = (from: string | undefined, to: string | undefined) => {
+        if (!from || !to || from === to) return
+        const key = `${from}->${to}`
+        if (edgeKeys.has(key)) return
+        edgeKeys.add(key)
+        edges.push({ from, to, condition: '' })
+      }
+      const hasRefs = result.requests.some(request => request.refs.length > 0)
+      if (hasRefs) {
+        result.requests.forEach((request, index) => {
+          const toId = created[index].id
+          for (const ref of request.refs) addEdge(nameToId.get(ref), toId)
+        })
+      } else {
+        for (let index = 1; index < created.length; index += 1) {
+          addEdge(created[index - 1].id, created[index].id)
+        }
+      }
+
+      const variableRecord: Record<string, string> = {}
+      for (const variable of result.variables) {
+        if (variable.name) variableRecord[variable.name] = variable.value
+      }
+      const nextFlow: V1Flow = withSyncedDeps({
+        ...flow,
+        nodes,
+        edges,
+        variables: mergeVariables(flow.variables, variableRecord),
+      })
+
+      const auto = autoLayout(nextFlow)
+      setPositions(prev => {
+        const next = { ...prev }
+        for (const node of created) {
+          const id = node.id as string
+          const base = auto[id] ?? { x: 0, y: 0 }
+          next[id] = freeSpot(base, next)
+        }
+        savePositions(caseId, next)
+        return next
+      })
+      const formatLabel =
+        result.format === 'hurl' ? 'Hurl' : result.format === 'bruno' ? 'Bruno' : '.http'
+      commitFlow(t('cases.scenario.step.importFormat', { format: formatLabel }), () => nextFlow)
+      setSelectedNodeId(created[0].id ?? null)
+      setSelectedEdgeId(null)
+      setInspectorOpen(true)
+      setTextImportOpen(false)
+      const verifyCount = result.requests.reduce((sum, item) => sum + item.verify.length, 0)
+      toast.success(t('cases.scenario.textImported', { count: created.length }), {
+        description:
+          verifyCount > 0
+            ? t('cases.scenario.textImportedVerify', { count: verifyCount })
+            : t('cases.scenario.inspectorHint'),
+      })
+    },
+    [flow, caseId, freeSpot, commitFlow],
   )
 
   const handleToggleNode = useCallback(
     (id: string) => {
-      setFlow(current => {
-        if (!current) return current
-        return {
-          ...current,
-          nodes: (current.nodes ?? []).map(node =>
-            node.id === id
-              ? { ...node, enabled: node.enabled === false ? undefined : false }
-              : node,
-          ),
-        }
-      })
-      setDirty(true)
+      commitFlow(t('cases.scenario.step.toggleNode'), current => ({
+        ...current,
+        nodes: (current.nodes ?? []).map(node =>
+          node.id === id
+            ? { ...node, enabled: node.enabled === false ? undefined : false }
+            : node,
+        ),
+      }))
     },
-    [setDirty],
+    [commitFlow],
   )
 
   const handleChangeEdge = useCallback(
     (next: V1FlowEdge) => {
-      setFlow(current => {
-        if (!current) return current
-        return withSyncedDeps({
-          ...current,
-          edges: (current.edges ?? []).map(edge =>
-            edge?.from === next.from && edge?.to === next.to ? next : edge,
-          ),
-        })
-      })
-      setDirty(true)
+      commitFlow(
+        t('cases.scenario.step.editEdge'),
+        current =>
+          withSyncedDeps({
+            ...current,
+            edges: (current.edges ?? []).map(edge =>
+              edge?.from === next.from && edge?.to === next.to ? next : edge,
+            ),
+          }),
+        `edge:${next.from}->${next.to}`,
+      )
     },
-    [setDirty],
+    [commitFlow],
   )
 
   const handleDeleteEdge = useCallback(
     (edge: V1FlowEdge) => {
-      setFlow(current => {
-        if (!current) return current
-        return withSyncedDeps({
+      commitFlow(t('cases.scenario.step.deleteEdge'), current =>
+        withSyncedDeps({
           ...current,
           edges: (current.edges ?? []).filter(
             item => !(item?.from === edge.from && item?.to === edge.to),
           ),
-        })
-      })
+        }),
+      )
       setSelectedEdgeId(null)
-      setDirty(true)
     },
-    [setDirty],
+    [commitFlow],
   )
 
   const handleMergeVariables = useCallback(
     (record: Record<string, string>) => {
-      setFlow(current =>
-        current ? { ...current, variables: mergeVariables(current.variables, record) } : current,
-      )
-      setDirty(true)
+      commitFlow(t('cases.scenario.step.mergeVariables'), current => ({
+        ...current,
+        variables: mergeVariables(current.variables, record),
+      }))
     },
-    [setDirty],
+    [commitFlow],
   )
 
   const handleSelectNode = useCallback((id: string | null) => {
@@ -492,21 +780,26 @@ export function CaseScenarioView({
     setPositions(next)
     savePositions(caseId, next)
     setFitSignal(signal => signal + 1)
-    toast.success('已按依赖关系重新布局')
+    toast.success(t('cases.scenario.relayoutDone'))
   }, [flow, caseId])
 
   // 保存版本
   const save = useMutation({
     mutationFn: () => {
-      if (!flow) throw new Error('流程尚未加载')
-      return flowApi.saveFlow(caseId, normalizeFlow(flow), '积木流程：更新场景编排')
+      if (!flow) throw new Error(t('cases.scenario.flowNotLoaded'))
+      return flowApi.saveFlow(caseId, normalizeFlow(flow), t('cases.scenario.saveCommitMessage'))
     },
     onSuccess: result => {
       const revision = result.revision?.seq ?? 0
-      toast.success('流程已保存', {
-        description: `已生成第 ${revision} 个版本` + (result.revision?.message ? `：${result.revision.message}` : ''),
+      toast.success(t('cases.scenario.saved'), {
+        description: t('cases.scenario.savedDesc', {
+          revision,
+          message: result.revision?.message ? t('cases.common.kvSeparator') + result.revision.message : '',
+        }),
       })
       setDirty(false)
+      clearFlowDraft(caseId)
+      clearHistory()
       setIssues([])
       if (result.flow) {
         setFlow(cloneFlow(result.flow))
@@ -517,46 +810,46 @@ export function CaseScenarioView({
       void queryClient.invalidateQueries({ queryKey: ['case-preview', caseId] })
       void queryClient.invalidateQueries({ queryKey: ['case-revisions', caseId] })
     },
-    onError: error => toast.error('保存流程失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.scenario.saveFailed'), { description: errorText(error) }),
   })
 
   // 校验
   const validate = useMutation({
     mutationFn: () => {
-      if (!flow) throw new Error('流程尚未加载')
+      if (!flow) throw new Error(t('cases.scenario.flowNotLoaded'))
       return flowApi.validateFlow({ flow: normalizeFlow(flow) })
     },
     onSuccess: result => {
       const list = result.issues ?? []
       setIssues(list)
       if (result.ok) {
-        toast.success('校验通过', { description: '结构、依赖与控制块配置都没有问题' })
+        toast.success(t('cases.scenario.validPassed'), { description: t('cases.scenario.validPassedDesc') })
       } else {
-        toast.error(`校验发现 ${list.length} 个问题`, { description: list[0]?.message })
+        toast.error(t('cases.scenario.validIssues', { count: list.length }), { description: list[0]?.message })
       }
     },
-    onError: error => toast.error('校验失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.scenario.validFailed'), { description: errorText(error) }),
   })
 
   // 编译预览
   const compile = useMutation({
     mutationFn: () => {
-      if (!flow) throw new Error('流程尚未加载')
+      if (!flow) throw new Error(t('cases.scenario.flowNotLoaded'))
       return flowApi.compileFlow({ flow: normalizeFlow(flow) })
     },
     onSuccess: result => {
       setCompilePreview({ yaml: result.yaml ?? '', json: result.json ?? '' })
     },
-    onError: error => toast.error('编译失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.scenario.compileFailed'), { description: errorText(error) }),
   })
 
   // 运行（试跑）：有未保存修改时先保存再启动
   const run = useMutation({
     mutationFn: async (options: CaseRunOptions) => {
-      if (!flow) throw new Error('流程尚未加载')
+      if (!flow) throw new Error(t('cases.scenario.flowNotLoaded'))
       let savedFlow: V1Flow | null = null
       if (dirtyRef.current) {
-        const saved = await flowApi.saveFlow(caseId, normalizeFlow(flow), '保存并试跑')
+        const saved = await flowApi.saveFlow(caseId, normalizeFlow(flow), t('cases.scenario.saveAndRun'))
         savedFlow = saved.flow ? cloneFlow(saved.flow) : null
       }
       const result = await api.runCase(caseId, options)
@@ -566,6 +859,8 @@ export function CaseScenarioView({
       if (savedFlow) {
         setFlow(savedFlow)
         setDirty(false)
+        clearFlowDraft(caseId)
+        clearHistory()
         setIssues([])
         queryClient.setQueryData(['case-flow', caseId], savedFlow)
         void queryClient.invalidateQueries({ queryKey: ['cases'] })
@@ -573,49 +868,102 @@ export function CaseScenarioView({
         void queryClient.invalidateQueries({ queryKey: ['case', caseId] })
       }
       if (result.warning) {
-        toast.warning('任务已创建，但未启动', { description: result.warning })
+        toast.warning(t('cases.lib.createdNotStarted'), { description: result.warning })
       } else {
-        toast.success(result.started ? '压测任务已启动' : '压测任务已创建', {
+        toast.success(result.started ? t('cases.scenario.taskStarted') : t('cases.scenario.taskCreated'), {
           description: `task ${result.task_id}`,
         })
       }
     },
-    onError: error => toast.error('试跑失败', { description: errorText(error) }),
+    onError: error => toast.error(t('cases.scenario.runFailed'), { description: errorText(error) }),
   })
 
-  // Cmd/Ctrl + S 直接保存当前流程版本，省去每次去点工具条
+  // 快捷键：Cmd/Ctrl+S 保存、Cmd/Ctrl+Z 撤销、Shift+Cmd/Ctrl+Z 重做、Cmd/Ctrl+D 复制、Delete 删除
   useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      const element = target as HTMLElement | null
+      if (!element) return false
+      const tag = element.tagName
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return
-      event.preventDefault()
-      if (dirty && !save.isPending) save.mutate()
+      const mod = event.metaKey || event.ctrlKey
+      const key = event.key.toLowerCase()
+      if (mod && key === 's') {
+        event.preventDefault()
+        if (dirty && !save.isPending) save.mutate()
+        return
+      }
+      if (view !== 'canvas') return
+      if (mod && key === 'z') {
+        if (isEditable(event.target)) return
+        event.preventDefault()
+        if (event.shiftKey) redo()
+        else undo()
+        return
+      }
+      if (mod && key === 'y') {
+        if (isEditable(event.target)) return
+        event.preventDefault()
+        redo()
+        return
+      }
+      if (mod && key === 'd') {
+        if (isEditable(event.target) || !selectedNodeId) return
+        event.preventDefault()
+        handleDuplicateNode(selectedNodeId)
+        return
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !isEditable(event.target)) {
+        if (selectedNodeId) {
+          event.preventDefault()
+          handleDeleteNode(selectedNodeId)
+        } else if (selectedEdge) {
+          event.preventDefault()
+          handleDeleteEdge(selectedEdge)
+        }
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dirty, save])
+  }, [
+    dirty,
+    save,
+    view,
+    undo,
+    redo,
+    selectedNodeId,
+    selectedEdge,
+    handleDuplicateNode,
+    handleDeleteNode,
+    handleDeleteEdge,
+  ])
 
   const handleReset = () => {
     const data = flowQuery.data
     if (!data) return
     setFlow(cloneFlow(data))
     setDirty(false)
+    clearFlowDraft(caseId)
+    clearHistory()
     setIssues([])
     setSelectedNodeId(null)
     setSelectedEdgeId(null)
     setInspectorOpen(false)
-    toast.success('已恢复到已保存版本')
+    toast.success(t('cases.scenario.resetDone'))
   }
 
   const switchCase = async (nextId: string) => {
     if (nextId === caseId) return
     if (dirtyRef.current) {
       const ok = await confirm({
-        title: '放弃未保存的画布修改？',
-        message: '切换用例会丢弃当前画布上未保存的修改；先保存版本再切换更安全',
-        confirmText: '放弃并切换',
+        title: t('cases.scenario.switchTitle'),
+        message: t('cases.scenario.switchCaseMsg'),
+        confirmText: t('cases.scenario.discardAndSwitch'),
         danger: true,
       })
       if (!ok) return
+      clearFlowDraft(caseId)
     }
     setCaseId(nextId)
   }
@@ -624,14 +972,15 @@ export function CaseScenarioView({
     if (next === view) return
     if (next === 'yaml' && dirty) {
       const ok = await confirm({
-        title: '放弃未保存的画布修改？',
-        message: '切换到 YAML 源码视图会丢弃画布上未保存的修改；先保存版本再切换更安全',
-        confirmText: '放弃并切换',
+        title: t('cases.scenario.switchTitle'),
+        message: t('cases.scenario.switchViewMsg'),
+        confirmText: t('cases.scenario.discardAndSwitch'),
         danger: true,
       })
       if (!ok) return
       if (flowQuery.data) setFlow(cloneFlow(flowQuery.data))
       setDirty(false)
+      clearFlowDraft(caseId)
     }
     if (next === 'canvas') {
       void queryClient.invalidateQueries({ queryKey: ['case-flow', caseId] })
@@ -685,8 +1034,8 @@ export function CaseScenarioView({
     return (
       <EmptyState
         icon="∅"
-        title="还没有用例可以编排"
-        hint="先到「用例」页签新建或导入一份用例，再回来编排场景"
+        title={t('cases.scenario.noCasesTitle')}
+        hint={t('cases.scenario.noCasesHint')}
       />
     )
   }
@@ -695,8 +1044,8 @@ export function CaseScenarioView({
     return (
       <EmptyState
         icon="∅"
-        title="请选择要编排的用例"
-        hint="在上方下拉框里选一份用例，开始积木式场景编排"
+        title={t('cases.scenario.selectCaseTitle')}
+        hint={t('cases.scenario.selectCaseHint')}
       />
     )
   }
@@ -713,11 +1062,11 @@ export function CaseScenarioView({
     return (
       <EmptyState
         icon="!"
-        title="流程加载失败"
+        title={t('cases.scenario.flowLoadFailed')}
         hint={errorText(flowQuery.error)}
         action={
           <button type="button" className="btn btn-sm" onClick={() => void flowQuery.refetch()}>
-            重试
+            {t('cases.common.retry')}
           </button>
         }
       />
@@ -742,7 +1091,7 @@ export function CaseScenarioView({
           <Select
             className="input h-8 max-w-[240px]"
             value={caseId}
-            title="选择要编排的用例"
+            title={t('cases.scenario.selectCaseTitleAttr')}
             onChange={event => void switchCase(event.target.value)}
           >
             {cases.map(item => (
@@ -759,7 +1108,7 @@ export function CaseScenarioView({
             className={clsx(view === 'canvas' && 'is-active')}
             onClick={() => void switchView('canvas')}
           >
-            画布
+            {t('cases.scenario.view.canvas')}
           </button>
           <button
             type="button"
@@ -775,54 +1124,88 @@ export function CaseScenarioView({
             <button
               type="button"
               className="btn btn-sm"
-              title="从接口定义 / 其它用例 / 手写添加请求步骤"
+              title={t('cases.scenario.addRequestTitle')}
               onClick={() => setAddOpen(true)}
             >
-              <IconPlus size={15} stroke={1.8} /> 添加请求
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              title="编辑流程变量"
-              onClick={() => setSettingsOpen('variables')}
-            >
-              <IconVariable size={15} stroke={1.8} /> 变量
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              title="并发、时长、环境、数据驱动、故障注入与高级参数"
-              onClick={() => setSettingsOpen('load')}
-            >
-              <IconSettings size={15} stroke={1.8} /> 全局设置
+              <IconPlus size={15} stroke={1.8} /> {t('cases.scenario.addRequest')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
-              title="校验流程结构、依赖与控制块配置"
+              title={t('cases.scenario.importCurlTitle')}
+              onClick={() => setCurlOpen(true)}
+            >
+              <IconTerminal2 size={15} stroke={1.8} /> {t('cases.debug.importCurl')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              title={t('cases.scenario.importTextTitle')}
+              onClick={() => setTextImportOpen(true)}
+            >
+              <IconFileImport size={15} stroke={1.8} /> {t('cases.scenario.importText')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost px-1.5"
+              disabled={!canUndo}
+              title={canUndo ? t('cases.scenario.undoTitle') : t('cases.scenario.undoDisabled')}
+              onClick={undo}
+            >
+              <IconArrowBackUp size={15} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost px-1.5"
+              disabled={!canRedo}
+              title={canRedo ? t('cases.scenario.redoTitle') : t('cases.scenario.redoDisabled')}
+              onClick={redo}
+            >
+              <IconArrowForwardUp size={15} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              title={t('cases.scenario.variablesTitle')}
+              onClick={() => setSettingsOpen('variables')}
+            >
+              <IconVariable size={15} stroke={1.8} /> {t('cases.scenario.variables')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              title={t('cases.scenario.globalSettingsTitle')}
+              onClick={() => setSettingsOpen('load')}
+            >
+              <IconSettings size={15} stroke={1.8} /> {t('cases.scenario.globalSettings')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              title={t('cases.scenario.validateTitle')}
               disabled={validate.isPending}
               onClick={() => validate.mutate()}
             >
               <IconChecklist size={15} stroke={1.8} />
-              {validate.isPending ? '校验中…' : '校验'}
+              {validate.isPending ? t('cases.scenario.validating') : t('cases.scenario.validate')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              title="保存为新的用例版本（⌘/Ctrl + S）"
+              title={t('cases.scenario.saveVersionTitle')}
               disabled={!dirty || save.isPending}
               onClick={() => save.mutate()}
             >
               <IconDeviceFloppy size={15} stroke={1.8} />
-              {save.isPending ? '保存中…' : '保存版本'}
+              {save.isPending ? t('cases.scenario.saving') : t('cases.scenario.saveVersion')}
             </button>
             <button
               type="button"
               className="btn btn-sm"
-              title="启动一轮压测"
+              title={t('cases.scenario.runTitle')}
               onClick={() => setRunOpen(true)}
             >
-              <IconPlayerPlay size={15} stroke={1.8} /> 试跑
+              <IconPlayerPlay size={15} stroke={1.8} /> {t('cases.scenario.run')}
             </button>
             <button
               ref={moreTriggerRef}
@@ -830,10 +1213,10 @@ export function CaseScenarioView({
               className={clsx('btn btn-sm btn-ghost', moreOpen && 'btn-primary')}
               aria-haspopup="menu"
               aria-expanded={moreOpen}
-              title="编译预览、自动布局、重载与重置"
+              title={t('cases.scenario.moreTitle')}
               onClick={() => setMoreOpen(previous => !previous)}
             >
-              <IconDots size={15} stroke={1.8} /> 更多
+              <IconDots size={15} stroke={1.8} /> {t('cases.scenario.more')}
             </button>
             <FloatingPanel
               anchorRef={moreTriggerRef}
@@ -843,7 +1226,7 @@ export function CaseScenarioView({
               width={236}
             >
               <div className="action-menu">
-                <div className="action-menu-head">流程工具</div>
+                <div className="action-menu-head">{t('cases.scenario.toolsHead')}</div>
                 <button
                   type="button"
                   className="action-menu-item"
@@ -854,8 +1237,8 @@ export function CaseScenarioView({
                   }}
                 >
                   <IconWand size={15} stroke={1.8} />
-                  {compile.isPending ? '编译中…' : '编译预览'}
-                  <span className="action-menu-hint">可执行配置</span>
+                  {compile.isPending ? t('cases.scenario.compiling') : t('cases.scenario.compilePreview')}
+                  <span className="action-menu-hint">{t('cases.scenario.compileHint')}</span>
                 </button>
                 <button
                   type="button"
@@ -865,8 +1248,19 @@ export function CaseScenarioView({
                     relayout()
                   }}
                 >
-                  <IconLayoutGrid size={15} stroke={1.8} /> 自动布局
-                  <span className="action-menu-hint">按依赖排布</span>
+                  <IconLayoutGrid size={15} stroke={1.8} /> {t('cases.scenario.autoLayout')}
+                  <span className="action-menu-hint">{t('cases.scenario.autoLayoutHint')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="action-menu-item"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    setTextExportOpen(true)
+                  }}
+                >
+                  <IconFileExport size={15} stroke={1.8} /> {t('cases.scenario.exportText')}
+                  <span className="action-menu-hint">{t('cases.scenario.exportTextHint')}</span>
                 </button>
                 <button
                   type="button"
@@ -876,7 +1270,7 @@ export function CaseScenarioView({
                     void queryClient.invalidateQueries({ queryKey: ['case-flow', caseId] })
                   }}
                 >
-                  <IconRefresh size={15} stroke={1.8} /> 重新加载流程
+                  <IconRefresh size={15} stroke={1.8} /> {t('cases.scenario.reloadFlow')}
                 </button>
                 <div className="column-menu-divider" />
                 <button
@@ -888,17 +1282,17 @@ export function CaseScenarioView({
                     handleReset()
                   }}
                 >
-                  重置为已保存版本
+                  {t('cases.scenario.resetSaved')}
                 </button>
               </div>
             </FloatingPanel>
             <button
               type="button"
               className="btn btn-sm btn-ghost lg:hidden"
-              title="打开流程概览与节点检查器"
+              title={t('cases.scenario.inspectorTitle')}
               onClick={() => setInspectorOpen(true)}
             >
-              <IconInfoCircle size={15} stroke={1.8} /> 检查器
+              <IconInfoCircle size={15} stroke={1.8} /> {t('cases.scenario.inspector')}
             </button>
           </>
         ) : null}
@@ -906,9 +1300,9 @@ export function CaseScenarioView({
         <span className="ml-auto flex items-center gap-1 text-[11px] text-subtle">
           {view === 'canvas'
             ? dirty
-              ? '有未保存的修改：保存后生成新版本，可到「历史」页签对比或回滚'
-              : '点击积木添加节点 · 拖圆点连线表达依赖 · 点击节点配置与单步试跑'
-            : 'YAML 与画布是同一份流程 IR 的两个视图'}
+              ? t('cases.scenario.statusUnsaved')
+              : t('cases.scenario.statusCanvasHint')
+            : t('cases.scenario.statusYamlHint')}
         </span>
       </div>
 
@@ -919,7 +1313,7 @@ export function CaseScenarioView({
           {issues.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-danger-soft/50 px-4 py-1.5 text-[11px] text-danger">
               <span className="flex items-center gap-1 font-medium">
-                <IconAlertTriangle size={13} stroke={1.8} /> 校验发现 {issues.length} 个问题
+                <IconAlertTriangle size={13} stroke={1.8} /> {t('cases.scenario.issuesBanner', { count: issues.length })}
               </span>
               {issues.slice(0, 4).map((issue, index) => (
                 <button
@@ -933,13 +1327,13 @@ export function CaseScenarioView({
                   {issue.message}
                 </button>
               ))}
-              {issues.length > 4 ? <span className="text-subtle">等 {issues.length} 条</span> : null}
+              {issues.length > 4 ? <span className="text-subtle">{t('cases.scenario.issuesMore', { count: issues.length })}</span> : null}
               <button
                 type="button"
                 className="ml-auto text-subtle hover:text-foreground"
                 onClick={() => setIssues([])}
               >
-                清除
+                {t('cases.scenario.clear')}
               </button>
             </div>
           ) : null}
@@ -961,8 +1355,8 @@ export function CaseScenarioView({
               aria-valuemin={PALETTE_MIN}
               aria-valuemax={PALETTE_MAX}
               aria-valuenow={paletteWidth}
-              aria-label="拖拽调整积木面板宽度"
-              title="左右拖拽调整积木面板宽度，双击恢复默认"
+              aria-label={t('cases.scenario.resizePaletteAria')}
+              title={t('cases.scenario.resizePaletteTitle')}
               tabIndex={0}
               onPointerDown={event => beginResize('palette', event)}
               onDoubleClick={() => setPaletteWidth(PALETTE_DEFAULT)}
@@ -987,12 +1381,12 @@ export function CaseScenarioView({
                 onDeleteNode={handleDeleteNode}
               />
               <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-1.5 text-[11px] text-subtle">
-                <span>节点 {flow.nodes?.length ?? 0}</span>
-                <span>依赖 {flow.edges?.length ?? 0}</span>
-                <span>变量 {flow.variables?.length ?? 0}</span>
-                {isSingle ? <span className="text-warning">单接口布局：仅支持一个请求节点</span> : null}
+                <span>{t('cases.scenario.statNodes', { count: flow.nodes?.length ?? 0 })}</span>
+                <span>{t('cases.scenario.statEdges', { count: flow.edges?.length ?? 0 })}</span>
+                <span>{t('cases.scenario.statVars', { count: flow.variables?.length ?? 0 })}</span>
+                {isSingle ? <span className="text-warning">{t('cases.scenario.singleLayoutHint')}</span> : null}
                 <span className="ml-auto">
-                  节点坐标保存在本地浏览器；版本历史只记录流程 IR
+                  {t('cases.scenario.localPositionsHint')}
                 </span>
               </div>
             </div>
@@ -1004,8 +1398,8 @@ export function CaseScenarioView({
               aria-valuemin={INSPECTOR_MIN}
               aria-valuemax={INSPECTOR_MAX}
               aria-valuenow={inspectorWidth}
-              aria-label="拖拽调整检查器宽度"
-              title="左右拖拽调整检查器宽度，双击恢复默认"
+              aria-label={t('cases.scenario.resizeInspectorAria')}
+              title={t('cases.scenario.resizeInspectorTitle')}
               tabIndex={0}
               onPointerDown={event => beginResize('inspector', event)}
               onDoubleClick={() => setInspectorWidth(INSPECTOR_DEFAULT)}
@@ -1021,7 +1415,11 @@ export function CaseScenarioView({
             >
               <div className="flex items-center justify-between border-b border-border px-3 py-2 lg:hidden">
                 <span className="text-[12px] font-semibold">
-                  {selectedNode ? '节点配置' : selectedEdge ? '连线条件' : '流程概览'}
+                  {selectedNode
+                    ? t('cases.scenario.panel.nodeConfig')
+                    : selectedEdge
+                      ? t('cases.scenario.panel.edgeCondition')
+                      : t('cases.scenario.panel.overview')}
                 </span>
                 <button
                   type="button"
@@ -1032,7 +1430,7 @@ export function CaseScenarioView({
                     setInspectorOpen(false)
                   }}
                 >
-                  收起
+                  {t('cases.scenario.collapse')}
                 </button>
               </div>
               <div className="flex min-h-0 flex-1 flex-col">
@@ -1063,12 +1461,11 @@ export function CaseScenarioView({
           initialTab={settingsOpen}
           onClose={() => setSettingsOpen(null)}
           onApply={next => {
-            setFlow(current =>
-              current
-                ? { ...current, variables: next.variables, settings: next.settings }
-                : current,
-            )
-            markDirty()
+            commitFlow(t('cases.scenario.step.editSettings'), current => ({
+              ...current,
+              variables: next.variables,
+              settings: next.settings,
+            }))
           }}
         />
       ) : null}
@@ -1088,11 +1485,27 @@ export function CaseScenarioView({
           onClose={() => setAddOpen(false)}
           onAdded={() => {
             setDirty(false)
+            clearFlowDraft(caseId)
             void queryClient.invalidateQueries({ queryKey: ['case-flow', caseId] })
             void queryClient.invalidateQueries({ queryKey: ['case-preview', caseId] })
             void queryClient.invalidateQueries({ queryKey: ['cases'] })
           }}
         />
+      ) : null}
+
+      {curlOpen ? (
+        <CurlImportDialog onClose={() => setCurlOpen(false)} onImport={handleImportCurl} />
+      ) : null}
+
+      {textImportOpen ? (
+        <TextCaseImportDialog
+          onClose={() => setTextImportOpen(false)}
+          onImport={handleImportText}
+        />
+      ) : null}
+
+      {textExportOpen ? (
+        <TextCaseExportDialog flow={flow} onClose={() => setTextExportOpen(false)} />
       ) : null}
 
       {runOpen ? (

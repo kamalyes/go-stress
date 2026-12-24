@@ -572,6 +572,10 @@ func MergeSlaveStats(dst, src *pb.SlaveStats) {
 	dst.TotalRequests = total
 	dst.SuccessRequests += src.SuccessRequests
 	dst.FailedRequests += src.FailedRequests
+	dst.ApdexSatisfied += src.ApdexSatisfied
+	dst.ApdexTolerating += src.ApdexTolerating
+	dst.ApdexFrustrated += src.ApdexFrustrated
+	MergeRequestSpan(&dst.FirstRequestMs, &dst.LastRequestMs, src.FirstRequestMs, src.LastRequestMs)
 
 	// Min 为 0 可能是「还没数据」也可能是「真的快到 0」，用请求数而非 0 当哨兵
 	if dst.MinLatency == 0 || (src.MinLatency > 0 && src.MinLatency < dst.MinLatency) {
@@ -640,6 +644,20 @@ func applyHistogramPercentiles(stats *pb.SlaveStats) {
 // CloneSlaveStats 深拷贝，供累计表接管首个窗口时使用
 //
 // 必须复制：直接持有上报对象的话，后续窗口的累加会写穿到调用方的数据上
+// MergeRequestSpan 把一段 [first, last] 请求时间并入累计区间：开始取最早、完成取最晚
+//
+// 0 表示该窗口没带时间（旧版 Slave 或空窗口），不参与合并
+//
+// [EN] Merges a [first, last] request span into the accumulated one; 0 means absent.
+func MergeRequestSpan(first, last *int64, srcFirst, srcLast int64) {
+	if srcFirst > 0 && (*first == 0 || srcFirst < *first) {
+		*first = srcFirst
+	}
+	if srcLast > *last {
+		*last = srcLast
+	}
+}
+
 func CloneSlaveStats(src *pb.SlaveStats) *pb.SlaveStats {
 	if src == nil {
 		return nil

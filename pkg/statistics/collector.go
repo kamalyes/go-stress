@@ -55,6 +55,11 @@ type Collector struct {
 	// latency 延迟分布，取代原先逐条追加的 []float64（见 LatencyHistogram 的说明）
 	latency *LatencyHistogram
 
+	// apdexT Apdex 满意阈值（纳秒），0 表示取 DefaultApdexT
+	apdexT atomic.Int64
+	// apdexS/T/F Apdex 三段的精确计数（不含跳过的请求），口径见 ApdexCounts.Record
+	apdexS, apdexTol, apdexF atomic.Uint64
+
 	// recent 最近若干次耗时，供实时图表画走势
 	recent *recentDurations
 
@@ -173,6 +178,9 @@ func (c *Collector) Collect(result *RequestResult) {
 	c.totalDurationNanos.Add(nanos)
 	c.latency.Record(result.Duration)
 	c.recent.record(result.Duration)
+	if !result.Skipped {
+		c.recordApdex(result.Success, result.Duration)
+	}
 	storeMin(&c.minDurationNanos, nanos)
 	storeMax(&c.maxDurationNanos, nanos)
 	// Size 实际来自 len(resp.Body)，恒为整数字节数，故按 uint64 累加不损失精度
@@ -526,6 +534,37 @@ func (c *Collector) SetConfig(protocol string, concurrency, totalReqs uint64) {
 	c.protocol = protocol
 	c.concurrency = concurrency
 	c.totalReqs = totalReqs
+}
+
+// SetApdexThreshold 设置 Apdex 满意阈值 T，非正值取默认 500ms
+func (c *Collector) SetApdexThreshold(t time.Duration) {
+	c.apdexT.Store(int64(t))
+}
+
+// recordApdex 按当前阈值把一条请求归入 Apdex 三段
+func (c *Collector) recordApdex(success bool, d time.Duration) {
+	t := time.Duration(c.apdexT.Load())
+	if t <= 0 {
+		t = DefaultApdexT
+	}
+	switch {
+	case !success || d > 4*t:
+		c.apdexF.Add(1)
+	case d <= t:
+		c.apdexS.Add(1)
+	default:
+		c.apdexTol.Add(1)
+	}
+}
+
+// ApdexCounts 当前的 Apdex 精确计数
+func (c *Collector) ApdexCounts() ApdexCounts {
+	return ApdexCounts{Satisfied: c.apdexS.Load(), Tolerating: c.apdexTol.Load(), Frustrated: c.apdexF.Load()}
+}
+
+// LatencySnapshot 延迟直方图快照（各桶计数的拷贝）
+func (c *Collector) LatencySnapshot() []uint64 {
+	return c.latency.Snapshot()
 }
 
 // ClearExternalReporter 清除外部上报器

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   IconAlertTriangle,
   IconCheck,
@@ -11,7 +12,9 @@ import {
   IconSparkles,
   IconUsers,
 } from '@tabler/icons-react'
-import type { ApprovalMode, AssistantAgentRole, AssistantUsage } from '@/lib/api'
+import clsx from 'clsx'
+import { api, type ApprovalMode, type AssistantAgentRole, type AssistantModelCatalogModel, type AssistantUsage } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** 一轮对话的 token 记录（输入框左下角 token 日志用） */
 export interface TokenTurn {
@@ -70,12 +73,14 @@ function Popover({
   owner,
   triggerRef,
   wide,
+  className,
 }: {
   children: ReactNode
   onClose: () => void
   owner: string
   triggerRef?: RefObject<HTMLButtonElement | null>
   wide?: boolean
+  className?: string
 }) {
   const popRef = useRef<HTMLDivElement | null>(null)
 
@@ -104,9 +109,11 @@ function Popover({
   return (
     <div
       ref={popRef}
-      className={`absolute bottom-[calc(100%+8px)] left-0 z-30 overflow-hidden rounded-[10px] border border-border-strong bg-background shadow-lg ${
-        wide ? 'w-[310px]' : 'w-[280px]'
-      }`}
+      className={clsx(
+        'absolute bottom-[calc(100%+8px)] left-0 z-30 overflow-hidden rounded-[10px] border border-border-strong bg-background shadow-lg',
+        wide ? 'w-[310px]' : 'w-[280px]',
+        className,
+      )}
     >
       {children}
     </div>
@@ -116,34 +123,34 @@ function Popover({
 /** 审批模式选项：文案与图标对齐控制台的四种审批方式 */
 const APPROVAL_OPTIONS: {
   key: ApprovalMode
-  label: string
-  description: string
+  labelKey: string
+  descKey: string
   icon: ReactNode
   danger?: boolean
 }[] = [
   {
     key: 'manual',
-    label: '手动审批',
-    description: '重要操作由你确认',
+    labelKey: 'assistant.pill.approval.manual.label',
+    descKey: 'assistant.pill.approval.manual.desc',
     icon: <IconHandStop size={16} stroke={1.8} />,
   },
   {
     key: 'auto',
-    label: '自动审批',
-    description: '白名单外的域名自动放行并记录审计',
+    labelKey: 'assistant.pill.approval.auto.label',
+    descKey: 'assistant.pill.approval.auto.desc',
     icon: <IconShieldCheck size={16} stroke={1.8} />,
   },
   {
     key: 'full',
-    label: '完全访问',
-    description: '不经审批，直接在本机运行',
+    labelKey: 'assistant.pill.approval.full.label',
+    descKey: 'assistant.pill.approval.full.desc',
     icon: <IconAlertTriangle size={16} stroke={1.8} />,
     danger: true,
   },
   {
     key: 'custom',
-    label: '自定义',
-    description: '按配置文件的白名单规则放行',
+    labelKey: 'assistant.pill.approval.custom.label',
+    descKey: 'assistant.pill.approval.custom.desc',
     icon: <IconSettings size={16} stroke={1.8} />,
   },
 ]
@@ -164,13 +171,15 @@ export function AccessPill({
   onSelect: (mode: ApprovalMode) => void
   onOpenSettings?: () => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const current = APPROVAL_OPTIONS.find(item => item.key === mode) ?? APPROVAL_OPTIONS[0]
+  const currentLabel = t(current.labelKey)
   return (
     <div className="relative">
       <button
         type="button"
-        title={`审批模式：${current.label}`}
+        title={t('assistant.pill.approvalModeTitle', { label: currentLabel })}
         data-composer-trigger="access"
         onClick={() => setOpen(value => !value)}
         className={
@@ -180,7 +189,7 @@ export function AccessPill({
         }
       >
         {current.icon}
-        <span className="max-md:hidden">{current.label}</span>
+        <span className="max-md:hidden">{currentLabel}</span>
         {pending > 0 ? (
           <span className="rounded-full bg-warning/20 px-1.5 text-[10px] text-warning">{pending}</span>
         ) : null}
@@ -189,7 +198,9 @@ export function AccessPill({
       {open ? (
         <Popover wide owner="access" onClose={() => setOpen(false)}>
           <div className="flex items-center justify-between gap-2 px-3.5 pb-1.5 pt-2.5">
-            <span className="text-[11px] uppercase tracking-wider text-subtle">如何批准 Agent 的操作？</span>
+            <span className="text-[11px] uppercase tracking-wider text-subtle">
+              {t('assistant.pill.approval.question')}
+            </span>
             {onOpenSettings ? (
               <button
                 type="button"
@@ -199,7 +210,7 @@ export function AccessPill({
                   onOpenSettings()
                 }}
               >
-                了解详情
+                {t('assistant.pill.approval.learnMore')}
               </button>
             ) : null}
           </div>
@@ -221,10 +232,10 @@ export function AccessPill({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className={option.danger ? 'text-xs text-warning' : 'text-xs text-foreground'}>
-                      {option.label}
+                      {t(option.labelKey)}
                     </span>
                     <span className={option.danger ? 'text-[11px] leading-snug text-warning/80' : 'text-[11px] leading-snug text-subtle'}>
-                      {option.description}
+                      {t(option.descKey)}
                     </span>
                   </span>
                   {selected ? (
@@ -254,6 +265,7 @@ export function AgentPill({
   activeAgent: string
   onPick: (name: string) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const pick = (name: string) => {
     onPick(name)
@@ -263,7 +275,7 @@ export function AgentPill({
     <div className="relative">
       <Pill
         icon={<IconRobot size={13} stroke={1.8} />}
-        label={activeAgent || '主 Agent'}
+        label={activeAgent || t('assistant.pill.agent.main')}
         active={open || Boolean(activeAgent)}
         compact
         owner="agent"
@@ -272,7 +284,7 @@ export function AgentPill({
       {open ? (
         <Popover owner="agent" onClose={() => setOpen(false)}>
           <div className="border-b border-border px-3 py-2 text-[11px] uppercase tracking-wider text-subtle">
-            选择执行角色
+            {t('assistant.pill.agent.choose')}
           </div>
           <button
             type="button"
@@ -280,8 +292,8 @@ export function AgentPill({
             className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-foreground transition hover:bg-surface"
           >
             <span>
-              主 Agent
-              <span className="ml-1 text-subtle">按工具自动编排</span>
+              {t('assistant.pill.agent.main')}
+              <span className="ml-1 text-subtle">{t('assistant.pill.agent.auto')}</span>
             </span>
             {activeAgent ? null : <IconCheck size={13} stroke={2} className="text-primary" />}
           </button>
@@ -304,7 +316,7 @@ export function AgentPill({
             </button>
           ))}
           {agents.length === 0 ? (
-            <p className="px-3 py-3 text-[11px] text-subtle">当前没有可用的子 agent 角色</p>
+            <p className="px-3 py-3 text-[11px] text-subtle">{t('assistant.pill.agent.empty')}</p>
           ) : null}
         </Popover>
       ) : null}
@@ -314,10 +326,11 @@ export function AgentPill({
 
 /** 团队模式开关：开启后队长拆解目标、并行派发多个子 agent，再汇总结论 */
 export function TeamPill({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const { t } = useI18n()
   return (
     <button
       type="button"
-      title="团队模式：队长拆解任务，并行派发多个子 agent"
+      title={t('assistant.pill.team.title')}
       onClick={onClick}
       className={
         active
@@ -326,12 +339,46 @@ export function TeamPill({ active, onClick }: { active: boolean; onClick: () => 
       }
     >
       <IconUsers size={13} stroke={1.8} />
-      <span className="max-md:hidden">团队</span>
+      <span className="max-md:hidden">{t('assistant.pill.team.label')}</span>
     </button>
   )
 }
 
 /** 模型胶囊：列出端点支持的模型，选中即热切换 */
+const CAPABILITY_KEYS: Record<string, string> = {
+  chat: 'assistant.picker.cap.chat',
+  tools: 'assistant.picker.cap.tools',
+  vision: 'assistant.picker.cap.vision',
+  reasoning: 'assistant.picker.cap.reasoning',
+}
+
+function formatContext(value?: number): string {
+  if (!value || value <= 0) return '—'
+  if (value >= 1_000_000) {
+    const millions = value / 1_000_000
+    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`
+  }
+  if (value >= 1000) return `${Math.round(value / 1000)}K`
+  return String(value)
+}
+
+function formatPrice(value?: number): string {
+  if (value === undefined || value === null) return '—'
+  if (value === 0) return '$0'
+  return `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`
+}
+
+interface ModelEntry {
+  key: string
+  model: string
+  label: string
+  provider: string
+  channelId?: string
+  active: boolean
+  meta?: AssistantModelCatalogModel
+}
+
+/** 模型胶囊：按厂商分组展示通道与模型，右侧展示能力 / 上下文 / 计费，点选即切换 */
 export function ModelPill({
   current,
   models,
@@ -344,56 +391,255 @@ export function ModelPill({
   models: string[]
   loading?: boolean
   error?: string
-  onPick: (model: string) => void
+  onPick: (model: string, channelId?: string) => void
   onOpenSettings?: () => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState<string | null>(null)
+
+  const catalogQuery = useQuery({
+    queryKey: ['assistant-model-catalog'],
+    queryFn: api.assistantModelCatalog,
+    enabled: open,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const channelsQuery = useQuery({
+    queryKey: ['assistant-channels'],
+    queryFn: api.assistantChannels,
+    enabled: open,
+    staleTime: 15_000,
+    retry: false,
+  })
+
+  const { entries, groups } = useMemo(() => {
+    const catalog = catalogQuery.data?.catalog
+    const catalogModels = catalog?.models ?? []
+    const providers = catalog?.providers ?? []
+    const metaByModel = new Map(catalogModels.map(item => [item.id, item]))
+    const providerName = (id?: string) =>
+      providers.find(item => item.id === id)?.name || t('assistant.picker.group.unknownProvider')
+
+    const channels = (channelsQuery.data?.channels ?? []).filter(channel => channel.enabled)
+    const activeChannelId = channelsQuery.data?.active_channel_id ?? ''
+    const effectiveActive =
+      activeChannelId || channels.find(channel => channel.model === current)?.id || ''
+
+    const list: ModelEntry[] = []
+    const seenModels = new Set<string>()
+    for (const channel of channels) {
+      const meta = metaByModel.get(channel.model)
+      list.push({
+        key: `ch:${channel.id}`,
+        model: channel.model,
+        label: meta?.display_name || channel.model,
+        provider: channel.name?.trim() || (meta ? providerName(meta.provider) : '') || channel.base_url,
+        channelId: channel.id,
+        active: effectiveActive ? channel.id === effectiveActive : channel.model === current,
+        meta,
+      })
+      seenModels.add(channel.model)
+    }
+    for (const model of models) {
+      if (seenModels.has(model)) continue
+      const meta = metaByModel.get(model)
+      list.push({
+        key: `m:${model}`,
+        model,
+        label: meta?.display_name || model,
+        provider: meta ? providerName(meta.provider) : t('assistant.picker.group.unknownProvider'),
+        active: channels.length === 0 && model === current,
+        meta,
+      })
+      seenModels.add(model)
+    }
+
+    const grouped = new Map<string, ModelEntry[]>()
+    for (const entry of list) {
+      const bucket = grouped.get(entry.provider) ?? []
+      bucket.push(entry)
+      grouped.set(entry.provider, bucket)
+    }
+    return { entries: list, groups: [...grouped.entries()] }
+  }, [catalogQuery.data, channelsQuery.data, models, current, t])
+
+  const detail =
+    entries.find(entry => entry.key === hovered) ?? entries.find(entry => entry.active) ?? entries[0]
+  const detailCaps = (detail?.meta?.capabilities ?? []).filter(Boolean)
+  const detailTags = (detail?.meta?.tags ?? []).filter(Boolean)
+  const detailFree =
+    detail?.meta?.input_price_per_m === 0 && detail?.meta?.output_price_per_m === 0
+
+  const close = () => {
+    setOpen(false)
+    setHovered(null)
+  }
+
   return (
     <div className="relative min-w-0">
       <Pill
         icon={<IconSparkles size={13} stroke={1.8} />}
-        label={current || '选择模型'}
+        label={detail?.meta?.display_name || current || t('assistant.pill.model.choose')}
         active={open}
         compact
         owner="model"
         onClick={() => setOpen(value => !value)}
       />
       {open ? (
-        <Popover wide owner="model" onClose={() => setOpen(false)}>
-          <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-[11px] uppercase tracking-wider text-subtle">切换模型</span>
-            {loading ? <span className="text-[11px] text-subtle">加载中…</span> : null}
-          </div>
-          <div className="max-h-[280px] overflow-y-auto py-1">
-            {models.length === 0 ? (
-              <p className="px-3 py-3 text-[11px] text-subtle">
-                当前端点没有返回可用模型，可在模型设置里手填模型名
-              </p>
-            ) : (
-              models.map(model => {
-                const selected = model === current
-                return (
-                  <button
-                    key={model}
-                    type="button"
-                    onClick={() => {
-                      setOpen(false)
-                      if (!selected) onPick(model)
-                    }}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-surface"
-                  >
-                    <span className="mono min-w-0 truncate text-xs text-foreground">{model}</span>
-                    {selected ? (
-                      <IconCheck size={14} stroke={2.4} className="shrink-0 text-success" />
-                    ) : null}
-                  </button>
-                )
-              })
-            )}
+        <Popover
+          wide
+          className="w-[min(720px,calc(100vw-32px))]"
+          owner="model"
+          onClose={close}
+        >
+          <div className="flex max-h-[380px] max-sm:flex-col">
+            <div className="w-[272px] shrink-0 overflow-y-auto border-r border-border max-sm:w-full max-sm:border-b max-sm:border-r-0">
+              <div className="flex items-center justify-between border-b border-border px-3 py-2">
+                <span className="text-[11px] uppercase tracking-wider text-subtle">
+                  {t('assistant.pill.model.switch')}
+                </span>
+                {loading ? (
+                  <span className="text-[11px] text-subtle">{t('assistant.pill.model.loading')}</span>
+                ) : null}
+              </div>
+              {entries.length === 0 ? (
+                <p className="px-3 py-3 text-[11px] text-subtle">{t('assistant.pill.model.empty')}</p>
+              ) : (
+                groups.map(([provider, list]) => (
+                  <div key={provider} className="py-1">
+                    <p className="px-3 py-1 text-[10.5px] font-medium uppercase tracking-wider text-subtle">
+                      {provider}
+                    </p>
+                    {list.map(entry => (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onMouseEnter={() => setHovered(entry.key)}
+                        onFocus={() => setHovered(entry.key)}
+                        onClick={() => {
+                          close()
+                          if (!entry.active) onPick(entry.model, entry.channelId)
+                        }}
+                        className={clsx(
+                          'flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition',
+                          entry.active ? 'bg-primary/10' : 'hover:bg-surface',
+                        )}
+                      >
+                        <span className="min-w-0">
+                          <span className="mono block truncate text-xs text-foreground">{entry.label}</span>
+                          {entry.label !== entry.model ? (
+                            <span className="mono block truncate text-[10.5px] text-subtle">{entry.model}</span>
+                          ) : null}
+                        </span>
+                        {entry.active ? (
+                          <IconCheck size={14} stroke={2.4} className="shrink-0 text-success" />
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="min-w-0 flex-1 overflow-y-auto p-3 max-sm:max-h-[220px]">
+              {detail ? (
+                <div className="flex flex-col gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <b className="truncate text-[13px] text-foreground">{detail.label}</b>
+                      {detail.active ? (
+                        <span className="shrink-0 rounded-full bg-success/12 px-1.5 py-0.5 text-[10px] font-medium text-success">
+                          {t('assistant.picker.active')}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mono mt-0.5 truncate text-[11px] text-subtle">{detail.model}</p>
+                    <p className="mt-1 truncate text-[11px] text-muted-fg">
+                      {detail.channelId
+                        ? t('assistant.picker.channel', { name: detail.provider })
+                        : detail.provider}
+                    </p>
+                  </div>
+                  {detail.meta ? (
+                    <>
+                      {detailCaps.length > 0 ? (
+                        <div>
+                          <p className="mb-1 text-[10.5px] uppercase tracking-wider text-subtle">
+                            {t('assistant.picker.capabilities')}
+                          </p>
+                          <div className="flex flex-wrap gap-1">
+                            {detailCaps.map(cap => (
+                              <span
+                                key={cap}
+                                className="rounded-[6px] border border-border bg-muted px-1.5 py-0.5 text-[10.5px] text-foreground"
+                              >
+                                {CAPABILITY_KEYS[cap] ? t(CAPABILITY_KEYS[cap]) : cap}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="rounded-[8px] border border-border bg-surface px-2 py-1.5">
+                          <span className="block text-[10px] text-subtle">
+                            {t('assistant.picker.contextWindow')}
+                          </span>
+                          <b className="mono text-foreground">{formatContext(detail.meta.context_window)}</b>
+                        </div>
+                        <div className="rounded-[8px] border border-border bg-surface px-2 py-1.5">
+                          <span className="block text-[10px] text-subtle">
+                            {t('assistant.picker.maxOutput')}
+                          </span>
+                          <b className="mono text-foreground">{formatContext(detail.meta.max_output)}</b>
+                        </div>
+                        <div className="rounded-[8px] border border-border bg-surface px-2 py-1.5">
+                          <span className="block text-[10px] text-subtle">
+                            {t('assistant.picker.inputPrice')}
+                          </span>
+                          <b className="mono text-foreground">
+                            {detailFree
+                              ? t('assistant.picker.free')
+                              : `${formatPrice(detail.meta.input_price_per_m)} ${t('assistant.picker.perMillion')}`}
+                          </b>
+                        </div>
+                        <div className="rounded-[8px] border border-border bg-surface px-2 py-1.5">
+                          <span className="block text-[10px] text-subtle">
+                            {t('assistant.picker.outputPrice')}
+                          </span>
+                          <b className="mono text-foreground">
+                            {detailFree
+                              ? t('assistant.picker.free')
+                              : `${formatPrice(detail.meta.output_price_per_m)} ${t('assistant.picker.perMillion')}`}
+                          </b>
+                        </div>
+                      </div>
+                      {detailTags.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10.5px] text-subtle">{t('assistant.picker.tags')}</span>
+                          {detailTags.map(tag => (
+                            <span
+                              key={tag}
+                              className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-fg"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="rounded-[8px] border border-dashed border-border px-2.5 py-2 text-[11px] leading-relaxed text-muted-fg">
+                      {t('assistant.picker.noMetadata')}
+                    </p>
+                  )}
+                  <p className="text-[10.5px] leading-snug text-subtle">{t('assistant.picker.hint')}</p>
+                </div>
+              ) : null}
+            </div>
           </div>
           {error && models.length <= 1 ? (
             <p className="border-t border-border px-3 py-2 text-[11px] leading-snug text-warning">
-              无法枚举模型：{error}
+              {t('assistant.pill.model.enumFailed', { error })}
             </p>
           ) : null}
           {onOpenSettings ? (
@@ -401,12 +647,12 @@ export function ModelPill({
               type="button"
               className="flex w-full items-center gap-2 border-t border-border px-3 py-2 text-left text-[11.5px] text-muted-fg transition hover:bg-surface hover:text-foreground"
               onClick={() => {
-                setOpen(false)
+                close()
                 onOpenSettings()
               }}
             >
               <IconSettings size={13} stroke={1.8} />
-              添加 / 管理模型
+              {t('assistant.pill.model.manage')}
             </button>
           ) : null}
         </Popover>
@@ -416,6 +662,7 @@ export function ModelPill({
 }
 
 /** Token 用量胶囊：累计值 + 每轮明细日志 */export function TokenPill({ turns, totals }: { turns: TokenTurn[]; totals: AssistantUsage }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const recent = [...turns].reverse().slice(0, 12)
   return (
@@ -430,16 +677,24 @@ export function ModelPill({
       {open ? (
         <Popover owner="token" onClose={() => setOpen(false)}>
           <div className="border-b border-border px-3 py-2">
-            <div className="text-[11px] uppercase tracking-wider text-subtle">Token 用量</div>
+            <div className="text-[11px] uppercase tracking-wider text-subtle">
+              {t('assistant.pill.token.title')}
+            </div>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11.5px]">
-              <span>输入 {formatTokens(totals.prompt_tokens)}</span>
-              <span>输出 {formatTokens(totals.completion_tokens)}</span>
-              <span className="text-foreground">合计 {formatTokens(totals.total_tokens)}</span>
+              <span>
+                {t('assistant.pill.token.input', { value: formatTokens(totals.prompt_tokens) })}
+              </span>
+              <span>
+                {t('assistant.pill.token.output', { value: formatTokens(totals.completion_tokens) })}
+              </span>
+              <span className="text-foreground">
+                {t('assistant.pill.token.total', { value: formatTokens(totals.total_tokens) })}
+              </span>
             </div>
           </div>
           <div className="max-h-[260px] overflow-y-auto">
             {recent.length === 0 ? (
-              <p className="px-3 py-3 text-[11px] text-subtle">本轮会话还没有 token 消耗记录</p>
+              <p className="px-3 py-3 text-[11px] text-subtle">{t('assistant.pill.token.empty')}</p>
             ) : (
               recent.map(turn => (
                 <div
@@ -449,12 +704,15 @@ export function ModelPill({
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-muted-fg">
                       {formatClock(turn.startedAt)} · {formatDuration(turn.elapsedMs)}
-                      {turn.steps ? ` · ${turn.steps} 步` : ''}
+                      {turn.steps ? t('assistant.pill.token.steps', { count: turn.steps }) : ''}
                     </span>
                     <span className="font-mono text-foreground">{formatTokens(turn.usage.total_tokens)}</span>
                   </div>
                   <span className="font-mono text-[11px] text-subtle">
-                    入 {formatTokens(turn.usage.prompt_tokens)} · 出 {formatTokens(turn.usage.completion_tokens)}
+                    {t('assistant.pill.token.io', {
+                      prompt: formatTokens(turn.usage.prompt_tokens),
+                      completion: formatTokens(turn.usage.completion_tokens),
+                    })}
                   </span>
                 </div>
               ))

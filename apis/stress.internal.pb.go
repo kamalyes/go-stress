@@ -1268,6 +1268,12 @@ type ReportStatsRequest struct {
 	P50Latency      float64                `protobuf:"fixed64,16,opt,name=p50_latency,json=p50Latency,proto3" json:"p50_latency,omitempty"`                                                                             // P50 响应延迟（毫秒）：50%的请求延迟小于该值 | EN P50 response latency (milliseconds): 50% of requests have latency less than this value
 	P90Latency      float64                `protobuf:"fixed64,17,opt,name=p90_latency,json=p90Latency,proto3" json:"p90_latency,omitempty"`                                                                             // P90 响应延迟（毫秒）：90%的请求延迟小于该值 | EN P90 response latency (milliseconds): 90% of requests have latency less than this value
 	LatencyBuckets  []uint64               `protobuf:"varint,18,rep,packed,name=latency_buckets,json=latencyBuckets,proto3" json:"latency_buckets,omitempty"`                                                           // 延迟直方图桶计数（窗口增量，分桶布局与 statistics.LatencyHistogram 一致） | EN Latency histogram bucket counts (per-window deltas, layout matches statistics.LatencyHistogram)
+	FirstRequestMs  int64                  `protobuf:"varint,19,opt,name=first_request_ms,json=firstRequestMs,proto3" json:"first_request_ms,omitempty"`                                                                // 窗口内最早请求的开始时间（Unix 毫秒），Master 据此算施压时长 | EN Start time of the earliest request in the window (Unix ms), used by Master for load duration
+	LastRequestMs   int64                  `protobuf:"varint,20,opt,name=last_request_ms,json=lastRequestMs,proto3" json:"last_request_ms,omitempty"`                                                                   // 窗口内最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request in the window (Unix ms)
+	WindowStartMs   int64                  `protobuf:"varint,21,opt,name=window_start_ms,json=windowStartMs,proto3" json:"window_start_ms,omitempty"`                                                                   // 上报窗口的开始时刻（上一次刷新，Unix 毫秒）；窗口结束时刻见 timestamp | EN Start of the report window (previous flush, Unix ms); the end is timestamp
+	ApdexSatisfied  uint64                 `protobuf:"varint,22,opt,name=apdex_satisfied,json=apdexSatisfied,proto3" json:"apdex_satisfied,omitempty"`                                                                  // Apdex 满意数：成功且耗时 ≤ T（窗口增量） | EN Apdex satisfied: succeeded within T (per-window delta)
+	ApdexTolerating uint64                 `protobuf:"varint,23,opt,name=apdex_tolerating,json=apdexTolerating,proto3" json:"apdex_tolerating,omitempty"`                                                               // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T（窗口增量） | EN Apdex tolerating: succeeded within (T, 4T] (per-window delta)
+	ApdexFrustrated uint64                 `protobuf:"varint,24,opt,name=apdex_frustrated,json=apdexFrustrated,proto3" json:"apdex_frustrated,omitempty"`                                                               // Apdex 不满意数：失败或耗时 > 4T（窗口增量） | EN Apdex frustrated: failed or slower than 4T (per-window delta)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1426,6 +1432,48 @@ func (x *ReportStatsRequest) GetLatencyBuckets() []uint64 {
 		return x.LatencyBuckets
 	}
 	return nil
+}
+
+func (x *ReportStatsRequest) GetFirstRequestMs() int64 {
+	if x != nil {
+		return x.FirstRequestMs
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetLastRequestMs() int64 {
+	if x != nil {
+		return x.LastRequestMs
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetWindowStartMs() int64 {
+	if x != nil {
+		return x.WindowStartMs
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetApdexSatisfied() uint64 {
+	if x != nil {
+		return x.ApdexSatisfied
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetApdexTolerating() uint64 {
+	if x != nil {
+		return x.ApdexTolerating
+	}
+	return 0
+}
+
+func (x *ReportStatsRequest) GetApdexFrustrated() uint64 {
+	if x != nil {
+		return x.ApdexFrustrated
+	}
+	return 0
 }
 
 // 上报响应 | EN Report Response
@@ -3760,6 +3808,13 @@ type SlaveStats struct {
 	ErrorTypes      map[string]int64       `protobuf:"bytes,17,rep,name=error_types,json=errorTypes,proto3" json:"error_types,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`     // 错误归类 | EN error distribution
 	ApiStats        []*APIStatsData        `protobuf:"bytes,18,rep,name=api_stats,json=apiStats,proto3" json:"api_stats,omitempty"`                                                                                      // 按 API 聚合 | EN per-api statistics
 	LatencyBuckets  []uint64               `protobuf:"varint,19,rep,packed,name=latency_buckets,json=latencyBuckets,proto3" json:"latency_buckets,omitempty"`                                                            // 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
+	FirstRequestMs  int64                  `protobuf:"varint,20,opt,name=first_request_ms,json=firstRequestMs,proto3" json:"first_request_ms,omitempty"`                                                                 // 最早请求的开始时间（Unix 毫秒） | EN Start time of the earliest request (Unix ms)
+	LastRequestMs   int64                  `protobuf:"varint,21,opt,name=last_request_ms,json=lastRequestMs,proto3" json:"last_request_ms,omitempty"`                                                                    // 最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request (Unix ms)
+	WindowEndMs     int64                  `protobuf:"varint,22,opt,name=window_end_ms,json=windowEndMs,proto3" json:"window_end_ms,omitempty"`                                                                          // 上报窗口的结束（刷新）时刻（Unix 毫秒），时序据此归属秒 | EN End (flush) time of the report window (Unix ms), used to place it in the time series
+	WindowStartMs   int64                  `protobuf:"varint,23,opt,name=window_start_ms,json=windowStartMs,proto3" json:"window_start_ms,omitempty"`                                                                    // 上报窗口的开始时刻（Unix 毫秒） | EN Start of the report window (Unix ms)
+	ApdexSatisfied  uint64                 `protobuf:"varint,24,opt,name=apdex_satisfied,json=apdexSatisfied,proto3" json:"apdex_satisfied,omitempty"`                                                                   // Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T
+	ApdexTolerating uint64                 `protobuf:"varint,25,opt,name=apdex_tolerating,json=apdexTolerating,proto3" json:"apdex_tolerating,omitempty"`                                                                // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within (T, 4T]
+	ApdexFrustrated uint64                 `protobuf:"varint,26,opt,name=apdex_frustrated,json=apdexFrustrated,proto3" json:"apdex_frustrated,omitempty"`                                                                // Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than 4T
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -3925,6 +3980,55 @@ func (x *SlaveStats) GetLatencyBuckets() []uint64 {
 		return x.LatencyBuckets
 	}
 	return nil
+}
+
+func (x *SlaveStats) GetFirstRequestMs() int64 {
+	if x != nil {
+		return x.FirstRequestMs
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetLastRequestMs() int64 {
+	if x != nil {
+		return x.LastRequestMs
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetWindowEndMs() int64 {
+	if x != nil {
+		return x.WindowEndMs
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetWindowStartMs() int64 {
+	if x != nil {
+		return x.WindowStartMs
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetApdexSatisfied() uint64 {
+	if x != nil {
+		return x.ApdexSatisfied
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetApdexTolerating() uint64 {
+	if x != nil {
+		return x.ApdexTolerating
+	}
+	return 0
+}
+
+func (x *SlaveStats) GetApdexFrustrated() uint64 {
+	if x != nil {
+		return x.ApdexFrustrated
+	}
+	return 0
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves
@@ -4438,7 +4542,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"J\n" +
 	"\x16SparseLatencyHistogram\x12\x18\n" +
 	"\aindices\x18\x01 \x03(\rR\aindices\x12\x16\n" +
-	"\x06counts\x18\x02 \x03(\x04R\x06counts\"\xdb\x06\n" +
+	"\x06counts\x18\x02 \x03(\x04R\x06counts\"\xd4\b\n" +
 	"\x12ReportStatsRequest\x12\x19\n" +
 	"\bslave_id\x18\x01 \x01(\tR\aslaveId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x1c\n" +
@@ -4466,7 +4570,13 @@ const file_stress_internal_proto_rawDesc = "" +
 	"p50Latency\x12\x1f\n" +
 	"\vp90_latency\x18\x11 \x01(\x01R\n" +
 	"p90Latency\x12'\n" +
-	"\x0flatency_buckets\x18\x12 \x03(\x04R\x0elatencyBuckets\x1a>\n" +
+	"\x0flatency_buckets\x18\x12 \x03(\x04R\x0elatencyBuckets\x12(\n" +
+	"\x10first_request_ms\x18\x13 \x01(\x03R\x0efirstRequestMs\x12&\n" +
+	"\x0flast_request_ms\x18\x14 \x01(\x03R\rlastRequestMs\x12&\n" +
+	"\x0fwindow_start_ms\x18\x15 \x01(\x03R\rwindowStartMs\x12'\n" +
+	"\x0fapdex_satisfied\x18\x16 \x01(\x04R\x0eapdexSatisfied\x12)\n" +
+	"\x10apdex_tolerating\x18\x17 \x01(\x04R\x0fapdexTolerating\x12)\n" +
+	"\x10apdex_frustrated\x18\x18 \x01(\x04R\x0fapdexFrustrated\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +
@@ -4717,7 +4827,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x03p99\x18\b \x01(\x01R\x03p99\"g\n" +
 	"\x0eTimeSeriesData\x12!\n" +
 	"\finterval_sec\x18\x01 \x01(\x03R\vintervalSec\x122\n" +
-	"\x06points\x18\x02 \x03(\v2\x1a.stress.v1.TimeSeriesPointR\x06points\"\xe5\x06\n" +
+	"\x06points\x18\x02 \x03(\v2\x1a.stress.v1.TimeSeriesPointR\x06points\"\x82\t\n" +
 	"\n" +
 	"SlaveStats\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
@@ -4747,7 +4857,14 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\verror_types\x18\x11 \x03(\v2%.stress.v1.SlaveStats.ErrorTypesEntryR\n" +
 	"errorTypes\x124\n" +
 	"\tapi_stats\x18\x12 \x03(\v2\x17.stress.v1.APIStatsDataR\bapiStats\x12'\n" +
-	"\x0flatency_buckets\x18\x13 \x03(\x04R\x0elatencyBuckets\x1a>\n" +
+	"\x0flatency_buckets\x18\x13 \x03(\x04R\x0elatencyBuckets\x12(\n" +
+	"\x10first_request_ms\x18\x14 \x01(\x03R\x0efirstRequestMs\x12&\n" +
+	"\x0flast_request_ms\x18\x15 \x01(\x03R\rlastRequestMs\x12\"\n" +
+	"\rwindow_end_ms\x18\x16 \x01(\x03R\vwindowEndMs\x12&\n" +
+	"\x0fwindow_start_ms\x18\x17 \x01(\x03R\rwindowStartMs\x12'\n" +
+	"\x0fapdex_satisfied\x18\x18 \x01(\x04R\x0eapdexSatisfied\x12)\n" +
+	"\x10apdex_tolerating\x18\x19 \x01(\x04R\x0fapdexTolerating\x12)\n" +
+	"\x10apdex_frustrated\x18\x1a \x01(\x04R\x0fapdexFrustrated\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { Drawer } from '@/components/drawer'
 import { EmptyState, SearchInput, TableSkeleton } from '@/components/ui'
 
@@ -35,6 +36,7 @@ export function DataSourcePicker({
   onClose: () => void
   onConfirm: (items: DataSource[]) => void
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [checked, setChecked] = useState<string[]>([])
 
@@ -70,7 +72,7 @@ export function DataSourcePicker({
   const confirm = () => {
     const selected = (listQuery.data?.items ?? []).filter(item => checked.includes(item.name))
     if (selected.length === 0) {
-      toast.error('请先勾选要装配的数据源')
+      toast.error(t('components.datasourcePicker.pickFirst'))
       return
     }
     onConfirm(selected)
@@ -81,33 +83,34 @@ export function DataSourcePicker({
     <Drawer
       open={open}
       width={680}
-      title="装配公共数据源"
-      subtitle="勾选后会把连接参数拷进本次任务，任务可再单独修改"
+      title={t('components.datasourcePicker.title')}
+      subtitle={t('components.datasourcePicker.subtitle')}
       onClose={onClose}
       footer={
         <>
-          <span className="mr-auto text-xs text-subtle">同名连接会被公共数据源覆盖</span>
+          <span className="mr-auto text-xs text-subtle">{t('components.datasourcePicker.overwriteHint')}</span>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            取消
+            {t('components.common.cancel')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={confirm}>
-            装配{checked.length > 0 ? `（${checked.length}）` : ''}
+            {t('components.datasourcePicker.assemble')}
+            {checked.length > 0 ? `（${checked.length}）` : ''}
           </button>
         </>
       }
     >
-      <SearchInput value={keyword} onChange={setKeyword} placeholder="按名称或类型搜索" />
+      <SearchInput value={keyword} onChange={setKeyword} placeholder={t('components.datasourcePicker.searchPlaceholder')} />
 
       <div className="mt-3">
         {listQuery.isPending ? (
           <TableSkeleton rows={3} />
         ) : listQuery.isError ? (
-          <EmptyState icon="!" title="加载数据源失败" hint={errorText(listQuery.error)} />
+          <EmptyState icon="!" title={t('components.datasourcePicker.loadFailed')} hint={errorText(listQuery.error)} />
         ) : items.length === 0 ? (
           <EmptyState
             icon="∅"
-            title="没有可装配的数据源"
-            hint="先到「数据源」页新增公共连接，再回这里装配"
+            title={t('components.datasourcePicker.emptyTitle')}
+            hint={t('components.datasourcePicker.emptyHint')}
           />
         ) : (
           <div className="picker-list">
@@ -125,7 +128,7 @@ export function DataSourcePicker({
                   <span className="picker-target" title={targetOf(item)}>
                     {targetOf(item)}
                   </span>
-                  {used ? <span className="picker-used">已装配</span> : null}
+                  {used ? <span className="picker-used">{t('components.datasourcePicker.used')}</span> : null}
                 </label>
               )
             })}

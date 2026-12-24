@@ -5,6 +5,7 @@ import { IconArrowsExchange, IconCopy, IconDownload, IconRefresh } from '@tabler
 import clsx from 'clsx'
 import { api, errorText, type ReportCompareView, type TaskState } from '@/lib/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { EmptyState, Kpi, Panel, PanelHead, StatusBadge } from '@/components/ui'
 
@@ -26,17 +27,17 @@ interface RunLabels {
   environment: string
 }
 
-const TREND_LABEL: Record<string, string> = {
-  COMPARE_TREND_IMPROVING: '向好',
-  COMPARE_TREND_REGRESSING: '变差',
-  COMPARE_TREND_STABLE: '平稳',
-  COMPARE_TREND_INSUFFICIENT: '数据不足',
+const TREND_LABEL_KEY: Record<string, string> = {
+  COMPARE_TREND_IMPROVING: 'run.compare.trend.improving',
+  COMPARE_TREND_REGRESSING: 'run.compare.trend.regressing',
+  COMPARE_TREND_STABLE: 'run.compare.trend.stable',
+  COMPARE_TREND_INSUFFICIENT: 'run.compare.trend.insufficient',
 }
 
-const DIRECTION_LABEL: Record<string, string> = {
-  COMPARE_DIRECTION_BETTER: '变好',
-  COMPARE_DIRECTION_WORSE: '变差',
-  COMPARE_DIRECTION_UNCHANGED: '持平',
+const DIRECTION_LABEL_KEY: Record<string, string> = {
+  COMPARE_DIRECTION_BETTER: 'run.compare.direction.better',
+  COMPARE_DIRECTION_WORSE: 'run.compare.direction.worse',
+  COMPARE_DIRECTION_UNCHANGED: 'run.compare.direction.unchanged',
 }
 
 /** 单次对比最多纳入的轮数：再多曲线和表格都难读，也避免一次读太多报告 */
@@ -62,6 +63,7 @@ function formatMetric(value?: number, digits = 2): string {
 
 /** 报告多轮对比：选两轮以上运行，展示指标差异、置信区间、趋势曲线与 Markdown 导出 */
 export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
+  const { t } = useI18n()
   const [selected, setSelected] = useState<string[]>([])
   const [labels, setLabels] = useState<Record<string, RunLabels>>({})
   const [showLabels, setShowLabels] = useState(false)
@@ -100,7 +102,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
     setResult(null)
     const exists = selected.includes(id)
     if (!exists && selected.length >= MAX_COMPARE) {
-      toast.info(`最多同时对比 ${MAX_COMPARE} 轮运行`)
+      toast.info(t('run.compare.maxRuns', { max: MAX_COMPARE }))
       return
     }
     setSelected(current => {
@@ -145,9 +147,9 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
       ),
     onSuccess: data => {
       setResult(data)
-      toast.success(`已完成 ${selected.length} 轮对比`)
+      toast.success(t('run.compare.success', { count: selected.length }))
     },
-    onError: error => toast.error(`对比失败：${errorText(error)}`),
+    onError: error => toast.error(t('run.compare.failed', { error: errorText(error) })),
   })
 
   const comparison = result?.comparison
@@ -174,7 +176,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
   const copyMarkdown = async () => {
     if (!markdown) return
     await navigator.clipboard?.writeText(markdown)
-    toast.success('对比报告 Markdown 已复制')
+    toast.success(t('run.compare.copied'))
   }
 
   const downloadMarkdown = () => {
@@ -193,15 +195,15 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
   return (
     <Panel>
       <PanelHead
-        title="报告对比"
-        subtitle="勾选两轮以上运行，最早一轮作为基线；支持多版本、多环境标签与趋势曲线"
+        title={t('run.compare.title')}
+        subtitle={t('run.compare.subtitle')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11.5px] text-muted-fg">
-              已选 {selected.length} / {MAX_COMPARE} 轮
+              {t('run.compare.selected', { selected: selected.length, max: MAX_COMPARE })}
             </span>
             <button type="button" className="btn btn-xs" onClick={resetSelection}>
-              <IconRefresh size={11} stroke={1.8} /> 最近两轮
+              <IconRefresh size={11} stroke={1.8} /> {t('run.compare.latestTwo')}
             </button>
             <button
               type="button"
@@ -210,7 +212,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
               onClick={() => compareMutation.mutate()}
             >
               <IconArrowsExchange size={13} stroke={1.8} />
-              {compareMutation.isPending ? '对比中…' : '开始对比'}
+              {compareMutation.isPending ? t('run.compare.comparing') : t('run.compare.start')}
             </button>
           </div>
         }
@@ -219,8 +221,8 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
         {runs.length < 2 ? (
           <EmptyState
             icon="⇄"
-            title="至少需要两轮运行"
-            hint="完成两次压测并生成报告后，可在这里对比指标差异与趋势"
+            title={t('run.compare.needTwoTitle')}
+            hint={t('run.compare.needTwoHint')}
           />
         ) : (
           <div className="rounded-lg border border-border">
@@ -229,12 +231,12 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                 <thead>
                   <tr>
                     <th className="w-8" />
-                    <th>运行</th>
-                    <th>目标</th>
-                    <th>状态</th>
-                    <th className="cell-num">成功率</th>
-                    <th className="cell-num">P95</th>
-                    <th>生成时间</th>
+                    <th>{t('run.col.run')}</th>
+                    <th>{t('run.col.target')}</th>
+                    <th>{t('run.col.state')}</th>
+                    <th className="cell-num">{t('run.col.successRate')}</th>
+                    <th className="cell-num">{t('run.col.p95')}</th>
+                    <th>{t('run.col.generatedAt')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -246,7 +248,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                         <td>
                           <input
                             type="checkbox"
-                            aria-label={`选择 ${run.task_id}`}
+                            aria-label={t('run.compare.selectRun', { id: run.task_id })}
                             checked={checked}
                             disabled={!checked && selected.length >= MAX_COMPARE}
                             onChange={() => toggle(run.task_id)}
@@ -257,7 +259,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                           {checked ? (
                             <span className="ml-1.5 rounded bg-primary/10 px-1 py-0.5 text-[10px] text-primary">
                               #{order + 1}
-                              {order === 0 ? ' 基线' : ''}
+                              {order === 0 ? ` ${t('run.compare.baseline')}` : ''}
                             </span>
                           ) : null}
                         </td>
@@ -296,7 +298,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
               className="btn btn-xs self-start"
               onClick={() => setShowLabels(current => !current)}
             >
-              {showLabels ? '收起版本与环境' : '设置版本与环境'}
+              {showLabels ? t('run.compare.hideLabels') : t('run.compare.showLabels')}
             </button>
             {showLabels ? (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -313,13 +315,13 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                     </span>
                     <input
                       className="input h-7 w-28 text-[11.5px]"
-                      placeholder="版本，如 v0.3.0"
+                      placeholder={t('run.compare.versionPlaceholder')}
                       value={labels[run.task_id]?.version ?? ''}
                       onChange={event => updateLabel(run.task_id, 'version', event.target.value)}
                     />
                     <input
                       className="input h-7 w-28 text-[11.5px]"
-                      placeholder="环境，如 prod"
+                      placeholder={t('run.compare.envPlaceholder')}
                       value={labels[run.task_id]?.environment ?? ''}
                       onChange={event => updateLabel(run.task_id, 'environment', event.target.value)}
                     />
@@ -331,36 +333,38 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
         ) : null}
 
         {selected.length < 2 ? (
-          <p className="text-xs text-muted-fg">再勾选一轮运行即可开始对比</p>
+          <p className="text-xs text-muted-fg">{t('run.compare.pickOneMore')}</p>
         ) : !comparison ? (
           <p className="text-xs text-muted-fg">
-            点击「开始对比」，结果会展示指标差异、显著性、置信区间与趋势曲线
+            {t('run.compare.hintStart')}
           </p>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <StatusBadge tone={trendTone(comparison.trend)}>
-                趋势：{TREND_LABEL[comparison.trend ?? ''] ?? comparison.trend ?? '—'}
+                {t('run.compare.trend', {
+                  trend: t(TREND_LABEL_KEY[comparison.trend ?? ''] ?? comparison.trend ?? '—'),
+                })}
               </StatusBadge>
               {comparison.summary ? <span className="text-muted-fg">{comparison.summary}</span> : null}
               {markdown ? (
                 <div className="ml-auto flex items-center gap-1">
                   <button type="button" className="btn btn-xs" onClick={() => void copyMarkdown()}>
-                    <IconCopy size={11} stroke={1.8} /> 复制 Markdown
+                    <IconCopy size={11} stroke={1.8} /> {t('run.compare.copyMd')}
                   </button>
                   <button type="button" className="btn btn-xs" onClick={downloadMarkdown}>
-                    <IconDownload size={11} stroke={1.8} /> 下载 Markdown
+                    <IconDownload size={11} stroke={1.8} /> {t('run.compare.downloadMd')}
                   </button>
                 </div>
               ) : null}
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Kpi label="对比轮次" value={compareRuns.length} />
-              <Kpi label="基线" value={runHeading(compareRuns[0]?.run_id)} />
-              <Kpi label="最新" value={runHeading(compareRuns[compareRuns.length - 1]?.run_id)} />
+              <Kpi label={t('run.compare.kpi.runs')} value={compareRuns.length} />
+              <Kpi label={t('run.compare.baseline')} value={runHeading(compareRuns[0]?.run_id)} />
+              <Kpi label={t('run.compare.kpi.latest')} value={runHeading(compareRuns[compareRuns.length - 1]?.run_id)} />
               <Kpi
-                label="显著对比"
+                label={t('run.compare.kpi.significant')}
                 value={`${significantPairs} / ${pairs.length}`}
                 tone={significantPairs > 0 ? 'info' : undefined}
               />
@@ -368,7 +372,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
 
             <div className="grid gap-3 lg:grid-cols-3">
               <TrendChart
-                title="成功率趋势"
+                title={t('run.compare.chart.successRate')}
                 unit="%"
                 digits={2}
                 color="var(--chart-2)"
@@ -379,7 +383,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                 }))}
               />
               <TrendChart
-                title="QPS 趋势"
+                title={t('run.compare.chart.qps')}
                 unit=""
                 digits={1}
                 color="var(--chart-3)"
@@ -390,7 +394,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                 }))}
               />
               <TrendChart
-                title="P95 延迟趋势"
+                title={t('run.compare.chart.p95')}
                 unit="ms"
                 digits={1}
                 color="var(--chart-4)"
@@ -406,15 +410,15 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
               <table className="gs-table">
                 <thead>
                   <tr>
-                    <th>运行</th>
-                    <th>版本</th>
-                    <th>环境</th>
-                    <th className="cell-num">总请求</th>
-                    <th className="cell-num">成功率</th>
-                    <th className="cell-num">置信区间</th>
-                    <th className="cell-num">QPS</th>
-                    <th className="cell-num">平均延迟</th>
-                    <th className="cell-num">P95</th>
+                    <th>{t('run.col.run')}</th>
+                    <th>{t('run.compare.col.version')}</th>
+                    <th>{t('run.compare.col.environment')}</th>
+                    <th className="cell-num">{t('run.compare.col.totalRequests')}</th>
+                    <th className="cell-num">{t('run.col.successRate')}</th>
+                    <th className="cell-num">{t('run.compare.col.confidence')}</th>
+                    <th className="cell-num">{t('run.col.qps')}</th>
+                    <th className="cell-num">{t('run.compare.col.avgLatency')}</th>
+                    <th className="cell-num">{t('run.col.p95')}</th>
                     <th className="cell-num">P99</th>
                   </tr>
                 </thead>
@@ -456,12 +460,13 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                     {runHeading(pair.base_run_id)} → {runHeading(pair.candidate_run_id)}
                   </span>
                   <StatusBadge tone={pair.significant ? 'warn' : 'muted'}>
-                    {pair.significant ? '差异显著' : '差异不显著'}
+                    {pair.significant ? t('run.compare.significant') : t('run.compare.notSignificant')}
                   </StatusBadge>
                   {pair.success_rate_diff !== undefined ? (
                     <span className="text-muted-fg">
-                      成功率差异 {pair.success_rate_diff >= 0 ? '+' : ''}
-                      {formatMetric(pair.success_rate_diff)}%
+                      {t('run.compare.successRateDiff', {
+                        value: `${pair.success_rate_diff >= 0 ? '+' : ''}${formatMetric(pair.success_rate_diff)}`,
+                      })}
                     </span>
                   ) : null}
                 </div>
@@ -469,13 +474,13 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                   <table className="gs-table">
                     <thead>
                       <tr>
-                        <th>指标</th>
-                        <th className="cell-num">基线</th>
-                        <th className="cell-num">候选</th>
-                        <th className="cell-num">差值</th>
-                        <th className="cell-num">变化</th>
-                        <th>方向</th>
-                        <th>说明</th>
+                        <th>{t('run.compare.col.metric')}</th>
+                        <th className="cell-num">{t('run.compare.baseline')}</th>
+                        <th className="cell-num">{t('run.compare.col.candidate')}</th>
+                        <th className="cell-num">{t('run.compare.col.delta')}</th>
+                        <th className="cell-num">{t('run.compare.col.change')}</th>
+                        <th>{t('run.compare.col.direction')}</th>
+                        <th>{t('run.compare.col.note')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -494,7 +499,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                           </td>
                           <td>
                             <StatusBadge tone={directionTone(metric.direction)}>
-                              {DIRECTION_LABEL[metric.direction ?? ''] ?? metric.direction ?? '—'}
+                              {t(DIRECTION_LABEL_KEY[metric.direction ?? ''] ?? metric.direction ?? '—')}
                             </StatusBadge>
                           </td>
                           <td
@@ -503,7 +508,7 @@ export function ComparePanel({ runs }: { runs: ComparableRun[] }) {
                               metric.significant && 'text-foreground',
                             )}
                           >
-                            {metric.note || (metric.significant ? '统计显著' : '—')}
+                            {metric.note || (metric.significant ? t('run.compare.statisticallySignificant') : '—')}
                           </td>
                         </tr>
                       ))}
@@ -550,6 +555,7 @@ function TrendChart({
   color: string
   points: TrendPoint[]
 }) {
+  const { t } = useI18n()
   const width = 480
   const height = 150
   const pad = { left: 42, right: 14, top: 14, bottom: 26 }
@@ -557,7 +563,7 @@ function TrendChart({
   if (finite.length === 0) {
     return (
       <div className="rounded-lg border border-border p-3 text-[11.5px] text-subtle">
-        {title}：暂无数据
+        {t('run.compare.chart.noData', { title })}
       </div>
     )
   }
@@ -581,13 +587,13 @@ function TrendChart({
     <div className="rounded-lg border border-border p-3">
       <div className="flex items-center justify-between text-[11.5px]">
         <span className="font-medium text-foreground">{title}</span>
-        <span className="text-subtle">{unit ? `单位 ${unit}` : '按轮次顺序'}</span>
+        <span className="text-subtle">{unit ? t('run.compare.chart.unit', { unit }) : t('run.compare.chart.byRun')}</span>
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="mt-1 w-full"
         role="img"
-        aria-label={`${title} 折线图`}
+        aria-label={t('run.compare.chart.aria', { title })}
       >
         {[0, 0.5, 1].map(ratio => {
           const y = pad.top + innerH * ratio

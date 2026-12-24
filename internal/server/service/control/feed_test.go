@@ -170,3 +170,30 @@ func TestElapsedSecondsOf(t *testing.T) {
 	}}
 	assert.InDelta(t, 30, elapsedSecondsOf(nil, stats), 2)
 }
+
+// 有任务时趋势取调度端的按秒时序，不再由推帧差分生成
+//
+// 推帧差分的第一帧只记基线，页面打开前的请求全部丢失；这里第一帧就要带上完整时序
+func TestRealtimePayloadUsesTaskSeries(t *testing.T) {
+	feed, sched := newTestFeed(t)
+	sched.addStats(&proto.SlaveStats{TaskId: "task-a", SlaveId: "s1", TotalRequests: 30})
+	series := &proto.TimeSeriesData{IntervalSec: 1, Points: []*proto.TimeSeriesPoint{
+		{T: 1, Req: 10, Qps: 10}, {T: 2, Req: 20, Qps: 20},
+	}}
+	sched.mu.Lock()
+	sched.series["task-a"] = series
+	sched.series["task-a/s1"] = &proto.TimeSeriesData{IntervalSec: 1, Points: series.Points[:1]}
+	sched.mu.Unlock()
+
+	payload, ok := feed.RealtimePayloadFor("", "task-a")
+	require.True(t, ok)
+	assert.Equal(t, series, payload.Timeseries)
+
+	slavePayload, ok := feed.RealtimePayloadFor("s1", "task-a")
+	require.True(t, ok)
+	require.NotNil(t, slavePayload.Timeseries)
+	assert.Len(t, slavePayload.Timeseries.Points, 1)
+
+	// 有任务时推帧差分不再采样
+	assert.Nil(t, feed.trend.snapshot("all@task-a"))
+}

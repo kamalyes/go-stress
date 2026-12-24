@@ -16,6 +16,7 @@ import {
 } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { errorText, flowApi } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import type {
   V1Flow,
   V1FlowEdge,
@@ -41,7 +42,7 @@ import {
 function createDefaultFlow(): V1Flow {
   const node = createNode(NODE_TYPE.HTTP_REQUEST, [])
   node.id = 'step_1'
-  node.name = '步骤1'
+  node.name = translate('task.flow.defaultStepName', { index: 1 })
   return {
     layout: 'apis',
     settings: {
@@ -66,6 +67,7 @@ export function TaskFlowEditor({
   /** 编译成功后回传 YAML / JSON，交给任务创建页的配置模式 */
   onUseConfig: (config: { yaml: string; json: string }) => void
 }) {
+  const { t } = useI18n()
   const [flow, setFlow] = useState<V1Flow>(() => createDefaultFlow())
   const [positions, setPositions] = useState<Record<string, Point>>(() => autoLayout(createDefaultFlow()))
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -176,7 +178,7 @@ export function TaskFlowEditor({
     const copy: V1FlowNode = cloneFlow(source)
     copy.id = copyId
     if (meta.request) copy.name = copyId
-    else if (copy.name) copy.name = `${copy.name} 副本${index > 1 ? ` ${index}` : ''}`
+    else if (copy.name) copy.name = `${copy.name}${t('task.flow.copyNameSuffix')}${index > 1 ? ` ${index}` : ''}`
     const sourcePos = positions[id] ?? autoLayout(flow)[id] ?? { x: 0, y: 0 }
     setPositions(prev => ({ ...prev, [copyId]: { x: sourcePos.x, y: sourcePos.y + 130 } }))
     setFlow({ ...flow, nodes: [...(flow.nodes ?? []), copy] })
@@ -235,10 +237,13 @@ export function TaskFlowEditor({
     mutationFn: () => flowApi.validateFlow({ flow }),
     onSuccess: resp => {
       setIssues(resp.issues ?? [])
-      if (resp.ok) toast.success('流程校验通过')
-      else toast.warning(`流程有 ${resp.issues?.length ?? 0} 个问题`, { description: resp.issues?.[0]?.message })
+      if (resp.ok) toast.success(t('task.flow.toast.validateOk'))
+      else
+        toast.warning(t('task.flow.toast.validateIssues', { count: resp.issues?.length ?? 0 }), {
+          description: resp.issues?.[0]?.message,
+        })
     },
-    onError: error => toast.error('校验失败', { description: errorText(error) }),
+    onError: error => toast.error(t('task.flow.toast.validateFailed'), { description: errorText(error) }),
   })
 
   const compile = useMutation({
@@ -246,9 +251,9 @@ export function TaskFlowEditor({
     onSuccess: resp => {
       setIssues([])
       onUseConfig({ yaml: resp.yaml ?? '', json: resp.json ?? '' })
-      toast.success('已编译为可执行配置，并带入配置模式')
+      toast.success(t('task.flow.toast.compiled'))
     },
-    onError: error => toast.error('编译失败', { description: errorText(error) }),
+    onError: error => toast.error(t('task.flow.toast.compileFailed'), { description: errorText(error) }),
   })
 
   const relayout = () => {
@@ -260,17 +265,17 @@ export function TaskFlowEditor({
     <div className="flex flex-col gap-3 border-t border-border px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-sm font-semibold">积木编排</h3>
+          <h3 className="text-sm font-semibold">{t('task.flow.title')}</h3>
           <span className="text-[11px] text-subtle">
-            从左侧拖入或点击添加积木，连线表达依赖；控制块会在编译时翻译成执行器可读的配置
+            {t('task.flow.subtitle')}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-sm" onClick={relayout}>
-            <IconWand size={14} stroke={1.8} /> 自动布局
+            <IconWand size={14} stroke={1.8} /> {t('task.flow.action.relayout')}
           </button>
           <button type="button" className="btn btn-sm" onClick={() => setSettingsOpen('load')}>
-            <IconSettings size={14} stroke={1.8} /> 全局设置
+            <IconSettings size={14} stroke={1.8} /> {t('task.flow.action.settings')}
           </button>
           <button
             type="button"
@@ -278,7 +283,7 @@ export function TaskFlowEditor({
             disabled={validate.isPending}
             onClick={() => validate.mutate()}
           >
-            <IconChecklist size={14} stroke={1.8} /> {validate.isPending ? '校验中…' : '校验'}
+            <IconChecklist size={14} stroke={1.8} /> {validate.isPending ? t('task.flow.action.validating') : t('task.flow.action.validate')}
           </button>
           <button
             type="button"
@@ -286,7 +291,7 @@ export function TaskFlowEditor({
             disabled={compile.isPending}
             onClick={() => compile.mutate()}
           >
-            {compile.isPending ? '编译中…' : '编译并使用配置'}
+            {compile.isPending ? t('task.flow.action.compiling') : t('task.flow.action.compile')}
           </button>
         </div>
       </div>
@@ -294,7 +299,7 @@ export function TaskFlowEditor({
       {issues.length > 0 ? (
         <div className="flex flex-col gap-1 rounded-[10px] border border-border bg-background px-3 py-2 text-xs text-danger">
           <span className="flex items-center gap-1.5 font-medium">
-            <IconAlertTriangle size={14} stroke={1.8} /> 发现 {issues.length} 个问题
+            <IconAlertTriangle size={14} stroke={1.8} /> {t('task.flow.issuesFound', { count: issues.length })}
           </span>
           {issues.slice(0, 6).map((issue, index) => (
             <span key={index} className="text-[11px]">
@@ -331,13 +336,15 @@ export function TaskFlowEditor({
             onDeleteNode={handleDeleteNode}
           />
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-3 py-1.5 text-[11px] text-subtle">
-            <span>节点 {flow.nodes?.length ?? 0}</span>
-            <span>依赖 {flow.edges?.length ?? 0}</span>
-            <span>变量 {flow.variables?.length ?? 0}</span>
+            <span>{t('task.flow.stats.nodes', { count: flow.nodes?.length ?? 0 })}</span>
+            <span>{t('task.flow.stats.edges', { count: flow.edges?.length ?? 0 })}</span>
+            <span>{t('task.flow.stats.variables', { count: flow.variables?.length ?? 0 })}</span>
             <span>
-              问题节点 {selectedNode ? hasIssueFor(issues, selectedNode.id as string) : 0}
+              {t('task.flow.stats.issueNodes', {
+                count: selectedNode ? hasIssueFor(issues, selectedNode.id as string) : 0,
+              })}
             </span>
-            <span className="ml-auto">编译结果会填入配置模式，可继续微调后再创建任务</span>
+            <span className="ml-auto">{t('task.flow.compileHint')}</span>
           </div>
         </div>
         <aside className="flex w-[min(360px,42vw)] shrink-0 flex-col border-l border-border bg-card max-md:hidden">

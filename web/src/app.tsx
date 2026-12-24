@@ -27,15 +27,12 @@ const CaseDebugPage = lazy(() => import('@/pages/cases/case-debug').then(m => ({
 const DefinitionsPage = lazy(() => import('@/pages/definitions').then(m => ({ default: m.DefinitionsPage })))
 const SecretsPage = lazy(() => import('@/pages/secrets').then(m => ({ default: m.SecretsPage })))
 const EnvironmentsPage = lazy(() => import('@/pages/environments').then(m => ({ default: m.EnvironmentsPage })))
-const HARImportPage = lazy(() => import('@/pages/task/har-import').then(m => ({ default: m.HARImportPage })))
-const JMXImportPage = lazy(() => import('@/pages/task/jmx-import').then(m => ({ default: m.JMXImportPage })))
 const DataSourcePage = lazy(() => import('@/pages/datasource').then(m => ({ default: m.DataSourcePage })))
 const NodeListPage = lazy(() => import('@/pages/node').then(m => ({ default: m.NodeListPage })))
 const NodeDetailPage = lazy(() => import('@/pages/node/detail').then(m => ({ default: m.NodeDetailPage })))
 const NotifyPage = lazy(() => import('@/pages/notify').then(m => ({ default: m.NotifyPage })))
 const PlanDetailPage = lazy(() => import('@/pages/plans/detail').then(m => ({ default: m.PlanDetailPage })))
 const PlansPage = lazy(() => import('@/pages/plans').then(m => ({ default: m.PlansPage })))
-const RecordPage = lazy(() => import('@/pages/task/record').then(m => ({ default: m.RecordPage })))
 const RunsPage = lazy(() => import('@/pages/run').then(m => ({ default: m.RunsPage })))
 const TaskListPage = lazy(() => import('@/pages/task').then(m => ({ default: m.TaskListPage })))
 const TaskDetailPage = lazy(() => import('@/pages/task/detail').then(m => ({ default: m.TaskDetailPage })))
@@ -105,9 +102,10 @@ export default function App() {
                   <Route path="/plans" element={<PlansPage />} />
                   <Route path="/plans/new" element={<CreateTaskPage />} />
                   <Route path="/plans/:planId" element={<PlanDetailPage />} />
-                  <Route path="/har" element={<HARImportPage />} />
-                  <Route path="/jmx" element={<JMXImportPage />} />
-                  <Route path="/record" element={<RecordPage />} />
+                  {/* 录制与转换工具已收进用例库抽屉，旧路径统一跳转并自动打开对应抽屉 */}
+                  <Route path="/har" element={<Navigate to="/cases?tool=har" replace />} />
+                  <Route path="/jmx" element={<Navigate to="/cases?tool=jmx" replace />} />
+                  <Route path="/record" element={<Navigate to="/cases?tool=record" replace />} />
                   <Route path="/datasource" element={<DataSourcePage />} />
                   <Route path="/secrets" element={<SecretsPage />} />
                   <Route path="/environments" element={<EnvironmentsPage />} />
@@ -120,7 +118,7 @@ export default function App() {
                 </Suspense>
               </AppShell>
             </BrowserRouter>
-            <Toaster position="bottom-right" closeButton richColors />
+            <Toaster position="bottom-right" offset={{ bottom: 84, right: 24 }} closeButton richColors />
           </ConfirmProvider>
         </RefreshProvider>
       </QueryClientProvider>

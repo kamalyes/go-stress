@@ -21,6 +21,7 @@ import {
 import { createPortal } from 'react-dom'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 
 export interface SelectChangeEvent {
   target: { value: string }
@@ -113,6 +114,7 @@ export function Select({
   children,
   ...rest
 }: SelectProps) {
+  const { t } = useI18n()
   const options = useMemo(() => collectOptions(children), [children])
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -336,7 +338,7 @@ export function Select({
               onMouseDown={event => event.preventDefault()}
             >
               {options.length === 0 ? (
-                <div className="px-2 py-1.5 text-xs text-subtle">暂无可选项</div>
+                <div className="px-2 py-1.5 text-xs text-subtle">{t('components.select.empty')}</div>
               ) : (
                 options.map((option, index) => {
                   const selected = option.value === selectedValue

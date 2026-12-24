@@ -1,4 +1,5 @@
 import type { AssistantSessionMeta } from '@/lib/api'
+import { translate } from '@/lib/i18n'
 export function formatTokens(tokens: number): string {
   if (tokens < 1000) return String(tokens)
   return `${(tokens / 1000).toFixed(1)}k`
@@ -23,16 +24,16 @@ export function formatTurnDuration(milliseconds: number): string {
 
 /** 主动停止后的收尾文案：每次随机一条，比静默结束更有反馈 */
 export const STOP_NOTES = [
-  '已掐断，残局都留着，随时接着来',
-  '停得干脆，已经跑出来的结果一条没丢',
-  '收手了，想继续直接从这句往下说',
-  '已掉头，换个思路再来一轮',
-  '断得干净，工具那头也一起停了',
-  '先停为敬，需要时喊我接着跑',
+  'assistant.stopNote.1',
+  'assistant.stopNote.2',
+  'assistant.stopNote.3',
+  'assistant.stopNote.4',
+  'assistant.stopNote.5',
+  'assistant.stopNote.6',
 ]
 
 export function randomStopNote(): string {
-  return STOP_NOTES[Math.floor(Math.random() * STOP_NOTES.length)]
+  return translate(STOP_NOTES[Math.floor(Math.random() * STOP_NOTES.length)])
 }
 
 export const INPUT_HISTORY_KEY = 'go-stress.assistant.history'

@@ -72,8 +72,9 @@ func (s *Service) HandleChannels(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		settings, _ := s.snapshot()
 		writeJSON(w, http.StatusOK, map[string]any{
-			"channels": maskChannels(settings.Channels),
-			"stats":    s.channelStats(),
+			"channels":          maskChannels(settings.Channels),
+			"active_channel_id": settings.ActiveChannelID,
+			"stats":             s.channelStats(),
 			"budget": map[string]any{
 				"daily_token_limit":   settings.DailyTokenLimit,
 				"monthly_token_limit": settings.MonthlyTokenLimit,
@@ -126,6 +127,25 @@ func (s *Service) HandleChannels(w http.ResponseWriter, r *http.Request) {
 			sessionLimit = *input.SessionTokenLimit
 		}
 
+		// 保存后保持当前选中通道有效：被删/停用时清空；通道模型改了同步当前模型
+		active := strings.TrimSpace(current.ActiveChannelID)
+		model := strings.TrimSpace(current.Model)
+		if active != "" {
+			matched := false
+			for _, channel := range channels {
+				if channel.ID == active && channel.Enabled {
+					matched = true
+					if strings.TrimSpace(channel.Model) != "" {
+						model = channel.Model
+					}
+					break
+				}
+			}
+			if !matched {
+				active = ""
+			}
+		}
+
 		// 先落盘再热生效：写失败就不动运行时，避免「界面改了、重启后丢了」
 		path := s.settingsPath()
 		if path != "" {
@@ -135,6 +155,8 @@ func (s *Service) HandleChannels(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			stored.Channels = channels
+			stored.ActiveChannelID = active
+			stored.Model = model
 			stored.DailyTokenLimit = daily
 			stored.MonthlyTokenLimit = monthly
 			stored.SessionTokenLimit = sessionLimit
@@ -147,6 +169,8 @@ func (s *Service) HandleChannels(w http.ResponseWriter, r *http.Request) {
 
 		s.mu.Lock()
 		s.settings.Channels = channels
+		s.settings.ActiveChannelID = active
+		s.settings.Model = model
 		s.settings.DailyTokenLimit = daily
 		s.settings.MonthlyTokenLimit = monthly
 		s.settings.SessionTokenLimit = sessionLimit
@@ -156,8 +180,9 @@ func (s *Service) HandleChannels(w http.ResponseWriter, r *http.Request) {
 
 		s.log.InfoKV("模型通道已更新", "channels", len(channels))
 		writeJSON(w, http.StatusOK, map[string]any{
-			"channels": maskChannels(channels),
-			"stats":    s.channelStats(),
+			"channels":          maskChannels(channels),
+			"active_channel_id": active,
+			"stats":             s.channelStats(),
 			"budget": map[string]any{
 				"daily_token_limit":   daily,
 				"monthly_token_limit": monthly,

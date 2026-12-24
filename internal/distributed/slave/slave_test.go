@@ -11,10 +11,24 @@
 package slave
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/kamalyes/go-logger"
+	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/internal/distributed/common"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/stretchr/testify/assert"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // TestApplyDistributedConcurrency 验证 Master 均分后的 WorkerCount 会正确覆盖原始总并发
@@ -42,9 +56,115 @@ func TestApplyDistributedConcurrency(t *testing.T) {
 		})
 	}
 
+	t.Run("target_qps 与阶段速率按并发份额缩放", func(t *testing.T) {
+		stages := []config.Stage{
+			{Duration: time.Minute, TargetQPS: 100},
+			{Duration: time.Minute, TargetQPS: 300, Mode: config.StageModeStep},
+		}
+		cfg := &config.Config{
+			Concurrency: 1000,
+			Advanced:    &config.AdvancedConfig{TargetQPS: 100, Stages: stages},
+		}
+
+		applyDistributedConcurrency(cfg, 50)
+
+		assert.Equal(t, uint64(50), cfg.Concurrency)
+		assert.InDelta(t, 5.0, cfg.Advanced.TargetQPS, 1e-9)
+		assert.InDelta(t, 5.0, cfg.Advanced.Stages[0].TargetQPS, 1e-9)
+		assert.InDelta(t, 15.0, cfg.Advanced.Stages[1].TargetQPS, 1e-9)
+		assert.Equal(t, time.Minute, cfg.Advanced.Stages[1].Duration)
+		assert.Equal(t, config.StageModeStep, cfg.Advanced.Stages[1].Mode)
+		// 不改动调用方持有的原切片
+		assert.Equal(t, 100.0, stages[0].TargetQPS)
+	})
+
+	t.Run("各节点速率之和等于全局速率", func(t *testing.T) {
+		// 1000 并发分给 3 个节点：334 / 333 / 333
+		var sum float64
+		for _, wc := range []int32{334, 333, 333} {
+			cfg := &config.Config{Concurrency: 1000, Advanced: &config.AdvancedConfig{TargetQPS: 100}}
+			applyDistributedConcurrency(cfg, wc)
+			sum += cfg.Advanced.TargetQPS
+		}
+		assert.InDelta(t, 100.0, sum, 1e-9)
+	})
+
+	t.Run("份额不小于原始总并发时速率不变", func(t *testing.T) {
+		cfg := &config.Config{Concurrency: 100, Advanced: &config.AdvancedConfig{TargetQPS: 100}}
+		applyDistributedConcurrency(cfg, 100)
+		assert.Equal(t, 100.0, cfg.Advanced.TargetQPS)
+
+		cfg = &config.Config{Concurrency: 0, Advanced: &config.AdvancedConfig{TargetQPS: 100}}
+		applyDistributedConcurrency(cfg, 50)
+		assert.Equal(t, 100.0, cfg.Advanced.TargetQPS)
+	})
+
+	t.Run("无 Advanced 配置不 panic", func(t *testing.T) {
+		cfg := &config.Config{Concurrency: 1000}
+		assert.NotPanics(t, func() { applyDistributedConcurrency(cfg, 50) })
+		assert.Equal(t, uint64(50), cfg.Concurrency)
+	})
+
 	t.Run("nil 配置不 panic", func(t *testing.T) {
 		assert.NotPanics(t, func() {
 			applyDistributedConcurrency(nil, 100)
 		})
 	})
+}
+
+// TestIsMasterUnreachable 只有「连不上」类错误才重试注册，明确拒绝照常失败
+func TestIsMasterUnreachable(t *testing.T) {
+	unavailable := status.Error(codes.Unavailable, "connection refused")
+	assert.True(t, isMasterUnreachable(fmt.Errorf("failed to register: %w", unavailable)))
+	assert.True(t, isMasterUnreachable(status.Error(codes.DeadlineExceeded, "timeout")))
+	assert.False(t, isMasterUnreachable(fmt.Errorf("failed to register: %w", status.Error(codes.PermissionDenied, "bad secret"))))
+	assert.False(t, isMasterUnreachable(errors.New("registration rejected: blocked")))
+}
+
+// stubListenRetry 缩短退避并替换 listenFunc，返回还原函数
+func stubListenRetry(t *testing.T, fn func(addr string) (net.Listener, error), window time.Duration) {
+	t.Helper()
+	origFn, origFirst, origMax, origWindow := listenFunc, listenRetryFirst, listenRetryMax, listenRetryWindow
+	listenFunc, listenRetryFirst, listenRetryMax, listenRetryWindow = fn, time.Millisecond, 2*time.Millisecond, window
+	t.Cleanup(func() {
+		listenFunc, listenRetryFirst, listenRetryMax, listenRetryWindow = origFn, origFirst, origMax, origWindow
+	})
+}
+
+func TestListenWithRetryWaitsForBusyPort(t *testing.T) {
+	calls := 0
+	stubListenRetry(t, func(addr string) (net.Listener, error) {
+		calls++
+		if calls < 3 {
+			return nil, &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EADDRINUSE)}
+		}
+		return net.Listen("tcp", "127.0.0.1:0")
+	}, time.Second)
+
+	s := &Slave{config: &common.SlaveConfig{GRPCPort: 19091}, info: &pb.SlaveInfo{Id: "t"}, logger: logger.NewEmptyLogger()}
+	lis, err := s.listenWithRetry(context.Background())
+	require.NoError(t, err)
+	defer lis.Close()
+	assert.Equal(t, 3, calls, "端口被占用时应重试直到成功")
+}
+
+func TestListenWithRetryGivesUp(t *testing.T) {
+	busy := &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EADDRINUSE)}
+	stubListenRetry(t, func(string) (net.Listener, error) { return nil, busy }, 20*time.Millisecond)
+	s := &Slave{config: &common.SlaveConfig{GRPCPort: 19091}, info: &pb.SlaveInfo{Id: "t"}, logger: logger.NewEmptyLogger()}
+	_, err := s.listenWithRetry(context.Background())
+	require.Error(t, err)
+	assert.ErrorIs(t, err, syscall.EADDRINUSE, "超过等待窗口应返回原始错误")
+}
+
+func TestListenWithRetryNoRetryOnOtherErrors(t *testing.T) {
+	calls := 0
+	stubListenRetry(t, func(string) (net.Listener, error) {
+		calls++
+		return nil, &net.OpError{Op: "listen", Err: os.NewSyscallError("bind", syscall.EACCES)}
+	}, time.Second)
+	s := &Slave{config: &common.SlaveConfig{GRPCPort: 80}, info: &pb.SlaveInfo{Id: "t"}, logger: logger.NewEmptyLogger()}
+	_, err := s.listenWithRetry(context.Background())
+	require.Error(t, err)
+	assert.Equal(t, 1, calls, "权限不足等错误不应重试")
 }

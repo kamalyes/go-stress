@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconX } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { useI18n } from '@/lib/i18n'
 
 // 多个 Drawer 叠开（如环境配置里打开函数手册）时，只让最上层响应 Esc，避免一次关掉两层
 const openDrawers: symbol[] = []
@@ -29,6 +30,7 @@ export function Drawer({
   footer?: ReactNode
   onClose: () => void
 }) {
+  const { t } = useI18n()
   // 挂载后再切 translate，浏览器才会播放滑入过渡
   const [visible, setVisible] = useState(false)
   const stackId = useRef(Symbol('drawer')).current
@@ -82,7 +84,7 @@ export function Drawer({
             <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em]">{title}</h3>
             {subtitle ? <span className="truncate text-xs text-muted-fg">{subtitle}</span> : null}
           </div>
-          <button type="button" className="btn-remove" onClick={onClose} aria-label="关闭">
+          <button type="button" className="btn-remove" onClick={onClose} aria-label={t('components.common.close')}>
             <IconX size={16} stroke={1.8} />
           </button>
         </div>

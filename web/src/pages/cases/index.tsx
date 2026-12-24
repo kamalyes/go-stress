@@ -15,17 +15,19 @@ import {
   IconPlus,
   IconRefresh,
   IconSend,
+  IconSparkles,
   IconTerminal2,
   IconWorld,
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { useConfirm } from '@/components/confirm'
 import { ImportMenu } from '@/components/import-menu'
-import { Panel, PanelHead, SearchInput } from '@/components/ui'
+import { Panel, PanelHead, SearchInput, StarterCards } from '@/components/ui'
 import { api, errorText, type CaseItem, type Folder } from '@/lib/api'
 import { downloadTextFile } from '@/lib/download'
 import { toast } from 'sonner'
 import { folderScopeIds } from '@/lib/folder-tree'
+import { useI18n } from '@/lib/i18n'
 import { CaseEditor, type CaseTab } from './case-editor'
 import { CaseHistory } from './case-history'
 import { CasePreview } from './case-preview'
@@ -34,6 +36,9 @@ import { CaseTable } from './case-table'
 import { CaseTree } from './case-tree'
 import { CaseScenarioView } from './case-scenario'
 import { NewCaseDialog } from '@/components/new-case-dialog'
+import { HARImportDrawer } from '@/pages/task/har-import'
+import { JMXImportDrawer } from '@/pages/task/jmx-import'
+import { RecordDrawer } from '@/pages/task/record'
 import { CaseSnapshotDialog } from './case-snapshots'
 import {
   FromRunDialog,
@@ -52,6 +57,7 @@ export function CaseLibraryPage() {
   const lib = useCaseLibrary()
   const navigate = useNavigate()
   const confirm = useConfirm()
+  const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // 目录搜索与用例搜索分开：树里搜目录、表格里搜用例，互不干扰
@@ -82,6 +88,11 @@ export function CaseLibraryPage() {
   const [snapshotOpen, setSnapshotOpen] = useState(false)
   // 预检缺失的凭证名；非空时打开配置弹窗
   const [secretKeys, setSecretKeys] = useState<string[] | null>(null)
+  // 录制与转换工具统一用抽屉打开，避免离开用例库
+  const [harOpen, setHarOpen] = useState(false)
+  const [harInitialText, setHarInitialText] = useState('')
+  const [jmxOpen, setJmxOpen] = useState(false)
+  const [recordOpen, setRecordOpen] = useState(false)
 
   // 打开用例工作台：默认落在可交互的积木编排页签
   const openCase = (caseId: string) => {
@@ -124,6 +135,23 @@ export function CaseLibraryPage() {
       { replace: true },
     )
   }, [routeImport, setSearchParams])
+
+  // 支持 /cases?tool=har|jmx|record 直接打开对应工具抽屉
+  const routeTool = searchParams.get('tool') ?? ''
+  useEffect(() => {
+    if (routeTool !== 'har' && routeTool !== 'jmx' && routeTool !== 'record') return
+    if (routeTool === 'har') setHarOpen(true)
+    if (routeTool === 'jmx') setJmxOpen(true)
+    if (routeTool === 'record') setRecordOpen(true)
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev)
+        next.delete('tool')
+        return next
+      },
+      { replace: true },
+    )
+  }, [routeTool, setSearchParams])
 
   const selected = lib.selected
 
@@ -186,9 +214,9 @@ export function CaseLibraryPage() {
     if (!target) return
     if (flowDirty || metadataDirty) {
       const ok = await confirm({
-        title: '放弃未保存的修改',
-        message: '当前用例还有未保存的改动，切换后会丢失，确定继续吗？',
-        confirmText: '切换用例',
+        title: t('cases.list.confirmDiscardTitle'),
+        message: t('cases.list.confirmSwitchMessage'),
+        confirmText: t('cases.list.confirmSwitchButton'),
         danger: true,
       })
       if (!ok) return
@@ -200,20 +228,20 @@ export function CaseLibraryPage() {
 
   const handleDelete = async (item: CaseItem) => {
     const ok = await confirm({
-      title: '删除用例',
-      message: `确定删除「${item.name}」？版本历史会一并删除；工作区不再被其他用例引用时也会清理`,
+      title: t('cases.editor.deleteTitle'),
+      message: t('cases.list.confirmDeleteMessage', { name: item.name }),
       danger: true,
-      confirmText: '删除',
+      confirmText: t('cases.common.delete'),
     })
     if (ok) lib.remove.mutate(item.id)
   }
 
   const handleBatchDelete = async (ids: string[]) => {
     const ok = await confirm({
-      title: '批量删除用例',
-      message: `确定删除选中的 ${ids.length} 个用例？版本历史会一并删除；失败项会在提示里给出原因`,
+      title: t('cases.list.confirmBatchDeleteTitle'),
+      message: t('cases.list.confirmBatchDeleteMessage', { count: ids.length }),
       danger: true,
-      confirmText: '删除',
+      confirmText: t('cases.common.delete'),
     })
     if (ok) lib.batchDelete.mutate(ids)
   }
@@ -246,11 +274,11 @@ export function CaseLibraryPage() {
         result.content ?? '',
         format === 'postman' ? 'application/json' : 'application/yaml',
       )
-      toast.success(`已导出 ${result.api_count ?? 0} 个接口`, {
+      toast.success(t('cases.list.exportedToast', { count: result.api_count ?? 0 }), {
         description: format === 'postman' ? 'Postman Collection v2.1' : 'OpenAPI 3 YAML',
       })
     } catch (error) {
-      toast.error('导出失败', { description: errorText(error) })
+      toast.error(t('cases.list.exportFailed'), { description: errorText(error) })
     } finally {
       setExporting(false)
     }
@@ -258,14 +286,13 @@ export function CaseLibraryPage() {
 
   const handleDeleteFolder = async (folder: Folder) => {
     const ok = await confirm({
-      title: '删除目录',
+      title: t('cases.tree.deleteFolder'),
       message: (
         <>
-          目录 <strong>{folder.path}</strong> 会被删除。只有空目录能删，
-          底下还有子目录、用例或计划时会提示先搬走
+          {t('cases.list.deleteFolderMsgBefore')} <strong>{folder.path}</strong> {t('cases.list.deleteFolderMsgAfter')}
         </>
       ),
-      confirmText: '删除',
+      confirmText: t('cases.common.delete'),
       danger: true,
     })
     if (ok) lib.removeFolder.mutate(folder.id)
@@ -275,14 +302,14 @@ export function CaseLibraryPage() {
   const closeDrawer = async () => {
     if (flowDirty || metadataDirty) {
       const ok = await confirm({
-        title: '放弃未保存的修改',
+        title: t('cases.list.confirmDiscardTitle'),
         message:
           flowDirty && metadataDirty
-            ? '当前用例的流程和用例信息都还没保存，关闭后这些改动会丢失'
+            ? t('cases.list.confirmCloseFlowAndMeta')
             : flowDirty
-              ? '当前用例的积木流程还没保存，关闭后这些改动会丢失'
-              : '当前用例的名字、目录或标签还没保存，关闭后这些改动会丢失',
-        confirmText: '放弃修改',
+              ? t('cases.list.confirmCloseFlow')
+              : t('cases.list.confirmCloseMeta'),
+        confirmText: t('cases.list.confirmDiscardButton'),
         danger: true,
       })
       if (!ok) return
@@ -295,26 +322,26 @@ export function CaseLibraryPage() {
   const folderDatabase = lib.foldersQuery.data?.database ?? false
   const folderUnavailable =
     lib.foldersQuery.isError || (lib.foldersQuery.isSuccess && !folderDatabase)
-      ? '目录服务暂时不可用：请检查 Master 是否正常运行或存储目录是否可写'
+      ? t('cases.list.folderUnavailable')
       : undefined
 
   return (
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
       <PanelHead
-        title="用例库"
+        title={t('cases.list.title')}
         subtitle={
           folderUnavailable
-            ? `${lib.cases.length} 个用例 · 点任意用例进入积木工作台，编排 / 预览 / 历史在一处完成`
+            ? t('cases.list.subtitleUnavailable', { count: lib.cases.length })
             : lib.cases.length > 0
-              ? `${lib.cases.length} 个用例 · ${lib.folders.length} 个目录 · 点击任意用例进入积木工作台`
-              : '上传 zip、导入 Git 仓库，或把跑过的任务转成用例'
+              ? t('cases.list.subtitleWithFolders', { count: lib.cases.length, folders: lib.folders.length })
+              : t('cases.list.subtitleEmpty')
         }
         actions={
           <>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSnapshotOpen(true)}>
-              <IconClock size={15} stroke={1.8} /> 快照
+              <IconClock size={15} stroke={1.8} /> {t('cases.list.snapshots')}
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" title="刷新" onClick={lib.refresh}>
+            <button type="button" className="btn btn-sm btn-ghost" title={t('cases.common.refresh')} onClick={lib.refresh}>
               <IconRefresh size={15} stroke={1.8} />
             </button>
           </>
@@ -350,14 +377,14 @@ export function CaseLibraryPage() {
                     className={clsx(lib.folderSelection === null && 'is-active')}
                     onClick={() => lib.selectFolder(null)}
                   >
-                    全部用例（{lib.cases.length}）
+                    {t('cases.list.allCases', { count: lib.cases.length })}
                   </button>
                   <button
                     type="button"
                     className={clsx(lib.folderSelection === '' && 'is-active')}
                     onClick={() => lib.selectFolder('')}
                   >
-                    未分组（{ungroupedCount}）
+                    {t('cases.list.ungrouped', { count: ungroupedCount })}
                   </button>
                 </div>
               ) : null}
@@ -366,18 +393,18 @@ export function CaseLibraryPage() {
                 className="btn btn-sm btn-primary"
                 onClick={() => setNewCaseOpen(true)}
               >
-                <IconPlus size={15} stroke={1.8} /> 新建用例
+                <IconPlus size={15} stroke={1.8} /> {t('cases.list.newCase')}
               </button>
               {/* 后端所有导入能力收进分组菜单：入库 / 录制转换 / 持续同步 */}
               <ImportMenu
                 groups={[
                   {
-                    label: '导入到用例库',
+                    label: t('cases.list.importGroup.library'),
                     items: [
                       {
                         key: 'zip',
-                        label: '上传 ZIP 包',
-                        description: '扫描压缩包里的 YAML / JSON 配置并批量入库',
+                        label: t('cases.list.import.zip'),
+                        description: t('cases.list.import.zipDesc'),
                         icon: IconFileImport,
                         badge: 'ZIP',
                         tone: 'primary',
@@ -385,8 +412,8 @@ export function CaseLibraryPage() {
                       },
                       {
                         key: 'git',
-                        label: '从 Git 仓库导入',
-                        description: '按仓库地址、分支与目录拉取用例配置',
+                        label: t('cases.list.import.git'),
+                        description: t('cases.list.import.gitDesc'),
                         icon: IconGitBranch,
                         badge: 'Git',
                         tone: 'good',
@@ -394,24 +421,24 @@ export function CaseLibraryPage() {
                       },
                       {
                         key: 'swagger',
-                        label: 'Swagger / OpenAPI 导入用例',
-                        description: '上传文件或填地址，解析勾选接口、排顺序、改变量后生成用例，可开启定时同步',
+                        label: t('cases.list.import.swagger'),
+                        description: t('cases.list.import.swaggerDesc'),
                         icon: IconSend,
                         tone: 'info',
                         action: () => setSwaggerOpen(true),
                       },
                       {
                         key: 'postman',
-                        label: 'Postman Collection 导入用例',
-                        description: '上传集合 JSON 或填地址，按文件夹归类生成一份新用例',
+                        label: t('cases.list.import.postman'),
+                        description: t('cases.list.import.postmanDesc'),
                         icon: IconSend,
                         tone: 'info',
                         action: () => setPostmanOpen(true),
                       },
                       {
                         key: 'from-run',
-                        label: '从运行记录生成',
-                        description: '把跑过的任务配置转成可复用的用例',
+                        label: t('cases.list.import.fromRun'),
+                        description: t('cases.list.import.fromRunDesc'),
                         icon: IconHistory,
                         tone: 'warn',
                         action: () => setFromRunOpen(true),
@@ -419,40 +446,40 @@ export function CaseLibraryPage() {
                     ],
                   },
                   {
-                    label: '录制与转换工具',
+                    label: t('cases.list.importGroup.tools'),
                     items: [
                       {
                         key: 'har',
-                        label: 'HAR 抓包导入',
-                        description: '解析 .har、选择请求并自动识别可替换变量',
+                        label: t('cases.list.import.har'),
+                        description: t('cases.list.import.harDesc'),
                         icon: IconWorld,
-                        action: () => navigate('/har'),
+                        action: () => setHarOpen(true),
                       },
                       {
                         key: 'jmx',
-                        label: 'JMeter .jmx 转换',
-                        description: '上传脚本转成任务配置，并列出未能映射的元素',
+                        label: t('cases.list.import.jmx'),
+                        description: t('cases.list.import.jmxDesc'),
                         icon: IconTerminal2,
-                        action: () => navigate('/jmx'),
+                        action: () => setJmxOpen(true),
                       },
                       {
                         key: 'record',
-                        label: '流量录制',
-                        description: '本地代理录制真实请求，HTTPS 可经 CA 解密',
+                        label: t('cases.list.import.record'),
+                        description: t('cases.list.import.recordDesc'),
                         icon: IconActivity,
-                        action: () => navigate('/record'),
+                        action: () => setRecordOpen(true),
                       },
                     ],
                   },
                   {
-                    label: '持续同步',
+                    label: t('cases.list.importGroup.schedule'),
                     items: [
                       {
                         key: 'schedule',
-                        label: 'Swagger 定时同步',
-                        description: '查看已有同步任务、立即拉取或新建定时任务',
+                        label: t('cases.list.import.schedule'),
+                        description: t('cases.list.import.scheduleDesc'),
                         icon: IconClock,
-                        badge: '定时',
+                        badge: t('cases.list.import.scheduleBadge'),
                         tone: 'info',
                         action: () => setScheduleOpen(true),
                       },
@@ -466,11 +493,11 @@ export function CaseLibraryPage() {
                   className="btn btn-xs btn-ghost"
                   onClick={() => lib.selectFolder(null)}
                 >
-                  清除筛选
+                  {t('cases.list.clearFilter')}
                 </button>
               ) : null}
               <div className="ml-auto w-64 max-sm:w-full">
-                <SearchInput value={caseKeyword} onChange={setCaseKeyword} placeholder="搜索用例名 / 标签 / 入口" />
+                <SearchInput value={caseKeyword} onChange={setCaseKeyword} placeholder={t('cases.list.searchPlaceholder')} />
               </div>
             </div>
 
@@ -481,8 +508,56 @@ export function CaseLibraryPage() {
               loading={lib.casesQuery.isPending}
               emptyHint={
                 lib.cases.length === 0
-                  ? '用例保存在 Master 的用例库；点「新建用例」或导入一个 zip 包开始'
-                  : '当前目录下没有匹配的用例，换个目录或清空搜索试试'
+                  ? t('cases.list.emptyHintAll')
+                  : t('cases.list.emptyHintFiltered')
+              }
+              emptyActions={
+                lib.cases.length === 0 ? (
+                  <StarterCards
+                    items={[
+                      {
+                        key: 'new',
+                        primary: true,
+                        title: t('cases.list.starter.new'),
+                        description: t('cases.list.starter.newDesc'),
+                        icon: <IconPlus size={16} stroke={1.8} />,
+                        onClick: () => setNewCaseOpen(true),
+                      },
+                      {
+                        key: 'swagger',
+                        title: t('cases.list.starter.swagger'),
+                        description: t('cases.list.starter.swaggerDesc'),
+                        icon: <IconSend size={16} stroke={1.8} />,
+                        onClick: () => setSwaggerOpen(true),
+                      },
+                      {
+                        key: 'har',
+                        title: t('cases.list.starter.har'),
+                        description: t('cases.list.starter.harDesc'),
+                        icon: <IconWorld size={16} stroke={1.8} />,
+                        onClick: () => setHarOpen(true),
+                      },
+                      {
+                        key: 'postman',
+                        title: t('cases.list.starter.postman'),
+                        description: t('cases.list.starter.postmanDesc'),
+                        icon: <IconFileImport size={16} stroke={1.8} />,
+                        onClick: () => setPostmanOpen(true),
+                      },
+                      {
+                        key: 'ai',
+                        title: t('cases.list.starter.ai'),
+                        description: t('cases.list.starter.aiDesc'),
+                        icon: <IconSparkles size={16} stroke={1.8} />,
+                        onClick: () =>
+                          navigate(
+                            '/assistant?ask=' +
+                              encodeURIComponent(t('cases.list.aiPrompt')),
+                          ),
+                      },
+                    ]}
+                  />
+                ) : undefined
               }
               onOpen={item => {
                 setTab('flow')
@@ -645,6 +720,24 @@ export function CaseLibraryPage() {
           onCreated={caseId => openCase(caseId)}
         />
       ) : null}
+      <HARImportDrawer
+        open={harOpen}
+        initialHarText={harInitialText}
+        onClose={() => {
+          setHarOpen(false)
+          setHarInitialText('')
+        }}
+      />
+      <JMXImportDrawer open={jmxOpen} onClose={() => setJmxOpen(false)} />
+      <RecordDrawer
+        open={recordOpen}
+        onClose={() => setRecordOpen(false)}
+        onExportHAR={har => {
+          setRecordOpen(false)
+          setHarInitialText(har)
+          setHarOpen(true)
+        }}
+      />
     </Panel>
   )
 }

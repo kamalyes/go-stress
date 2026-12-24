@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, Send } from 'lucide-react'
 import { api, errorText, type DataSource } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /** Kafka 浏览：左侧 topic、右侧最近消息 */
 export function KafkaConsole({ source }: { source: DataSource }) {
+  const { t } = useI18n()
   const [topic, setTopic] = useState('')
   const topicsQuery = useQuery({
     queryKey: ['kafka-topics', source.name],
@@ -28,18 +30,18 @@ export function KafkaConsole({ source }: { source: DataSource }) {
         <span className="dbw__bar-actions">
           <button type="button" className="dbw__ghost" onClick={() => void topicsQuery.refetch()}>
             <RefreshCw size={11} strokeWidth={2} />
-            刷新 topic
+            {t('datasource.kafka.refresh')}
           </button>
         </span>
       </div>
       <div className="dbx__kafka-body">
         <aside className="dbx__kafka-topics">
           {topicsQuery.isLoading ? (
-            <p className="dbx__hint">读取 topic…</p>
+            <p className="dbx__hint">{t('datasource.kafka.loadingTopics')}</p>
           ) : topicsQuery.isError ? (
             <p className="dbx__hint is-danger">{errorText(topicsQuery.error)}</p>
           ) : topics.length === 0 ? (
-            <p className="dbx__hint">没有 topic</p>
+            <p className="dbx__hint">{t('datasource.kafka.emptyTopics')}</p>
           ) : (
             topics.map(item => (
               <button
@@ -56,13 +58,13 @@ export function KafkaConsole({ source }: { source: DataSource }) {
         </aside>
         <section className="dbx__kafka-messages">
           {!topic ? (
-            <p className="dbx__hint">选一个 topic 看最近 20 条消息</p>
+            <p className="dbx__hint">{t('datasource.kafka.pickTopic')}</p>
           ) : messagesQuery.isLoading ? (
-            <p className="dbx__hint">拉取消息…</p>
+            <p className="dbx__hint">{t('datasource.kafka.loadingMessages')}</p>
           ) : messagesQuery.isError ? (
             <p className="dbx__hint is-danger">{errorText(messagesQuery.error)}</p>
           ) : messages.length === 0 ? (
-            <p className="dbx__hint">这个 topic 最近没有消息</p>
+            <p className="dbx__hint">{t('datasource.kafka.emptyMessages')}</p>
           ) : (
             messages.map(message => (
               <div key={`${message.partition}-${message.offset}`} className="dbx__message">

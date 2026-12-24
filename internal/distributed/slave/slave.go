@@ -13,10 +13,12 @@ package slave
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"runtime"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/kamalyes/go-logger"
@@ -33,7 +35,9 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -67,7 +71,9 @@ type Slave struct {
 	// taskCancel 当前任务的取消函数
 	// ⚠️ 与 cancelFunc 严格分离：旧实现在 ExecuteTask 里复用 cancelFunc
 	// 字段，Stop 时误杀的是任务 context，Slave 生命周期 context 反而泄漏
-	taskCancel    context.CancelFunc
+	taskCancel context.CancelFunc
+	// taskDone 当前任务协程结束（含最后一次统计刷新）时关闭；StopTask 据此等收尾
+	taskDone      chan struct{}
 	heartbeatTask *syncx.PeriodicTaskManager // 使用 syncx.PeriodicTask 管理心跳
 	// heartbeatFails 心跳连续失败计数（Master 失联检测）
 	heartbeatFails atomic.Int32
@@ -142,15 +148,27 @@ func (s *Slave) Start(ctx context.Context) error {
 		s.running.Store(false)
 	}
 
+	// 先占住 gRPC 端口再注册：注册成功后 Master 随时会回调本节点，端口没起来就是一个
+	// 「已注册但不可达」的僵尸节点；此前先注册后监听，端口冲突时会留下这种节点后退出
+	lis, err := s.listenWithRetry(ctx)
+	if err != nil {
+		rollback()
+		return fmt.Errorf("failed to start gRPC server: %w", err)
+	}
+	rollbackAll := func() {
+		_ = lis.Close()
+		rollback()
+	}
+
 	// 连接到 Master
 	if err := s.connectToMaster(); err != nil {
-		rollback()
+		rollbackAll()
 		return fmt.Errorf("failed to connect to master: %w", err)
 	}
 
-	// 注册到 Master
-	if err := s.register(); err != nil {
-		rollback()
+	// 注册到 Master：Master 暂时不可达时退避重试，而不是让进程直接退出
+	if err := s.registerWithRetry(ctx); err != nil {
+		rollbackAll()
 		return fmt.Errorf("failed to register to master: %w", err)
 	}
 
@@ -166,11 +184,8 @@ func (s *Slave) Start(ctx context.Context) error {
 		go s.monitor.Start(ctx)
 	}
 
-	// 启动 gRPC 服务器
-	if err := s.startGRPCServer(); err != nil {
-		rollback()
-		return fmt.Errorf("failed to start gRPC server: %w", err)
-	}
+	// 启动 gRPC 服务器（端口已在注册前占住）
+	s.startGRPCServer(lis)
 
 	s.logger.InfoContextKV(ctx, "Slave started successfully",
 		"slave_id", s.info.Id,
@@ -244,6 +259,49 @@ func (s *Slave) connectToMaster() error {
 }
 
 // register 注册到 Master
+// registerRetryMax 启动注册的最长退避间隔
+const registerRetryMax = 10 * time.Second
+
+// registerWithRetry 启动时注册，Master 暂时不可达就按指数退避一直重试
+//
+// 此前注册失败即返回错误、进程以 FATAL 退出：Slave 与 Master 同时拉起（脚本、
+// compose、宿主机重启）时 Slave 往往先起，于是全部掉线，只能人工逐个重启
+// 只对「连不上」类错误重试；鉴权失败、被拒绝这类明确答复照常失败，免得掩盖配置错误
+//
+// [EN] Registers at startup, retrying with backoff while the master is unreachable.
+func (s *Slave) registerWithRetry(ctx context.Context) error {
+	backoff := time.Second
+	for attempt := 1; ; attempt++ {
+		err := s.register()
+		if err == nil || !isMasterUnreachable(err) {
+			return err
+		}
+		s.logger.WarnKV("Master 暂不可达，稍后重试注册",
+			"slave_id", s.info.Id, "attempt", attempt, "retry_in", backoff, "error", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(backoff):
+		}
+		if backoff *= 2; backoff > registerRetryMax {
+			backoff = registerRetryMax
+		}
+	}
+}
+
+// isMasterUnreachable 判断注册失败是否属于「Master 暂时连不上」
+func isMasterUnreachable(err error) bool {
+	switch status.Code(errors.Unwrap(err)) {
+	case codes.Unavailable, codes.DeadlineExceeded:
+		return true
+	}
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded:
+		return true
+	}
+	return false
+}
+
 func (s *Slave) register() error {
 	s.logger.InfoKV("Registering to master", "slave_id", s.info.Id)
 
@@ -433,13 +491,51 @@ func (s *Slave) onHeartbeatFailure() {
 	}
 }
 
-// startGRPCServer 启动 gRPC 服务器
-func (s *Slave) startGRPCServer() error {
-	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", s.config.GRPCPort))
-	if err != nil {
-		return fmt.Errorf("failed to listen: %w", err)
-	}
+// listenRetryMax 端口被占用时的最长退避间隔；listenRetryWindow 为总等待上限
+var (
+	listenRetryFirst  = time.Second
+	listenRetryMax    = 10 * time.Second
+	listenRetryWindow = 2 * time.Minute
+)
 
+// listenFunc 便于测试替换
+var listenFunc = func(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
+
+// listenWithRetry 监听 gRPC 端口，端口被占用时退避重试
+//
+// 机器的临时端口范围（ip_local_port_range）常常覆盖 Slave 端口段：压测期间大量出站
+// 连接会随机占走某个 Slave 的端口，重启时 bind 失败、进程直接退出。这类占用随连接
+// 关闭就会释放，所以等待重试即可；超过 listenRetryWindow 仍失败才放弃
+// 只对 EADDRINUSE 重试，权限不足等错误立即返回
+//
+// [EN] Listens on the gRPC port, retrying with backoff while the address is in use.
+func (s *Slave) listenWithRetry(ctx context.Context) (net.Listener, error) {
+	addr := fmt.Sprintf(":%d", s.config.GRPCPort)
+	deadline := time.Now().Add(listenRetryWindow)
+	backoff := listenRetryFirst
+	for attempt := 1; ; attempt++ {
+		lis, err := listenFunc(addr)
+		if err == nil {
+			return lis, nil
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) || time.Now().Add(backoff).After(deadline) {
+			return nil, fmt.Errorf("failed to listen: %w", err)
+		}
+		s.logger.WarnKV("gRPC 端口被占用，稍后重试监听",
+			"slave_id", s.info.Id, "port", s.config.GRPCPort, "attempt", attempt, "retry_in", backoff)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("failed to listen: %w", err)
+		case <-time.After(backoff):
+		}
+		if backoff *= 2; backoff > listenRetryMax {
+			backoff = listenRetryMax
+		}
+	}
+}
+
+// startGRPCServer 在已占住的端口上启动 gRPC 服务器
+func (s *Slave) startGRPCServer(lis net.Listener) {
 	s.grpcServer = grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
 
 	// 注册服务
@@ -452,20 +548,44 @@ func (s *Slave) startGRPCServer() error {
 			s.logger.ErrorKV("gRPC server error", "error", err)
 		}
 	}()
-
-	return nil
 }
 
-// applyDistributedConcurrency 将 Master 均分后的 WorkerCount 写回任务配置的总并发
+// applyDistributedConcurrency 将 Master 均分后的 WorkerCount 写回任务配置的总并发，
+// 并把 target_qps 与各阶段速率按同一份额缩放
 // 仅当 WorkerCount 为正数时覆盖，未切分或异常值保持原配置不变
+//
+// 速率必须随并发一起切分：Master 下发的 ConfigData 是整份任务配置，target_qps / stages
+// 写的是全局到达率；若只切并发不切速率，每个 Slave 都按全局速率发压，实际速率被放大为
+// 全局速率 × 节点数（20 个 Slave 跑 target_qps=100 实际是 2000 QPS）
+// 份额取 WorkerCount / 原始总并发，与平均、权重两种分片策略都一致
+//
 // [EN] applyDistributedConcurrency writes the per-node WorkerCount split by Master back to
-// the task config concurrency. It only overrides when WorkerCount > 0; otherwise the
-// original config stays untouched.
+// the task config concurrency and scales target_qps and stage rates by the same share.
+// It only overrides when WorkerCount > 0; otherwise the original config stays untouched.
+// Rates are global in the shipped config; without scaling every Slave would push the full
+// rate and the real rate would become rate × node count.
 func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
 	if cfg == nil || workerCount <= 0 {
 		return
 	}
+	total := cfg.Concurrency
 	cfg.Concurrency = uint64(workerCount)
+
+	// 原始总并发缺失或不大于本节点份额时无从推算比例（单节点或旧 Master），速率保持不变
+	if total == 0 || uint64(workerCount) >= total || cfg.Advanced == nil {
+		return
+	}
+	share := float64(workerCount) / float64(total)
+	cfg.Advanced.TargetQPS *= share
+	// 拷贝一份再改：Stages 可能与调用方共享底层数组
+	if len(cfg.Advanced.Stages) > 0 {
+		stages := make([]config.Stage, len(cfg.Advanced.Stages))
+		for i, s := range cfg.Advanced.Stages {
+			s.TargetQPS *= share
+			stages[i] = s
+		}
+		cfg.Advanced.Stages = stages
+	}
 }
 
 // ExecuteTask 执行任务 - 直接调用 executor.RunTask
@@ -532,10 +652,13 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	// 任务独立的可取消 context，与 Slave 生命周期的 cancelFunc 分离
 	ctx, cancel := context.WithCancel(context.Background())
 	s.taskCancel = cancel
+	done := make(chan struct{})
+	s.taskDone = done
 	s.taskMu.Unlock()
 
-	// 设置 StatsBuffer 的任务 ID
+	// 设置 StatsBuffer 的任务 ID 与 Apdex 阈值（窗口聚合时逐条归类）
 	s.statsBuffer.SetTaskID(taskConfig.TaskId)
+	s.statsBuffer.SetApdexThreshold(cfg.ApdexT)
 
 	s.logger.InfoKV("Executing task",
 		"task_id", taskConfig.TaskId,
@@ -569,6 +692,8 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 			finishTask(pb.AgentState_AGENT_STATE_ERROR)
 		}).
 		ExecWithContext(func(execCtx context.Context) error {
+			// 最后一次统计刷新之后才算结束：StopTask 在等这个信号
+			defer close(done)
 			// 🔥 直接调用 executor.RunTask
 			result := executor.RunTask(executor.RunOptions{
 				ConfigFunc:        func() *config.Config { return &cfg },
@@ -614,13 +739,20 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	return nil
 }
 
+// stopFlushTimeout StopTask 等任务协程完成最后一次统计刷新的上限
+//
+// 取消后 Worker 很快退出，正常几百毫秒内结束；上限只防执行器卡死时 Stop RPC 跟着卡住
+var stopFlushTimeout = 10 * time.Second
+
 // StopTask 停止任务
 func (s *Slave) StopTask(taskID string) error {
 	s.taskMu.Lock()
 	current := s.currentTaskID
 	var taskCancel context.CancelFunc
+	var taskDone chan struct{}
 	if current == taskID {
 		taskCancel = s.taskCancel
+		taskDone = s.taskDone
 		// 先清理任务态再取消 context，避免任务协程的完成回调
 		// 与本函数竞态重复清理/误报完成
 		s.currentTaskID = ""
@@ -643,7 +775,17 @@ func (s *Slave) StopTask(taskID string) error {
 		taskCancel()
 	}
 
-	s.statsBuffer.SetTaskID("")
+	// 等任务协程收尾：它会带着本任务 ID 做最后一次刷新。若在这之前就清空任务 ID，
+	// 最后不到一秒内已完成的请求会因「无归属任务」被丢弃（实测熔断时丢了近两成）
+	if taskDone != nil {
+		select {
+		case <-taskDone:
+		case <-time.After(stopFlushTimeout):
+			s.logger.WarnKV("等待任务收尾超时，末尾统计可能不完整", "task_id", taskID, "timeout", stopFlushTimeout)
+		}
+	}
+
+	s.statsBuffer.ClearTaskID(taskID)
 
 	// 关闭统计流
 	if err := s.statsBuffer.CloseStream(); err != nil {

@@ -61,7 +61,7 @@ func (e *ReportExporter) ExportHTMLWithLimit(totalTime time.Duration, filename s
 // 不叠加就会导致「终端判红、报告页却看不到为什么」
 //
 // [EN] Exports the HTML report while overlaying run-time conclusions (thresholds, goal,
-// [EN] baseline, hook) that the collector-backed builder cannot know about.
+// [EN] baseline, hook, abort) that the collector-backed builder cannot know about.
 func (e *ReportExporter) ExportHTMLWithOverlay(totalTime time.Duration, filename string, overlay *Report) error {
 	return e.exportHTML(totalTime, filename, defaultHTMLDetailsLimit, overlay)
 }
@@ -75,6 +75,7 @@ func (e *ReportExporter) exportHTML(totalTime time.Duration, filename string, de
 		report.Goal = overlay.Goal
 		report.Baseline = overlay.Baseline
 		report.Hook = overlay.Hook
+		report.Aborted = overlay.Aborted
 	}
 
 	// 第二步：生成报告目录和文件名

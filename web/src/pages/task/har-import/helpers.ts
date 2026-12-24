@@ -3,6 +3,7 @@ import type {
   HARVariableCandidate,
   HARVariableChoice,
 } from '@/lib/api'
+import { translate } from '@/lib/i18n'
 import type { OccurrenceDraft, VariableDraft } from './types'
 
 /** 候选的唯一键：同一响应里同一提取路径只会出现一次 */
@@ -32,16 +33,21 @@ export function cloneDraft(draft: VariableDraft): VariableDraft {
 export function locationText(occurrence: HAROccurrence): string {
   switch (occurrence.location) {
     case 'url':
-      return `第 ${occurrence.step_index} 步 URL`
+      return translate('task.har.location.url', { step: occurrence.step_index })
     case 'header':
-      return `第 ${occurrence.step_index} 步请求头 ${occurrence.field ?? ''}`
+      return translate('task.har.location.header', {
+        step: occurrence.step_index,
+        field: occurrence.field ?? '',
+      })
     default:
-      return `第 ${occurrence.step_index} 步请求体`
+      return translate('task.har.location.body', { step: occurrence.step_index })
   }
 }
 
 export function sourceText(draft: VariableDraft): string {
-  return draft.source === 'jsonpath' ? `JSONPath ${draft.jsonpath}` : `响应头 ${draft.header}`
+  return draft.source === 'jsonpath'
+    ? `JSONPath ${draft.jsonpath}`
+    : translate('task.har.source.header', { header: draft.header })
 }
 
 /** 把向导里的配置映射成接口负载 */
@@ -79,11 +85,21 @@ export function buildRefOptions(
   current: VariableDraft,
   occurrence: OccurrenceDraft,
 ): Array<{ key: string; label: string }> {
-  const options = [{ key: current.key, label: `${current.name || '本变量'}（当前步骤提取）` }]
+  const options = [
+    {
+      key: current.key,
+      label: translate('task.har.ref.self', {
+        name: current.name || translate('task.har.ref.unnamed'),
+      }),
+    },
+  ]
   for (const item of configured) {
     if (item.key === current.key) continue
     if (item.stepIndex >= occurrence.step_index) continue
-    options.push({ key: item.key, label: `${item.name}（第 ${item.stepIndex} 步）` })
+    options.push({
+      key: item.key,
+      label: translate('task.har.ref.other', { name: item.name, step: item.stepIndex }),
+    })
   }
   return options
 }

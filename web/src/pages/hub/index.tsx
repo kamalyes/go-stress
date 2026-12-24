@@ -18,6 +18,7 @@ import {
   type AssistantHubApproval,
   type AssistantHubRun,
 } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import { ApprovalCard, type ApprovalState } from '@/pages/assistant/approval'
 import { saveActiveSession } from '@/pages/assistant/active-session'
 
@@ -25,10 +26,10 @@ import { saveActiveSession } from '@/pages/assistant/active-session'
 const POLL_MS = 3000
 
 const MODE_LABEL: Record<string, string> = {
-  manual: '手动审批',
-  auto: '自动放行',
-  full: '完全访问',
-  custom: '仅白名单',
+  manual: 'hub.mode.manual',
+  auto: 'hub.mode.auto',
+  full: 'hub.mode.full',
+  custom: 'hub.mode.custom',
 }
 
 function durationText(seconds: number): string {
@@ -48,10 +49,10 @@ function agoText(iso: string): string {
   const at = Date.parse(iso)
   if (Number.isNaN(at)) return ''
   const diff = Math.max(0, Date.now() - at) / 1000
-  if (diff < 60) return '刚刚'
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
-  return `${Math.floor(diff / 86400)} 天前`
+  if (diff < 60) return translate('hub.ago.justNow')
+  if (diff < 3600) return translate('hub.ago.minutes', { n: Math.floor(diff / 60) })
+  if (diff < 86400) return translate('hub.ago.hours', { n: Math.floor(diff / 3600) })
+  return translate('hub.ago.days', { n: Math.floor(diff / 86400) })
 }
 
 /** 运行时长按本地时钟算：轮询间隔只有 3 秒，秒数不能跟着服务端跳 */
@@ -84,6 +85,7 @@ function toApprovalState(item: AssistantHubApproval, pending: boolean): Approval
  * 这里把它们收在一屏：运行中可以停止、待审批可以当场批、最近会话一键跳回去
  */
 export function HubPage() {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [resolving, setResolving] = useState('')
@@ -114,11 +116,11 @@ export function HubPage() {
   const stopMutation = useMutation({
     mutationFn: api.stopAssistantSession,
     onSuccess: data => {
-      if (data.stopped) toast.success('已发送停止信号，这一轮会在当前步骤收尾')
-      else toast.info('这一轮刚好已经结束')
+      if (data.stopped) toast.success(t('hub.toast.stopSent'))
+      else toast.info(t('hub.toast.alreadyDone'))
       refresh()
     },
-    onError: error => toast.error(`停止失败：${errorText(error)}`),
+    onError: error => toast.error(t('hub.toast.stopFailed', { error: errorText(error) })),
   })
 
   const resolveMutation = useMutation({
@@ -130,10 +132,10 @@ export function HubPage() {
         input.rule ? { rule: input.rule } : {},
       ),
     onSuccess: (_data, input) => {
-      toast.success(input.decision === 'allow' ? '已放行，会话继续跑' : '已拒绝，模型会换个做法')
+      toast.success(input.decision === 'allow' ? t('hub.toast.allowed') : t('hub.toast.denied'))
       refresh()
     },
-    onError: error => toast.error(`处理失败：${errorText(error)}`),
+    onError: error => toast.error(t('hub.toast.resolveFailed', { error: errorText(error) })),
     onSettled: () => setResolving(''),
   })
 
@@ -146,27 +148,27 @@ export function HubPage() {
 
   const stats = [
     {
-      label: '运行中',
+      label: t('hub.stat.running'),
       value: String(hub?.running ?? 0),
-      hint: '跨会话总览，每 3 秒自动刷新',
+      hint: t('hub.stat.runningHint'),
       icon: IconActivity,
     },
     {
-      label: '待审批',
+      label: t('hub.stat.pending'),
       value: String(hub?.pending_approvals ?? 0),
-      hint: '超时按拒绝处理，别让会话干等',
+      hint: t('hub.stat.pendingHint'),
       icon: IconShieldLock,
     },
     {
-      label: '今日 token',
+      label: t('hub.stat.todayTokens'),
       value: tokenText(hub?.today_tokens ?? 0),
-      hint: '今天所有会话轮次的消耗合计',
+      hint: t('hub.stat.todayTokensHint'),
       icon: IconHistory,
     },
     {
-      label: '审批模式',
-      value: MODE_LABEL[hub?.approval_mode ?? ''] ?? '手动审批',
-      hint: '切换入口在助手页的权限胶囊',
+      label: t('hub.stat.approvalMode'),
+      value: t(MODE_LABEL[hub?.approval_mode ?? ''] ?? 'hub.mode.manual'),
+      hint: t('hub.stat.approvalModeHint'),
       icon: IconClock,
     },
   ]
@@ -189,24 +191,26 @@ export function HubPage() {
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <IconActivity size={14} stroke={1.8} className="text-primary" />
-          <h3 className="text-[13px] font-medium text-foreground">运行中（{runs.length}）</h3>
+          <h3 className="text-[13px] font-medium text-foreground">
+            {t('hub.runs.title', { count: runs.length })}
+          </h3>
           <button
             type="button"
             className="ml-auto flex items-center gap-1 rounded-[8px] border border-border px-2 py-1 font-mono text-[11px] text-muted-fg transition hover:bg-muted"
             onClick={refresh}
           >
             <IconRefresh size={12} stroke={1.8} />
-            刷新
+            {t('hub.refresh')}
           </button>
         </div>
 
         {hubQuery.isError ? (
           <p className="px-4 py-6 text-center text-[12px] text-danger">
-            读取总览失败：{errorText(hubQuery.error)}
+            {t('hub.loadFailed', { error: errorText(hubQuery.error) })}
           </p>
         ) : runs.length === 0 ? (
           <p className="px-4 py-6 text-center text-[12px] text-subtle">
-            现在没有会话在跑在 AI 助手里发起一轮，这里会实时出现
+            {t('hub.runs.empty')}
           </p>
         ) : (
           <div className="divide-y divide-border">
@@ -224,14 +228,14 @@ export function HubPage() {
                       onClick={() => openSession(run.session_id)}
                       title={run.title}
                     >
-                      {run.title || '未命名会话'}
+                      {run.title || t('hub.untitledSession')}
                     </button>
                     <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
-                      {run.activity || '运行中'}
+                      {run.activity || t('hub.running')}
                     </span>
                     {run.pending_steers > 0 ? (
                       <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">
-                        {run.pending_steers} 条插话待并入
+                        {t('hub.pendingSteers', { count: run.pending_steers })}
                       </span>
                     ) : null}
                   </div>
@@ -240,14 +244,14 @@ export function HubPage() {
                   ) : null}
                 </div>
                 <span className="shrink-0 font-mono text-[11px] text-muted-fg">
-                  已跑 {durationText(elapsedOf(run, now))}
+                  {t('hub.elapsed', { duration: durationText(elapsedOf(run, now)) })}
                 </span>
                 <button
                   type="button"
                   className="shrink-0 rounded-[8px] border border-border px-2.5 py-1 font-mono text-[11px] text-foreground transition hover:bg-muted"
                   onClick={() => openSession(run.session_id)}
                 >
-                  打开
+                  {t('hub.open')}
                 </button>
                 <button
                   type="button"
@@ -256,7 +260,7 @@ export function HubPage() {
                   onClick={() => stopMutation.mutate(run.session_id)}
                 >
                   <IconCircleStop size={12} stroke={1.8} />
-                  停止
+                  {t('hub.stop')}
                 </button>
               </div>
             ))}
@@ -267,13 +271,15 @@ export function HubPage() {
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <IconShieldLock size={14} stroke={1.8} className="text-warning" />
-          <h3 className="text-[13px] font-medium text-foreground">待审批（{approvals.length}）</h3>
-          <span className="ml-auto text-[11px] text-subtle">在这里批了，会话立刻继续</span>
+          <h3 className="text-[13px] font-medium text-foreground">
+            {t('hub.approvals.title', { count: approvals.length })}
+          </h3>
+          <span className="ml-auto text-[11px] text-subtle">{t('hub.approvals.subtitle')}</span>
         </div>
 
         {approvals.length === 0 ? (
           <p className="px-4 py-6 text-center text-[12px] text-subtle">
-            没有卡住的授权白名单外的操作和危险命令会出现在这里
+            {t('hub.approvals.empty')}
           </p>
         ) : (
           <div className="flex flex-col gap-3 px-4 py-3">
@@ -283,17 +289,21 @@ export function HubPage() {
                 <div key={item.id} className="flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
                     <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-fg">
-                      {item.kind === 'tool' ? item.tool || '工具' : item.host || '浏览器'}
+                      {item.kind === 'tool'
+                        ? item.tool || t('hub.kind.tool')
+                        : item.host || t('hub.kind.browser')}
                     </span>
-                    {from ? <span className="truncate text-muted-fg">来自 {from}</span> : null}
-                    <span>已等 {durationText(item.waiting_seconds)}</span>
+                    {from ? (
+                      <span className="truncate text-muted-fg">{t('hub.approvals.from', { from })}</span>
+                    ) : null}
+                    <span>{t('hub.approvals.waited', { duration: durationText(item.waiting_seconds) })}</span>
                     {item.session_id ? (
                       <button
                         type="button"
                         className="ml-auto flex items-center gap-0.5 text-primary transition hover:underline"
                         onClick={() => openSession(item.session_id)}
                       >
-                        去会话
+                        {t('hub.approvals.goSession')}
                         <IconArrowUpRight size={11} stroke={1.8} />
                       </button>
                     ) : null}
@@ -316,19 +326,21 @@ export function HubPage() {
       <section className="rounded-[12px] border border-border bg-surface">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <IconHistory size={14} stroke={1.8} className="text-primary" />
-          <h3 className="text-[13px] font-medium text-foreground">最近会话（{sessions.length}）</h3>
+          <h3 className="text-[13px] font-medium text-foreground">
+            {t('hub.sessions.title', { count: sessions.length })}
+          </h3>
           <button
             type="button"
             className="ml-auto rounded-[8px] border border-border px-2 py-1 font-mono text-[11px] text-muted-fg transition hover:bg-muted"
             onClick={() => navigate('/assistant')}
           >
-            去助手
+            {t('hub.sessions.goAssistant')}
           </button>
         </div>
 
         {sessions.length === 0 ? (
           <p className="px-4 py-6 text-center text-[12px] text-subtle">
-            还没有聊过的会话，去 AI 助手里开个头
+            {t('hub.sessions.empty')}
           </p>
         ) : (
           <div className="divide-y divide-border">
@@ -342,7 +354,9 @@ export function HubPage() {
                 <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">
                   {item.title}
                 </span>
-                <span className="shrink-0 font-mono text-[11px] text-subtle">{item.turns} 条</span>
+                <span className="shrink-0 font-mono text-[11px] text-subtle">
+                  {t('hub.sessions.turns', { count: item.turns })}
+                </span>
                 <span className="shrink-0 font-mono text-[11px] text-subtle">
                   {agoText(item.updated_at)}
                 </span>

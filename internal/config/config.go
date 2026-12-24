@@ -100,6 +100,17 @@ type Config struct {
 	// 指标口径见 statistics/thresholds.go
 	Thresholds map[string][]string `json:"thresholds,omitempty" yaml:"thresholds,omitempty"`
 
+	// ApdexT Apdex 满意阈值 T：≤T 为满意，(T, 4T] 为容忍，>4T 与失败为挫败；默认 500ms
+	//
+	// 报告给出 Apdex 分数，thresholds 里可写 apdex: ["score>0.9"]
+	ApdexT time.Duration `json:"apdex_t,omitempty" yaml:"apdex_t,omitempty"`
+
+	// AbortOnFail 阈值熔断：运行中每秒用累计口径评估 thresholds，任一未通过即中止压测
+	//
+	// 压线上或共享环境时的保险丝：错误率已经飙升还按计划压完，等于主动制造事故
+	// 例：abort_on_fail: {enabled: true, delay: 15s, min_requests: 200}
+	AbortOnFail *AbortOnFailConfig `json:"abort_on_fail,omitempty" yaml:"abort_on_fail,omitempty"`
+
 	// Outputs 结果投递：把窗口与明细写到 Kafka，避免海量压测只留在本机
 	//
 	// 本地报告负责聚合结论，Kafka 负责可追溯的明细；两者互补，不互相替代
@@ -517,4 +528,23 @@ func DefaultConfig() *Config {
 			Expect: 200,
 		},
 	}
+}
+
+// AbortOnFailConfig 阈值熔断配置
+//
+// [EN] Abort-on-threshold configuration.
+type AbortOnFailConfig struct {
+	// Enabled 是否开启 | [EN] whether enabled
+	Enabled bool `json:"enabled" yaml:"enabled"`
+	// Delay 起压后多久开始判定，默认 10s；预热期内连接建立、缓存冷启动的波动不算数
+	// | [EN] warm-up before evaluating, default 10s
+	Delay time.Duration `json:"delay,omitempty" yaml:"delay,omitempty"`
+	// MinRequests 至少完成多少请求才判定，默认 100；样本太少时分位数不可信
+	// | [EN] minimum completed requests before evaluating, default 100
+	MinRequests uint64 `json:"min_requests,omitempty" yaml:"min_requests,omitempty"`
+}
+
+// AbortActive 配置了达标线且开启熔断
+func (c *Config) AbortActive() bool {
+	return c != nil && c.AbortOnFail != nil && c.AbortOnFail.Enabled && len(c.Thresholds) > 0
 }

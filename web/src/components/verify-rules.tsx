@@ -13,27 +13,28 @@ import { useState } from 'react'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { JsonTree } from '@/components/json-tree'
+import { translate, useI18n } from '@/lib/i18n'
 import type { VerifyRule } from '@/lib/api'
 
 /** 操作符：值直接对应后端 validator 的规则名 */
 type OperatorOption = { value: string; label: string }
 
 const NUMERIC_OPS: OperatorOption[] = [
-  { value: 'eq', label: '等于' },
-  { value: 'ne', label: '不等于' },
-  { value: 'gt', label: '大于' },
-  { value: 'gte', label: '大于等于' },
-  { value: 'lt', label: '小于' },
-  { value: 'lte', label: '小于等于' },
+  { value: 'eq', label: 'components.verifyRules.op.eq' },
+  { value: 'ne', label: 'components.verifyRules.op.ne' },
+  { value: 'gt', label: 'components.verifyRules.op.gt' },
+  { value: 'gte', label: 'components.verifyRules.op.gte' },
+  { value: 'lt', label: 'components.verifyRules.op.lt' },
+  { value: 'lte', label: 'components.verifyRules.op.lte' },
 ]
 
 const STRING_OPS: OperatorOption[] = [
-  { value: 'eq', label: '等于' },
-  { value: 'ne', label: '不等于' },
-  { value: 'contains', label: '包含' },
-  { value: 'has_prefix', label: '以…开头' },
-  { value: 'has_suffix', label: '以…结尾' },
-  { value: 'regex', label: '正则匹配' },
+  { value: 'eq', label: 'components.verifyRules.op.eq' },
+  { value: 'ne', label: 'components.verifyRules.op.ne' },
+  { value: 'contains', label: 'components.verifyRules.op.contains' },
+  { value: 'has_prefix', label: 'components.verifyRules.op.hasPrefix' },
+  { value: 'has_suffix', label: 'components.verifyRules.op.hasSuffix' },
+  { value: 'regex', label: 'components.verifyRules.op.regex' },
 ]
 
 /** 期望值控件的形态 */
@@ -48,13 +49,14 @@ interface RuleTypeDef {
   defaultOperator?: string
   expectKind: ExpectKind
   expectPlaceholder?: string
+  expectPlaceholderKey?: string
 }
 
 /** 断言类型清单：顺序按使用频率排，状态码永远排第一 */
 const RULE_TYPES: RuleTypeDef[] = [
   {
     value: 'STATUS_CODE',
-    label: '状态码',
+    label: 'components.verifyRules.type.statusCode',
     operators: NUMERIC_OPS,
     defaultOperator: 'eq',
     expectKind: 'number',
@@ -62,17 +64,17 @@ const RULE_TYPES: RuleTypeDef[] = [
   },
   {
     value: 'JSONPATH',
-    label: '响应体 JSONPath',
-    expr: { label: 'JSONPath', placeholder: '$.data.token' },
+    label: 'components.verifyRules.type.jsonpath',
+    expr: { label: 'components.verifyRules.expr.jsonpath', placeholder: '$.data.token' },
     operators: STRING_OPS,
     defaultOperator: 'eq',
     expectKind: 'text',
-    expectPlaceholder: '期望值',
+    expectPlaceholderKey: 'components.verifyRules.expectPlaceholder',
   },
   {
     value: 'HEADER',
-    label: '响应头',
-    expr: { label: '响应头名', placeholder: 'Content-Type' },
+    label: 'components.verifyRules.type.header',
+    expr: { label: 'components.verifyRules.expr.headerName', placeholder: 'Content-Type' },
     operators: STRING_OPS,
     defaultOperator: 'contains',
     expectKind: 'text',
@@ -80,7 +82,7 @@ const RULE_TYPES: RuleTypeDef[] = [
   },
   {
     value: 'RESPONSE_TIME',
-    label: '响应时间 (ms)',
+    label: 'components.verifyRules.type.responseTime',
     operators: NUMERIC_OPS,
     defaultOperator: 'lte',
     expectKind: 'number',
@@ -88,7 +90,7 @@ const RULE_TYPES: RuleTypeDef[] = [
   },
   {
     value: 'RESPONSE_SIZE',
-    label: '响应大小 (byte)',
+    label: 'components.verifyRules.type.responseSize',
     operators: NUMERIC_OPS,
     defaultOperator: 'lte',
     expectKind: 'number',
@@ -96,42 +98,59 @@ const RULE_TYPES: RuleTypeDef[] = [
   },
   {
     value: 'CONTAINS',
-    label: '响应体包含',
+    label: 'components.verifyRules.type.contains',
     operators: [],
     expectKind: 'text',
-    expectPlaceholder: '要出现的文本',
+    expectPlaceholderKey: 'components.verifyRules.containsPlaceholder',
   },
   {
     value: 'REGEX',
-    label: '响应体正则',
+    label: 'components.verifyRules.type.regex',
     operators: [],
     expectKind: 'text',
     expectPlaceholder: '"code":\\s*0',
   },
   {
     value: 'JSON_VALID',
-    label: '响应是合法 JSON',
+    label: 'components.verifyRules.type.jsonValid',
     operators: [],
     expectKind: 'none',
   },
   {
     value: 'JSON_SUBSET',
-    label: '响应 JSON 子集',
+    label: 'components.verifyRules.type.jsonSubset',
     operators: [],
     expectKind: 'json',
     expectPlaceholder: '{"code": 0}',
   },
   {
     value: 'LENGTH',
-    label: '响应体长度',
+    label: 'components.verifyRules.type.length',
     operators: NUMERIC_OPS,
     defaultOperator: 'gte',
     expectKind: 'number',
     expectPlaceholder: '10',
   },
-  { value: 'PREFIX', label: '响应体前缀', operators: [], expectKind: 'text', expectPlaceholder: '{' },
-  { value: 'SUFFIX', label: '响应体后缀', operators: [], expectKind: 'text', expectPlaceholder: '}' },
-  { value: 'NOT_EMPTY', label: '响应体非空', operators: [], expectKind: 'none' },
+  {
+    value: 'PREFIX',
+    label: 'components.verifyRules.type.prefix',
+    operators: [],
+    expectKind: 'text',
+    expectPlaceholder: '{',
+  },
+  {
+    value: 'SUFFIX',
+    label: 'components.verifyRules.type.suffix',
+    operators: [],
+    expectKind: 'text',
+    expectPlaceholder: '}',
+  },
+  {
+    value: 'NOT_EMPTY',
+    label: 'components.verifyRules.type.notEmpty',
+    operators: [],
+    expectKind: 'none',
+  },
 ]
 
 function typeDef(type: string): RuleTypeDef {
@@ -170,11 +189,76 @@ function newRule(): VerifyRule {
   return { type: 'STATUS_CODE', operator: 'eq', expect: 200 }
 }
 
+/** 常用断言快捷模板，参考 Hoppscotch 的测试片段按场景一键追加 */
+const RULE_PRESETS: Array<{
+  label?: string
+  labelKey?: string
+  titleKey: string
+  rules: () => VerifyRule[]
+}> = [
+  {
+    label: '200',
+    titleKey: 'components.verifyRules.preset.title.status200',
+    rules: () => [
+      {
+        type: 'STATUS_CODE',
+        operator: 'eq',
+        expect: 200,
+        description: translate('components.verifyRules.preset.desc.status200'),
+      },
+    ],
+  },
+  {
+    label: '2xx',
+    titleKey: 'components.verifyRules.preset.title.status2xx',
+    rules: () => [
+      {
+        type: 'STATUS_CODE',
+        operator: 'gte',
+        expect: 200,
+        description: translate('components.verifyRules.preset.desc.statusGte200'),
+      },
+      {
+        type: 'STATUS_CODE',
+        operator: 'lte',
+        expect: 299,
+        description: translate('components.verifyRules.preset.desc.statusLte299'),
+      },
+    ],
+  },
+  {
+    label: '≤500ms',
+    titleKey: 'components.verifyRules.preset.title.responseTime',
+    rules: () => [
+      {
+        type: 'RESPONSE_TIME',
+        operator: 'lte',
+        expect: 500,
+        description: translate('components.verifyRules.preset.desc.responseTime'),
+      },
+    ],
+  },
+  {
+    labelKey: 'components.verifyRules.preset.label.validJson',
+    titleKey: 'components.verifyRules.preset.title.validJson',
+    rules: () => [
+      { type: 'JSON_VALID', description: translate('components.verifyRules.preset.title.validJson') },
+    ],
+  },
+  {
+    labelKey: 'components.verifyRules.preset.label.notEmpty',
+    titleKey: 'components.verifyRules.preset.title.notEmpty',
+    rules: () => [
+      { type: 'NOT_EMPTY', description: translate('components.verifyRules.preset.title.notEmpty') },
+    ],
+  },
+]
+
 export function VerifyRulesEditor({
   rules,
   onChange,
   jsonSample,
-  emptyHint = '还没有断言：点「添加断言」加一条状态码校验，失败时任务会标红对应接口',
+  emptyHint,
 }: {
   rules: VerifyRule[]
   onChange: (rules: VerifyRule[]) => void
@@ -182,6 +266,7 @@ export function VerifyRulesEditor({
   jsonSample?: string
   emptyHint?: string
 }) {
+  const { t } = useI18n()
   // 正在为哪一行挑选 JSONPath：null 表示选择器关闭
   const [pickingIndex, setPickingIndex] = useState<number | null>(null)
 
@@ -212,19 +297,35 @@ export function VerifyRulesEditor({
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn btn-xs" onClick={() => onChange([...rules, newRule()])}>
-          <IconPlus size={12} stroke={1.8} /> 添加断言
+          <IconPlus size={12} stroke={1.8} /> {t('components.verifyRules.addRule')}
         </button>
-        {rules.length > 0 ? <span className="text-[11px] text-subtle">共 {rules.length} 条</span> : null}
+        {rules.length > 0 ? (
+          <span className="text-[11px] text-subtle">
+            {t('components.verifyRules.ruleCount', { count: rules.length })}
+          </span>
+        ) : null}
+        <span className="text-[11px] text-subtle">{t('components.verifyRules.quickLabel')}</span>
+        {RULE_PRESETS.map(preset => (
+          <button
+            key={preset.label ?? preset.labelKey}
+            type="button"
+            className="btn btn-xs px-1.5"
+            title={t(preset.titleKey)}
+            onClick={() => onChange([...rules, ...preset.rules()])}
+          >
+            {preset.labelKey ? t(preset.labelKey) : preset.label}
+          </button>
+        ))}
         {jsonSample ? (
           <span className="text-[11px] text-subtle">
-            JSONPath 可点「选择路径」直接在响应体里点节点
+            {t('components.verifyRules.jsonPathHint')}
           </span>
         ) : null}
       </div>
 
       {rules.length === 0 ? (
         <p className="rounded-[8px] border border-dashed border-border p-3 text-xs text-subtle">
-          {emptyHint}
+          {emptyHint ?? t('components.verifyRules.emptyHint')}
         </p>
       ) : (
         <div className="flex flex-col gap-2">
@@ -251,7 +352,7 @@ export function VerifyRulesEditor({
                   >
                     {RULE_TYPES.map(item => (
                       <option key={item.value} value={item.value}>
-                        {item.label}
+                        {t(item.label)}
                       </option>
                     ))}
                   </Select>
@@ -259,12 +360,12 @@ export function VerifyRulesEditor({
                     className="input h-8 min-w-[120px] flex-1 text-xs"
                     value={rule.description ?? ''}
                     onChange={event => patch(index, { description: event.target.value })}
-                    placeholder="说明（可选）：这一条在验证什么"
+                    placeholder={t('components.verifyRules.descriptionPlaceholder')}
                   />
                   <button
                     type="button"
                     className="btn btn-xs btn-ghost shrink-0"
-                    title="删除这条断言"
+                    title={t('components.verifyRules.deleteRule')}
                     onClick={() => {
                       onChange(rules.filter((_, i) => i !== index))
                       if (pickingIndex === index) setPickingIndex(null)
@@ -281,7 +382,7 @@ export function VerifyRulesEditor({
                   >
                     {def.expr ? (
                       <label className="flex min-w-0 flex-col gap-1">
-                        <span className="text-[11px] text-subtle">{def.expr.label}</span>
+                        <span className="text-[11px] text-subtle">{t(def.expr.label)}</span>
                         <div className="flex items-center gap-1">
                           <input
                             className="input h-8 min-w-0 flex-1 font-mono text-[11px]"
@@ -293,10 +394,10 @@ export function VerifyRulesEditor({
                             <button
                               type="button"
                               className="btn btn-xs shrink-0"
-                              title="在响应体里点选路径"
+                              title={t('components.verifyRules.pickInBody')}
                               onClick={() => setPickingIndex(picking ? null : index)}
                             >
-                              选择路径
+                              {t('components.verifyRules.selectPath')}
                             </button>
                           ) : null}
                         </div>
@@ -304,7 +405,7 @@ export function VerifyRulesEditor({
                     ) : null}
                     {def.operators.length > 0 ? (
                       <label className="flex min-w-0 flex-col gap-1">
-                        <span className="text-[11px] text-subtle">比较</span>
+                        <span className="text-[11px] text-subtle">{t('components.verifyRules.compare')}</span>
                         <Select
                           className="input h-8 w-full text-xs"
                           value={rule.operator ?? def.defaultOperator ?? ''}
@@ -312,7 +413,7 @@ export function VerifyRulesEditor({
                         >
                           {def.operators.map(item => (
                             <option key={item.value} value={item.value}>
-                              {item.label}
+                              {t(item.label)}
                             </option>
                           ))}
                         </Select>
@@ -320,7 +421,7 @@ export function VerifyRulesEditor({
                     ) : null}
                     {def.expectKind !== 'none' ? (
                       <label className="flex min-w-0 flex-col gap-1">
-                        <span className="text-[11px] text-subtle">期望值</span>
+                        <span className="text-[11px] text-subtle">{t('components.verifyRules.expect')}</span>
                         <input
                           className="input h-8 w-full font-mono text-[11px]"
                           type={def.expectKind === 'number' ? 'number' : 'text'}
@@ -328,13 +429,17 @@ export function VerifyRulesEditor({
                           onChange={event =>
                             patch(index, { expect: coerceExpect(def.expectKind, event.target.value) })
                           }
-                          placeholder={def.expectPlaceholder}
+                          placeholder={
+                            def.expectPlaceholderKey
+                              ? t(def.expectPlaceholderKey)
+                              : def.expectPlaceholder
+                          }
                         />
                       </label>
                     ) : null}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-subtle">无需额外参数，执行时自动校验</p>
+                  <p className="text-[11px] text-subtle">{t('components.verifyRules.noParams')}</p>
                 )}
 
                 <label className="flex w-fit cursor-pointer items-center gap-1.5 text-[11px] text-muted-fg">
@@ -344,7 +449,7 @@ export function VerifyRulesEditor({
                     checked={rule.continue_on_failure ?? false}
                     onChange={event => patch(index, { continue_on_failure: event.target.checked })}
                   />
-                  失败后继续执行后续接口
+                  {t('components.verifyRules.continueOnFailure')}
                 </label>
               </div>
             )
@@ -355,13 +460,13 @@ export function VerifyRulesEditor({
       {pickingIndex !== null && rules[pickingIndex] && jsonSample ? (
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between text-[11px] text-muted-fg">
-            <span>在下面的响应结构里点一个节点，路径会填到第 {pickingIndex + 1} 行</span>
+            <span>{t('components.verifyRules.pickHint', { index: pickingIndex + 1 })}</span>
             <button
               type="button"
               className="btn btn-xs btn-ghost"
               onClick={() => setPickingIndex(null)}
             >
-              收起
+              {t('components.common.collapse')}
             </button>
           </div>
           <JsonTree

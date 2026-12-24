@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconArrowRight } from '@tabler/icons-react'
 import type { V1Flow, V1FlowEdge, V1FlowNode } from '@/lib/api/business'
+import { useI18n, translate } from '@/lib/i18n'
 import { metaOf, nodeSummary, requestOf } from './node-catalog'
 
 /** 按依赖拓扑排序节点：先排无依赖的，同层保持原顺序 */
@@ -88,11 +89,11 @@ const STATE_CLASS: Record<FlowNodeState, string> = {
 }
 
 const STATE_LABEL: Record<FlowNodeState, string> = {
-  waiting: '等待',
-  running: '运行中',
-  passed: '通过',
-  failed: '失败',
-  skipped: '跳过',
+  waiting: 'waiting',
+  running: 'running',
+  passed: 'passed',
+  failed: 'failed',
+  skipped: 'skipped',
 }
 
 export interface FlowChainProps {
@@ -115,14 +116,14 @@ export interface FlowChainProps {
 
 function nodeBadges(node: V1FlowNode): Array<{ label: string; tone?: string }> {
   const badges: Array<{ label: string; tone?: string }> = []
-  if (node.retry && node.retry > 0) badges.push({ label: `重试 ${node.retry}` })
-  if (node.timeout) badges.push({ label: `超时 ${node.timeout}` })
-  if (node.condition?.trim()) badges.push({ label: `条件 ${node.condition.trim()}` })
-  if (node.think_time?.delay) badges.push({ label: `思考 ${node.think_time.delay}` })
+  if (node.retry && node.retry > 0) badges.push({ label: translate('cases.chain.badge.retry', { count: node.retry }) })
+  if (node.timeout) badges.push({ label: translate('cases.chain.badge.timeout', { value: node.timeout }) })
+  if (node.condition?.trim()) badges.push({ label: translate('cases.chain.badge.condition', { value: node.condition.trim() }) })
+  if (node.think_time?.delay) badges.push({ label: translate('cases.chain.badge.thinkTime', { value: node.think_time.delay }) })
   const request = requestOf(node)
-  if (request?.repeat && request.repeat > 1) badges.push({ label: `重复 ${request.repeat}` })
-  if (request?.once) badges.push({ label: '仅一次' })
-  if (node.enabled === false) badges.push({ label: '已禁用', tone: 'is-muted' })
+  if (request?.repeat && request.repeat > 1) badges.push({ label: translate('cases.chain.badge.repeat', { count: request.repeat }) })
+  if (request?.once) badges.push({ label: translate('cases.chain.badge.once') })
+  if (node.enabled === false) badges.push({ label: translate('cases.chain.badge.disabled'), tone: 'is-muted' })
   return badges
 }
 
@@ -139,9 +140,10 @@ export function FlowChain({
   actions,
   stateOf,
   renderMetrics,
-  emptyHint = '还没有积木节点',
+  emptyHint = translate('cases.chain.empty'),
   className,
 }: FlowChainProps) {
+  const { t } = useI18n()
   const nodes = orderedFlowNodes(flow)
   if (nodes.length === 0) {
     return <p className={clsx('flow-chain-empty', className)}>{emptyHint}</p>
@@ -207,7 +209,7 @@ export function FlowChain({
                   {state ? (
                     <span className={clsx('flow-chain-state', STATE_CLASS[state])}>
                       <span className="flow-chain-state-dot" />
-                      {STATE_LABEL[state]}
+                      {t(`cases.chain.state.${STATE_LABEL[state]}`)}
                     </span>
                   ) : null}
                   {badges.slice(0, 4).map((badge, badgeIndex) => (
@@ -221,7 +223,7 @@ export function FlowChain({
                 </div>
                 {renderMetrics ? renderMetrics(node) : null}
                 {depNames.length > 0 ? (
-                  <div className="flow-chain-deps">前置：{depNames.join('、')}</div>
+                  <div className="flow-chain-deps">{t('cases.chain.deps', { names: depNames.join(t('cases.common.listSeparator')) })}</div>
                 ) : null}
               </div>
               {actions ? (

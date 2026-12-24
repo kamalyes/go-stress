@@ -113,6 +113,17 @@ type Report struct {
 	// | [EN] Goal gate result derived from thresholds
 	Goal *GoalResult `json:"goal,omitempty"`
 
+	// LatencyDistribution 延迟分布（1-2-3-5 对数分档），用于报告页的分布图
+	// | [EN] Latency distribution in 1-2-3-5 log-scale bins
+	LatencyDistribution []LatencyBin `json:"latency_distribution,omitempty"`
+
+	// Apdex 满意度评分 | [EN] Apdex score
+	Apdex *ApdexResult `json:"apdex,omitempty"`
+
+	// Aborted 阈值熔断记录：配置了 abort_on_fail 且运行中达标线未通过时写入
+	// | [EN] Abort-on-threshold record, set when the run was stopped by failing thresholds
+	Aborted *AbortInfo `json:"aborted,omitempty"`
+
 	// RunID 本轮压测 ID，启用结果投递时用于把报告与 Kafka 明细关联起来
 	RunID string `json:"run_id,omitempty"`
 

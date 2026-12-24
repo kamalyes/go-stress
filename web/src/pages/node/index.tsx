@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { api, errorText, SLAVE_STATE, type Slave } from '@/lib/api'
 import { OFFLINE_SLAVE_STATES, RUNNING_SLAVE_STATES, slaveStateLabel, slaveStateTone } from '@/lib/labels'
 import { formatDateTime, formatTimeAgo } from '@/lib/format'
+import { useI18n } from '@/lib/i18n'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
 import { useConfirm } from '@/components/confirm'
@@ -22,14 +23,15 @@ import {
 type Filter = 'all' | 'idle' | 'running' | 'offline'
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'idle', label: '空闲' },
-  { value: 'running', label: '运行中' },
-  { value: 'offline', label: '离线' },
+  { value: 'all', label: 'node.filter.all' },
+  { value: 'idle', label: 'node.filter.idle' },
+  { value: 'running', label: 'node.filter.running' },
+  { value: 'offline', label: 'node.filter.offline' },
 ]
 
 /** 节点模块入口：容量概览 + 节点表格 */
 export function NodeListPage() {
+  const { t } = useI18n()
   const { enabled, interval } = useRefresh()
   // 节点列表与资源占用走实时通道，断流时回退轮询
   const { frame, status } = useConsoleStream({ enabled })
@@ -58,28 +60,28 @@ export function NodeListPage() {
     mutationFn: ({ id, action }: { id: string; action: 'drain' | 'undrain' }) =>
       action === 'drain' ? api.drainSlave(id) : api.undrainSlave(id),
     onSuccess: (_data, vars) => {
-      toast.success(vars.action === 'drain' ? '已驱逐节点，不再分配新任务' : '已恢复参与调度')
+      toast.success(vars.action === 'drain' ? t('node.toast.drained') : t('node.toast.undrained'))
       invalidate()
     },
-    onError: error => toast.error(`操作失败：${errorText(error)}`),
+    onError: error => toast.error(t('node.toast.opFailed', { error: errorText(error) })),
   })
 
   const removeMutation = useMutation({
     mutationFn: ({ id, force }: { id: string; force: boolean }) => api.removeSlave(id, force),
     onSuccess: () => {
-      toast.success('节点已强制下线')
+      toast.success(t('node.toast.removed'))
       invalidate()
     },
-    onError: error => toast.error(`下线失败：${errorText(error)}`),
+    onError: error => toast.error(t('node.toast.removeFailed', { error: errorText(error) })),
   })
 
   const restoreMutation = useMutation({
     mutationFn: (id: string) => api.restoreSlave(id),
     onSuccess: () => {
-      toast.success('已解除拉黑，等待节点重新注册')
+      toast.success(t('node.toast.restored'))
       invalidate()
     },
-    onError: error => toast.error(`恢复失败：${errorText(error)}`),
+    onError: error => toast.error(t('node.toast.restoreFailed', { error: errorText(error) })),
   })
 
   const handleDrainToggle = async (slave: Slave) => {
@@ -88,13 +90,14 @@ export function NodeListPage() {
       return
     }
     const ok = await confirm({
-      title: '驱逐节点',
+      title: t('node.confirm.drain.title'),
       message: (
         <>
-          节点 <strong>{slave.id}</strong> 将不再接收新任务；正在执行的任务会继续跑完
+          {t('node.confirm.drain.before')} <strong>{slave.id}</strong>{' '}
+          {t('node.confirm.drain.after')}
         </>
       ),
-      confirmText: '驱逐',
+      confirmText: t('node.confirm.drain.confirm'),
     })
     if (ok) drainMutation.mutate({ id: slave.id, action: 'drain' })
   }
@@ -102,12 +105,12 @@ export function NodeListPage() {
   const handleRemove = async (slave: Slave) => {
     const running = slave.running_tasks?.length ?? 0
     const ok = await confirm({
-      title: '强制下线',
+      title: t('node.confirm.remove.title'),
       message:
         running > 0
-          ? `节点 ${slave.id} 仍有 ${running} 个任务在运行，强制下线会中断它们，且该节点会被拉黑直到手动恢复`
-          : `节点 ${slave.id} 将被移出集群并拉黑，直到手动恢复接入`,
-      confirmText: running > 0 ? '强制下线' : '下线',
+          ? t('node.confirm.remove.messageRunning', { id: slave.id, count: running })
+          : t('node.confirm.remove.messageIdle', { id: slave.id }),
+      confirmText: running > 0 ? t('node.confirm.remove.confirmForce') : t('node.confirm.remove.confirm'),
       danger: true,
     })
     if (ok) removeMutation.mutate({ id: slave.id, force: running > 0 })
@@ -147,21 +150,32 @@ export function NodeListPage() {
   return (
     <>
       <div className="kpi-grid">
-        <Kpi label="节点总数" value={total} foot="已注册到 Master 的 Slave" />
-        <Kpi label="空闲" value={stats?.idle ?? 0} tone="good" foot="可立即接收任务" />
-        <Kpi label="运行中" value={stats?.running ?? 0} tone="info" foot="正在压测" />
-        <Kpi label="离线" value={stats?.offline ?? 0} foot="心跳超时或不可达" />
-        <Kpi label="错误" value={stats?.error ?? 0} tone="bad" foot="需要人工介入" />
+        <Kpi label={t('node.kpi.total')} value={total} foot={t('node.kpi.totalFoot')} />
+        <Kpi label={t('node.kpi.idle')} value={stats?.idle ?? 0} tone="good" foot={t('node.kpi.idleFoot')} />
+        <Kpi label={t('node.kpi.running')} value={stats?.running ?? 0} tone="info" foot={t('node.kpi.runningFoot')} />
+        <Kpi label={t('node.kpi.offline')} value={stats?.offline ?? 0} foot={t('node.kpi.offlineFoot')} />
+        <Kpi label={t('node.kpi.error')} value={stats?.error ?? 0} tone="bad" foot={t('node.kpi.errorFoot')} />
       </div>
 
       <Panel>
         <PanelHead
-          title="节点列表"
-          subtitle={`共 ${total} 个 · 在线 ${online}${drainingCount > 0 ? ` · 已驱逐 ${drainingCount}` : ''}`}
+          title={t('node.list.title')}
+          subtitle={
+            t('node.list.subtitle', { total, online }) +
+            (drainingCount > 0 ? t('node.list.subtitleDraining', { count: drainingCount }) : '')
+          }
           actions={
             <>
-              <SearchInput value={keyword} onChange={setKeyword} placeholder="搜索节点 ID / 区域 / 地址" />
-              <Segmented options={FILTERS} value={filter} onChange={setFilter} />
+              <SearchInput
+                value={keyword}
+                onChange={setKeyword}
+                placeholder={t('node.list.searchPlaceholder')}
+              />
+              <Segmented
+                options={FILTERS.map(item => ({ value: item.value, label: t(item.label) }))}
+                value={filter}
+                onChange={setFilter}
+              />
             </>
           }
         />
@@ -171,22 +185,22 @@ export function NodeListPage() {
         ) : slavesQuery.isError ? (
           <EmptyState
             icon="!"
-            title="加载节点列表失败"
+            title={t('node.list.loadFailed')}
             hint={errorText(slavesQuery.error)}
             action={
               <button type="button" className="btn btn-sm" onClick={() => void slavesQuery.refetch()}>
-                重新加载
+                {t('node.list.reload')}
               </button>
             }
           />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon="◇"
-            title={slaves.length === 0 ? '暂无节点' : '没有匹配的节点'}
+            title={slaves.length === 0 ? t('node.list.emptyTitle') : t('node.list.noMatchTitle')}
             hint={
               slaves.length === 0
-                ? '启动 Slave 并指向当前 Master 的 gRPC 端口后，节点会自动注册'
-                : '调整筛选条件或清空搜索词后重试'
+                ? t('node.list.emptyHint')
+                : t('node.list.noMatchHint')
             }
           />
         ) : (
@@ -194,15 +208,15 @@ export function NodeListPage() {
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>节点</th>
-                  <th>状态</th>
-                  <th>区域</th>
-                  <th>地址</th>
+                  <th>{t('node.col.node')}</th>
+                  <th>{t('node.col.state')}</th>
+                  <th>{t('node.col.region')}</th>
+                  <th>{t('node.col.address')}</th>
                   <th className="cell-num">CPU</th>
-                  <th className="cell-num">内存</th>
-                  <th className="cell-num">运行任务</th>
-                  <th>最后心跳</th>
-                  <th className="cell-actions">操作</th>
+                  <th className="cell-num">{t('node.col.memory')}</th>
+                  <th className="cell-num">{t('node.col.runningTasks')}</th>
+                  <th>{t('node.col.lastHeartbeat')}</th>
+                  <th className="cell-actions">{t('node.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -216,7 +230,7 @@ export function NodeListPage() {
                     <td>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge tone={slaveStateTone(slave.state)}>{slaveStateLabel(slave.state)}</StatusBadge>
-                        {slave.draining ? <StatusBadge tone="warn">已驱逐</StatusBadge> : null}
+                        {slave.draining ? <StatusBadge tone="warn">{t('node.evicted')}</StatusBadge> : null}
                       </div>
                     </td>
                     <td>{slave.region || 'default'}</td>
@@ -234,7 +248,7 @@ export function NodeListPage() {
                     <td className="cell-actions" onClick={event => event.stopPropagation()}>
                       <div className="cell-actions-inner">
                         <button type="button" className="btn btn-xs" onClick={() => openRealtime(slave)}>
-                          实时报告
+                          {t('node.action.realtime')}
                         </button>
                         <button
                           type="button"
@@ -242,7 +256,7 @@ export function NodeListPage() {
                           disabled={busyId === slave.id}
                           onClick={() => void handleDrainToggle(slave)}
                         >
-                          {slave.draining ? '恢复调度' : '驱逐'}
+                          {slave.draining ? t('node.action.undrain') : t('node.action.drain')}
                         </button>
                         <button
                           type="button"
@@ -250,14 +264,14 @@ export function NodeListPage() {
                           disabled={busyId === slave.id}
                           onClick={() => void handleRemove(slave)}
                         >
-                          下线
+                          {t('node.action.remove')}
                         </button>
                         <button
                           type="button"
                           className="btn btn-xs"
                           onClick={() => navigate(`/slaves/${slave.id}`)}
                         >
-                          详情
+                          {t('node.action.detail')}
                         </button>
                       </div>
                     </td>
@@ -272,16 +286,16 @@ export function NodeListPage() {
       {blocked.length > 0 ? (
         <Panel>
           <PanelHead
-            title="已强制下线"
-            subtitle={`${blocked.length} 个节点被拉黑，心跳注册会被拒绝`}
+            title={t('node.blocked.title')}
+            subtitle={t('node.blocked.subtitle', { count: blocked.length })}
           />
           <div className="overflow-x-auto">
             <table className="gs-table">
               <thead>
                 <tr>
-                  <th>节点</th>
-                  <th>下线时间</th>
-                  <th className="cell-actions">操作</th>
+                  <th>{t('node.blocked.col.node')}</th>
+                  <th>{t('node.blocked.col.blockedAt')}</th>
+                  <th className="cell-actions">{t('node.blocked.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -297,7 +311,7 @@ export function NodeListPage() {
                           disabled={busyId === item.id}
                           onClick={() => restoreMutation.mutate(item.id)}
                         >
-                          恢复接入
+                          {t('node.action.restore')}
                         </button>
                       </div>
                     </td>

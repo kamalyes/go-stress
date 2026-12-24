@@ -22,11 +22,11 @@ export const assistantApi = {
   /** 可用模型清单；端点不支持 /models 时只返回当前模型并带 error */
   assistantModels: (): Promise<AssistantModels> => request('/api/v1/assistant/models'),
 
-  /** 切换模型（轻量接口，不触发连通性验证） */
-  setAssistantModel: (model: string): Promise<{ model: string }> =>
+  /** 切换模型（轻量接口，不触发连通性验证）；传 channelId 时同时切到对应厂商通道 */
+  setAssistantModel: (model: string, channelId?: string): Promise<{ model: string; channel_id?: string }> =>
     request('/api/v1/assistant/model', {
       method: 'POST',
-      body: JSON.stringify({ model }),
+      body: JSON.stringify({ model, channel_id: channelId ?? '' }),
     }),
 
   listAssistantMemories: (): Promise<{
@@ -89,6 +89,10 @@ export const assistantApi = {
 
   /** Agent Hub 总览：运行中的轮次、待审批、最近会话 */
   assistantHub: (): Promise<AssistantHubSnapshot> => request('/api/v1/assistant/hub'),
+
+  /** 模型目录：供应商、模型能力、计费与角色解析 */
+  assistantModelCatalog: (): Promise<AssistantModelCatalogResponse> =>
+    request('/api/v1/assistant/model-catalog'),
 
   /** 停止单条正在执行的工具调用：卡住的命令单独停，不影响整轮对话 */
   cancelAssistantTool: (id: string): Promise<{ ok: boolean; id: string }> =>
@@ -316,6 +320,8 @@ export interface AssistantSettings {
   models?: string[]
   /** 多模型通道（脱敏视图） */
   channels?: AssistantChannel[] | null
+  /** 当前选中的厂商通道 ID */
+  active_channel_id?: string
   /** token 预算上限：0 表示不限制 */
   daily_token_limit?: number
   monthly_token_limit?: number
@@ -412,8 +418,44 @@ export interface AssistantBudget {
 
 export interface AssistantChannelsResponse {
   channels: AssistantChannel[] | null
+  /** 当前选中的厂商通道 ID */
+  active_channel_id?: string
   stats: AssistantChannelStats[] | null
   budget: AssistantBudget
+}
+
+/** 模型目录里的供应商信息 */
+export interface AssistantModelCatalogProvider {
+  id: string
+  name: string
+  base_url: string
+  protocol?: string
+  env_keys?: string[] | null
+}
+
+/** 模型目录里的模型能力与计费信息 */
+export interface AssistantModelCatalogModel {
+  id: string
+  provider: string
+  display_name?: string
+  context_window?: number
+  max_output?: number
+  input_price_per_m?: number
+  output_price_per_m?: number
+  capabilities?: string[] | null
+  tags?: string[] | null
+}
+
+/** 模型目录响应：内置目录与用户覆盖合并后的结果 */
+export interface AssistantModelCatalogResponse {
+  catalog: {
+    version?: string
+    providers?: AssistantModelCatalogProvider[] | null
+    models?: AssistantModelCatalogModel[] | null
+    aliases?: Record<string, string> | null
+    roles?: Record<string, unknown> | null
+  }
+  resolved_roles?: Record<string, unknown> | null
 }
 
 /** token 用量与成本汇总：按模型、供应商与时间序列拆分 */

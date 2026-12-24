@@ -174,6 +174,11 @@ func (r masterRuntime) Aggregation(taskID string) (*proto.AggregatedStats, bool)
 	return r.m.GetCollector().GetAggregator().GetAggregation(taskID)
 }
 
+// TimeSeries 任务或节点的秒级时序 | [EN] per-second series of a task or slave
+func (r masterRuntime) TimeSeries(taskID, slaveID string) *proto.TimeSeriesData {
+	return r.m.GetCollector().GetAggregator().GetTimeSeries(taskID, slaveID)
+}
+
 // AggregatedStats 全部任务聚合统计 | [EN] aggregated stats across tasks
 func (r masterRuntime) AggregatedStats() *proto.AggregatedStats {
 	return r.m.GetCollector().GetAggregatedStats()

@@ -3,6 +3,7 @@ import { IconKey, IconLock } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { authService } from '@/lib/api/business'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 令牌登录门：服务端启用令牌鉴权时，未登录先展示输入框
@@ -11,6 +12,7 @@ import { authService } from '@/lib/api/business'
  * 未启用鉴权时组件不渲染任何内容。
  */
 export function TokenGate() {
+  const { t } = useI18n()
   const [checking, setChecking] = useState(true)
   const [authRequired, setAuthRequired] = useState(false)
   const [token, setToken] = useState('')
@@ -42,20 +44,20 @@ export function TokenGate() {
     event.preventDefault()
     const value = token.trim()
     if (!value) {
-      setError('请输入访问令牌')
+      setError(t('components.tokenGate.emptyToken'))
       return
     }
     setSubmitting(true)
     setError('')
     try {
       await authService.authLogin({ body: { token: value } })
-      toast.success('验证通过，正在进入控制台')
+      toast.success(t('components.tokenGate.verified'))
       window.location.reload()
     } catch (error) {
       if (error instanceof ApiError && error.status !== 0) {
-        setError(error.status === 401 ? '令牌无效' : error.message)
+        setError(error.status === 401 ? t('components.tokenGate.invalidToken') : error.message)
       } else {
-        setError('网络异常，请稍后重试')
+        setError(t('components.tokenGate.networkError'))
       }
     } finally {
       setSubmitting(false)
@@ -75,11 +77,11 @@ export function TokenGate() {
             <IconLock size={20} />
           </div>
           <div>
-            <h2 className="text-base font-semibold">访问验证</h2>
-            <p className="text-xs text-muted-foreground">输入控制台访问令牌以继续</p>
+            <h2 className="text-base font-semibold">{t('components.tokenGate.title')}</h2>
+            <p className="text-xs text-muted-foreground">{t('components.tokenGate.subtitle')}</p>
           </div>
         </div>
-        <label className="mt-5 block text-xs font-medium text-muted-foreground">访问令牌</label>
+        <label className="mt-5 block text-xs font-medium text-muted-foreground">{t('components.tokenGate.tokenLabel')}</label>
         <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-border bg-background px-3">
           <IconKey size={16} className="shrink-0 text-muted-foreground" />
           <input
@@ -87,7 +89,7 @@ export function TokenGate() {
             autoFocus
             value={token}
             onChange={event => setToken(event.target.value)}
-            placeholder="粘贴 api_token"
+            placeholder={t('components.tokenGate.placeholder')}
             className="h-10 w-full bg-transparent text-sm outline-none"
           />
         </div>
@@ -97,7 +99,7 @@ export function TokenGate() {
           disabled={submitting}
           className="mt-5 h-10 w-full rounded-xl bg-primary text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
         >
-          {submitting ? '验证中…' : '进入控制台'}
+          {submitting ? t('components.tokenGate.verifying') : t('components.tokenGate.submit')}
         </button>
       </form>
     </div>

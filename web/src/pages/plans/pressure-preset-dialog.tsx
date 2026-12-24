@@ -3,6 +3,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { Field } from '@/components/ui'
 import { Drawer } from '@/components/drawer'
+import { useI18n } from '@/lib/i18n'
 import {
   DEFAULT_PRESSURE_PRESETS,
   type PressurePreset,
@@ -25,6 +26,7 @@ export function PressurePresetDialog({
   onClose: () => void
   onSave: (presets: PressurePreset[]) => void
 }) {
+  const { t } = useI18n()
   const [rows, setRows] = useState<PressurePreset[]>(() => presets.map(item => ({ ...item })))
 
   useEffect(() => {
@@ -40,7 +42,7 @@ export function PressurePresetDialog({
       ...prev,
       {
         id: `custom-${Date.now()}-${seq}`,
-        label: `自定义预设 ${seq}`,
+        label: t('plans.preset.customName', { index: seq }),
         description: '',
         concurrency: 20,
         durationSeconds: 120,
@@ -54,19 +56,19 @@ export function PressurePresetDialog({
     for (const row of rows) {
       const label = row.label.trim()
       if (!label) {
-        toast.error('预设名称不能为空')
+        toast.error(t('plans.preset.nameRequired'))
         return
       }
       if (!Number.isFinite(row.concurrency) || row.concurrency < 1) {
-        toast.error(`「${label}」的并发数必须大于 0`)
+        toast.error(t('plans.preset.concurrencyInvalid', { name: label }))
         return
       }
       if (row.durationSeconds < 0 || row.requests < 0) {
-        toast.error(`「${label}」的时长与请求数不能为负数`)
+        toast.error(t('plans.preset.negative', { name: label }))
         return
       }
       if (row.durationSeconds < 1 && row.requests < 1) {
-        toast.error(`「${label}」的时长与请求数至少填一个`)
+        toast.error(t('plans.preset.needDurationOrRequests', { name: label }))
         return
       }
       cleaned.push({
@@ -85,8 +87,8 @@ export function PressurePresetDialog({
     <Drawer
       open={open}
       width={860}
-      title="管理压力预设"
-      subtitle="动态维护团队常用的并发 / 时长组合，保存后向导与计划编辑里立即生效"
+      title={t('plans.preset.managerTitle')}
+      subtitle={t('plans.preset.managerSubtitle')}
       onClose={onClose}
       footer={
         <div className="flex w-full items-center justify-between gap-2">
@@ -95,14 +97,14 @@ export function PressurePresetDialog({
             className="btn btn-sm btn-ghost"
             onClick={() => setRows(DEFAULT_PRESSURE_PRESETS.map(item => ({ ...item })))}
           >
-            恢复默认预设
+            {t('plans.preset.restoreDefaults')}
           </button>
           <div className="flex items-center gap-2">
             <button type="button" className="btn btn-sm" onClick={onClose}>
-              取消
+              {t('plans.action.cancel')}
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={submit}>
-              保存预设
+              {t('plans.preset.save')}
             </button>
           </div>
         </div>
@@ -110,14 +112,16 @@ export function PressurePresetDialog({
     >
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-subtle">共 {rows.length} 个预设 · 时长与请求数二选一，优先按时长</span>
+          <span className="text-xs text-subtle">
+            {t('plans.preset.countHint', { count: rows.length })}
+          </span>
           <button type="button" className="btn btn-sm" onClick={addRow}>
-            <IconPlus size={14} stroke={1.8} /> 新增预设
+            <IconPlus size={14} stroke={1.8} /> {t('plans.preset.add')}
           </button>
         </div>
         {rows.length === 0 ? (
           <div className="rounded-[10px] border border-dashed border-border px-4 py-6 text-center text-xs text-subtle">
-            还没有压力预设，点右上角「新增预设」创建一个
+            {t('plans.preset.empty')}
           </div>
         ) : (
           <div className="flex flex-col gap-2.5">
@@ -128,17 +132,17 @@ export function PressurePresetDialog({
               >
                 <div className="grid gap-2.5 sm:grid-cols-12">
                   <div className="sm:col-span-4">
-                    <Field label="预设名称" required>
+                    <Field label={t('plans.preset.name')} required>
                       <input
                         className="input h-8"
                         value={row.label}
-                        placeholder="如 核心链路回归"
+                        placeholder={t('plans.preset.namePlaceholder')}
                         onChange={event => updateRow(row.id, { label: event.target.value })}
                       />
                     </Field>
                   </div>
                   <div className="sm:col-span-2">
-                    <Field label="并发数" required>
+                    <Field label={t('plans.preset.concurrency')} required>
                       <input
                         type="number"
                         min={1}
@@ -151,7 +155,7 @@ export function PressurePresetDialog({
                     </Field>
                   </div>
                   <div className="sm:col-span-3">
-                    <Field label="时长（秒）">
+                    <Field label={t('plans.preset.duration')}>
                       <input
                         type="number"
                         min={0}
@@ -164,7 +168,7 @@ export function PressurePresetDialog({
                     </Field>
                   </div>
                   <div className="sm:col-span-2">
-                    <Field label="请求数">
+                    <Field label={t('plans.preset.requests')}>
                       <input
                         type="number"
                         min={0}
@@ -180,7 +184,7 @@ export function PressurePresetDialog({
                     <button
                       type="button"
                       className="btn btn-xs btn-ghost text-danger"
-                      title="删除该预设"
+                      title={t('plans.preset.deleteTitle')}
                       onClick={() => setRows(prev => prev.filter(item => item.id !== row.id))}
                     >
                       <IconTrash size={13} stroke={1.8} />
@@ -188,11 +192,11 @@ export function PressurePresetDialog({
                   </div>
                 </div>
                 <div className="mt-2">
-                  <Field label="说明（可选）">
+                  <Field label={t('plans.preset.description')}>
                     <input
                       className="input h-8"
                       value={row.description}
-                      placeholder="如 100 并发跑 5 分钟，常规回归基线"
+                      placeholder={t('plans.preset.descriptionPlaceholder')}
                       onChange={event => updateRow(row.id, { description: event.target.value })}
                     />
                   </Field>

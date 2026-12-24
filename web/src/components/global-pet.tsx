@@ -8,7 +8,7 @@
  * Copyright (c) 2026 by kamalyes, All Rights Reserved.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, type PetPersona } from '@/lib/api'
 import {
@@ -149,6 +149,7 @@ function PageFx({ persona, version }: { persona: Persona; version: number }) {
  */
 export function GlobalPet() {
   const location = useLocation()
+  const navigate = useNavigate()
   // 人设由后台下发：和助手页共用同一份 status 缓存，不额外打接口
   const statusQuery = useQuery({
     queryKey: ['assistant-status'],
@@ -275,6 +276,7 @@ export function GlobalPet() {
         noticeText={notice}
         personaName={persona.name}
         decoration={<PageFx persona={persona} version={location.pathname.length} />}
+        onOpenAssistant={() => navigate('/assistant')}
       />
       {effect ? <NoticeGlow key={`${effect.tone}-${effect.at}`} tone={effect.tone} /> : null}
     </>

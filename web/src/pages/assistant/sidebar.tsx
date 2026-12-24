@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-react'
 import clsx from 'clsx'
 import type { AssistantSessionMeta } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 
 /**
  * 会话侧边栏
@@ -41,6 +42,7 @@ export function SessionSidebar({
   /** 展开时的宽度：外层拖拽分栏传进来 */
   width?: number
 }) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [editingId, setEditingId] = useState('')
   const [draft, setDraft] = useState('')
@@ -60,12 +62,17 @@ export function SessionSidebar({
         <button
           type="button"
           className="assistant-rail-btn"
-          title="展开会话列表"
+          title={t('assistant.sidebar.expand')}
           onClick={onToggleCollapse}
         >
           <IconLayoutSidebarLeftCollapse size={16} stroke={1.8} className="rotate-180" />
         </button>
-        <button type="button" className="assistant-rail-btn" title="新对话" onClick={onCreate}>
+        <button
+          type="button"
+          className="assistant-rail-btn"
+          title={t('assistant.sidebar.newChat')}
+          onClick={onCreate}
+        >
           <IconPlus size={16} stroke={2} />
         </button>
       </div>
@@ -89,12 +96,12 @@ export function SessionSidebar({
       <div className="assistant-sidebar-head">
         <button type="button" className="assistant-new-btn" onClick={onCreate}>
           <IconPlus size={14} stroke={2.2} />
-          新对话
+          {t('assistant.sidebar.newChat')}
         </button>
         <button
           type="button"
           className="assistant-rail-btn"
-          title="收起会话列表"
+          title={t('assistant.sidebar.collapse')}
           onClick={onToggleCollapse}
         >
           <IconLayoutSidebarLeftCollapse size={15} stroke={1.8} />
@@ -105,7 +112,7 @@ export function SessionSidebar({
         <IconSearch size={13} stroke={1.8} />
         <input
           value={keyword}
-          placeholder="搜索会话"
+          placeholder={t('assistant.sidebar.searchPlaceholder')}
           spellCheck={false}
           onChange={event => setKeyword(event.target.value)}
         />
@@ -122,13 +129,15 @@ export function SessionSidebar({
       >
         {groups.length === 0 ? (
           <p className="assistant-session-empty">
-            {sessions.length === 0 ? '还没有会话，直接提问即可开始' : '没有匹配的会话'}
+            {sessions.length === 0
+              ? t('assistant.sidebar.emptyNone')
+              : t('assistant.sidebar.emptyNoMatch')}
           </p>
         ) : (
           <>
             {visibleGroups.map(group => (
             <div key={group.label} className="assistant-session-group">
-              <span className="assistant-session-group-label">{group.label}</span>
+              <span className="assistant-session-group-label">{t(group.label)}</span>
               {group.items.map(session => (
                 <div
                   key={session.id}
@@ -164,7 +173,7 @@ export function SessionSidebar({
                       {runningIds.includes(session.id) ? (
                         <span
                           className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"
-                          title="运行中"
+                          title={t('assistant.sidebar.running')}
                         />
                       ) : null}
                     </button>
@@ -172,14 +181,14 @@ export function SessionSidebar({
                   <span className="assistant-session-actions">
                     <button
                       type="button"
-                      title="重命名"
+                      title={t('assistant.sidebar.rename')}
                       onClick={() => startRename(session)}
                     >
                       <IconEdit size={12} stroke={1.8} />
                     </button>
                     <button
                       type="button"
-                      title="删除"
+                      title={t('assistant.sidebar.delete')}
                       disabled={runningIds.includes(session.id)}
                       onClick={() => onDelete(session.id)}
                     >
@@ -196,7 +205,7 @@ export function SessionSidebar({
                 className="assistant-session-more"
                 onClick={() => setLimit(current => current + SESSION_PAGE_SIZE)}
               >
-                加载更多（{Math.min(limit, total)}/{total}）
+                {t('assistant.sidebar.loadMore', { shown: Math.min(limit, total), total })}
               </button>
             ) : null}
           </>
@@ -246,10 +255,10 @@ function groupSessions(sessions: AssistantSessionMeta[], keyword: string): Sessi
   const startOfWeek = startOfToday - 7 * 24 * 60 * 60 * 1000
 
   const buckets: SessionGroup[] = [
-    { label: '今天', items: [] },
-    { label: '昨天', items: [] },
-    { label: '近 7 天', items: [] },
-    { label: '更早', items: [] },
+    { label: 'assistant.sidebar.group.today', items: [] },
+    { label: 'assistant.sidebar.group.yesterday', items: [] },
+    { label: 'assistant.sidebar.group.last7', items: [] },
+    { label: 'assistant.sidebar.group.earlier', items: [] },
   ]
 
   for (const session of filtered) {

@@ -1,5 +1,6 @@
 import { useCallback, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { IconArrowsMaximize, IconLayoutSidebarRight, IconX } from '@tabler/icons-react'
+import { useI18n } from '@/lib/i18n'
 import { RoleAvatar } from './avatars'
 import type { AgentTrace, ChatMessage } from './types'
 
@@ -105,6 +106,7 @@ function DockedPanel({
   onPatch,
   onClose,
 }: WorkbenchProps & { active: WorkbenchPanel }) {
+  const { t } = useI18n()
   const startResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       event.preventDefault()
@@ -140,16 +142,24 @@ function DockedPanel({
           ))}
         </div>
         <div className="assistant-dock__actions">
-          <button type="button" title="弹出为浮窗" onClick={() => onPatch({ mode: 'floating' })}>
+          <button
+            type="button"
+            title={t('assistant.workbench.action.popOut')}
+            onClick={() => onPatch({ mode: 'floating' })}
+          >
             <IconArrowsMaximize size={13} stroke={1.9} />
           </button>
-          <button type="button" title="收起面板" onClick={onClose}>
+          <button type="button" title={t('assistant.workbench.action.collapse')} onClick={onClose}>
             <IconX size={13} stroke={2} />
           </button>
         </div>
       </header>
       <div className="assistant-dock__body">{active.body}</div>
-      <div className="assistant-dock__resizer" title="拖动调整宽度" onPointerDown={startResize} />
+      <div
+        className="assistant-dock__resizer"
+        title={t('assistant.workbench.action.resizeWidth')}
+        onPointerDown={startResize}
+      />
     </aside>
   )
 }
@@ -161,6 +171,7 @@ function FloatingPanel({
   onPatch,
   onClose,
 }: WorkbenchProps & { active: WorkbenchPanel }) {
+  const { t } = useI18n()
   // 拖动/缩放过程只改局部 DOM，松手才写回 state，避免每帧重新渲染整棵对话
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
@@ -245,7 +256,7 @@ function FloatingPanel({
         className="workbench-float__bar"
         onPointerDown={startDrag}
         onDoubleClick={() => onPatch({ mode: 'docked' })}
-        title="拖动浮窗，双击停靠回右侧"
+        title={t('assistant.workbench.action.dragTip')}
       >
         <span className="workbench-float__title">{active.title}</span>
         <div className="workbench-float__actions">
@@ -260,24 +271,33 @@ function FloatingPanel({
               {panel.icon}
             </button>
           ))}
-          <button type="button" title="停靠回右侧" onClick={() => onPatch({ mode: 'docked' })}>
+          <button
+            type="button"
+            title={t('assistant.workbench.action.dockRight')}
+            onClick={() => onPatch({ mode: 'docked' })}
+          >
             <IconLayoutSidebarRight size={13} stroke={1.9} />
           </button>
-          <button type="button" title="关闭面板" onClick={onClose}>
+          <button type="button" title={t('assistant.workbench.action.closePanel')} onClick={onClose}>
             <IconX size={13} stroke={2} />
           </button>
         </div>
       </header>
       <div className="workbench-float__body">{active.body}</div>
-      <div className="workbench-float__resize" onPointerDown={startResize} title="拖动调整大小" />
+      <div
+        className="workbench-float__resize"
+        onPointerDown={startResize}
+        title={t('assistant.workbench.action.resize')}
+      />
     </div>
   )
 }
 
 /** 团队面板：本轮所有子 agent 的角色、任务、状态与结论 */
 export function TeamPanel({ members }: { members: AgentTrace[] }) {
+  const { t } = useI18n()
   if (members.length === 0) {
-    return <p className="assistant-dock__empty">这一轮还没有派过子 agent开启「团队」模式后，队长会在这里列出成员</p>
+    return <p className="assistant-dock__empty">{t('assistant.workbench.team.empty')}</p>
   }
   return (
     <div className="assistant-dock__list">
@@ -295,14 +315,18 @@ export function TeamPanel({ members }: { members: AgentTrace[] }) {
                     : 'ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-fg'
               }
             >
-              {member.state === 'running' ? '进行中' : member.state === 'error' ? '失败' : '完成'}
+              {member.state === 'running'
+                ? t('assistant.workbench.team.status.running')
+                : member.state === 'error'
+                  ? t('assistant.workbench.team.status.failed')
+                  : t('assistant.workbench.team.status.done')}
             </span>
           </div>
           {member.task ? (
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted-fg">{member.task}</p>
           ) : null}
           <p className="mt-0.5 font-mono text-[10.5px] text-subtle">
-            {member.stepCount ?? member.steps.length} 步
+            {t('assistant.tool.agent.meta.steps', { count: member.stepCount ?? member.steps.length })}
             {member.error ? ` · ${member.error}` : ''}
           </p>
           {member.answer ? (
@@ -318,6 +342,7 @@ export function TeamPanel({ members }: { members: AgentTrace[] }) {
 
 /** 本会话工具面板：按工具聚合调用次数与最近状态，快速判断这轮动了什么 */
 export function SessionToolsPanel({ messages }: { messages: ChatMessage[] }) {
+  const { t } = useI18n()
   const stats = new Map<string, { count: number; failed: number; running: number; last?: string }>()
   for (const message of messages) {
     for (const tool of message.tools) {
@@ -331,7 +356,7 @@ export function SessionToolsPanel({ messages }: { messages: ChatMessage[] }) {
   }
   const rows = [...stats.entries()].sort((a, b) => b[1].count - a[1].count)
   if (rows.length === 0) {
-    return <p className="assistant-dock__empty">本会话还没调用过工具模型动手后，这里会按工具汇总调用次数</p>
+    return <p className="assistant-dock__empty">{t('assistant.workbench.tools.empty')}</p>
   }
   return (
     <div className="assistant-dock__list">
@@ -339,12 +364,24 @@ export function SessionToolsPanel({ messages }: { messages: ChatMessage[] }) {
         <div key={name} className="assistant-dock__item">
           <div className="flex items-center gap-2">
             <span className="font-mono text-[11.5px] text-foreground">{name}</span>
-            <span className="ml-auto font-mono text-[10.5px] text-subtle">{stat.count} 次</span>
+            <span className="ml-auto font-mono text-[10.5px] text-subtle">
+              {t('assistant.workbench.tools.count', { count: stat.count })}
+            </span>
           </div>
           <p className="mt-0.5 flex flex-wrap gap-1.5 font-mono text-[10.5px] text-subtle">
-            {stat.failed > 0 ? <span className="text-danger">失败 {stat.failed}</span> : null}
-            {stat.running > 0 ? <span className="text-primary">进行中 {stat.running}</span> : null}
-            {stat.failed === 0 && stat.running === 0 ? <span>全部成功</span> : null}
+            {stat.failed > 0 ? (
+              <span className="text-danger">
+                {t('assistant.workbench.tools.failed', { count: stat.failed })}
+              </span>
+            ) : null}
+            {stat.running > 0 ? (
+              <span className="text-primary">
+                {t('assistant.workbench.tools.running', { count: stat.running })}
+              </span>
+            ) : null}
+            {stat.failed === 0 && stat.running === 0 ? (
+              <span>{t('assistant.workbench.tools.allOk')}</span>
+            ) : null}
           </p>
           {stat.last ? (
             <p className="mt-0.5 truncate font-mono text-[10.5px] text-subtle" title={stat.last}>

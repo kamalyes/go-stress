@@ -1,5 +1,6 @@
 /** 任务与节点状态的展示文案、徽标配色 */
 import { SLAVE_STATE, TASK_STATE, type SlaveState, type TaskState } from './api'
+import { translate } from './i18n'
 
 export type BadgeTone = 'good' | 'info' | 'warn' | 'bad' | 'muted'
 
@@ -16,12 +17,12 @@ export function badgeClass(tone: BadgeTone): string {
 }
 
 const TASK_STATE_LABEL: Record<TaskState, string> = {
-  [TASK_STATE.UNSPECIFIED]: '未知',
-  [TASK_STATE.PENDING]: '待执行',
-  [TASK_STATE.RUNNING]: '运行中',
-  [TASK_STATE.COMPLETED]: '已完成',
-  [TASK_STATE.FAILED]: '失败',
-  [TASK_STATE.STOPPED]: '已停止',
+  [TASK_STATE.UNSPECIFIED]: 'lib.labels.unknown',
+  [TASK_STATE.PENDING]: 'lib.labels.taskState.pending',
+  [TASK_STATE.RUNNING]: 'lib.labels.taskState.running',
+  [TASK_STATE.COMPLETED]: 'lib.labels.taskState.completed',
+  [TASK_STATE.FAILED]: 'lib.labels.taskState.failed',
+  [TASK_STATE.STOPPED]: 'lib.labels.taskState.stopped',
 }
 
 const TASK_STATE_TONE: Record<TaskState, BadgeTone> = {
@@ -34,15 +35,15 @@ const TASK_STATE_TONE: Record<TaskState, BadgeTone> = {
 }
 
 const SLAVE_STATE_LABEL: Record<SlaveState, string> = {
-  [SLAVE_STATE.UNSPECIFIED]: '未知',
-  [SLAVE_STATE.IDLE]: '空闲',
-  [SLAVE_STATE.RUNNING]: '运行中',
-  [SLAVE_STATE.BUSY]: '繁忙',
-  [SLAVE_STATE.OVERLOADED]: '过载',
-  [SLAVE_STATE.STOPPING]: '停止中',
-  [SLAVE_STATE.OFFLINE]: '离线',
-  [SLAVE_STATE.ERROR]: '错误',
-  [SLAVE_STATE.UNREACHABLE]: '不可达',
+  [SLAVE_STATE.UNSPECIFIED]: 'lib.labels.unknown',
+  [SLAVE_STATE.IDLE]: 'lib.labels.slaveState.idle',
+  [SLAVE_STATE.RUNNING]: 'lib.labels.slaveState.running',
+  [SLAVE_STATE.BUSY]: 'lib.labels.slaveState.busy',
+  [SLAVE_STATE.OVERLOADED]: 'lib.labels.slaveState.overloaded',
+  [SLAVE_STATE.STOPPING]: 'lib.labels.slaveState.stopping',
+  [SLAVE_STATE.OFFLINE]: 'lib.labels.slaveState.offline',
+  [SLAVE_STATE.ERROR]: 'lib.labels.slaveState.error',
+  [SLAVE_STATE.UNREACHABLE]: 'lib.labels.slaveState.unreachable',
 }
 
 const SLAVE_STATE_TONE: Record<SlaveState, BadgeTone> = {
@@ -58,8 +59,9 @@ const SLAVE_STATE_TONE: Record<SlaveState, BadgeTone> = {
 }
 
 export function taskStateLabel(state?: TaskState | null): string {
-  if (!state) return '未知'
-  return TASK_STATE_LABEL[state] ?? state
+  if (!state) return translate('lib.labels.unknown')
+  const key = TASK_STATE_LABEL[state]
+  return key ? translate(key) : state
 }
 
 export function taskStateTone(state?: TaskState | null): BadgeTone {
@@ -68,8 +70,9 @@ export function taskStateTone(state?: TaskState | null): BadgeTone {
 }
 
 export function slaveStateLabel(state?: SlaveState | null): string {
-  if (!state) return '未知'
-  return SLAVE_STATE_LABEL[state] ?? state
+  if (!state) return translate('lib.labels.unknown')
+  const key = SLAVE_STATE_LABEL[state]
+  return key ? translate(key) : state
 }
 
 export function slaveStateTone(state?: SlaveState | null): BadgeTone {
