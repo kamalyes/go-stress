@@ -9,6 +9,7 @@ import {
   IconChevronDown,
   IconCircleStop,
   IconClock,
+  IconFileDiff,
   IconGitBranch,
   IconListCheck,
   IconLoader2,
@@ -52,7 +53,9 @@ import {
 import { AssistantSettingsDrawer } from './settings-drawer'
 import { AssistantUsageDrawer } from './usage-drawer'
 import { TimelinePanel } from './timeline-panel'
+import { ChangesPanel } from './changes-panel'
 import { AssistantMemoryDrawer } from './memory-drawer'
+import { AssistantAutomationsDrawer } from './automations-drawer'
 import { ToolCard } from './tool-card'
 import { parseTaskPlan, TaskPlanCard } from './task-plan'
 import { ComposerMenu } from './composer-menu'
@@ -194,6 +197,7 @@ export function AssistantPage() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
+  const [automationsOpen, setAutomationsOpen] = useState(false)
   const [sessions, setSessions] = useState<AssistantSessionMeta[]>([])
   const [activeId, setActiveId] = useState('')
   // 首次进入时先等会话列表与历史加载完，避免先闪一下欢迎页再跳到历史
@@ -1347,6 +1351,12 @@ export function AssistantPage() {
         body: <TimelinePanel messages={messages} />,
       },
       {
+        key: 'changes',
+        title: t('assistant.page.panel.changes'),
+        icon: <IconFileDiff size={13} stroke={1.9} />,
+        body: <ChangesPanel messages={messages} />,
+      },
+      {
         key: 'browser',
         title: t('assistant.page.panel.browser'),
         icon: <IconWorld size={13} stroke={1.9} />,
@@ -1486,6 +1496,18 @@ export function AssistantPage() {
             </button>
             <button
               type="button"
+              className={
+                workbench.panel === 'changes'
+                  ? 'rounded p-1.5 text-primary transition'
+                  : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
+              }
+              title={t('assistant.page.panel.changes')}
+              onClick={() => togglePanel('changes')}
+            >
+              <IconFileDiff size={14} stroke={1.8} />
+            </button>
+            <button
+              type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
               title={t('assistant.page.title.exitWorkspace')}
               onClick={() => {
@@ -1515,6 +1537,14 @@ export function AssistantPage() {
               onClick={() => setMemoryOpen(true)}
             >
               <IconBrain size={14} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
+              title={t('assistant.page.title.automations')}
+              onClick={() => setAutomationsOpen(true)}
+            >
+              <IconClock size={14} stroke={1.8} />
             </button>
             <button
               type="button"
@@ -2120,6 +2150,15 @@ export function AssistantPage() {
       />
 
       <AssistantMemoryDrawer open={memoryOpen} onClose={() => setMemoryOpen(false)} />
+
+      <AssistantAutomationsDrawer
+        open={automationsOpen}
+        onClose={() => setAutomationsOpen(false)}
+        onOpenSession={id => {
+          setAutomationsOpen(false)
+          void openSession(id)
+        }}
+      />
 
       <AssistantUsageDrawer
         open={usageOpen}

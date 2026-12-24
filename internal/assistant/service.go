@@ -244,6 +244,12 @@ type Service struct {
 	hubTokenMu  sync.Mutex
 	hubTokenAt  time.Time
 	hubTokenSum int
+
+	// automations 定时任务存储与调度循环；见 automation.go
+	automations       *automationStore
+	automationMu      sync.Mutex
+	automationRunning map[string]bool
+	automationStop    chan struct{}
 }
 
 // New 创建助手服务；未配置端点时 Configured() 为 false，接口返回 503
@@ -309,6 +315,12 @@ func New(settings Settings, tools *mcp.Server, log logger.ILogger) *Service {
 		knowledgeDir = defaultKnowledgeDir()
 	}
 	service.knowledge = knowledge.NewStore(knowledgeDir)
+	// 定时任务目录：单测（未配置落盘路径）时只驻留内存
+	automationPath := ""
+	if settings.ConfigPath != "" {
+		automationPath = defaultAutomationPath()
+	}
+	service.automations = newAutomationStore(automationPath)
 	if memoryEnabled() {
 		service.memory = memory.NewStore("")
 		// embedding 端点/密钥可独立配置：不少中转站对话与 embedding 分开计费

@@ -209,6 +209,8 @@ func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/assistant/model-catalog", hs.assistant.HandleModelCatalog)
 	// 通知中心：任务、更新、审批等事件的内置通知列表与已读/删除操作
 	mux.HandleFunc("/api/v1/assistant/notifications", hs.assistant.HandleNotifications)
+	// 定时任务与 IM 推送：到点派发提示词，结果进会话并推送钉钉/企业微信
+	mux.HandleFunc("/api/v1/assistant/automations", hs.assistant.HandleAutomations)
 	// 停止单条工具调用：卡住的命令单独停，不必中止整轮对话
 	mux.HandleFunc("/api/v1/assistant/tools/", hs.assistant.HandleCancelTool)
 	// 实时画面：状态轮询 + 推流 + 真实窗口切换

@@ -89,6 +89,10 @@ func newConsole(m *master.Master, port int, log logger.ILogger, svc *service.Ser
 // [EN] Starts the console HTTP server asynchronously.
 func (hs *consoleServer) Start() error {
 	hs.logger.InfoKV("Starting HTTP server", "addr", hs.server.Addr)
+	// 定时任务调度跟随控制台启动：到点派发提示词并推送结果
+	if hs.assistant != nil {
+		hs.assistant.StartAutomations()
+	}
 
 	go func() {
 		if err := hs.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -102,6 +106,9 @@ func (hs *consoleServer) Start() error {
 //
 // [EN] Stops the console HTTP server and releases MCP browser processes.
 func (hs *consoleServer) Stop() error {
+	if hs.assistant != nil {
+		hs.assistant.StopAutomations()
+	}
 	if hs.toolbox != nil {
 		if err := hs.toolbox.Close(); err != nil {
 			hs.logger.WarnKV("回收浏览器进程失败", "error", err)

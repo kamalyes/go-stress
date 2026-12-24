@@ -182,6 +182,19 @@ thresholds:
 | `http_reqs` | `count` / `rate` | 个 / 每秒 |
 | `qps` | `rate` | 每秒 |
 
+按接口卡门禁（k6 风格标签选择器）：在指标名后加 `{api=接口名}`（别名 `{name=接口名}`），只统计该接口的数据，适合给登录、下单等关键接口分别定 SLA
+
+```yaml
+thresholds:
+  "http_req_duration{api=login}": ["p(95)<200", "p(99)<500"]
+  "http_req_failed{api=order}": ["rate<0.001"]
+  "http_reqs{api=login}": ["count>100"]
+```
+
+- 选择器只支持单个接口维度；写错标签、多个标签或接口未产生请求都会判未通过，并在结果 `message` 里写明原因
+- 可按接口使用的指标：`http_req_duration` / `http_req_failed` / `http_req_success` / `checks` / `http_reqs` / `qps`；`apdex` 只支持全量
+- 接口失败率分母不含跳过（与接口成功率口径一致）；运行中熔断时若接口还没产生数据会跳过该条，不会误熔断
+
 全部表达式通过才算通过；有任一条未通过时进程以退出码 `99` 结束（与 k6 约定一致），并在报告目录额外生成 `junit.xml`，CI 可直接读取标红
 
 ```bash

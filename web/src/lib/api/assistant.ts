@@ -166,6 +166,29 @@ export const assistantApi = {
   assistantUsage: (range = 'all', granularity = 'daily'): Promise<{ usage: AssistantUsageTotals }> =>
     request(`/api/v1/assistant/usage?range=${encodeURIComponent(range)}&granularity=${encodeURIComponent(granularity)}`),
 
+  /** 定时任务列表：到点派发提示词给助手，并可推送钉钉/企业微信 */
+  assistantAutomations: (): Promise<{ automations: AssistantAutomation[] | null }> =>
+    request('/api/v1/assistant/automations'),
+
+  /** 新建或更新定时任务 */
+  saveAssistantAutomation: (
+    input: AssistantAutomationInput & { id?: string },
+  ): Promise<{ automation: AssistantAutomation }> =>
+    request('/api/v1/assistant/automations', {
+      method: 'POST',
+      body: JSON.stringify({ ...input, action: input.id ? 'update' : 'create' }),
+    }),
+
+  /** 开关 / 立即执行 / 删除定时任务 */
+  assistantAutomationAction: (
+    action: 'toggle' | 'run' | 'delete',
+    id: string,
+  ): Promise<{ ok?: boolean; started?: boolean; automation?: AssistantAutomation }> =>
+    request('/api/v1/assistant/automations', {
+      method: 'POST',
+      body: JSON.stringify({ action, id }),
+    }),
+
   /** 审批策略列表 */
   assistantApprovalPolicies: (): Promise<AssistantApprovalPoliciesResponse> =>
     request('/api/v1/assistant/approval-policies'),
@@ -517,6 +540,8 @@ export interface AssistantUsagePoint {
   completion_tokens: number
   total_tokens: number
   cost_usd: number
+  /** 按日聚合时各模型 token 拆分，用于堆叠趋势柱；按月聚合不返回 */
+  models?: Record<string, number> | null
 }
 
 /** 规则化审批策略 */
@@ -792,6 +817,45 @@ export interface AssistantBrowserLive {
 }
 
 /** 一条长期记忆 */
+/** 定时任务一次执行的结论 */
+export interface AssistantAutomationRun {
+  at: string
+  status: string
+  session_id?: string
+  summary?: string
+  error?: string
+  elapsed_ms?: number
+}
+
+/** 一条定时任务：到点派发提示词给助手 */
+export interface AssistantAutomation {
+  id: string
+  name: string
+  prompt: string
+  freq: 'daily' | 'interval' | string
+  time?: string
+  interval_minutes?: number
+  enabled: boolean
+  notify_kind?: string
+  notify_url?: string
+  created_at: string
+  updated_at: string
+  next_run_at: string
+  last_run?: AssistantAutomationRun | null
+}
+
+/** 定时任务保存入参 */
+export interface AssistantAutomationInput {
+  name: string
+  prompt: string
+  freq: 'daily' | 'interval'
+  time?: string
+  interval_minutes?: number
+  enabled?: boolean
+  notify_kind?: string
+  notify_url?: string
+}
+
 export interface AssistantMemory {
   id: string
   kind: string

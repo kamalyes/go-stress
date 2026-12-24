@@ -57,12 +57,29 @@ const (
 )
 
 // autoMemoryPrompt 记忆提取提示词；%d 是最多条数
-const autoMemoryPrompt = `你是长期记忆整理器从一轮问答里挑出值得跨会话记住的信息
-只输出 JSON 数组，元素形如 {"kind":"fact","text":"..."}，kind 取 fact（环境与事实）、preference（用户偏好与约定）、conclusion（可复用结论）
+const autoMemoryPrompt = `你是长期记忆整理器从一轮问答与执行过程里挑出值得跨会话记住的信息
+只输出 JSON 数组，元素形如 {"kind":"fact","text":"..."}，kind 取：
+- fact（环境与事实） / preference（用户偏好与约定） / conclusion（可复用结论）
+- experience（可复用经验：跑通的做法、关键参数、排查路径）
+- reflection（反思：失败原因、目标未达标的教训、下次先做什么）
 规则：
 - 最多 %d 条，每条不超过 120 字，用陈述句
+- 本轮有工具失败或目标未达标时，优先提炼 reflection；顺利跑通且步骤较多时，优先提炼 experience
 - 不记录寒暄、一次性的命令、临时中间结果、密钥与密码、页面上随手读到的数据
 - 这轮只是在提问、没有形成可复用信息时，输出 []`
+
+// AutoMemoryDigest 一轮运行的完整摘要：除了问答，还带上过程信号供提炼经验与反思
+type AutoMemoryDigest struct {
+	Question    string
+	Answer      string
+	Steps       int
+	ToolCalls   int
+	ElapsedMS   int64
+	ToolNames   []string
+	FailedTools []string
+	GoalStatus  string
+	GoalSummary string
+}
 
 // memoryInput 新增记忆入参
 type memoryInput struct {
@@ -144,7 +161,7 @@ func (s *Service) remember(ctx context.Context, text string, kind memory.Kind) (
 	})
 }
 
-// normalizeKind 只接受事实/偏好/结论三类，拼错或空值一律按事实处理
+// normalizeKind 只接受内置五类，拼错或空值一律按事实处理
 // normalizeKind maps unknown kinds to fact so recall filters stay predictable
 func normalizeKind(kind memory.Kind) memory.Kind {
 	switch memory.Kind(strings.ToLower(strings.TrimSpace(string(kind)))) {
@@ -152,6 +169,10 @@ func normalizeKind(kind memory.Kind) memory.Kind {
 		return memory.KindPreference
 	case memory.KindConclusion:
 		return memory.KindConclusion
+	case memory.KindExperience:
+		return memory.KindExperience
+	case memory.KindReflection:
+		return memory.KindReflection
 	default:
 		return memory.KindFact
 	}
@@ -259,19 +280,20 @@ func (s *Service) Memories(limit int) []MemorySummary {
 
 // AutoRemember 会话结束后的自动记忆入口：HTTP 与终端复用同一套提取逻辑
 func (s *Service) AutoRemember(question, answer string) {
-	s.autoRemember(context.Background(), question, answer)
+	s.autoRememberDigest(context.Background(), AutoMemoryDigest{Question: question, Answer: answer})
 }
 
-// autoRemember 一轮问答结束后让模型自己判断该记什么
+// autoRememberDigest 一轮结束后让模型自己判断该记什么
 //
-// 不再整段存「问 + 答」：只保留模型筛出来的事实/偏好/结论，
-// 避免把日志式内容灌进长期记忆
-func (s *Service) autoRemember(ctx context.Context, question, answer string) {
+// 除了问答，还把工具成功/失败、步数与目标判定一并交给模型：
+// 顺利跑通提炼 experience，翻车或未达标提炼 reflection，
+// 不再整段存「问 + 答」，避免把日志式内容灌进长期记忆
+func (s *Service) autoRememberDigest(ctx context.Context, digest AutoMemoryDigest) {
 	if s.memory == nil || !autoMemoryEnabled() {
 		return
 	}
-	question = strings.TrimSpace(question)
-	answer = strings.TrimSpace(answer)
+	question := strings.TrimSpace(digest.Question)
+	answer := strings.TrimSpace(digest.Answer)
 	if len([]rune(question)) < autoMemoryMinQuestion || len([]rune(answer)) < autoMemoryMinAnswer {
 		return
 	}
@@ -286,7 +308,7 @@ func (s *Service) autoRemember(ctx context.Context, question, answer string) {
 
 	messages := []llmx.Message{
 		llmx.System(fmt.Sprintf(autoMemoryPrompt, autoMemoryMax)),
-		llmx.User("用户提问：\n" + firstRunes(question, 400) + "\n\n助手回答：\n" + firstRunes(answer, 1200)),
+		llmx.User(buildAutoMemoryInput(digest)),
 	}
 	response, err := model.GenerateContent(ctx, messages,
 		llmx.WithTemperature(0), llmx.WithTimeout(autoMemoryTimeout))
@@ -321,6 +343,55 @@ func (s *Service) autoRemember(ctx context.Context, question, answer string) {
 		}
 		s.memStats.autoSaved.Add(1)
 	}
+}
+
+// appendUniqueString 有序去重追加：保持工具首次出现顺序，同工具多次调用只记一次
+func appendUniqueString(items []string, value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return items
+	}
+	for _, item := range items {
+		if item == value {
+			return items
+		}
+	}
+	return append(items, value)
+}
+
+// buildAutoMemoryInput 拼提炼输入：问答正文 + 过程信号（步数、工具成败、目标判定）
+func buildAutoMemoryInput(digest AutoMemoryDigest) string {
+	var b strings.Builder
+	b.WriteString("用户提问：\n")
+	b.WriteString(firstRunes(strings.TrimSpace(digest.Question), 400))
+	b.WriteString("\n\n助手回答：\n")
+	b.WriteString(firstRunes(strings.TrimSpace(digest.Answer), 1200))
+
+	// 过程信号只在真的产生了工具调用或目标判定时追加，纯问答不占额外 token
+	process := make([]string, 0, 5)
+	if digest.Steps > 0 {
+		process = append(process, fmt.Sprintf("模型步数 %d", digest.Steps))
+	}
+	if digest.ToolCalls > 0 {
+		process = append(process, fmt.Sprintf("工具调用 %d 次", digest.ToolCalls))
+	}
+	if len(digest.ToolNames) > 0 {
+		process = append(process, "调用成功: "+strings.Join(digest.ToolNames, "、"))
+	}
+	if len(digest.FailedTools) > 0 {
+		process = append(process, "调用失败: "+strings.Join(digest.FailedTools, "、"))
+	}
+	if digest.GoalStatus != "" {
+		goal := "目标判定: " + digest.GoalStatus
+		if strings.TrimSpace(digest.GoalSummary) != "" {
+			goal += "（" + firstRunes(strings.TrimSpace(digest.GoalSummary), 160) + "）"
+		}
+		process = append(process, goal)
+	}
+	if len(process) > 0 {
+		b.WriteString("\n\n本轮过程：\n")
+		b.WriteString(strings.Join(process, "；"))
+	}
+	return b.String()
 }
 
 // parseAutoMemories 解析模型输出的记忆数组；容忍代码围栏与数组前后的说明文字

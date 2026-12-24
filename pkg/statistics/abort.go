@@ -1,8 +1,8 @@
 /*
  * @Author: kamalyes 501893067@qq.com
- * @Date: 2026-12-24 00:00:00
+ * @Date: 2026-12-01 00:00:00
  * @LastEditors: kamalyes 501893067@qq.com
- * @LastEditTime: 2026-12-24 00:00:00
+ * @LastEditTime: 2026-12-01 00:00:00
  * @FilePath: \go-stress\statistics\abort.go
  * @Description: 阈值熔断：运行中持续评估达标线，未通过即中止压测
  *
@@ -123,8 +123,9 @@ func isMalformedThreshold(res ThresholdResult, r *Report) bool {
 	if _, err := strconv.ParseFloat(m[3], 64); err != nil {
 		return true
 	}
-	_, ok := metricValue(res.Metric, m[1], r)
-	return !ok
+	// 指标不可用（表达式/标签写错、接口还没产生请求）一律不触发熔断
+	_, err := metricValue(res.Metric, m[1], r)
+	return err != nil
 }
 
 // formatThresholdActual 整数不带小数，其余保留两位

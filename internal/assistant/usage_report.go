@@ -29,6 +29,7 @@ const (
 	UsageRange7D            = "7d"
 	UsageRange30D           = "30d"
 	UsageRange90D           = "90d"
+	UsageRangeYear          = "year"
 	UsageRangeMonth         = "month"
 	UsageRangeAll           = "all"
 	UsageGranularityDaily   = "daily"
@@ -85,13 +86,18 @@ type UsageProviderBreakdown struct {
 
 // UsageTimePoint 一个时间桶（天或月）的 token 与费用
 //
-// [EN] Token usage and cost of one day or month bucket.
+// Models 记录该桶内各模型的 token，供前端画按模型堆叠的趋势柱；
+// 按月聚合时不填，避免把月度数据误当每日序列画
+//
+// [EN] Token usage and cost of one day or month bucket. Models holds per-model
+// [EN] tokens for stacked daily bars; omitted for monthly buckets.
 type UsageTimePoint struct {
-	Date             string  `json:"date"`
-	PromptTokens     int     `json:"prompt_tokens"`
-	CompletionTokens int     `json:"completion_tokens"`
-	TotalTokens      int     `json:"total_tokens"`
-	CostUSD          float64 `json:"cost_usd"`
+	Date             string         `json:"date"`
+	PromptTokens     int            `json:"prompt_tokens"`
+	CompletionTokens int            `json:"completion_tokens"`
+	TotalTokens      int            `json:"total_tokens"`
+	CostUSD          float64        `json:"cost_usd"`
+	Models           map[string]int `json:"models,omitempty"`
 }
 
 // UsageSessionCost 单个会话的 token 与费用
@@ -148,9 +154,9 @@ func normalizeUsageQuery(query UsageQuery) (UsageQuery, error) {
 		normalized.Range = UsageRangeAll
 	}
 	switch normalized.Range {
-	case UsageRangeToday, UsageRange7D, UsageRange30D, UsageRange90D, UsageRangeMonth, UsageRangeAll:
+	case UsageRangeToday, UsageRange7D, UsageRange30D, UsageRange90D, UsageRangeYear, UsageRangeMonth, UsageRangeAll:
 	default:
-		return UsageQuery{}, fmt.Errorf("不支持的时间区间 %q，可选 today / 7d / 30d / 90d / month / all", query.Range)
+		return UsageQuery{}, fmt.Errorf("不支持的时间区间 %q，可选 today / 7d / 30d / 90d / year / month / all", query.Range)
 	}
 	if normalized.Granularity == "" {
 		normalized.Granularity = UsageGranularityDaily
@@ -177,6 +183,8 @@ func usageRangeStart(rangeKey string, now time.Time) time.Time {
 		return now.Add(-30 * 24 * time.Hour)
 	case UsageRange90D:
 		return now.Add(-90 * 24 * time.Hour)
+	case UsageRangeYear:
+		return now.Add(-365 * 24 * time.Hour)
 	case UsageRangeMonth:
 		return time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, location)
 	default:
@@ -333,6 +341,12 @@ func buildUsageReport(records []session.UsageRecord, catalog *modelcatalog.Catal
 		series[pointPosition].CompletionTokens += record.CompletionTokens
 		series[pointPosition].TotalTokens += record.TotalTokens
 		series[pointPosition].CostUSD += cost
+		if query.Granularity == UsageGranularityDaily {
+			if series[pointPosition].Models == nil {
+				series[pointPosition].Models = make(map[string]int)
+			}
+			series[pointPosition].Models[record.Model] += record.TotalTokens
+		}
 
 		sessionPosition, ok := sessionIndex[record.SessionID]
 		if !ok {

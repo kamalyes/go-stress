@@ -39,13 +39,13 @@ interface MessageArtifact {
   after?: string
 }
 
-interface DiffRow {
+export interface DiffRow {
   type: 'same' | 'remove' | 'add'
   text: string
 }
 
 /** 轻量行级 diff：截取公共前后缀并保留 3 行上下文，足够在产出卡片里看懂改动 */
-function diffLines(before: string, after: string): {
+export function diffLines(before: string, after: string): {
   rows: DiffRow[]
   added: number
   removed: number

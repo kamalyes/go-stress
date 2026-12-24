@@ -134,6 +134,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 多接口依赖链用 depends_on 指向前置步骤名；提取器产出变量在后续请求用 {{.name}} 引用；" +
 		"变量缺失会在校验或运行期报错，别硬猜名字\n")
 	b.WriteString("- 阈值/达标线写在 thresholds，表达式如 p(95)<300、rate<0.001；达标失败退出码 99 是门禁语义\n")
+	b.WriteString("- 关键接口单独定 KPI → 指标名加接口标签，如 \"http_req_duration{api=login}\": [\"p(95)<300\"]、" +
+		"\"http_req_failed{api=order}\": [\"rate<0.001\"]；标签只支持单个 api（别名 name），apdex 只支持全量\n")
 	b.WriteString("- 「不达标就自动停 / 出问题别继续压」→ thresholds + abort_on_fail{enabled: true, delay, min_requests}；" +
 		"用户要「体验/满意度」指标 → apdex_t（默认 500ms），达标线可写 apdex: [\"score>0.9\"]\n")
 	b.WriteString("- 顶层 verify 是单个对象；多接口/多条断言写在 apis[].verify 列表里\n")

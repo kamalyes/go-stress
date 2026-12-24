@@ -163,6 +163,18 @@ func (s *Service) approveTool(ctx context.Context, request mcp.ApprovalRequest) 
 		return mcp.ApprovalDecision{}
 	}
 
+	// 定时任务无人值守：工具类直接放行并留痕，浏览器域名仍维持拒绝，避免后台乱访问站点
+	if isAutomationRun(ctx) {
+		if request.Kind == mcp.ApprovalKindTool {
+			s.auditApproval(request, true, "定时任务自动放行")
+			metrics.DefaultRegistry().RecordApproval("auto_allow")
+			return mcp.ApprovalDecision{Allowed: true, Scope: mcp.ApprovalScopeSession}
+		}
+		s.auditApproval(request, false, "定时任务不访问浏览器域名")
+		metrics.DefaultRegistry().RecordApproval("auto_deny")
+		return mcp.ApprovalDecision{}
+	}
+
 	emit, ok := emitFromContext(ctx)
 	if !ok {
 		// 没有前端可交互：浏览器域名维持拒绝并提示配置方式；

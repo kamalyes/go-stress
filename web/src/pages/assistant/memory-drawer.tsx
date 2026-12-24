@@ -16,9 +16,11 @@ const KIND_META: Record<string, { labelKey: string; tone: BadgeTone }> = {
   fact: { labelKey: 'assistant.memory.kind.fact', tone: 'info' },
   preference: { labelKey: 'assistant.memory.kind.preference', tone: 'warn' },
   conclusion: { labelKey: 'assistant.memory.kind.conclusion', tone: 'good' },
+  experience: { labelKey: 'assistant.memory.kind.experience', tone: 'good' },
+  reflection: { labelKey: 'assistant.memory.kind.reflection', tone: 'bad' },
 }
 
-type MemoryKind = 'fact' | 'preference' | 'conclusion'
+type MemoryKind = 'fact' | 'preference' | 'conclusion' | 'experience' | 'reflection'
 type MemoryFilter = 'all' | MemoryKind
 
 const FILTER_OPTIONS: Array<{ value: MemoryFilter; labelKey: string }> = [
@@ -26,12 +28,16 @@ const FILTER_OPTIONS: Array<{ value: MemoryFilter; labelKey: string }> = [
   { value: 'fact', labelKey: 'assistant.memory.kind.fact' },
   { value: 'preference', labelKey: 'assistant.memory.kind.preference' },
   { value: 'conclusion', labelKey: 'assistant.memory.kind.conclusion' },
+  { value: 'experience', labelKey: 'assistant.memory.kind.experience' },
+  { value: 'reflection', labelKey: 'assistant.memory.kind.reflection' },
 ]
 
 const KIND_OPTIONS: Array<{ value: MemoryKind; labelKey: string }> = [
   { value: 'fact', labelKey: 'assistant.memory.kind.fact' },
   { value: 'preference', labelKey: 'assistant.memory.kind.preference' },
   { value: 'conclusion', labelKey: 'assistant.memory.kind.conclusion' },
+  { value: 'experience', labelKey: 'assistant.memory.kind.experience' },
+  { value: 'reflection', labelKey: 'assistant.memory.kind.reflection' },
 ]
 
 /** 一次渲染的条数：记忆上限 2000，全部挂 DOM 会明显卡顿 */

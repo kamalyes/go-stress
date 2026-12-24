@@ -188,6 +188,46 @@ func TestBuildUsageReportRangeFilters(t *testing.T) {
 	assert.Equal(t, 7000, monthlyAll.TimeSeries[1].TotalTokens)
 }
 
+// TestBuildUsageReportYearAndDailyModels 年度区间包含 365 天内记录，并按日拆分模型 token
+func TestBuildUsageReportYearAndDailyModels(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)
+	catalog := loadDefaultCatalogForTest(t)
+	records := []session.UsageRecord{
+		{SessionID: "s1", SessionTitle: "近期", Model: "gpt-4.1", At: now,
+			PromptTokens: 600, CompletionTokens: 400, TotalTokens: 1000},
+		{SessionID: "s1", SessionTitle: "近期", Model: "deepseek-chat", At: now.Add(-1 * time.Hour),
+			PromptTokens: 500, CompletionTokens: 500, TotalTokens: 1000},
+		{SessionID: "s2", SessionTitle: "更早", Model: "gpt-4.1", At: now.Add(-400 * 24 * time.Hour),
+			PromptTokens: 100, CompletionTokens: 100, TotalTokens: 200},
+	}
+
+	query, err := normalizeUsageQuery(UsageQuery{Range: UsageRangeYear})
+	require.NoError(t, err)
+	assert.Equal(t, UsageRangeYear, query.Range)
+
+	year := buildUsageReport(records, catalog, query, now)
+	assert.Equal(t, 1, year.Sessions)
+	assert.Equal(t, 2, year.Turns)
+	assert.Equal(t, 2000, year.TotalTokens)
+	require.Len(t, year.TimeSeries, 1)
+	assert.Equal(t, now.Format("2006-01-02"), year.TimeSeries[0].Date)
+	assert.Equal(t, map[string]int{"gpt-4.1": 1000, "deepseek-chat": 1000}, year.TimeSeries[0].Models)
+
+	// 按月聚合不填 models：避免前端把月度桶当成每日序列画热力图
+	monthly := buildUsageReport(records, catalog, UsageQuery{
+		Range: UsageRangeYear, Granularity: UsageGranularityMonthly,
+	}, now)
+	require.NotEmpty(t, monthly.TimeSeries)
+	assert.Nil(t, monthly.TimeSeries[0].Models)
+
+	// all 区间仍覆盖 365 天之外的旧记录
+	all := buildUsageReport(records, catalog, UsageQuery{
+		Range: UsageRangeAll, Granularity: UsageGranularityDaily,
+	}, now)
+	assert.Equal(t, 3, all.Turns)
+	assert.Equal(t, 2200, all.TotalTokens)
+}
+
 // TestBuildUsageReportEmptyAndNilCatalog 空数据与目录缺失时不产生 NaN
 func TestBuildUsageReportEmptyAndNilCatalog(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.Local)

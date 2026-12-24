@@ -67,6 +67,10 @@ const (
 	KindFact       Kind = "fact"
 	KindPreference Kind = "preference"
 	KindConclusion Kind = "conclusion"
+	// KindExperience 可复用经验：跑通的做法、参数与排查路径
+	KindExperience Kind = "experience"
+	// KindReflection 反思：失败原因、未达标教训与下次改进
+	KindReflection Kind = "reflection"
 )
 
 // Memory 一条长期记忆

@@ -16188,6 +16188,163 @@ body.is-resizing-col {
     color: var(--subtle-foreground);
 }
 
+.assistant-usage-now {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted-foreground);
+}
+
+/* 活跃热力图：参考 Agent HUD 的年度活跃格子，周一为一列第一天 */
+.assistant-usage-heat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px 7px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow-x: auto;
+}
+
+.assistant-usage-heat__grid {
+    display: flex;
+    gap: 3px;
+    min-width: max-content;
+}
+
+.assistant-usage-heat__week {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 10px;
+}
+
+.assistant-usage-heat__month {
+    height: 11px;
+    font-size: 9px;
+    line-height: 11px;
+    white-space: nowrap;
+    color: var(--subtle-foreground);
+}
+
+.assistant-usage-heat__cell {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--secondary);
+}
+
+.assistant-usage-heat__cell.is-empty {
+    background: transparent;
+}
+
+.assistant-usage-heat__cell.is-0 {
+    background: var(--secondary);
+}
+
+.assistant-usage-heat__cell.is-1 {
+    background: color-mix(in oklab, var(--success) 25%, var(--secondary));
+}
+
+.assistant-usage-heat__cell.is-2 {
+    background: color-mix(in oklab, var(--success) 45%, var(--secondary));
+}
+
+.assistant-usage-heat__cell.is-3 {
+    background: color-mix(in oklab, var(--success) 70%, var(--secondary));
+}
+
+.assistant-usage-heat__cell.is-4 {
+    background: var(--success);
+}
+
+.assistant-usage-heat__legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    font-size: 10px;
+    color: var(--subtle-foreground);
+}
+
+/* 趋势柱按模型堆叠：每段高度按该模型当日占比切分 */
+.assistant-usage-bar__stack {
+    display: flex;
+    flex-direction: column-reverse;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 3px 3px 0 0;
+}
+
+.assistant-usage-seg {
+    display: block;
+    width: 100%;
+    min-height: 1px;
+}
+
+.assistant-usage-seg.is-total,
+.assistant-usage-seg.is-0,
+.assistant-usage-legend__dot.is-0 {
+    background: color-mix(in oklab, var(--primary) 72%, transparent);
+}
+
+.assistant-usage-seg.is-1,
+.assistant-usage-legend__dot.is-1 {
+    background: color-mix(in oklab, var(--success) 70%, transparent);
+}
+
+.assistant-usage-seg.is-2,
+.assistant-usage-legend__dot.is-2 {
+    background: color-mix(in oklab, var(--warning) 75%, transparent);
+}
+
+.assistant-usage-seg.is-3,
+.assistant-usage-legend__dot.is-3 {
+    background: color-mix(in oklab, var(--danger) 62%, transparent);
+}
+
+.assistant-usage-seg.is-4,
+.assistant-usage-legend__dot.is-4 {
+    background: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}
+
+.assistant-usage-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+}
+
+.assistant-usage-legend > span {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+}
+
+.assistant-usage-legend__dot {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.assistant-usage-legend__name {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .assistant-usage-list {
     display: flex;
     flex-direction: column;
@@ -16266,6 +16423,138 @@ body.is-resizing-col {
     flex-shrink: 0;
     font-family: var(--font-mono);
     font-size: 10.5px;
+    color: var(--subtle-foreground);
+}
+
+/* 文件变更面板：参考 Agent HUD 的 Changes，汇总本会话改动过的文件 */
+.assistant-changes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 14px;
+}
+
+.assistant-changes__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted-foreground);
+}
+
+.assistant-changes__total {
+    display: inline-flex;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+.assistant-changes .is-add {
+    color: var(--success);
+}
+
+.assistant-changes .is-remove {
+    color: var(--danger);
+}
+
+.assistant-changes__list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assistant-changes__item {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+}
+
+.assistant-changes__row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+}
+
+.assistant-changes__toggle {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    text-align: left;
+    color: var(--foreground);
+}
+
+.assistant-changes__path {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.assistant-changes__stat {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--subtle-foreground);
+}
+
+.assistant-changes__stat button {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 4px;
+    color: var(--subtle-foreground);
+}
+
+.assistant-changes__stat button:hover {
+    background: var(--muted);
+    color: var(--foreground);
+}
+
+.assistant-changes__edits {
+    font-family: var(--font-sans);
+}
+
+.assistant-changes__diff {
+    max-height: 240px;
+    overflow: auto;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.assistant-changes__preview {
+    max-height: 220px;
+    overflow: auto;
+    margin: 0;
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--muted-foreground);
+}
+
+.assistant-changes__hint {
+    margin: 0;
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
     color: var(--subtle-foreground);
 }
 

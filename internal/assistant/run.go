@@ -410,10 +410,29 @@ func (s *Service) executeRun(ctx context.Context, run *sessionRun, sess *session
 		run.publish("stopped", Event{Type: "stopped"})
 	}
 
-	// 留存本轮结论供后续召回：放协程里，向量化失败也不影响已返回的答案
+	// 留存本轮结论供后续召回：放协程里，向量化失败也不影响已返回的答案；
+	// 带上工具成败与目标判定，让自动提炼能产出经验（experience）与反思（reflection）
 	question := lastUserContent(turns)
 	if s.memory != nil {
-		go s.autoRemember(context.Background(), question, answer)
+		digest := AutoMemoryDigest{
+			Question:  question,
+			Answer:    answer,
+			Steps:     done.Steps,
+			ToolCalls: done.ToolCalls,
+			ElapsedMS: time.Since(started).Milliseconds(),
+		}
+		for _, record := range toolRecords {
+			if record.OK {
+				digest.ToolNames = appendUniqueString(digest.ToolNames, record.Name)
+			} else {
+				digest.FailedTools = appendUniqueString(digest.FailedTools, record.Name)
+			}
+		}
+		if goal := run.getGoal(); goal != nil {
+			digest.GoalStatus = goal.Status
+			digest.GoalSummary = goal.Summary
+		}
+		go s.autoRememberDigest(context.Background(), digest)
 	}
 }
 
