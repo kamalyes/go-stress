@@ -167,7 +167,12 @@ export function parseTaskPlan(args: string): TaskPlanData {
     const items = parsed.items
       .map(item => {
         const record = item as { text?: unknown; status?: unknown }
-        const text = typeof record.text === 'string' ? record.text.trim() : ''
+        const raw = typeof record.text === 'string' ? record.text.trim() : ''
+        // 界面统一自动编号：去掉模型可能自带的「第 N 步」或「1.」前缀，避免显示成「1第1步」
+        const text = raw
+          .replace(/^第\s*\d+\s*步[\s：:、.\-]*/, '')
+          .replace(/^\d+[.、)]\s+/, '')
+          .trim() || raw
         if (!text) return null
         const status =
           record.status === 'done' || record.status === 'doing' ? record.status : 'todo'

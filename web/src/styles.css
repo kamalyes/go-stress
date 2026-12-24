@@ -15823,3 +15823,8 @@ body.is-resizing-col {
     line-height: 1.7;
     color: var(--subtle-foreground);
 }
+
+.assistant-overview__background {
+    max-height: 120px;
+    overflow-y: auto;
+}

@@ -94,6 +94,7 @@ func TestWorkflowListAndGet(t *testing.T) {
 	for _, item := range detail.PlanTemplate.Items {
 		assert.Equal(t, "todo", item.Status)
 		assert.NotEmpty(t, item.Text)
+		assert.NotRegexp(t, `^第\d+步`, item.Text, "前端会自动编号，模板文本不要再带「第N步」")
 	}
 
 	// 未知 id 明确报错并提示候选

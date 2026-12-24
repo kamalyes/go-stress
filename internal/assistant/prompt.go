@@ -86,7 +86,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("  背景：为什么做、目标与约束、风险边界；前置条件：环境/节点/凭据/入口/用户授权等必须先确认的事项；" +
 		"步骤：按顺序编号，每步一件事、有明确产出与通过条件\n")
 	b.WriteString("- 用 task_plan 提交完整计划：title（任务名）、background（背景）、prerequisites（前置条件数组）、" +
-		"items（编号步骤，status 从 todo 开始）；每推进一步整表重提交一次（当前步 doing、已完成 done），禁止只提交零散最后一两步\n")
+		"items（按顺序排列的步骤，status 从 todo 开始；text 不用自带「第 N 步」编号，界面会自动编号）；" +
+		"每推进一步整表重提交一次（当前步 doing、已完成 done），禁止只提交零散最后一两步\n")
 	b.WriteString("- 内置 playbook 用 workflow_list / workflow_get 取：write_case（默认闭环）、curl_to_case、har_to_case、" +
 		"jmeter_to_case、swagger_import、login_chain、record_play、diagnose_run、requirement_to_cases、cluster_load；" +
 		"拿到 plan_template 后先补齐用户提供的背景与前置，再按 steps 执行\n")

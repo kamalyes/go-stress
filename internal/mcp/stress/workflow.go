@@ -291,7 +291,7 @@ func workflowPlanTemplate(workflow Workflow) map[string]any {
 	items := make([]map[string]any, 0, len(workflow.Steps))
 	for _, step := range workflow.Steps {
 		items = append(items, map[string]any{
-			"text":   fmt.Sprintf("第%d步 %s：%s", step.Step, step.Title, step.Goal),
+			"text":   fmt.Sprintf("%s：%s", step.Title, step.Goal),
 			"status": "todo",
 		})
 	}
