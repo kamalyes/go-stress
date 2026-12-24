@@ -6,7 +6,7 @@ import { EXAMPLES } from '../examples'
 import { RichText } from '../rich-text'
 import { ReasoningPanel } from '../reasoning'
 import { HealCard, PhaseBar } from '../phase-bar'
-import { MessageTools } from './message-tools'
+import { MessageArtifacts, MessageTools } from './message-tools'
 import { formatTokens, formatTurnDuration } from '../hooks/assistant-utils'
 
 interface MessageListProps {
@@ -153,6 +153,8 @@ export function MessageList({
                       {message.state === 'streaming' ? (
                         <span className="inline-block h-3.5 w-[6px] animate-pulse bg-primary align-middle" />
                       ) : null}
+
+                      <MessageArtifacts tools={message.tools} onUseConfig={useConfig} />
 
                       {message.error ? (
                         <div className="rounded-[8px] border border-danger/40 bg-danger/10 px-2.5 py-2 text-[12px] text-danger">

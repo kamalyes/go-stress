@@ -1,3 +1,6 @@
+import { IconCopy, IconFileText } from '@tabler/icons-react'
+import { copyText } from '@/lib/clipboard'
+import { useI18n } from '@/lib/i18n'
 import { ToolCard } from '../tool-card'
 import { parseTaskPlan } from '../task-plan'
 import type { TaskPlanData, ToolRun } from '../types'
@@ -16,6 +19,100 @@ export function MessageTools({
     <div className="flex flex-col gap-1.5">
       {others.map(tool => (
         <ToolCard key={tool.id} tool={tool} onUseConfig={onUseConfig} onCancel={onCancel} />
+      ))}
+    </div>
+  )
+}
+
+/** 会落盘文件的工具：产出卡片直接从工具入参里取 path */
+const ARTIFACT_TOOLS = new Set(['workspace_write', 'workspace_edit', 'stress_save_config'])
+
+interface MessageArtifact {
+  id: string
+  path: string
+  tool: string
+  yaml?: string
+}
+
+/** 当前消息写入的文件：按路径去重，便于像 Control 一样把文件直接交付到对话里 */
+function artifactsOfMessage(tools: ToolRun[]): MessageArtifact[] {
+  const out: MessageArtifact[] = []
+  const seen = new Set<string>()
+  for (const tool of tools) {
+    if (!ARTIFACT_TOOLS.has(tool.name) || tool.status === 'error') continue
+    try {
+      const parsed = JSON.parse(tool.args) as { path?: unknown; config?: unknown }
+      if (typeof parsed.path !== 'string' || !parsed.path.trim()) continue
+      const path = parsed.path.trim()
+      if (seen.has(path)) continue
+      seen.add(path)
+      out.push({
+        id: tool.id,
+        path,
+        tool: tool.name,
+        yaml:
+          tool.name === 'stress_save_config' && typeof parsed.config === 'string'
+            ? parsed.config
+            : undefined,
+      })
+    } catch {
+      // 参数不是合法 JSON 时跳过这条记录
+    }
+  }
+  return out
+}
+
+/** 对话内产出卡片：文件直接交到消息里，压测配置可一键填回输入区 */
+export function MessageArtifacts({
+  tools,
+  onUseConfig,
+}: {
+  tools: ToolRun[]
+  onUseConfig: (yaml: string) => void
+}) {
+  const { t } = useI18n()
+  const artifacts = artifactsOfMessage(tools)
+  if (artifacts.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1.5">
+      {artifacts.map(artifact => (
+        <div key={artifact.id} className="assistant-artifact">
+          <span className="assistant-artifact__icon">
+            <IconFileText size={16} stroke={1.8} />
+          </span>
+          <div className="assistant-artifact__body">
+            <span className="assistant-artifact__path" title={artifact.path}>
+              {artifact.path}
+            </span>
+            <span className="assistant-artifact__meta">
+              {t(
+                artifact.tool === 'stress_save_config'
+                  ? 'assistant.artifact.kindConfig'
+                  : 'assistant.artifact.kindFile',
+              )}
+            </span>
+          </div>
+          <div className="assistant-artifact__actions">
+            {artifact.yaml ? (
+              <button
+                type="button"
+                className="assistant-artifact__btn is-primary"
+                onClick={() => onUseConfig(artifact.yaml as string)}
+              >
+                {t('assistant.artifact.useConfig')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="assistant-artifact__btn"
+              title={t('assistant.overview.copyArtifactPath')}
+              aria-label={t('assistant.overview.copyArtifactPath')}
+              onClick={() => void copyText(artifact.path, t('assistant.overview.artifactCopied'))}
+            >
+              <IconCopy size={12} stroke={1.8} />
+            </button>
+          </div>
+        </div>
       ))}
     </div>
   )
