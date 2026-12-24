@@ -55,7 +55,6 @@ import { parseTaskPlan, TaskPlanCard } from './task-plan'
 import { ComposerMenu } from './composer-menu'
 import { AccessPill, AgentPill, ModelPill, TeamPill, TokenPill, type TokenTurn } from './composer-pills'
 import { atQuery, ContextPanel, contextItems, type ContextItem } from './context-panel'
-import { TipCarousel } from './tip-carousel'
 import { ApprovalCard, type ApprovalState } from './approval'
 import { loadActiveSession, saveActiveSession } from './active-session'
 import { BrowserLivePanel } from './browser-live'
@@ -1406,12 +1405,6 @@ export function AssistantPage() {
             <span className="truncate font-medium text-foreground">
               {sessions.find(item => item.id === activeId)?.title || t('assistant.sidebar.newChat')}
             </span>
-            <span className="shrink-0 rounded-full border border-border bg-muted/70 px-2 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
-              {model || t('assistant.page.modelUnset')}
-            </span>
-            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
-              {tools.length} tools
-            </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {busy ? (
@@ -1419,21 +1412,6 @@ export function AssistantPage() {
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-warning" />
                 running
               </span>
-            ) : null}
-            {browserAvailable ? (
-              <button
-                type="button"
-                className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
-                title={t('assistant.live.modalTitle')}
-                onClick={toggleLive}
-              >
-                <span className="relative flex items-center justify-center">
-                  <IconWorld size={14} stroke={1.8} />
-                  {browserRunning && !liveOpen ? (
-                    <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#28c840]" />
-                  ) : null}
-                </span>
-              </button>
             ) : null}
             <button
               type="button"
@@ -1446,30 +1424,6 @@ export function AssistantPage() {
               onClick={() => togglePanel('overview')}
             >
               <IconListCheck size={14} stroke={1.8} />
-            </button>
-            <button
-              type="button"
-              className={
-                workbench.panel === 'team'
-                  ? 'rounded bg-primary/10 p-1.5 text-primary transition'
-                  : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
-              }
-              title={t('assistant.page.title.teamPanel')}
-              onClick={() => togglePanel('team')}
-            >
-              <IconUsers size={14} stroke={1.8} />
-            </button>
-            <button
-              type="button"
-              className={
-                workbench.panel === 'tools'
-                  ? 'rounded bg-primary/10 p-1.5 text-primary transition'
-                  : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
-              }
-              title={t('assistant.page.title.toolsPanel')}
-              onClick={() => togglePanel('tools')}
-            >
-              <IconTool size={14} stroke={1.8} />
             </button>
             <button
               type="button"
@@ -1712,9 +1666,7 @@ export function AssistantPage() {
             </div>
           ) : null}
 
-          {!busy && configured ? <TipCarousel tips={tips} /> : null}
-
-          {activePlan.items.length > 0 ? (
+          {activePlan.items.length > 0 && workbench.panel !== 'overview' ? (
             <div className="mb-1.5 max-h-[38vh] overflow-y-auto">
               <TaskPlanCard
                 items={activePlan.items}

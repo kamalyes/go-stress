@@ -30,7 +30,7 @@ const STORAGE_KEY = 'go-stress-workbench'
 const DEFAULT_STATE: WorkbenchState = {
   panel: 'overview',
   mode: 'docked',
-  width: 310,
+  width: 300,
   float: { x: 120, y: 96, w: 420, h: 460 },
 }
 
@@ -41,7 +41,10 @@ const MAX_WIDTH = 620
 export function loadWorkbench(): WorkbenchState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_STATE
+    // 窄屏默认收起任务面板：否则侧栏与右栏同时盖住对话区，界面显得拥挤
+    if (!raw) {
+      return window.innerWidth < 1100 ? { ...DEFAULT_STATE, panel: null } : DEFAULT_STATE
+    }
     const parsed = JSON.parse(raw) as Partial<WorkbenchState>
     const panel =
       parsed.panel === 'overview' ||
