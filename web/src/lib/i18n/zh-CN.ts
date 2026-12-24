@@ -5554,6 +5554,27 @@ const zhCN: Record<string, string> = {
   'assistant.picker.channel': '厂商通道：{name}',
   'assistant.picker.tags': '标签',
   'assistant.picker.hint': '点击左侧模型即可切换，也可在模型设置的通道管理里维护厂商',
+  'lib.theme.color.amber': '暖橙',
+  'assistant.chat.heroTitle': '今天准备压测什么？',
+  'assistant.chat.heroHint': '描述目标、贴 curl / HAR 或直接给我一个接口，我会自己选工具、写用例并小流量试跑',
+  'assistant.chat.chipTools': '{count} 个工具可用',
+  'assistant.chat.chipModel': '当前模型 {model}',
+  'assistant.overview.title': '任务面板',
+  'assistant.overview.progress': '进度',
+  'assistant.overview.noPlan': '发送一条消息后，这里会显示步骤进度',
+  'assistant.overview.tools': '最近工具',
+  'assistant.overview.noTools': '本会话还没有工具调用',
+  'assistant.overview.session': '本次会话',
+  'assistant.overview.model': '模型',
+  'assistant.overview.messages': '消息',
+  'assistant.overview.toolsCount': '工具',
+  'assistant.overview.tokens': '令牌',
+  'assistant.overview.approvals': '待审批',
+  'assistant.overview.statusRunning': '运行中',
+  'assistant.overview.statusIdle': '空闲',
+  'assistant.page.session': '会话',
 }
+
+
 
 export default zhCN

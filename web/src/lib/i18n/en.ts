@@ -5554,6 +5554,27 @@ const en: Record<string, string> = {
   'assistant.picker.channel': 'Provider channel: {name}',
   'assistant.picker.tags': 'Tags',
   'assistant.picker.hint': 'Click a model on the left to switch; manage providers in the channel settings under Model Settings',
+  'lib.theme.color.amber': 'Amber',
+  'assistant.chat.heroTitle': 'What are we stress testing today?',
+  'assistant.chat.heroHint': 'Describe the goal, paste a curl / HAR snippet, or give me an endpoint — I will pick tools, write a case and run a smoke test',
+  'assistant.chat.chipTools': '{count} tools ready',
+  'assistant.chat.chipModel': 'Model {model}',
+  'assistant.overview.title': 'Task panel',
+  'assistant.overview.progress': 'Progress',
+  'assistant.overview.noPlan': 'Steps will appear here once you send a message',
+  'assistant.overview.tools': 'Recent tools',
+  'assistant.overview.noTools': 'No tool calls in this session yet',
+  'assistant.overview.session': 'This session',
+  'assistant.overview.model': 'Model',
+  'assistant.overview.messages': 'Messages',
+  'assistant.overview.toolsCount': 'Tools',
+  'assistant.overview.tokens': 'Tokens',
+  'assistant.overview.approvals': 'Pending approvals',
+  'assistant.overview.statusRunning': 'Running',
+  'assistant.overview.statusIdle': 'Idle',
+  'assistant.page.session': 'Session',
 }
+
+
 
 export default en

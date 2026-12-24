@@ -26,13 +26,14 @@ export const FONT_SIZE_MAX_PX = 22
 
 export const DEFAULT_APPEARANCE: Appearance = {
   mode: 'system',
-  primaryColor: '#1E293B',
+  primaryColor: '#C2670F',
   fontSizePx: 15,
   sidebarVariant: 'attached',
   layoutMode: 'default',
 }
 
 export const COLOR_PRESETS: ColorPreset[] = [
+  { id: 'amber', label: 'lib.theme.color.amber', color: '#C2670F' },
   { id: 'ink', label: 'lib.theme.color.ink', color: '#1E293B' },
   { id: 'blue', label: 'lib.theme.color.blue', color: '#2389FF' },
   { id: 'cyan', label: 'lib.theme.color.cyan', color: '#0891B2' },
@@ -46,6 +47,7 @@ export const COLOR_PRESETS: ColorPreset[] = [
 
 // 预设主色：明暗两套手工调过，避免自动派生把色相压灰
 export const PRESET_TOKENS: Record<string, Record<'light' | 'dark', { primary: string; foreground: string }>> = {
+  '#C2670F': { light: { primary: '#C2670F', foreground: '#FFFAF4' }, dark: { primary: '#E8862F', foreground: '#1B1207' } },
   '#1E293B': { light: { primary: '#1E293B', foreground: '#F8FAFC' }, dark: { primary: '#E2E8F0', foreground: '#0B1220' } },
   '#2389FF': { light: { primary: '#2389FF', foreground: '#FFFFFF' }, dark: { primary: '#5AA9FF', foreground: '#06131F' } },
   '#0891B2': { light: { primary: '#0891B2', foreground: '#FFFFFF' }, dark: { primary: '#38BDF8', foreground: '#04141A' } },

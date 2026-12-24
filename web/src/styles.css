@@ -6,51 +6,51 @@
 
 /* ============ 设计令牌（浅色） ============ */
 :root {
-    --radius: 10px;
+    --radius: 12px;
 
-    --app-bg: #f1f5f9;
-    --background: #ffffff;
-    --foreground: #0f172a;
+    --app-bg: #f3f1ec;
+    --background: #fffdfa;
+    --foreground: #1c1917;
 
-    --card: #ffffff;
-    --muted: #f1f5f9;
-    /* 浅色下二级/三级文字整体压深一档：会话正文与统计行在白底上要看得清 */
-    --muted-foreground: #475569;
-    --subtle-foreground: #64748b;
+    --card: #fffdfa;
+    --muted: #f1eee8;
+    /* 温和中性色：暖灰文字层次更接近纸面阅读，不刺眼 */
+    --muted-foreground: #6b655c;
+    --subtle-foreground: #8b857b;
 
-    --border: #e2e8f0;
-    --border-strong: #cbd5e1;
+    --border: #e7e2d9;
+    --border-strong: #d5cec1;
 
     --success: #15803d;
-    --success-soft: #e9f7ef;
-    --warning: #a16207;
-    --warning-soft: #fdf6e3;
-    --danger: #c92a2a;
-    --danger-soft: #fdecec;
+    --success-soft: #e8f5ec;
+    --warning: #b45309;
+    --warning-soft: #fdf3e4;
+    --danger: #c2412d;
+    --danger-soft: #fcebe8;
 
-    --primary: #1e293b;
-    --primary-foreground: #f8fafc;
+    --primary: #c2670f;
+    --primary-foreground: #fffaf4;
     --primary-soft: color-mix(in oklab, var(--primary) 9%, var(--background));
     --ring: color-mix(in oklab, var(--primary) 30%, transparent);
 
     --row-height: 48px;
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.12);
+    --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
+    --shadow-md: 0 18px 44px rgba(28, 25, 23, 0.10);
 
     /* 以下令牌迁移自 shared-ui（linmi-web）：表格与卡片层次共用的设计变量 */
     /* 吸顶表头必须实色遮挡下方行，否则滚动时行会从表头里透出来 */
-    --table-header: #ffffff;
-    --table-row-hover: #f8fafc;
+    --table-header: #fffdfa;
+    --table-row-hover: #faf7f2;
     /* 卡片层次：静止态极轻阴影，悬停态再抬一档，避免全站只有 1px 边框 */
-    --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.04);
-    --shadow-card-hover: 0 18px 40px -24px rgb(16 24 40 / 0.35);
-    --shadow-popover: 0 8px 24px rgb(16 24 40 / 0.08);
-    /* 图表用色：图表组件按序取色，与 shared-ui 的序列保持一致 */
-    --chart-1: #1e293b;
-    --chart-2: #10b981;
-    --chart-3: #3b82f6;
-    --chart-4: #f59e0b;
-    --chart-5: #a855f7;
+    --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 1px 3px rgb(28 25 23 / 0.04);
+    --shadow-card-hover: 0 18px 40px -24px rgb(28 25 23 / 0.22);
+    --shadow-popover: 0 10px 28px rgb(28 25 23 / 0.10);
+    /* 图表用色：与暖色主色协调的序列 */
+    --chart-1: #c2670f;
+    --chart-2: #16a34a;
+    --chart-3: #2563eb;
+    --chart-4: #d97706;
+    --chart-5: #7c3aed;
 
     --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC',
         'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
@@ -59,17 +59,17 @@
 
 /* ============ 深色 ============ */
 .dark {
-    --app-bg: oklch(0.11 0.028 264);
-    --background: oklch(0.145 0.032 264);
-    --foreground: oklch(0.97 0.004 250);
+    --app-bg: #111214;
+    --background: #18191c;
+    --foreground: #f1f0ed;
 
-    --card: oklch(0.145 0.032 264);
-    --muted: oklch(0.235 0.03 262);
-    --muted-foreground: oklch(0.73 0.02 255);
-    --subtle-foreground: oklch(0.6 0.02 255);
+    --card: #18191c;
+    --muted: #202226;
+    --muted-foreground: #b0aca4;
+    --subtle-foreground: #7d7a74;
 
-    --border: color-mix(in oklab, white 11%, transparent);
-    --border-strong: color-mix(in oklab, white 20%, transparent);
+    --border: color-mix(in oklab, white 9%, transparent);
+    --border-strong: color-mix(in oklab, white 17%, transparent);
 
     --success: #4ade80;
     --success-soft: color-mix(in oklab, #22c55e 18%, transparent);
@@ -78,21 +78,21 @@
     --danger: #f87171;
     --danger-soft: color-mix(in oklab, #ef4444 18%, transparent);
 
-    --primary: oklch(0.93 0.013 255);
-    --primary-foreground: oklch(0.2 0.04 265);
+    --primary: #e8862f;
+    --primary-foreground: #1b1207;
     --primary-soft: color-mix(in oklab, var(--primary) 14%, transparent);
     --ring: color-mix(in oklab, var(--primary) 35%, transparent);
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-    --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.55);
+    --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.55);
 
-    /* 深色侧的表格与卡片令牌（与 shared-ui 的深色值对齐） */
-    --table-header: oklch(0.145 0.032 264);
-    --table-row-hover: oklch(0.2 0.04 262);
+    /* 深色侧的表格与卡片令牌：近黑底、细描边 */
+    --table-header: #18191c;
+    --table-row-hover: #202226;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.4);
-    --shadow-card-hover: 0 18px 40px -24px rgb(0 0 0 / 0.6);
-    --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45);
-    --chart-1: #e2e8f0;
+    --shadow-card-hover: 0 18px 40px -24px rgb(0 0 0 / 0.65);
+    --shadow-popover: 0 10px 28px rgb(0 0 0 / 0.5);
+    --chart-1: #f0a65a;
     --chart-2: #34d399;
     --chart-3: #60a5fa;
     --chart-4: #fbbf24;
@@ -15220,4 +15220,531 @@ body.is-resizing-col {
         top: -4px;
         right: -4px;
     }
+}
+
+/* ============ Control 风格工作台：暖纸面 / 近黑深色，统一 12-18px 圆角 ============ */
+.console-sidebar {
+    background: color-mix(in oklab, var(--muted) 62%, var(--background));
+}
+
+.dark .console-sidebar {
+    background: #141518;
+}
+
+.nav-item {
+    height: 38px;
+    border-radius: 11px;
+    font-size: 0.875rem;
+    gap: 10px;
+    color: var(--muted-foreground);
+    transition:
+        background 150ms ease,
+        color 150ms ease;
+}
+
+.nav-item:hover {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+    color: var(--foreground);
+}
+
+.nav-item.is-active {
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    color: var(--foreground);
+    font-weight: 500;
+}
+
+.dark .nav-item.is-active {
+    background: color-mix(in oklab, var(--primary) 16%, transparent);
+    color: #fff6ec;
+}
+
+.nav-item.is-active::before {
+    width: 3px;
+    border-radius: 999px;
+    background: var(--primary);
+}
+
+.nav-group-label {
+    padding: 14px 10px 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--subtle-foreground);
+}
+
+/* 按钮与卡片：柔和描边 + 纸面层次，不使用生硬深色块 */
+.btn {
+    border-radius: 10px;
+    transition:
+        background 150ms ease,
+        border-color 150ms ease,
+        opacity 150ms ease,
+        transform 120ms ease;
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: transparent;
+}
+
+.btn-primary:hover {
+    opacity: 0.92;
+}
+
+.card,
+.panel {
+    border-radius: 14px;
+}
+
+/* 助手：侧栏、主区与气泡 */
+.assistant-shell {
+    border-radius: 16px;
+    border-color: var(--border);
+    background: var(--background);
+    box-shadow: var(--shadow-sm);
+}
+
+.assistant-sidebar {
+    width: 232px;
+    border-right-color: var(--border);
+    background: color-mix(in oklab, var(--muted) 62%, var(--background));
+}
+
+.dark .assistant-sidebar {
+    background: #141518;
+}
+
+.assistant-new-btn {
+    height: 36px;
+    border-radius: 999px;
+    border-color: var(--border);
+    background: var(--background);
+    box-shadow: var(--shadow-sm);
+    font-size: 12.5px;
+}
+
+.assistant-new-btn:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+    background: var(--background);
+}
+
+.assistant-search {
+    height: 34px;
+    border-color: transparent;
+    border-radius: 11px;
+    background: color-mix(in oklab, var(--background) 72%, transparent);
+}
+
+.assistant-search:focus-within {
+    border-color: var(--border-strong);
+    background: var(--background);
+}
+
+.assistant-session-item {
+    border-radius: 10px;
+}
+
+.assistant-session-item:hover {
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.assistant-session-item.is-active {
+    background: color-mix(in oklab, var(--primary) 11%, transparent);
+}
+
+.dark .assistant-session-item.is-active {
+    background: color-mix(in oklab, var(--primary) 15%, transparent);
+}
+
+.assistant-session-main {
+    padding: 8px 9px;
+    font-size: 12.5px;
+}
+
+.assistant-messages {
+    background: var(--background);
+}
+
+.assistant-stream {
+    min-width: 0;
+}
+
+/* 空会话：居中英雄区 + 2×2 示例 */
+.assistant-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 7vh 0 24px;
+    text-align: center;
+}
+
+.assistant-hero__mark {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: var(--shadow-sm);
+}
+
+.assistant-hero__title {
+    margin: 18px 0 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+}
+
+.assistant-hero__hint {
+    max-width: 540px;
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--muted-foreground);
+}
+
+.assistant-hero__chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 16px;
+}
+
+.assistant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 11px;
+    color: var(--muted-foreground);
+}
+
+.assistant-chip__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--subtle-foreground);
+}
+
+.assistant-chip__dot.is-green {
+    background: var(--success);
+}
+
+.assistant-hero__grid {
+    display: grid;
+    width: 100%;
+    max-width: 660px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 22px;
+    text-align: left;
+}
+
+.assistant-example {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 150ms ease,
+        background 150ms ease,
+        transform 120ms ease;
+}
+
+.assistant-example:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--primary) 38%, var(--border));
+    background: color-mix(in oklab, var(--primary) 4%, var(--surface));
+}
+
+.assistant-example:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.assistant-example__main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--foreground);
+}
+
+.assistant-example__hint {
+    padding-left: 18px;
+    font-size: 11px;
+    color: var(--subtle-foreground);
+}
+
+@media (max-width: 640px) {
+    .assistant-hero__grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 右侧任务面板：分区与轻量进度条 */
+.assistant-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 12px;
+    font-family: var(--font-sans);
+}
+
+.assistant-overview__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.assistant-overview__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--foreground);
+}
+
+.assistant-overview__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+}
+
+.assistant-overview__state .assistant-overview__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--subtle-foreground);
+}
+
+.assistant-overview__state.is-running {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+    color: var(--success);
+}
+
+.assistant-overview__state.is-running .assistant-overview__dot {
+    background: var(--success);
+}
+
+.assistant-overview__section {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--background);
+    padding: 10px 11px;
+}
+
+.assistant-overview__section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+}
+
+.assistant-overview__count {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--subtle-foreground);
+}
+
+.assistant-overview__bar {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--muted);
+}
+
+.assistant-overview__bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--primary);
+    transition: width 240ms ease;
+}
+
+.assistant-overview__steps {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assistant-overview__steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--foreground);
+}
+
+.assistant-overview__steps li.is-done .assistant-overview__step-text {
+    color: var(--subtle-foreground);
+}
+
+.assistant-overview__step-icon {
+    display: flex;
+    height: 16px;
+    width: 16px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.assistant-overview__tool {
+    min-width: 0;
+    flex: 1;
+}
+
+.assistant-overview__tools {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.assistant-overview__tools li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+}
+
+.assistant-overview__tool-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--success);
+}
+
+.assistant-overview__tool-dot.is-running {
+    background: var(--primary);
+    animation: pulse 1.4s ease-in-out infinite;
+}
+
+.assistant-overview__tool-dot.is-error {
+    background: var(--danger);
+}
+
+.assistant-overview__tool-name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--foreground);
+}
+
+.assistant-overview__tool-elapsed {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--subtle-foreground);
+}
+
+.assistant-overview__empty {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--subtle-foreground);
+}
+
+.assistant-overview__facts {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+}
+
+.assistant-overview__facts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.assistant-overview__facts dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-foreground);
+}
+
+.assistant-overview__facts dd {
+    margin: 0;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--foreground);
+}
+
+.assistant-overview__facts dd.is-warning {
+    color: var(--warning);
+    font-weight: 600;
+}
+
+.assistant-dock {
+    border-left-color: var(--border);
+    background: color-mix(in oklab, var(--muted) 42%, var(--background));
+    font-family: var(--font-sans);
+}
+
+.dark .assistant-dock {
+    background: #151619;
+}
+
+.assistant-dock__head {
+    height: 38px;
+    padding: 0 8px;
+}
+
+.assistant-dock__tab,
+.assistant-dock__actions button {
+    width: 28px;
+    height: 26px;
+    border-radius: 8px;
+}
+
+/* 会话条目保持干净：操作按钮只在悬停时出现 */
+.assistant-session-item.is-active .assistant-session-actions {
+    opacity: 0;
+}
+
+.assistant-session-item:hover .assistant-session-actions {
+    opacity: 1;
 }

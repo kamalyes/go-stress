@@ -5,7 +5,7 @@ import { RoleAvatar } from './avatars'
 import type { AgentTrace, ChatMessage } from './types'
 
 /** 工作台面板：浏览器实时 / 团队 / 本会话工具 */
-export type WorkbenchPanelKey = 'browser' | 'team' | 'tools'
+export type WorkbenchPanelKey = 'overview' | 'browser' | 'team' | 'tools'
 
 export interface WorkbenchPanel {
   key: WorkbenchPanelKey
@@ -28,9 +28,9 @@ export interface WorkbenchState {
 const STORAGE_KEY = 'go-stress-workbench'
 
 const DEFAULT_STATE: WorkbenchState = {
-  panel: null,
+  panel: 'overview',
   mode: 'docked',
-  width: 360,
+  width: 310,
   float: { x: 120, y: 96, w: 420, h: 460 },
 }
 
@@ -44,7 +44,10 @@ export function loadWorkbench(): WorkbenchState {
     if (!raw) return DEFAULT_STATE
     const parsed = JSON.parse(raw) as Partial<WorkbenchState>
     const panel =
-      parsed.panel === 'browser' || parsed.panel === 'team' || parsed.panel === 'tools'
+      parsed.panel === 'overview' ||
+      parsed.panel === 'browser' ||
+      parsed.panel === 'team' ||
+      parsed.panel === 'tools'
         ? parsed.panel
         : null
     const float = parsed.float

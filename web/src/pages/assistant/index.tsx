@@ -59,6 +59,7 @@ import { TipCarousel } from './tip-carousel'
 import { ApprovalCard, type ApprovalState } from './approval'
 import { loadActiveSession, saveActiveSession } from './active-session'
 import { BrowserLivePanel } from './browser-live'
+import { OverviewPanel } from './overview-panel'
 import {
   loadWorkbench,
   saveWorkbench,
@@ -1268,6 +1269,22 @@ export function AssistantPage() {
   const workbenchPanels = useMemo<WorkbenchPanel[]>(
     () => [
       {
+        key: 'overview',
+        title: t('assistant.overview.title'),
+        icon: <IconListCheck size={13} stroke={1.9} />,
+        body: (
+          <OverviewPanel
+            items={activePlan.items}
+            messages={messages}
+            model={settingsQuery.data?.model || modelsQuery.data?.current || ''}
+            toolsCount={tools.length}
+            tokens={tokenTotals.total_tokens}
+            approvals={pendingApprovals}
+            busy={busy}
+          />
+        ),
+      },
+      {
         key: 'browser',
         title: t('assistant.page.panel.browser'),
         icon: <IconWorld size={13} stroke={1.9} />,
@@ -1286,7 +1303,7 @@ export function AssistantPage() {
         body: <SessionToolsPanel messages={messages} />,
       },
     ],
-    [closeLive, messages, teamMembers, t],
+    [activePlan.items, busy, closeLive, messages, modelsQuery.data?.current, pendingApprovals, settingsQuery.data?.model, teamMembers, t, tokenTotals.total_tokens, tools.length],
   )
 
   // 裁决授权：服务端确认后立刻撤掉卡片，失败才留在原地显示原因
@@ -1381,18 +1398,18 @@ export function AssistantPage() {
           />
         )}
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2 font-mono text-[12px] text-muted-fg">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#ff5f57]" />
-              <span className="h-2 w-2 rounded-full bg-[#febc2e]" />
-              <span className="h-2 w-2 rounded-full bg-[#28c840]" />
+          <div className="flex min-w-0 items-center gap-2 text-[13px]">
+            <span className="shrink-0 text-subtle">{t('assistant.page.session')}</span>
+            <span className="shrink-0 text-subtle/70">/</span>
+            <span className="truncate font-medium text-foreground">
+              {sessions.find(item => item.id === activeId)?.title || t('assistant.sidebar.newChat')}
             </span>
-            <span className="ml-1 text-foreground">go-stress ai</span>
-            <span className="text-subtle">/</span>
-            <span className="truncate">{model || t('assistant.page.modelUnset')}</span>
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
+            <span className="shrink-0 rounded-full border border-border bg-muted/70 px-2 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
+              {model || t('assistant.page.modelUnset')}
+            </span>
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-fg max-sm:hidden">
               {tools.length} tools
             </span>
           </div>
@@ -1418,6 +1435,18 @@ export function AssistantPage() {
                 </span>
               </button>
             ) : null}
+            <button
+              type="button"
+              className={
+                workbench.panel === 'overview'
+                  ? 'rounded p-1.5 text-primary transition'
+                  : 'rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground'
+              }
+              title={t('assistant.overview.title')}
+              onClick={() => togglePanel('overview')}
+            >
+              <IconListCheck size={14} stroke={1.8} />
+            </button>
             <button
               type="button"
               className={
@@ -1509,27 +1538,29 @@ export function AssistantPage() {
 
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-y-auto bg-muted px-4 py-4 font-mono text-[13px] leading-relaxed"
+          className="assistant-messages min-h-0 flex-1 overflow-y-auto px-4 py-5 text-[14px] leading-relaxed"
           onScroll={event => {
             const node = event.currentTarget
             // 距底 48px 内算「贴着底部」，流式输出继续跟随
             stickToBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48
           }}
         >
-          <MessageList
-            booting={booting}
-            configured={configured}
-            messages={messages}
-            tools={tools}
-            onSend={send}
-            onUseConfig={useConfig}
-            onCancelTool={cancelTool}
-            onAskTool={askTool}
-            lastAssistantId={lastAssistantId}
-            busy={busy}
-            onRetry={retryLast}
-            onEdit={editLast}
-          />
+          <div className="assistant-stream mx-auto w-full max-w-[820px]">
+            <MessageList
+              booting={booting}
+              configured={configured}
+              messages={messages}
+              tools={tools}
+              onSend={send}
+              onUseConfig={useConfig}
+              onCancelTool={cancelTool}
+              onAskTool={askTool}
+              lastAssistantId={lastAssistantId}
+              busy={busy}
+              onRetry={retryLast}
+              onEdit={editLast}
+            />
+          </div>
         </div>
 
         {approvals.length > 0 ? (
@@ -1696,8 +1727,8 @@ export function AssistantPage() {
           <div
             className={
               (dragActive
-                ? 'relative rounded-[14px] border border-primary bg-primary/5 ring-4 ring-primary/10'
-                : 'relative rounded-[14px] border border-border bg-muted transition focus-within:border-primary/45 focus-within:bg-surface focus-within:ring-4 focus-within:ring-primary/10') +
+                ? 'relative mx-auto w-full max-w-[820px] rounded-[18px] border border-primary bg-primary/5 ring-4 ring-primary/10'
+                : 'relative mx-auto w-full max-w-[820px] rounded-[18px] border border-border bg-surface shadow-sm transition focus-within:border-primary/45 focus-within:ring-4 focus-within:ring-primary/10') +
               ' assistant-composer min-w-0'
             }
             onPaste={event => {
@@ -1993,30 +2024,26 @@ export function AssistantPage() {
                     onClick={stop}
                     disabled={stopping}
                     className={
-                      (stopping
-                        ? 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-danger/40 bg-danger/10 px-3 font-mono text-[12px] text-danger'
-                        : 'flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-mono text-[12px] text-foreground transition hover:border-danger/40 hover:bg-danger/10 hover:text-danger') +
-                      ' max-md:w-8 max-md:justify-center max-md:px-0'
+                      stopping
+                        ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-danger/40 bg-danger/10 text-danger'
+                        : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-foreground transition hover:border-danger/40 hover:bg-danger/10 hover:text-danger'
                     }
                     title={t('assistant.page.action.stopTurn')}
                   >
                     {stopping ? (
-                      <IconLoader2 size={14} className="animate-spin" stroke={1.8} />
+                      <IconLoader2 size={15} className="animate-spin" stroke={1.8} />
                     ) : (
-                      <IconCircleStop size={14} stroke={1.8} />
+                      <IconCircleStop size={15} stroke={1.8} />
                     )}
-                    <span className="max-md:hidden">
-                      {stopping ? t('assistant.page.action.stopping') : t('assistant.tool.action.stop')}
-                    </span>
                   </button>
                   {draft.trim() ? (
                     <button
                       type="submit"
-                      title={t('assistant.page.action.steerTip')}
-                      className="flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-3 font-mono text-[12px] font-medium text-primary-fg transition hover:opacity-90 max-md:w-8 max-md:px-0"
+                      title={t('assistant.page.action.steer')}
+                      aria-label={t('assistant.page.action.steer')}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-fg transition hover:opacity-90"
                     >
-                      <IconArrowUp size={14} stroke={2.4} />
-                      <span className="max-md:hidden">{t('assistant.page.action.steer')}</span>
+                      <IconArrowUp size={16} stroke={2.4} />
                     </button>
                   ) : null}
                 </>
@@ -2025,16 +2052,16 @@ export function AssistantPage() {
                   type="submit"
                   disabled={!configured || booting || !draft.trim()}
                   title={t('assistant.page.action.sendTip')}
-                  className="flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-3 font-mono text-[12px] font-medium text-primary-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface disabled:text-subtle max-md:w-8 max-md:px-0"
+                  aria-label={t('assistant.page.action.send')}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-subtle"
                 >
-                  <IconArrowUp size={14} stroke={2.4} />
-                  <span className="max-md:hidden">{t('assistant.page.action.send')}</span>
+                  <IconArrowUp size={16} stroke={2.4} />
                 </button>
               )}
             </div>
             </div>
           </div>
-          <p className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-subtle">
+          <p className="mx-auto mt-2 flex w-full max-w-[820px] flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-subtle">
             <span className="max-sm:hidden">{t('assistant.page.footer.shortcuts')}</span>
             <span className="max-sm:hidden">
               {t('assistant.page.footer.guard', { dir: statusQuery.data?.runs_dir || 'runs' })}

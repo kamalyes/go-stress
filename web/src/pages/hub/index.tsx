@@ -177,7 +177,7 @@ export function HubPage() {
     <div className="flex flex-col gap-5">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(item => (
-          <div key={item.label} className="rounded-[12px] border border-border bg-surface p-4">
+          <div key={item.label} className="rounded-[14px] border border-border bg-surface p-4 shadow-sm">
             <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
               <item.icon size={15} stroke={1.8} className="text-primary" />
               {item.label}
@@ -188,8 +188,9 @@ export function HubPage() {
         ))}
       </div>
 
-      <section className="rounded-[12px] border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
           <IconActivity size={14} stroke={1.8} className="text-primary" />
           <h3 className="text-[13px] font-medium text-foreground">
             {t('hub.runs.title', { count: runs.length })}
@@ -213,9 +214,9 @@ export function HubPage() {
             {t('hub.runs.empty')}
           </p>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="flex flex-col gap-2 p-3">
             {runs.map(run => (
-              <div key={run.session_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div key={run.session_id} className="flex flex-wrap items-center gap-2.5 rounded-[11px] border border-border bg-background px-3 py-2.5">
                 <span className="relative flex size-2 shrink-0">
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
                   <span className="relative inline-flex size-2 rounded-full bg-primary" />
@@ -268,8 +269,8 @@ export function HubPage() {
         )}
       </section>
 
-      <section className="rounded-[12px] border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
           <IconShieldLock size={14} stroke={1.8} className="text-warning" />
           <h3 className="text-[13px] font-medium text-foreground">
             {t('hub.approvals.title', { count: approvals.length })}
@@ -282,7 +283,7 @@ export function HubPage() {
             {t('hub.approvals.empty')}
           </p>
         ) : (
-          <div className="flex flex-col gap-3 px-4 py-3">
+          <div className="flex flex-col gap-2.5 p-3">
             {approvals.map(item => {
               const from = runTitles.get(item.session_id) || sessionTitles.get(item.session_id)
               return (
@@ -323,8 +324,8 @@ export function HubPage() {
         )}
       </section>
 
-      <section className="rounded-[12px] border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
           <IconHistory size={14} stroke={1.8} className="text-primary" />
           <h3 className="text-[13px] font-medium text-foreground">
             {t('hub.sessions.title', { count: sessions.length })}
@@ -343,12 +344,12 @@ export function HubPage() {
             {t('hub.sessions.empty')}
           </p>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="flex flex-col gap-1 p-2">
             {sessions.map(item => (
               <button
                 key={item.id}
                 type="button"
-                className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-muted"
+                className="flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition hover:bg-muted"
                 onClick={() => openSession(item.id)}
               >
                 <span className="min-w-0 flex-1 truncate text-[12.5px] text-foreground">
@@ -365,6 +366,7 @@ export function HubPage() {
           </div>
         )}
       </section>
+      </div>
     </div>
   )
 }

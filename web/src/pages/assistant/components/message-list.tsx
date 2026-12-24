@@ -47,26 +47,36 @@ export function MessageList({
               {t('assistant.chat.loadingSession')}
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex flex-col gap-5">
-              <div className="text-subtle">❯ go-stress ai</div>
-              <div className="max-w-[640px] text-foreground">
-                {t('assistant.chat.tagline')}
-                <span className="text-subtle"> {t('assistant.chat.taglineTools')}</span>
+            <div className="assistant-hero">
+              <div className="assistant-hero__mark" aria-hidden="true">
+                <IconSparkles size={20} stroke={1.9} />
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <h2 className="assistant-hero__title">{t('assistant.chat.heroTitle')}</h2>
+              <p className="assistant-hero__hint">{t('assistant.chat.heroHint')}</p>
+              <div className="assistant-hero__chips">
+                <span className="assistant-chip">
+                  <span className="assistant-chip__dot is-green" />
+                  {t('assistant.chat.chipTools', { count: tools.length })}
+                </span>
+                <span className="assistant-chip">
+                  <span className="assistant-chip__dot" />
+                  {t('assistant.chat.tagline')}
+                </span>
+              </div>
+              <div className="assistant-hero__grid">
                 {EXAMPLES.map(example => (
                   <button
                     key={example.titleKey}
                     type="button"
                     disabled={!configured}
                     onClick={() => void send(t(example.promptKey))}
-                    className="group rounded-[10px] border border-border bg-surface px-3 py-2.5 text-left transition hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    className="assistant-example"
                   >
-                    <div className="flex items-center gap-1.5 text-[13px] text-foreground">
-                      <IconPlayerPlay size={12} stroke={2} className="text-primary" />
+                    <span className="assistant-example__main">
+                      <IconPlayerPlay size={12} stroke={2} className="shrink-0 text-primary" />
                       {t(example.titleKey)}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-subtle">{t(example.hintKey)}</div>
+                    </span>
+                    <span className="assistant-example__hint">{t(example.hintKey)}</span>
                   </button>
                 ))}
               </div>
@@ -75,9 +85,8 @@ export function MessageList({
             <div className="flex flex-col gap-4">
               {messages.map(message =>
                 message.role === 'user' ? (
-                  <div key={message.id} className="flex gap-2">
-                    <span className="shrink-0 select-none text-primary">❯</span>
-                    <div className="min-w-0 flex-1">
+                  <div key={message.id} className="flex justify-end">
+                    <div className="min-w-0 max-w-[82%] rounded-[16px] border border-border bg-muted px-3.5 py-2">
                       {message.text ? (
                         <p className="whitespace-pre-wrap break-words text-foreground">{message.text}</p>
                       ) : null}
@@ -110,10 +119,10 @@ export function MessageList({
                 ) : (
                   <div key={message.id} className="flex gap-2">
                     <span
-                      className="mt-[3px] grid h-5 w-5 shrink-0 select-none place-items-center rounded-[6px] border border-border bg-surface font-mono text-[9px] font-semibold text-muted-fg"
+                      className="mt-0.5 grid h-6 w-6 shrink-0 select-none place-items-center rounded-[8px] border border-border bg-surface text-[11px] font-bold leading-none tracking-[-0.1em] text-foreground"
                       title="go-stress AI"
                     >
-                      GS
+                      ··
                     </span>
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       {message.tools.length > 0 ? (

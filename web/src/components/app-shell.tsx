@@ -110,11 +110,11 @@ function SidebarContent({
     <>
       <div
         className={clsx(
-          'flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4',
+          'flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4',
           compact && 'justify-center px-0',
         )}
       >
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-primary text-[12px] font-bold text-primary-fg">
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-primary text-[11px] font-bold text-primary-fg">
           GS
         </div>
         {compact ? null : (
@@ -225,7 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             'console-sidebar flex shrink-0 flex-col max-lg:hidden',
             framed
               ? clsx(
-                  'rounded-[14px] border border-border shadow-sm',
+                  'rounded-[16px] border border-border shadow-sm',
                   sidebarVariant === 'floating' && 'shadow-md',
                 )
               : 'border-r border-border',
@@ -244,12 +244,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main
         className={clsx(
           'console-main flex min-w-0 flex-1 flex-col overflow-hidden bg-background max-lg:rounded-none max-lg:border-0',
-          framed && !flush && 'rounded-[14px] border border-border',
+          framed && !flush && 'rounded-[16px] border border-border',
           flush && 'app-flush',
         )}
       >
         {flush ? null : (
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-8 max-lg:h-auto max-lg:flex-wrap max-lg:px-4 max-lg:py-3">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-6 max-lg:h-auto max-lg:flex-wrap max-lg:px-4 max-lg:py-3">
           <div className="flex min-w-0 items-center gap-3">
             {hiddenSidebar ? (
               <button

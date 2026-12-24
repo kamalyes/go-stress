@@ -5554,6 +5554,27 @@ const zhTW: Record<string, string> = {
   'assistant.picker.channel': '廠商通道：{name}',
   'assistant.picker.tags': '標籤',
   'assistant.picker.hint': '點擊左側模型即可切換，也可在模型設定的通道管理裡維護廠商',
+  'lib.theme.color.amber': '暖橙',
+  'assistant.chat.heroTitle': '今天準備壓測什麼？',
+  'assistant.chat.heroHint': '描述目標、貼 curl / HAR 或直接給我一個介面，我會自己選工具、寫用例並小流量試跑',
+  'assistant.chat.chipTools': '{count} 個工具可用',
+  'assistant.chat.chipModel': '目前模型 {model}',
+  'assistant.overview.title': '任務面板',
+  'assistant.overview.progress': '進度',
+  'assistant.overview.noPlan': '發送一則訊息後，這裡會顯示步驟進度',
+  'assistant.overview.tools': '最近工具',
+  'assistant.overview.noTools': '本會話還沒有工具呼叫',
+  'assistant.overview.session': '本次會話',
+  'assistant.overview.model': '模型',
+  'assistant.overview.messages': '訊息',
+  'assistant.overview.toolsCount': '工具',
+  'assistant.overview.tokens': '令牌',
+  'assistant.overview.approvals': '待審批',
+  'assistant.overview.statusRunning': '執行中',
+  'assistant.overview.statusIdle': '空閒',
+  'assistant.page.session': '會話',
 }
+
+
 
 export default zhTW
