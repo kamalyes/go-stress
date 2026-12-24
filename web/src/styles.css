@@ -15828,3 +15828,35 @@ body.is-resizing-col {
     max-height: 120px;
     overflow-y: auto;
 }
+
+/* 步骤徽章：待办显示序号、进行中转圈、完成显示对勾，避免图标+序号双重标记 */
+.assistant-overview__step-badge {
+    display: grid;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    color: var(--subtle-foreground);
+    border: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.assistant-overview__step-badge.is-doing {
+    border-color: color-mix(in oklab, var(--primary) 55%, transparent);
+    color: var(--primary);
+    background: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+
+.assistant-overview__step-badge.is-done {
+    border-color: transparent;
+    background: transparent;
+}
+
+/* 任务面板标题与计数不再和顶栏重复，保持紧凑 */
+.assistant-overview__plan-title {
+    line-height: 1.45;
+}

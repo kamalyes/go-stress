@@ -112,16 +112,15 @@ export function OverviewPanel({
             <ul className="assistant-overview__steps">
               {items.map((item, index) => (
                 <li key={`${index}-${item.text}`} className={item.status === 'done' ? 'is-done' : ''}>
-                  <span className="assistant-overview__step-icon">
+                  <span className={`assistant-overview__step-badge is-${item.status}`}>
                     {item.status === 'done' ? (
-                      <IconCircleCheckFilled size={14} className="text-success" />
+                      <IconCircleCheckFilled size={15} className="text-success" />
                     ) : item.status === 'doing' ? (
-                      <IconLoader2 size={13} className="animate-spin text-primary" stroke={2.2} />
+                      <IconLoader2 size={12} className="animate-spin" stroke={2.4} />
                     ) : (
-                      <IconCircle size={14} className="text-subtle/60" stroke={1.6} />
+                      index + 1
                     )}
                   </span>
-                  <span className="assistant-overview__step-no">{index + 1}</span>
                   <span className="assistant-overview__step-text">{item.text}</span>
                 </li>
               ))}

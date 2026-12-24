@@ -1412,20 +1412,15 @@ export function AssistantPage() {
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2 text-[13px]">
-            <span className="shrink-0 text-subtle">{t('assistant.page.session')}</span>
-            <span className="shrink-0 text-subtle/70">/</span>
-            <span className="truncate font-medium text-foreground">
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+            <span
+              className="max-w-[360px] truncate font-medium text-foreground"
+              title={sessions.find(item => item.id === activeId)?.title || t('assistant.sidebar.newChat')}
+            >
               {sessions.find(item => item.id === activeId)?.title || t('assistant.sidebar.newChat')}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {busy ? (
-              <span className="flex items-center gap-1.5 font-mono text-[11px] text-warning">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-warning" />
-                running
-              </span>
-            ) : null}
             <button
               type="button"
               className={
@@ -1477,15 +1472,6 @@ export function AssistantPage() {
               onClick={() => setSettingsOpen(true)}
             >
               <IconSettings size={14} stroke={1.8} />
-            </button>
-            <button
-              type="button"
-              className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground disabled:opacity-40"
-              title={t('assistant.page.title.clearChat')}
-              disabled={messages.length === 0 || busy}
-              onClick={() => patchRuntime(activeId, () => ({ messages: [] }))}
-            >
-              <IconTrash size={14} stroke={1.8} />
             </button>
           </div>
         </div>
@@ -2056,6 +2042,7 @@ export function AssistantPage() {
         onConfigChange={updatePetConfig}
         clock={statusQuery.data?.pet_clock}
         noticeText={petNotice?.text ?? petCue?.line}
+        reserveRight={workbench.panel && workbench.mode === 'docked' ? workbench.width + 20 : 0}
       />
       <RageBurst active={explosionActive} />
       <ReminderBurst active={Boolean(petNotice?.burst) || confettiActive} />

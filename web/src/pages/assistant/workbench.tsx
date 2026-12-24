@@ -30,12 +30,12 @@ const STORAGE_KEY = 'go-stress-workbench'
 const DEFAULT_STATE: WorkbenchState = {
   panel: 'overview',
   mode: 'docked',
-  width: 300,
+  width: 336,
   float: { x: 120, y: 96, w: 420, h: 460 },
 }
 
 /** 停靠宽度范围：太窄看不清画面，太宽对话区没法用 */
-const MIN_WIDTH = 280
+const MIN_WIDTH = 320
 const MAX_WIDTH = 620
 
 export function loadWorkbench(): WorkbenchState {

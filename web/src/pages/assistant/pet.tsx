@@ -538,10 +538,12 @@ interface PetDockProps {
   personaName?: string
   // onOpenAssistant 双击宠物时进入 AI 助手（仅全局宠物传入）
   onOpenAssistant?: () => void
+  // reserveRight 右侧被停靠面板占用的宽度：宠物默认位置与自动避让都不进入该区域
+  reserveRight?: number
 }
 
 // PetDock 悬浮小宠物：任意位置可拖拽、位置记忆，点一下还能改大小/提醒
-export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName, onOpenAssistant }: PetDockProps) {
+export function PetDock({ mood, workingTool, lines, config, onConfigChange, clock, noticeText, decoration, personaName, onOpenAssistant, reserveRight = 0 }: PetDockProps) {
   const { t } = useI18n()
   const dragRef = useRef<{ dx: number; dy: number; moved: boolean; startX: number; startY: number } | null>(null)
   /** 单击延迟计时器：延迟打开设置，以便识别双击进入 AI 助手 */
@@ -595,7 +597,7 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
     let frame = 0
     const recompute = () => {
       const base = pos ?? defaultPetPos(config.size)
-      const next = avoidButtonOverlap(base.x, base.y, config.size)
+      const next = avoidButtonOverlap(base.x, base.y, config.size, reserveRight)
       setAvoidPos(prev => (prev && prev.x === next.x && prev.y === next.y ? prev : next))
     }
     const schedule = () => {
@@ -618,7 +620,7 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
       window.removeEventListener('scroll', schedule, true)
       observer.disconnect()
     }
-  }, [pos, config.size, dragging])
+  }, [pos, config.size, dragging, reserveRight])
 
   const restingPos = avoidPos ?? pos ?? defaultPetPos(config.size)
 
@@ -1036,8 +1038,11 @@ function defaultPetPos(size = PET_SIZE): { x: number; y: number } {
 }
 
 // avoidButtonOverlap 探测视口内可见按钮，若宠物压住按钮则就近上移/侧移找空位
-function avoidButtonOverlap(x: number, y: number, size = PET_SIZE): { x: number; y: number } {
-  const start = clampPetPos(x, y, size)
+function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight = 0): { x: number; y: number } {
+  // 右侧停靠面板区域不让宠物停留：默认位置与搜索上界都向左收
+  const maxXForViewport = Math.max(8, window.innerWidth - size - 8 - Math.max(0, reserveRight))
+  const clamped = clampPetPos(x, y, size)
+  const start = { x: Math.min(clamped.x, maxXForViewport), y: clamped.y }
   const pad = 6
   const targets: DOMRect[] = []
   const elements = document.querySelectorAll<HTMLElement>('button, a[href], [role="button"]')
@@ -1066,7 +1071,7 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE): { x: number;
   if (!collides(start)) return start
 
   // 优先沿着右边缘向上让，找不到再按网格向左/向上扩大搜索范围
-  const maxX = Math.max(8, window.innerWidth - size - 8)
+  const maxX = maxXForViewport
   const maxY = Math.max(8, window.innerHeight - size - 8)
   for (let candidateY = start.y; candidateY >= 8; candidateY -= 12) {
     const candidate = { x: start.x, y: candidateY }

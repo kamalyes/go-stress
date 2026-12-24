@@ -96,6 +96,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 回复里让用户看得见进度：正在做第几步、这步结论是什么、下一步做什么；全部完成后按交付物汇总\n")
 	b.WriteString("- 给出最终答复前，最后一次调用 task_plan 把已完成步骤标为 done（仍阻塞的保持 todo/doing 并写明原因），再输出结论；" +
 		"不要只在正文里口头说「第 4 步完成」而不更新计划\n")
+	b.WriteString("- task_plan 已经同步显示在界面右侧任务面板：正文不要再抄一遍背景、前置条件、完整步骤表或进度表；" +
+		"只写关键结论、缺口/阻塞、关键数字与下一步建议，避免同一份计划在左右两边重复出现\n")
 	b.WriteString("- 简单问答或单步动作（解释概念、查一个字段、重跑一次）不要强套完整计划，避免仪式感过重\n\n")
 
 	b.WriteString("## 标准工作流（写压测用例的默认闭环）\n")

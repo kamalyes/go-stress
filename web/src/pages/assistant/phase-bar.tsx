@@ -142,15 +142,10 @@ export function phasesOf(message: ChatMessage): PhaseItem[] {
     })
   }
 
-  // 纯文本回答结束后不保留状态条，避免每条消息都多一行装饰
-  if (
-    message.state !== 'streaming' &&
-    !message.context &&
-    !message.heal &&
-    tools.length === 0 &&
-    !message.reasoning
-  ) {
-    return []
+  // 回答结束后只保留值得长期展示的上下文压缩/自愈阶段；
+  // 工具次数与输出状态已经由消息底部统计和工具卡片展示，避免同一信息出现两遍
+  if (message.state !== 'streaming') {
+    return phases.filter(item => item.key === 'context' || item.key === 'heal')
   }
   return phases
 }
