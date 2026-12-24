@@ -479,6 +479,17 @@ export function AssistantPage() {
     [tokenTurns],
   )
   const pendingApprovals = approvals.filter(item => !item.message).length
+  const pendingApprovalItems = useMemo(
+    () =>
+      approvals
+        .filter(item => !item.message)
+        .map(item => ({
+          id: item.prompt.id,
+          label: item.prompt.tool || item.prompt.host || item.prompt.kind,
+          reason: item.prompt.reason || item.prompt.warnings?.[0],
+        })),
+    [approvals],
+  )
 
   // 最后一条助手回复的位置：重试 / 编辑重发的入口只挂在它下面
   const lastAssistantId = useMemo(() => {
@@ -570,6 +581,15 @@ export function AssistantPage() {
     () => runningTools.filter(tool => COMMAND_TOOLS.has(tool.name)),
     [runningTools],
   )
+  const runningCommandItems = useMemo(
+    () =>
+      runningCommands.map(tool => ({
+        id: tool.id,
+        command: commandOf(tool),
+        stopping: cancelling.includes(tool.id),
+      })),
+    [cancelling, runningCommands],
+  )
   // 任务清单钉在输入框上方：从最后一条消息往前找最近一次 task_plan 提交
   // settled 表示这一轮已经结束：清单没标完成也收起，后续仍可手动展开回看
   const activePlan = useMemo(() => {
@@ -644,8 +664,9 @@ export function AssistantPage() {
   useEffect(() => {
     let cancelled = false
     void refreshSessions().then(list => {
-      // 首次回来是空列表：没有可恢复的会话，直接展示欢迎页
-      if (!cancelled && !bootstrappedRef.current && (list?.length ?? 0) === 0) setBooting(false)
+      // 首次回来没有未归档会话：直接展示欢迎页，归档会话不自动打开
+      const visible = (list ?? []).filter(session => !session.archived)
+      if (!cancelled && !bootstrappedRef.current && visible.length === 0) setBooting(false)
     })
     return () => {
       cancelled = true
@@ -915,6 +936,23 @@ export function AssistantPage() {
     [refreshSessions],
   )
 
+  const archiveSession = useCallback(
+    async (id: string, archived: boolean) => {
+      try {
+        await api.archiveAssistantSession(id, archived)
+        await refreshSessions()
+        if (archived && id === activeId) {
+          // 归档当前会话后退回欢迎页，避免停留在已归档对话上
+          setActiveId('')
+          saveActiveSession('')
+        }
+      } catch {
+        // 归档失败保持原样
+      }
+    },
+    [activeId, refreshSessions],
+  )
+
   const deleteSession = useCallback(
     async (id: string) => {
       try {
@@ -944,11 +982,12 @@ export function AssistantPage() {
   useEffect(() => {
     if (bootstrappedRef.current || sessions.length === 0) return
     bootstrappedRef.current = true
+    const visible = sessions.filter(session => !session.archived)
     const remembered = loadActiveSession()
     const target =
-      sessions.find(session => session.id === remembered) ??
-      sessions.find(session => session.turns > 0) ??
-      sessions[0]
+      visible.find(session => session.id === remembered) ??
+      visible.find(session => session.turns > 0) ??
+      visible[0]
     if (!target) {
       setBooting(false)
       return
@@ -1290,6 +1329,9 @@ export function AssistantPage() {
             messages={messages}
             model={settingsQuery.data?.model || modelsQuery.data?.current || ''}
             approvals={pendingApprovals}
+            pendingApprovals={pendingApprovalItems}
+            runningCommands={runningCommandItems}
+            onCancelCommand={cancelTool}
             busy={busy}
           />
         ),
@@ -1313,7 +1355,7 @@ export function AssistantPage() {
         body: <SessionToolsPanel messages={messages} />,
       },
     ],
-    [activePlan.background, activePlan.items, activePlan.prerequisites, activePlan.title, busy, closeLive, messages, modelsQuery.data?.current, pendingApprovals, settingsQuery.data?.model, teamMembers, t, tokenTotals.total_tokens, tools.length],
+    [activePlan.background, activePlan.items, activePlan.prerequisites, activePlan.title, busy, cancelTool, closeLive, messages, modelsQuery.data?.current, pendingApprovalItems, pendingApprovals, runningCommandItems, settingsQuery.data?.model, teamMembers, t, tokenTotals.total_tokens, tools.length],
   )
 
   // 裁决授权：服务端确认后立刻撤掉卡片，失败才留在原地显示原因
@@ -1398,6 +1440,7 @@ export function AssistantPage() {
           onCreate={() => void createSession()}
           onRename={(id, title) => void renameSession(id, title)}
           onDelete={id => void deleteSession(id)}
+          onArchive={(id, archived) => void archiveSession(id, archived)}
           width={collapsed ? undefined : sessionSidebar.width}
         />
 
@@ -1631,7 +1674,7 @@ export function AssistantPage() {
             </div>
           ) : null}
 
-          {runningCommands.length > 0 ? (
+          {runningCommands.length > 0 && workbench.panel !== 'overview' ? (
             <div className="mb-2 overflow-hidden rounded-[10px] border border-border bg-surface">
               <ul className="divide-y divide-border">
                 {runningCommands.map(tool => (

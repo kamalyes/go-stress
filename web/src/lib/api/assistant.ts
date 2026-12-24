@@ -126,6 +126,12 @@ export const assistantApi = {
       body: JSON.stringify({ title }),
     }),
 
+  archiveAssistantSession: (id: string, archived: boolean): Promise<AssistantSessionDetail> =>
+    request(`/api/v1/assistant/sessions/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ archived }),
+    }),
+
   deleteAssistantSession: (id: string): Promise<{ ok: boolean }> =>
     request(`/api/v1/assistant/sessions/${id}`, { method: 'DELETE' }),
 
@@ -951,6 +957,7 @@ export interface AssistantSessionMeta {
   title: string
   created_at: string
   updated_at: string
+  archived?: boolean
   turns: number
 }
 

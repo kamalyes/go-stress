@@ -37,6 +37,12 @@ type sessionCreateInput struct {
 	Title string `json:"title"`
 }
 
+// sessionUpdateInput 单会话 PATCH 入参：支持只改标题、只改归档标记或同时修改
+type sessionUpdateInput struct {
+	Title    *string `json:"title"`
+	Archived *bool   `json:"archived"`
+}
+
 // HandleSessions GET 列表、POST 新建
 func (s *Service) HandleSessions(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -122,11 +128,26 @@ func (s *Service) HandleSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, session)
 
 	case http.MethodPatch, http.MethodPut:
-		var input sessionCreateInput
+		var input sessionUpdateInput
 		if !decodeSessionBody(w, r, &input) {
 			return
 		}
-		session, err := s.sessions.Rename(id, input.Title)
+		var (
+			session *session.Session
+			err     error
+		)
+		if input.Archived != nil {
+			session, err = s.sessions.SetArchived(id, *input.Archived)
+			if err == nil && input.Title != nil {
+				session, err = s.sessions.Rename(id, *input.Title)
+			}
+		} else {
+			title := ""
+			if input.Title != nil {
+				title = *input.Title
+			}
+			session, err = s.sessions.Rename(id, title)
+		}
 		if !writeSessionError(w, err) {
 			return
 		}

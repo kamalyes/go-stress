@@ -186,3 +186,25 @@ func TestStoreRejectsInvalidID(t *testing.T) {
 	}
 	assert.True(t, ValidID("0a1b2c3d4e5f6071"))
 }
+
+func TestStoreArchive(t *testing.T) {
+	store := NewStore(t.TempDir())
+	created, err := store.Create("待归档会话")
+	require.NoError(t, err)
+
+	archived, err := store.SetArchived(created.ID, true)
+	require.NoError(t, err)
+	assert.True(t, archived.Archived)
+
+	metas, err := store.List()
+	require.NoError(t, err)
+	require.Len(t, metas, 1)
+	assert.True(t, metas[0].Archived)
+
+	restored, err := store.SetArchived(created.ID, false)
+	require.NoError(t, err)
+	assert.False(t, restored.Archived)
+
+	_, err = store.SetArchived("missing", true)
+	require.Error(t, err)
+}

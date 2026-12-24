@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  IconArchive,
+  IconArrowBackUp,
+  IconChevronDown,
+  IconChevronRight,
   IconEdit,
   IconLayoutSidebarLeftCollapse,
   IconMessage,
@@ -27,6 +31,7 @@ export function SessionSidebar({
   onCreate,
   onRename,
   onDelete,
+  onArchive,
   width,
 }: {
   sessions: AssistantSessionMeta[]
@@ -39,6 +44,7 @@ export function SessionSidebar({
   onCreate: () => void
   onRename: (id: string, title: string) => void
   onDelete: (id: string) => void
+  onArchive: (id: string, archived: boolean) => void
   /** 展开时的宽度：外层拖拽分栏传进来 */
   width?: number
 }) {
@@ -48,12 +54,21 @@ export function SessionSidebar({
   const [draft, setDraft] = useState('')
   // 会话可能几百个：先渲染一屏，滚到底再续，避免一次挂满 DOM
   const [limit, setLimit] = useState(SESSION_PAGE_SIZE)
+  // 已归档会话默认收起，展开后按标题筛选，支持恢复或删除
+  const [showArchived, setShowArchived] = useState(false)
 
   useEffect(() => {
     setLimit(SESSION_PAGE_SIZE)
   }, [keyword])
 
-  const groups = useMemo(() => groupSessions(sessions, keyword), [sessions, keyword])
+  const activeSessions = useMemo(() => sessions.filter(session => !session.archived), [sessions])
+  const archivedSessions = useMemo(() => {
+    const query = keyword.trim().toLowerCase()
+    return sessions.filter(
+      session => session.archived && (!query || session.title.toLowerCase().includes(query)),
+    )
+  }, [keyword, sessions])
+  const groups = useMemo(() => groupSessions(activeSessions, keyword), [activeSessions, keyword])
   const { groups: visibleGroups, total } = useMemo(() => takeGroups(groups, limit), [groups, limit])
 
   if (collapsed) {
@@ -127,7 +142,7 @@ export function SessionSidebar({
           setLimit(current => (current < total ? current + SESSION_PAGE_SIZE : current))
         }}
       >
-        {groups.length === 0 ? (
+        {groups.length === 0 && archivedSessions.length === 0 ? (
           <p className="assistant-session-empty">
             {sessions.length === 0
               ? t('assistant.sidebar.emptyNone')
@@ -181,6 +196,13 @@ export function SessionSidebar({
                   <span className="assistant-session-actions">
                     <button
                       type="button"
+                      title={t('assistant.sidebar.archive')}
+                      onClick={() => onArchive(session.id, true)}
+                    >
+                      <IconArchive size={12} stroke={1.8} />
+                    </button>
+                    <button
+                      type="button"
                       title={t('assistant.sidebar.rename')}
                       onClick={() => startRename(session)}
                     >
@@ -199,6 +221,61 @@ export function SessionSidebar({
               ))}
             </div>
             ))}
+            {archivedSessions.length > 0 ? (
+              <div className="assistant-session-group">
+                <button
+                  type="button"
+                  className="assistant-session-group-label assistant-session-archived-toggle"
+                  onClick={() => setShowArchived(value => !value)}
+                >
+                  <IconArchive size={12} stroke={1.8} />
+                  {t('assistant.sidebar.archived', { count: archivedSessions.length })}
+                  {showArchived ? (
+                    <IconChevronDown size={12} stroke={1.8} />
+                  ) : (
+                    <IconChevronRight size={12} stroke={1.8} />
+                  )}
+                </button>
+                {showArchived
+                  ? archivedSessions.map(session => (
+                      <div
+                        key={session.id}
+                        className={clsx(
+                          'assistant-session-item',
+                          session.id === activeId && 'is-active',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          className="assistant-session-main"
+                          onClick={() => onSelect(session.id)}
+                          title={session.title}
+                        >
+                          <IconMessage size={13} stroke={1.7} className="shrink-0 opacity-60" />
+                          <span className="truncate">{session.title}</span>
+                        </button>
+                        <span className="assistant-session-actions">
+                          <button
+                            type="button"
+                            title={t('assistant.sidebar.restore')}
+                            onClick={() => onArchive(session.id, false)}
+                          >
+                            <IconArrowBackUp size={12} stroke={1.8} />
+                          </button>
+                          <button
+                            type="button"
+                            title={t('assistant.sidebar.delete')}
+                            disabled={runningIds.includes(session.id)}
+                            onClick={() => onDelete(session.id)}
+                          >
+                            <IconTrash size={12} stroke={1.8} />
+                          </button>
+                        </span>
+                      </div>
+                    ))
+                  : null}
+              </div>
+            ) : null}
             {total > limit ? (
               <button
                 type="button"

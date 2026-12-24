@@ -213,6 +213,9 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"每完成一步整表重提交一次（当前步 doing、已完成的 done）\n")
 	b.WriteString("- 任务硬（多接口依赖链、压测编排、HAR/JMX 导入、长流程排障）时，可以在一轮里并行派发多个 task，" +
 		"不同角色分头查代码/查配置/查资料，再汇总成一份结论；每个 task 只做一件可验收的小事\n")
+	b.WriteString("- 关键任务多模型复核：涉及正式大流量发压、覆盖/删除生产文件、复杂配置方案或最终压测结论时，" +
+		"收尾前派一个 role=reviewer 的 task 从正确性、并发、错误处理、安全与测试维度独立复核" +
+		"（agent 角色配置了独立模型通道时会自动走另一模型）；复核意见必须先处理或向用户说明，简单问答和只读查询不需要\n")
 	b.WriteString("- 每次改动都重新 stress_validate_config；试跑失败先修用例（变量、断言、依赖），修完再重跑\n")
 	b.WriteString("- 分布式任务失败或想复现 → cluster_retry(task_id) 复制原配置重跑；" +
 		"要看失败线索就把任务状态里的 metadata 一起读出来\n")

@@ -147,7 +147,10 @@ type Session struct {
 	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
-	Turns     []Turn    `json:"turns"`
+	// Archived 归档标记：归档后收进侧边栏「已归档」，可随时恢复
+	// | [EN] archived sessions collapse into the sidebar archive until restored
+	Archived bool   `json:"archived,omitempty"`
+	Turns    []Turn `json:"turns"`
 	// Goal 会话级目标闸门：最近一次压测工具返回的目标判定
 	// | [EN] latest goal verdict reported by stress tools
 	Goal *Goal `json:"goal,omitempty"`
@@ -162,6 +165,7 @@ type Meta struct {
 	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Archived  bool      `json:"archived,omitempty"`
 	Turns     int       `json:"turns"`
 }
 
@@ -224,6 +228,7 @@ func (s *Store) List() ([]Meta, error) {
 			Title:     session.Title,
 			CreatedAt: session.CreatedAt,
 			UpdatedAt: session.UpdatedAt,
+			Archived:  session.Archived,
 			Turns:     len(session.Turns),
 		})
 	}
@@ -293,6 +298,28 @@ func (s *Store) Rename(id, title string) (*Session, error) {
 		return nil, err
 	}
 	session.Title = normalizeTitle(title)
+	session.UpdatedAt = s.nextUpdatedAtLocked(session.UpdatedAt)
+	if err := s.writeLocked(session); err != nil {
+		return nil, err
+	}
+	return session, nil
+}
+
+// SetArchived 归档或恢复会话：只改归档标记与更新时间，不动对话内容
+//
+// [EN] Toggles the archived flag without touching conversation turns.
+func (s *Store) SetArchived(id string, archived bool) (*Session, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	session, err := s.getLocked(id)
+	if err != nil {
+		return nil, err
+	}
+	if session.Archived == archived {
+		return session, nil
+	}
+	session.Archived = archived
 	session.UpdatedAt = s.nextUpdatedAtLocked(session.UpdatedAt)
 	if err := s.writeLocked(session); err != nil {
 		return nil, err

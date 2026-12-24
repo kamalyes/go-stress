@@ -6,10 +6,23 @@ import {
   IconListCheck,
   IconMessage,
   IconShieldLock,
+  IconTerminal2,
 } from '@tabler/icons-react'
 import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
 import type { ChatMessage, TaskPlanItem, ToolRun } from './types'
+
+export interface PendingApprovalItem {
+  id: string
+  label: string
+  reason?: string
+}
+
+export interface RunningCommandItem {
+  id: string
+  command: string
+  stopping: boolean
+}
 
 interface OverviewPanelProps {
   title?: string
@@ -19,6 +32,9 @@ interface OverviewPanelProps {
   messages: ChatMessage[]
   model: string
   approvals: number
+  pendingApprovals?: PendingApprovalItem[]
+  runningCommands?: RunningCommandItem[]
+  onCancelCommand?: (id: string) => void | Promise<void>
   busy: boolean
 }
 
@@ -82,6 +98,9 @@ export function OverviewPanel({
   messages,
   model,
   approvals,
+  pendingApprovals = [],
+  runningCommands = [],
+  onCancelCommand,
   busy,
 }: OverviewPanelProps) {
   const { t } = useI18n()
@@ -103,6 +122,60 @@ export function OverviewPanel({
           {busy ? t('assistant.overview.statusRunning') : t('assistant.overview.statusIdle')}
         </span>
       </div>
+
+      {pendingApprovals.length > 0 ? (
+        <section className="assistant-overview__section is-pending">
+          <div className="assistant-overview__section-head">
+            <span>{t('assistant.overview.pendingTitle')}</span>
+            <span className="assistant-overview__count">{pendingApprovals.length}</span>
+          </div>
+          <ul className="assistant-overview__pending">
+            {pendingApprovals.map(item => (
+              <li key={item.id}>
+                <IconShieldLock size={13} stroke={1.8} />
+                <div className="assistant-overview__pending-body">
+                  <span className="assistant-overview__pending-label">{item.label}</span>
+                  {item.reason ? (
+                    <span className="assistant-overview__pending-reason">{item.reason}</span>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="assistant-overview__pending-hint">
+            {t('assistant.overview.pendingHint')}
+          </p>
+        </section>
+      ) : null}
+
+      {runningCommands.length > 0 ? (
+        <section className="assistant-overview__section is-commands">
+          <div className="assistant-overview__section-head">
+            <span>{t('assistant.overview.runningCommands')}</span>
+            <span className="assistant-overview__count">{runningCommands.length}</span>
+          </div>
+          <ul className="assistant-overview__commands">
+            {runningCommands.map(item => (
+              <li key={item.id}>
+                <IconTerminal2 size={13} stroke={1.8} />
+                <span className="assistant-overview__command-text" title={item.command}>
+                  {item.command}
+                </span>
+                <button
+                  type="button"
+                  disabled={item.stopping}
+                  title={t('assistant.page.commands.cancelTip')}
+                  onClick={() => void onCancelCommand?.(item.id)}
+                >
+                  {item.stopping
+                    ? t('assistant.page.commands.stopping')
+                    : t('assistant.tool.action.stop')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="assistant-overview__section">
         <div className="assistant-overview__section-head">
