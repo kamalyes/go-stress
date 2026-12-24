@@ -94,6 +94,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 逐步执行纪律：每步完成必须用工具结果/数字证明，对照该步 gate 判断是否通过；没过门禁就原地修复，" +
 		"不要跳去下一步；前置条件缺失时先补齐或只问一个最关键的问题\n")
 	b.WriteString("- 回复里让用户看得见进度：正在做第几步、这步结论是什么、下一步做什么；全部完成后按交付物汇总\n")
+	b.WriteString("- 给出最终答复前，最后一次调用 task_plan 把已完成步骤标为 done（仍阻塞的保持 todo/doing 并写明原因），再输出结论；" +
+		"不要只在正文里口头说「第 4 步完成」而不更新计划\n")
 	b.WriteString("- 简单问答或单步动作（解释概念、查一个字段、重跑一次）不要强套完整计划，避免仪式感过重\n\n")
 
 	b.WriteString("## 标准工作流（写压测用例的默认闭环）\n")

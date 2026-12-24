@@ -1447,6 +1447,8 @@ const (
 	maxSavedTools = 30
 	// maxSavedArgsRunes 工具入参落盘上限
 	maxSavedArgsRunes = 600
+	// maxSavedPlanArgsRunes task_plan 入参必须完整落盘：会话回看要解析背景/前置/步骤，截断会破坏 JSON
+	maxSavedPlanArgsRunes = 16000
 	// maxSavedToolRunes 工具结果落盘上限
 	maxSavedToolRunes = 1200
 )
@@ -1471,7 +1473,11 @@ func collectToolRecord(records *[]session.ToolRecord, pending map[string]string,
 		if key == "" {
 			key = event.Name
 		}
-		args, _ := truncateRunes(pending[key], maxSavedArgsRunes)
+		argsLimit := maxSavedArgsRunes
+		if event.Name == "task_plan" {
+			argsLimit = maxSavedPlanArgsRunes
+		}
+		args, _ := truncateRunes(pending[key], argsLimit)
 		content, cut := truncateRunes(event.Content, maxSavedToolRunes)
 		// 没带 ok 视为失败：宁可让人点开确认，也不要假装成功
 		ok := event.OK != nil && *event.OK
