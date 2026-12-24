@@ -1,15 +1,12 @@
 import {
   IconBolt,
-  IconCircle,
   IconCircleCheckFilled,
   IconListCheck,
   IconLoader2,
   IconMessage,
   IconShieldLock,
-  IconTool,
 } from '@tabler/icons-react'
 import { useI18n } from '@/lib/i18n'
-import { formatTokens } from './hooks/assistant-utils'
 import type { ChatMessage, TaskPlanItem, ToolRun } from './types'
 
 interface OverviewPanelProps {
@@ -19,8 +16,6 @@ interface OverviewPanelProps {
   items: TaskPlanItem[]
   messages: ChatMessage[]
   model: string
-  toolsCount: number
-  tokens: number
   approvals: number
   busy: boolean
 }
@@ -51,8 +46,6 @@ export function OverviewPanel({
   items,
   messages,
   model,
-  toolsCount,
-  tokens,
   approvals,
   busy,
 }: OverviewPanelProps) {
@@ -179,20 +172,6 @@ export function OverviewPanel({
               {t('assistant.overview.messages')}
             </dt>
             <dd>{messageCount}</dd>
-          </div>
-          <div>
-            <dt>
-              <IconTool size={12} stroke={1.9} />
-              {t('assistant.overview.toolsCount')}
-            </dt>
-            <dd>{toolsCount}</dd>
-          </div>
-          <div>
-            <dt>
-              <IconBolt size={12} stroke={1.9} />
-              {t('assistant.overview.tokens')}
-            </dt>
-            <dd>{formatTokens(tokens)}</dd>
           </div>
           <div>
             <dt>

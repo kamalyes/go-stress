@@ -1289,8 +1289,6 @@ export function AssistantPage() {
             items={activePlan.items}
             messages={messages}
             model={settingsQuery.data?.model || modelsQuery.data?.current || ''}
-            toolsCount={tools.length}
-            tokens={tokenTotals.total_tokens}
             approvals={pendingApprovals}
             busy={busy}
           />
