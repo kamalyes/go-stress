@@ -15733,6 +15733,13 @@ body.is-resizing-col {
 }
 
 /* 对话内产出卡片：借鉴 Control 把文件直接交付到消息里 */
+.assistant-artifact-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
 .assistant-artifact {
     display: flex;
     align-items: center;
@@ -15808,6 +15815,52 @@ body.is-resizing-col {
     background: color-mix(in oklab, var(--primary) 10%, var(--background));
     color: var(--primary);
     font-weight: 600;
+}
+
+.assistant-artifact__panel {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+}
+
+.assistant-artifact__panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--subtle-foreground);
+}
+
+.assistant-artifact__panel-head button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    transition: color 0.15s ease;
+}
+
+.assistant-artifact__panel-head button:hover {
+    color: var(--primary);
+}
+
+.assistant-artifact__panel pre {
+    margin: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 9px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--foreground);
 }
 
 .assistant-overview__facts {
