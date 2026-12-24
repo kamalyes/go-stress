@@ -9,6 +9,7 @@ import {
   IconChevronDown,
   IconCircleStop,
   IconClock,
+  IconGitBranch,
   IconListCheck,
   IconLoader2,
   IconMinimize,
@@ -49,6 +50,8 @@ import {
   type PaletteItem,
 } from './slash'
 import { AssistantSettingsDrawer } from './settings-drawer'
+import { AssistantUsageDrawer } from './usage-drawer'
+import { TimelinePanel } from './timeline-panel'
 import { AssistantMemoryDrawer } from './memory-drawer'
 import { ToolCard } from './tool-card'
 import { parseTaskPlan, TaskPlanCard } from './task-plan'
@@ -189,6 +192,7 @@ export function AssistantPage() {
   const [atIndex, setAtIndex] = useState(0)
   const [atDismissed, setAtDismissed] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [usageOpen, setUsageOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [sessions, setSessions] = useState<AssistantSessionMeta[]>([])
   const [activeId, setActiveId] = useState('')
@@ -1337,6 +1341,12 @@ export function AssistantPage() {
         ),
       },
       {
+        key: 'timeline',
+        title: t('assistant.page.panel.timeline'),
+        icon: <IconGitBranch size={13} stroke={1.9} />,
+        body: <TimelinePanel messages={messages} />,
+      },
+      {
         key: 'browser',
         title: t('assistant.page.panel.browser'),
         icon: <IconWorld size={13} stroke={1.9} />,
@@ -2011,7 +2021,11 @@ export function AssistantPage() {
               />
               </div>
               <span className="flex-1 max-md:hidden" />
-              <TokenPill turns={tokenTurns} totals={tokenTotals} />
+              <TokenPill
+                turns={tokenTurns}
+                totals={tokenTotals}
+                onOpenUsage={() => setUsageOpen(true)}
+              />
               {busy ? (
                 <>
                   <button
@@ -2106,6 +2120,14 @@ export function AssistantPage() {
       />
 
       <AssistantMemoryDrawer open={memoryOpen} onClose={() => setMemoryOpen(false)} />
+
+      <AssistantUsageDrawer
+        open={usageOpen}
+        onClose={() => setUsageOpen(false)}
+        onOpenSession={id => {
+          void openSession(id)
+        }}
+      />
     </div>
   )
 }

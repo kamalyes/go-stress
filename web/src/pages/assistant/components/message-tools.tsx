@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { IconCopy, IconFileText } from '@tabler/icons-react'
 import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
@@ -34,6 +34,46 @@ interface MessageArtifact {
   tool: string
   yaml?: string
   preview?: string
+  /** workspace_edit 的新旧文本：用于在对话里展示「改了哪几行」 */
+  before?: string
+  after?: string
+}
+
+interface DiffRow {
+  type: 'same' | 'remove' | 'add'
+  text: string
+}
+
+/** 轻量行级 diff：截取公共前后缀并保留 3 行上下文，足够在产出卡片里看懂改动 */
+function diffLines(before: string, after: string): {
+  rows: DiffRow[]
+  added: number
+  removed: number
+  hidden: number
+} {
+  const a = before === '' ? [] : before.split('\n')
+  const b = after === '' ? [] : after.split('\n')
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1
+  let endA = a.length - 1
+  let endB = b.length - 1
+  while (endA >= start && endB >= start && a[endA] === b[endB]) {
+    endA -= 1
+    endB -= 1
+  }
+  const rows: DiffRow[] = []
+  for (let i = Math.max(0, start - 3); i < start; i += 1) {
+    rows.push({ type: 'same', text: a[i] })
+  }
+  for (let i = start; i <= endA; i += 1) rows.push({ type: 'remove', text: a[i] })
+  for (let j = start; j <= endB; j += 1) rows.push({ type: 'add', text: b[j] })
+  for (let i = endA + 1; i <= Math.min(a.length - 1, endA + 3); i += 1) {
+    rows.push({ type: 'same', text: a[i] })
+  }
+  const added = Math.max(0, endB - start + 1)
+  const removed = Math.max(0, endA - start + 1)
+  const limited = rows.slice(0, 200)
+  return { rows: limited, added, removed, hidden: rows.length - limited.length }
 }
 
 /** 当前消息写入的文件：按路径去重，便于像 Control 一样把文件直接交付到对话里 */
@@ -47,6 +87,7 @@ function artifactsOfMessage(tools: ToolRun[]): MessageArtifact[] {
         path?: unknown
         config?: unknown
         content?: unknown
+        old_string?: unknown
         new_string?: unknown
       }
       if (typeof parsed.path !== 'string' || !parsed.path.trim()) continue
@@ -64,7 +105,11 @@ function artifactsOfMessage(tools: ToolRun[]): MessageArtifact[] {
           : typeof parsed.new_string === 'string'
             ? parsed.new_string
             : undefined)
-      out.push({ id: tool.id, path, tool: tool.name, yaml: config, preview })
+      const isEdit = tool.name === 'workspace_edit'
+      const before = isEdit && typeof parsed.old_string === 'string' ? parsed.old_string : undefined
+      const after =
+        isEdit && typeof parsed.new_string === 'string' ? parsed.new_string : undefined
+      out.push({ id: tool.id, path, tool: tool.name, yaml: config, preview, before, after })
     } catch {
       // 参数不是合法 JSON 时跳过这条记录
     }
@@ -90,6 +135,13 @@ function ArtifactCard({
       ? 'assistant.artifact.kindConfig'
       : 'assistant.artifact.kindFile',
   )
+  const diff = useMemo(
+    () =>
+      artifact.before !== undefined && artifact.after !== undefined
+        ? diffLines(artifact.before, artifact.after)
+        : null,
+    [artifact.after, artifact.before],
+  )
   return (
     <div className="assistant-artifact-wrap">
       <div className="assistant-artifact">
@@ -105,13 +157,17 @@ function ArtifactCard({
           </span>
         </div>
         <div className="assistant-artifact__actions">
-          {artifact.preview ? (
+          {diff || artifact.preview ? (
             <button
               type="button"
               className="assistant-artifact__btn"
               onClick={() => setOpen(value => !value)}
             >
-              {open ? t('assistant.artifact.collapse') : t('assistant.artifact.expand')}
+              {open
+                ? t('assistant.artifact.collapse')
+                : diff
+                  ? t('assistant.artifact.viewDiff')
+                  : t('assistant.artifact.expand')}
             </button>
           ) : null}
           {artifact.yaml ? (
@@ -134,21 +190,50 @@ function ArtifactCard({
           </button>
         </div>
       </div>
-      {open && artifact.preview ? (
+      {open && (diff || artifact.preview) ? (
         <div className="assistant-artifact__panel">
           <div className="assistant-artifact__panel-head">
-            <span>{ext || 'TXT'}</span>
+            {diff ? (
+              <span className="assistant-artifact__diff-stat">
+                <span>{t('assistant.artifact.diffLabel')}</span>
+                <span className="is-add">+{diff.added}</span>
+                <span className="is-remove">-{diff.removed}</span>
+              </span>
+            ) : (
+              <span>{ext || 'TXT'}</span>
+            )}
             <button
               type="button"
               onClick={() =>
-                void copyText(artifact.preview as string, t('assistant.artifact.contentCopied'))
+                void copyText(artifact.preview ?? '', t('assistant.artifact.contentCopied'))
               }
             >
               <IconCopy size={11} stroke={1.8} />
               {t('assistant.artifact.copyContent')}
             </button>
           </div>
-          <pre>{artifact.preview}</pre>
+          {diff ? (
+            <div className="assistant-artifact__diff">
+              {diff.rows.map((row, index) => (
+                <div
+                  key={`${index}-${row.type}`}
+                  className={`assistant-artifact__diff-line is-${row.type}`}
+                >
+                  <span className="assistant-artifact__diff-mark">
+                    {row.type === 'add' ? '+' : row.type === 'remove' ? '-' : ' '}
+                  </span>
+                  <span>{row.text || ' '}</span>
+                </div>
+              ))}
+              {diff.hidden > 0 ? (
+                <div className="assistant-artifact__diff-more">
+                  {t('assistant.artifact.moreLines', { count: diff.hidden })}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <pre>{artifact.preview}</pre>
+          )}
         </div>
       ) : null}
     </div>

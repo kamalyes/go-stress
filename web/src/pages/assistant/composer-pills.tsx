@@ -661,7 +661,16 @@ export function ModelPill({
   )
 }
 
-/** Token 用量胶囊：累计值 + 每轮明细日志 */export function TokenPill({ turns, totals }: { turns: TokenTurn[]; totals: AssistantUsage }) {
+/** Token 用量胶囊：累计值 + 每轮明细日志 + 全局用量入口 */
+export function TokenPill({
+  turns,
+  totals,
+  onOpenUsage,
+}: {
+  turns: TokenTurn[]
+  totals: AssistantUsage
+  onOpenUsage?: () => void
+}) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const recent = [...turns].reverse().slice(0, 12)
@@ -718,6 +727,18 @@ export function ModelPill({
               ))
             )}
           </div>
+          {onOpenUsage ? (
+            <button
+              type="button"
+              className="assistant-pill-more"
+              onClick={() => {
+                setOpen(false)
+                onOpenUsage()
+              }}
+            >
+              {t('assistant.usage.open')}
+            </button>
+          ) : null}
         </Popover>
       ) : null}
     </div>

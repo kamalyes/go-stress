@@ -4,8 +4,8 @@ import { useI18n } from '@/lib/i18n'
 import { RoleAvatar } from './avatars'
 import type { AgentTrace, ChatMessage } from './types'
 
-/** 工作台面板：浏览器实时 / 团队 / 本会话工具 */
-export type WorkbenchPanelKey = 'overview' | 'browser' | 'team' | 'tools'
+/** 工作台面板：任务概览 / 时间线 / 浏览器实时 / 团队 / 本会话工具 */
+export type WorkbenchPanelKey = 'overview' | 'timeline' | 'browser' | 'team' | 'tools'
 
 export interface WorkbenchPanel {
   key: WorkbenchPanelKey
@@ -48,6 +48,7 @@ export function loadWorkbench(): WorkbenchState {
     const parsed = JSON.parse(raw) as Partial<WorkbenchState>
     const panel =
       parsed.panel === 'overview' ||
+      parsed.panel === 'timeline' ||
       parsed.panel === 'browser' ||
       parsed.panel === 'team' ||
       parsed.panel === 'tools'
