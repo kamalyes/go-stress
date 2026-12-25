@@ -1476,6 +1476,21 @@ message FlowSettings {
   google.protobuf.Duration apdex_t = 40;                 // Apdex 满意阈值 | [EN] Apdex satisfied threshold
   FlowMonitorConfig monitor = 41;                        // 被测服务指标关联 | [EN] target-service metrics
   FlowBreakpointConfig breakpoint = 42;                  // 破坏点测试 | [EN] breakpoint test
+  repeated FlowScenarioConfig scenarios = 43;            // 多场景 | [EN] scenarios
+}
+
+// 多场景中的一个场景（与 config.ScenarioConfig 对应）
+//
+// [EN] One scenario mirrored from config.ScenarioConfig.
+message FlowScenarioConfig {
+  string name = 1;                         // 场景名 | [EN] scenario name
+  repeated string apis = 2;                // 包含的接口名 | [EN] API names
+  uint64 concurrency = 3;                  // 并发 | [EN] concurrency
+  double target_qps = 4;                   // 固定到达率 | [EN] fixed arrival rate
+  repeated FlowStage stages = 5;           // 分阶段到达率 | [EN] staged arrival rate
+  google.protobuf.Duration ramp_up = 6;    // 并发爬升 | [EN] ramp-up
+  google.protobuf.Duration start_time = 7; // 起压后多久开始 | [EN] start delay
+  google.protobuf.Duration duration = 8;   // 持续多久 | [EN] duration
 }
 
 // 破坏点测试（与 config.BreakpointConfig 对应）

@@ -86,7 +86,7 @@ export function AbortEditor({
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <Field label={t('cases.settings.abort.title')} hint={t('cases.settings.abort.hint')}>
-        <label className="flex h-8 items-center gap-2 text-xs text-muted-fg">
+        <label className="flex h-8 w-fit items-center gap-2 text-xs text-muted-fg">
           <input
             type="checkbox"
             className="size-3.5 accent-[var(--primary)]"
@@ -156,9 +156,9 @@ export function BreakpointEditor({
     </Field>
   )
   return (
-    <div className="grid gap-3 sm:grid-cols-5">
+    <div className="flex flex-col gap-2">
       <Field label={t('cases.settings.breakpoint.title')} hint={t('cases.settings.breakpoint.hint')}>
-        <label className="flex h-8 items-center gap-2 text-xs text-muted-fg">
+        <label className="flex h-8 w-fit items-center gap-2 text-xs text-muted-fg">
           <input
             type="checkbox"
             className="size-3.5 accent-[var(--primary)]"
@@ -169,7 +169,7 @@ export function BreakpointEditor({
         </label>
       </Field>
       {enabled ? (
-        <>
+        <div className="grid gap-3 sm:grid-cols-4">
           {text('p95', '800ms')}
           <Field label={t('cases.settings.breakpoint.errorRate')}>
             <input
@@ -188,7 +188,7 @@ export function BreakpointEditor({
           </Field>
           {text('sustain', '3s')}
           {text('delay', '10s')}
-        </>
+        </div>
       ) : null}
     </div>
   )

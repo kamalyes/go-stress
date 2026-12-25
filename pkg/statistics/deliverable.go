@@ -179,6 +179,10 @@ type reportStrings struct {
 	SlowPhases       map[string]string // 慢请求主耗阶段的文字，键见 SlowPhase*
 	TrendLabel       string            // 历次对比
 	BpLabel          string            // 破坏点
+	ScnLabel         string            // 场景
+	ScnItem          string            // 格式：场景名、实际 QPS、请求数、失败率（%）
+	ScnTarget        string            // 格式：目标 QPS、达成率（%）
+	ScnShort         string            // 格式：未达目标的场景（没压到目标速率）
 	BpBroke          string            // 格式：秒数、并发、越线描述
 	BpP95            string            // 格式：P95（ms）
 	BpErr            string            // 格式：错误率（%）
@@ -256,6 +260,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			NodeIssueLabel: "Load generator issues",
 			TrendLabel:     "Versus earlier runs",
 			BpLabel:        "Breakpoint",
+			ScnLabel:       "Scenarios",
+			ScnItem:        "%s %.1f QPS, %d requests, %.2f%% errors",
+			ScnTarget:      " (target %.1f, %.0f%%)",
+			ScnShort:       "; below target rate: %s",
 			BpBroke:        "broke at second %.0f with %d VUs: %s",
 			BpP95:          "P95 rose to %.0fms",
 			BpErr:          "error rate rose to %.1f%%",
@@ -360,6 +368,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			NodeIssueLabel: "壓測節點異常",
 			TrendLabel:     "歷次對比",
 			BpLabel:        "破壞點",
+			ScnLabel:       "場景",
+			ScnItem:        "%s %.1f QPS、%d 個請求、錯誤率 %.2f%%",
+			ScnTarget:      "（目標 %.1f，達成 %.0f%%）",
+			ScnShort:       "；未壓到目標速率：%s",
 			BpBroke:        "第 %.0f 秒、併發 %d 時撐不住：%s",
 			BpP95:          "P95 升到 %.0fms",
 			BpErr:          "錯誤率升到 %.1f%%",
@@ -464,6 +476,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			NodeIssueLabel: "压测节点异常",
 			TrendLabel:     "历次对比",
 			BpLabel:        "破坏点",
+			ScnLabel:       "场景",
+			ScnItem:        "%s %.1f QPS、%d 个请求、错误率 %.2f%%",
+			ScnTarget:      "（目标 %.1f，达成 %.0f%%）",
+			ScnShort:       "；未压到目标速率：%s",
 			BpBroke:        "第 %.0f 秒、并发 %d 时撑不住：%s",
 			BpP95:          "P95 升到 %.0fms",
 			BpErr:          "错误率升到 %.1f%%",
@@ -574,6 +590,33 @@ func trendLine(s reportStrings, t *RunTrend) string {
 	default:
 		return fmt.Sprintf(s.TrendNone, t.BaselineRuns)
 	}
+}
+
+// scenarioShortPct 固定速率场景实际不到目标的这个比例算没压到，与报告页 SCENARIO_SHORT_PCT 一致
+const scenarioShortPct = 90
+
+// scenarioLine 多场景的一行结论：各场景的实际速率、请求与失败率，没压到目标的点名
+func scenarioLine(s reportStrings, list []ScenarioResult) string {
+	if len(list) == 0 {
+		return ""
+	}
+	items := make([]string, 0, len(list))
+	var short []string
+	for _, r := range list {
+		item := fmt.Sprintf(s.ScnItem, r.Name, r.QPS, r.Requests, r.ErrPct)
+		if r.Achieved > 0 {
+			item += fmt.Sprintf(s.ScnTarget, r.TargetQPS, r.Achieved)
+			if r.Achieved < scenarioShortPct {
+				short = append(short, r.Name)
+			}
+		}
+		items = append(items, item)
+	}
+	line := strings.Join(items, s.CodesSep)
+	if len(short) > 0 {
+		line += fmt.Sprintf(s.ScnShort, strings.Join(short, s.CodesSep))
+	}
+	return line
 }
 
 // breakpointLine 破坏点测试的一行结论：崩在多大负载、此前最后健康负载；没崩时给最高健康吞吐
@@ -822,6 +865,9 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 	}
 	if line := errTimeLine(s, report.ErrorTimeline); line != "" {
 		fmt.Fprintf(&b, "- %s：%s\n", s.ErrTimeLabel, line)
+	}
+	if line := scenarioLine(s, report.Scenarios); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.ScnLabel, line)
 	}
 	if line := breakpointLine(s, report.Breakpoint); line != "" {
 		fmt.Fprintf(&b, "- %s：%s\n", s.BpLabel, line)

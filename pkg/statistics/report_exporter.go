@@ -77,6 +77,7 @@ func (e *ReportExporter) exportHTML(totalTime time.Duration, filename string, de
 		report.Hook = overlay.Hook
 		report.Aborted = overlay.Aborted
 		report.Breakpoint = overlay.Breakpoint
+		report.Scenarios = overlay.Scenarios
 		report.TargetMetrics = overlay.TargetMetrics
 	}
 

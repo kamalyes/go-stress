@@ -143,6 +143,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"\"http_req_failed{api=order}\": [\"rate<0.001\"]；标签只支持单个 api（别名 name），apdex 只支持全量\n")
 	b.WriteString("- 「不达标就自动停 / 出问题别继续压」→ thresholds + abort_on_fail{enabled: true, delay, min_requests}；" +
 		"用户要「体验/满意度」指标 → apdex_t（默认 500ms），达标线可写 apdex: [\"score>0.9\"]\n")
+	b.WriteString("- 「浏览和下单按不同速率同时压 / 混合流量 / 几种流量形态一起跑」→ scenarios[{name, apis（接口名）, concurrency, target_qps 或 stages, start_time, duration}]；" +
+		"同一接口只能属于一个场景，速率写在场景里不要写在 advanced\n")
 	b.WriteString("- 「最多能扛多少 / 压到崩 / 找系统上限 / 破坏点」→ advanced.ramp_up（并发爬升）或 stages（速率爬升）+ " +
 		"breakpoint{enabled: true, p95, error_rate, sustain}；按秒级窗口判定，撑不住自动停，报告给出崩点与最后健康负载；不要同时开 abort_on_fail\n")
 	b.WriteString("- 「想知道延迟涨时服务端哪里在涨 / 关联 Prometheus / APM」→ monitor{prometheus, metrics[{name, query, unit}]}，" +

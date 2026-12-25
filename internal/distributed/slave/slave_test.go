@@ -56,6 +56,25 @@ func TestApplyDistributedConcurrency(t *testing.T) {
 		})
 	}
 
+	t.Run("多场景按同一份额缩放并发与速率", func(t *testing.T) {
+		cfg := &config.Config{Concurrency: 25, Scenarios: []config.ScenarioConfig{
+			{Name: "a", Concurrency: 20, TargetQPS: 200},
+			{Name: "b", Concurrency: 5, Stages: []config.Stage{{Duration: time.Minute, TargetQPS: 50}}},
+		}}
+		stages := cfg.Scenarios[1].Stages
+		applyDistributedConcurrency(cfg, 10) // 份额 0.4
+		assert.Equal(t, uint64(8), cfg.Scenarios[0].Concurrency)
+		assert.InDelta(t, 80, cfg.Scenarios[0].TargetQPS, 1e-9)
+		assert.Equal(t, uint64(2), cfg.Scenarios[1].Concurrency)
+		assert.InDelta(t, 20, cfg.Scenarios[1].Stages[0].TargetQPS, 1e-9)
+		assert.Equal(t, 50.0, stages[0].TargetQPS, "不改调用方的阶段数组")
+		assert.Equal(t, uint64(10), cfg.Concurrency, "取整后之和即本节点 worker 数")
+
+		tiny := &config.Config{Concurrency: 100, Scenarios: []config.ScenarioConfig{{Concurrency: 1, TargetQPS: 10}, {Concurrency: 99}}}
+		applyDistributedConcurrency(tiny, 10)
+		assert.Equal(t, uint64(1), tiny.Scenarios[0].Concurrency, "每个场景至少 1 个 worker")
+	})
+
 	t.Run("并发上限按并发份额分给节点", func(t *testing.T) {
 		cfg := &config.Config{Concurrency: 10, Advanced: &config.AdvancedConfig{TargetQPS: 100, MaxConcurrency: 100}}
 		applyDistributedConcurrency(cfg, 4)

@@ -799,12 +799,22 @@ func advancedFromConfig(c *config.AdvancedConfig) *consolepb.FlowAdvancedConfig 
 		RequestIdHeader:     c.RequestIDHeader,
 		TraceCaptureHeaders: append([]string(nil), c.TraceCaptureHeaders...),
 	}
-	for _, stage := range c.Stages {
-		out.Stages = append(out.Stages, &consolepb.FlowStage{
-			Duration:  durOrNil(stage.Duration),
-			TargetQps: stage.TargetQPS,
-			Mode:      stage.Mode,
-		})
+	out.Stages = stagesFromConfig(c.Stages)
+	return out
+}
+
+func stagesFromConfig(stages []config.Stage) []*consolepb.FlowStage {
+	var out []*consolepb.FlowStage
+	for _, stage := range stages {
+		out = append(out, &consolepb.FlowStage{Duration: durOrNil(stage.Duration), TargetQps: stage.TargetQPS, Mode: stage.Mode})
+	}
+	return out
+}
+
+func stagesToConfig(stages []*consolepb.FlowStage) []config.Stage {
+	var out []config.Stage
+	for _, stage := range stages {
+		out = append(out, config.Stage{Duration: durOf(stage.GetDuration()), TargetQPS: stage.GetTargetQps(), Mode: stage.GetMode()})
 	}
 	return out
 }
@@ -829,13 +839,7 @@ func advancedToConfig(c *consolepb.FlowAdvancedConfig) *config.AdvancedConfig {
 		RequestIDHeader:     c.GetRequestIdHeader(),
 		TraceCaptureHeaders: append([]string(nil), c.GetTraceCaptureHeaders()...),
 	}
-	for _, stage := range c.GetStages() {
-		out.Stages = append(out.Stages, config.Stage{
-			Duration:  durOf(stage.GetDuration()),
-			TargetQPS: stage.GetTargetQps(),
-			Mode:      stage.GetMode(),
-		})
-	}
+	out.Stages = stagesToConfig(c.GetStages())
 	return out
 }
 
@@ -1252,6 +1256,7 @@ func settingsFromConfig(cfg *config.Config, presence parsePresence) *consolepb.F
 		Advanced:       advancedFromConfig(cfg.Advanced),
 		AbortOnFail:    abortFromConfig(cfg.AbortOnFail),
 		Breakpoint:     breakpointFromConfig(cfg.Breakpoint),
+		Scenarios:      scenariosFromConfig(cfg.Scenarios),
 		ApdexT:         durOrNil(cfg.ApdexT),
 		Monitor:        monitorFromConfig(cfg.Monitor),
 		Chaos:          chaosFromConfig(cfg.Chaos),
@@ -1310,6 +1315,7 @@ func settingsToConfig(s *consolepb.FlowSettings) *config.Config {
 	cfg.Advanced = advancedToConfig(s.GetAdvanced())
 	cfg.AbortOnFail = abortToConfig(s.GetAbortOnFail())
 	cfg.Breakpoint = breakpointToConfig(s.GetBreakpoint())
+	cfg.Scenarios = scenariosToConfig(s.GetScenarios())
 	cfg.ApdexT = durOf(s.GetApdexT())
 	cfg.Monitor = monitorToConfig(s.GetMonitor())
 	cfg.Chaos = chaosToConfig(s.GetChaos())
@@ -1450,4 +1456,28 @@ func breakpointToConfig(c *consolepb.FlowBreakpointConfig) *config.BreakpointCon
 	}
 	return &config.BreakpointConfig{Enabled: c.GetEnabled(), P95: durOf(c.GetP95()), ErrorRate: c.GetErrorRate(),
 		Sustain: durOf(c.GetSustain()), Delay: durOf(c.GetDelay())}
+}
+
+func scenariosFromConfig(list []config.ScenarioConfig) []*consolepb.FlowScenarioConfig {
+	var out []*consolepb.FlowScenarioConfig
+	for _, sc := range list {
+		out = append(out, &consolepb.FlowScenarioConfig{
+			Name: sc.Name, Apis: append([]string(nil), sc.APIs...), Concurrency: sc.Concurrency,
+			TargetQps: sc.TargetQPS, Stages: stagesFromConfig(sc.Stages), RampUp: durOrNil(sc.RampUp),
+			StartTime: durOrNil(sc.StartTime), Duration: durOrNil(sc.Duration),
+		})
+	}
+	return out
+}
+
+func scenariosToConfig(list []*consolepb.FlowScenarioConfig) []config.ScenarioConfig {
+	var out []config.ScenarioConfig
+	for _, sc := range list {
+		out = append(out, config.ScenarioConfig{
+			Name: sc.GetName(), APIs: append([]string(nil), sc.GetApis()...), Concurrency: sc.GetConcurrency(),
+			TargetQPS: sc.GetTargetQps(), Stages: stagesToConfig(sc.GetStages()), RampUp: durOf(sc.GetRampUp()),
+			StartTime: durOf(sc.GetStartTime()), Duration: durOf(sc.GetDuration()),
+		})
+	}
+	return out
 }

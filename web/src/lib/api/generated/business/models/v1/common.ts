@@ -3308,6 +3308,44 @@ export interface V1FlowSaveResponse {
 }
 
 /**
+ * [EN] One scenario mirrored from config.ScenarioConfig.
+ */
+export interface V1FlowScenarioConfig {
+  /**
+   * 包含的接口名 | [EN] API names
+   */
+  apis?: Array<string>;
+  /**
+   * 并发 | [EN] concurrency
+   */
+  concurrency?: string;
+  /**
+   * 持续多久 | [EN] duration
+   */
+  duration?: string;
+  /**
+   * 场景名 | [EN] scenario name
+   */
+  name?: string;
+  /**
+   * 并发爬升 | [EN] ramp-up
+   */
+  ramp_up?: string;
+  /**
+   * 分阶段到达率 | [EN] staged arrival rate
+   */
+  stages?: Array<V1FlowStage>;
+  /**
+   * 起压后多久开始 | [EN] start delay
+   */
+  start_time?: string;
+  /**
+   * 固定到达率 | [EN] fixed arrival rate
+   */
+  target_qps?: number;
+}
+
+/**
  * [EN] Script hooks mirrored from config.ScriptConfig.
  */
 export interface V1FlowScriptConfig {
@@ -3481,6 +3519,10 @@ export interface V1FlowSettings {
    * 运行模式 | [EN] run mode
    */
   run_mode?: string;
+  /**
+   * 多场景 | [EN] scenarios
+   */
+  scenarios?: Array<V1FlowScenarioConfig>;
   /**
    * 全局脚本钩子 | [EN] global script hooks
    */

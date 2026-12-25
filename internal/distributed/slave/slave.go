@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"runtime"
 	"sync/atomic"
@@ -577,20 +578,42 @@ func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
 	}
 
 	// 原始总并发缺失或不大于本节点份额时无从推算比例（单节点或旧 Master），速率保持不变
-	if total == 0 || uint64(workerCount) >= total || cfg.Advanced == nil {
+	if total == 0 || uint64(workerCount) >= total {
 		return
 	}
 	share := float64(workerCount) / float64(total)
-	cfg.Advanced.TargetQPS *= share
-	// 拷贝一份再改：Stages 可能与调用方共享底层数组
-	if len(cfg.Advanced.Stages) > 0 {
-		stages := make([]config.Stage, len(cfg.Advanced.Stages))
-		for i, s := range cfg.Advanced.Stages {
-			s.TargetQPS *= share
-			stages[i] = s
-		}
-		cfg.Advanced.Stages = stages
+	if cfg.Advanced != nil {
+		cfg.Advanced.TargetQPS *= share
+		cfg.Advanced.Stages = scaleStages(cfg.Advanced.Stages, share)
 	}
+	// 多场景：每个场景的并发与速率按同一份额缩放，场景之间的比例在各节点上保持一致；
+	// 各场景并发取整后之和才是本节点实际起的 worker 数
+	if len(cfg.Scenarios) > 0 {
+		scenarios := make([]config.ScenarioConfig, len(cfg.Scenarios))
+		var sum uint64
+		for i, sc := range cfg.Scenarios {
+			sc.Concurrency = max(1, uint64(math.Round(float64(sc.Concurrency)*share)))
+			sc.TargetQPS *= share
+			sc.Stages = scaleStages(sc.Stages, share)
+			scenarios[i] = sc
+			sum += sc.Concurrency
+		}
+		cfg.Scenarios = scenarios
+		cfg.Concurrency = sum
+	}
+}
+
+// scaleStages 按份额缩放各阶段速率；拷贝一份再改，Stages 可能与调用方共享底层数组
+func scaleStages(stages []config.Stage, share float64) []config.Stage {
+	if len(stages) == 0 {
+		return stages
+	}
+	out := make([]config.Stage, len(stages))
+	for i, s := range stages {
+		s.TargetQPS *= share
+		out[i] = s
+	}
+	return out
 }
 
 // ExecuteTask 执行任务 - 直接调用 executor.RunTask

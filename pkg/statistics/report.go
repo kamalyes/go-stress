@@ -156,6 +156,9 @@ type Report struct {
 	// Breakpoint 破坏点测试结论：配置了 breakpoint 时写入 | [EN] breakpoint (stress-to-failure) outcome
 	Breakpoint *BreakpointResult `json:"breakpoint,omitempty"`
 
+	// Scenarios 多场景时按场景的结果 | [EN] per-scenario results when scenarios are configured
+	Scenarios []ScenarioResult `json:"scenarios,omitempty"`
+
 	// RunID 本轮压测 ID，启用结果投递时用于把报告与 Kafka 明细关联起来
 	RunID string `json:"run_id,omitempty"`
 

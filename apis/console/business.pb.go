@@ -9495,6 +9495,7 @@ type FlowSettings struct {
 	ApdexT         *durationpb.Duration              `protobuf:"bytes,40,opt,name=apdex_t,json=apdexT,proto3" json:"apdex_t,omitempty"`                                                                         // Apdex 满意阈值 | [EN] Apdex satisfied threshold
 	Monitor        *FlowMonitorConfig                `protobuf:"bytes,41,opt,name=monitor,proto3" json:"monitor,omitempty"`                                                                                     // 被测服务指标关联 | [EN] target-service metrics
 	Breakpoint     *FlowBreakpointConfig             `protobuf:"bytes,42,opt,name=breakpoint,proto3" json:"breakpoint,omitempty"`                                                                               // 破坏点测试 | [EN] breakpoint test
+	Scenarios      []*FlowScenarioConfig             `protobuf:"bytes,43,rep,name=scenarios,proto3" json:"scenarios,omitempty"`                                                                                 // 多场景 | [EN] scenarios
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -9823,6 +9824,116 @@ func (x *FlowSettings) GetBreakpoint() *FlowBreakpointConfig {
 	return nil
 }
 
+func (x *FlowSettings) GetScenarios() []*FlowScenarioConfig {
+	if x != nil {
+		return x.Scenarios
+	}
+	return nil
+}
+
+// 多场景中的一个场景（与 config.ScenarioConfig 对应）
+//
+// [EN] One scenario mirrored from config.ScenarioConfig.
+type FlowScenarioConfig struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                              // 场景名 | [EN] scenario name
+	Apis          []string               `protobuf:"bytes,2,rep,name=apis,proto3" json:"apis,omitempty"`                              // 包含的接口名 | [EN] API names
+	Concurrency   uint64                 `protobuf:"varint,3,opt,name=concurrency,proto3" json:"concurrency,omitempty"`               // 并发 | [EN] concurrency
+	TargetQps     float64                `protobuf:"fixed64,4,opt,name=target_qps,json=targetQps,proto3" json:"target_qps,omitempty"` // 固定到达率 | [EN] fixed arrival rate
+	Stages        []*FlowStage           `protobuf:"bytes,5,rep,name=stages,proto3" json:"stages,omitempty"`                          // 分阶段到达率 | [EN] staged arrival rate
+	RampUp        *durationpb.Duration   `protobuf:"bytes,6,opt,name=ramp_up,json=rampUp,proto3" json:"ramp_up,omitempty"`            // 并发爬升 | [EN] ramp-up
+	StartTime     *durationpb.Duration   `protobuf:"bytes,7,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`   // 起压后多久开始 | [EN] start delay
+	Duration      *durationpb.Duration   `protobuf:"bytes,8,opt,name=duration,proto3" json:"duration,omitempty"`                      // 持续多久 | [EN] duration
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FlowScenarioConfig) Reset() {
+	*x = FlowScenarioConfig{}
+	mi := &file_business_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FlowScenarioConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FlowScenarioConfig) ProtoMessage() {}
+
+func (x *FlowScenarioConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_business_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FlowScenarioConfig.ProtoReflect.Descriptor instead.
+func (*FlowScenarioConfig) Descriptor() ([]byte, []int) {
+	return file_business_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *FlowScenarioConfig) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FlowScenarioConfig) GetApis() []string {
+	if x != nil {
+		return x.Apis
+	}
+	return nil
+}
+
+func (x *FlowScenarioConfig) GetConcurrency() uint64 {
+	if x != nil {
+		return x.Concurrency
+	}
+	return 0
+}
+
+func (x *FlowScenarioConfig) GetTargetQps() float64 {
+	if x != nil {
+		return x.TargetQps
+	}
+	return 0
+}
+
+func (x *FlowScenarioConfig) GetStages() []*FlowStage {
+	if x != nil {
+		return x.Stages
+	}
+	return nil
+}
+
+func (x *FlowScenarioConfig) GetRampUp() *durationpb.Duration {
+	if x != nil {
+		return x.RampUp
+	}
+	return nil
+}
+
+func (x *FlowScenarioConfig) GetStartTime() *durationpb.Duration {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
+}
+
+func (x *FlowScenarioConfig) GetDuration() *durationpb.Duration {
+	if x != nil {
+		return x.Duration
+	}
+	return nil
+}
+
 // 破坏点测试（与 config.BreakpointConfig 对应）
 //
 // [EN] Breakpoint (stress-to-failure) settings mirrored from config.BreakpointConfig.
@@ -9839,7 +9950,7 @@ type FlowBreakpointConfig struct {
 
 func (x *FlowBreakpointConfig) Reset() {
 	*x = FlowBreakpointConfig{}
-	mi := &file_business_proto_msgTypes[89]
+	mi := &file_business_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9851,7 +9962,7 @@ func (x *FlowBreakpointConfig) String() string {
 func (*FlowBreakpointConfig) ProtoMessage() {}
 
 func (x *FlowBreakpointConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[89]
+	mi := &file_business_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9864,7 +9975,7 @@ func (x *FlowBreakpointConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowBreakpointConfig.ProtoReflect.Descriptor instead.
 func (*FlowBreakpointConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{89}
+	return file_business_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *FlowBreakpointConfig) GetEnabled() bool {
@@ -9916,7 +10027,7 @@ type FlowAbortOnFailConfig struct {
 
 func (x *FlowAbortOnFailConfig) Reset() {
 	*x = FlowAbortOnFailConfig{}
-	mi := &file_business_proto_msgTypes[90]
+	mi := &file_business_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9928,7 +10039,7 @@ func (x *FlowAbortOnFailConfig) String() string {
 func (*FlowAbortOnFailConfig) ProtoMessage() {}
 
 func (x *FlowAbortOnFailConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[90]
+	mi := &file_business_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9941,7 +10052,7 @@ func (x *FlowAbortOnFailConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAbortOnFailConfig.ProtoReflect.Descriptor instead.
 func (*FlowAbortOnFailConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{90}
+	return file_business_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *FlowAbortOnFailConfig) GetEnabled() bool {
@@ -9979,7 +10090,7 @@ type FlowMonitorConfig struct {
 
 func (x *FlowMonitorConfig) Reset() {
 	*x = FlowMonitorConfig{}
-	mi := &file_business_proto_msgTypes[91]
+	mi := &file_business_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9991,7 +10102,7 @@ func (x *FlowMonitorConfig) String() string {
 func (*FlowMonitorConfig) ProtoMessage() {}
 
 func (x *FlowMonitorConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[91]
+	mi := &file_business_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10004,7 +10115,7 @@ func (x *FlowMonitorConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowMonitorConfig.ProtoReflect.Descriptor instead.
 func (*FlowMonitorConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{91}
+	return file_business_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *FlowMonitorConfig) GetPrometheus() string {
@@ -10042,7 +10153,7 @@ type FlowMonitorMetric struct {
 
 func (x *FlowMonitorMetric) Reset() {
 	*x = FlowMonitorMetric{}
-	mi := &file_business_proto_msgTypes[92]
+	mi := &file_business_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10054,7 +10165,7 @@ func (x *FlowMonitorMetric) String() string {
 func (*FlowMonitorMetric) ProtoMessage() {}
 
 func (x *FlowMonitorMetric) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[92]
+	mi := &file_business_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10067,7 +10178,7 @@ func (x *FlowMonitorMetric) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowMonitorMetric.ProtoReflect.Descriptor instead.
 func (*FlowMonitorMetric) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{92}
+	return file_business_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *FlowMonitorMetric) GetName() string {
@@ -10130,7 +10241,7 @@ type FlowNode struct {
 
 func (x *FlowNode) Reset() {
 	*x = FlowNode{}
-	mi := &file_business_proto_msgTypes[93]
+	mi := &file_business_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10142,7 +10253,7 @@ func (x *FlowNode) String() string {
 func (*FlowNode) ProtoMessage() {}
 
 func (x *FlowNode) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[93]
+	mi := &file_business_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10155,7 +10266,7 @@ func (x *FlowNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowNode.ProtoReflect.Descriptor instead.
 func (*FlowNode) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{93}
+	return file_business_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *FlowNode) GetId() string {
@@ -10492,7 +10603,7 @@ type FlowGRPCRequestConfig struct {
 
 func (x *FlowGRPCRequestConfig) Reset() {
 	*x = FlowGRPCRequestConfig{}
-	mi := &file_business_proto_msgTypes[94]
+	mi := &file_business_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10504,7 +10615,7 @@ func (x *FlowGRPCRequestConfig) String() string {
 func (*FlowGRPCRequestConfig) ProtoMessage() {}
 
 func (x *FlowGRPCRequestConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[94]
+	mi := &file_business_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10517,7 +10628,7 @@ func (x *FlowGRPCRequestConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowGRPCRequestConfig.ProtoReflect.Descriptor instead.
 func (*FlowGRPCRequestConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{94}
+	return file_business_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *FlowGRPCRequestConfig) GetRequest() *FlowRequestConfig {
@@ -10598,7 +10709,7 @@ type FlowWSSessionConfig struct {
 
 func (x *FlowWSSessionConfig) Reset() {
 	*x = FlowWSSessionConfig{}
-	mi := &file_business_proto_msgTypes[95]
+	mi := &file_business_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10610,7 +10721,7 @@ func (x *FlowWSSessionConfig) String() string {
 func (*FlowWSSessionConfig) ProtoMessage() {}
 
 func (x *FlowWSSessionConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[95]
+	mi := &file_business_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10623,7 +10734,7 @@ func (x *FlowWSSessionConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowWSSessionConfig.ProtoReflect.Descriptor instead.
 func (*FlowWSSessionConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{95}
+	return file_business_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *FlowWSSessionConfig) GetRequest() *FlowRequestConfig {
@@ -10688,7 +10799,7 @@ type FlowKafkaConfig struct {
 
 func (x *FlowKafkaConfig) Reset() {
 	*x = FlowKafkaConfig{}
-	mi := &file_business_proto_msgTypes[96]
+	mi := &file_business_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10700,7 +10811,7 @@ func (x *FlowKafkaConfig) String() string {
 func (*FlowKafkaConfig) ProtoMessage() {}
 
 func (x *FlowKafkaConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[96]
+	mi := &file_business_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10713,7 +10824,7 @@ func (x *FlowKafkaConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowKafkaConfig.ProtoReflect.Descriptor instead.
 func (*FlowKafkaConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{96}
+	return file_business_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *FlowKafkaConfig) GetBrokers() []string {
@@ -10901,7 +11012,7 @@ type FlowRedisConfig struct {
 
 func (x *FlowRedisConfig) Reset() {
 	*x = FlowRedisConfig{}
-	mi := &file_business_proto_msgTypes[97]
+	mi := &file_business_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10913,7 +11024,7 @@ func (x *FlowRedisConfig) String() string {
 func (*FlowRedisConfig) ProtoMessage() {}
 
 func (x *FlowRedisConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[97]
+	mi := &file_business_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10926,7 +11037,7 @@ func (x *FlowRedisConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowRedisConfig.ProtoReflect.Descriptor instead.
 func (*FlowRedisConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{97}
+	return file_business_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *FlowRedisConfig) GetAddr() string {
@@ -11032,7 +11143,7 @@ type FlowAssertConfig struct {
 
 func (x *FlowAssertConfig) Reset() {
 	*x = FlowAssertConfig{}
-	mi := &file_business_proto_msgTypes[98]
+	mi := &file_business_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11044,7 +11155,7 @@ func (x *FlowAssertConfig) String() string {
 func (*FlowAssertConfig) ProtoMessage() {}
 
 func (x *FlowAssertConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[98]
+	mi := &file_business_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11057,7 +11168,7 @@ func (x *FlowAssertConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowAssertConfig.ProtoReflect.Descriptor instead.
 func (*FlowAssertConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{98}
+	return file_business_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *FlowAssertConfig) GetRules() []*FlowVerifyConfig {
@@ -11079,7 +11190,7 @@ type FlowSetVariableConfig struct {
 
 func (x *FlowSetVariableConfig) Reset() {
 	*x = FlowSetVariableConfig{}
-	mi := &file_business_proto_msgTypes[99]
+	mi := &file_business_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11091,7 +11202,7 @@ func (x *FlowSetVariableConfig) String() string {
 func (*FlowSetVariableConfig) ProtoMessage() {}
 
 func (x *FlowSetVariableConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[99]
+	mi := &file_business_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11104,7 +11215,7 @@ func (x *FlowSetVariableConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowSetVariableConfig.ProtoReflect.Descriptor instead.
 func (*FlowSetVariableConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{99}
+	return file_business_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *FlowSetVariableConfig) GetVariables() []*FlowVariable {
@@ -11126,7 +11237,7 @@ type FlowLoopConfig struct {
 
 func (x *FlowLoopConfig) Reset() {
 	*x = FlowLoopConfig{}
-	mi := &file_business_proto_msgTypes[100]
+	mi := &file_business_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11138,7 +11249,7 @@ func (x *FlowLoopConfig) String() string {
 func (*FlowLoopConfig) ProtoMessage() {}
 
 func (x *FlowLoopConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[100]
+	mi := &file_business_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11151,7 +11262,7 @@ func (x *FlowLoopConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowLoopConfig.ProtoReflect.Descriptor instead.
 func (*FlowLoopConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{100}
+	return file_business_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *FlowLoopConfig) GetTimes() int32 {
@@ -11173,7 +11284,7 @@ type FlowBranchConfig struct {
 
 func (x *FlowBranchConfig) Reset() {
 	*x = FlowBranchConfig{}
-	mi := &file_business_proto_msgTypes[101]
+	mi := &file_business_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11185,7 +11296,7 @@ func (x *FlowBranchConfig) String() string {
 func (*FlowBranchConfig) ProtoMessage() {}
 
 func (x *FlowBranchConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[101]
+	mi := &file_business_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11198,7 +11309,7 @@ func (x *FlowBranchConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowBranchConfig.ProtoReflect.Descriptor instead.
 func (*FlowBranchConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{101}
+	return file_business_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *FlowBranchConfig) GetCondition() string {
@@ -11220,7 +11331,7 @@ type FlowParallelConfig struct {
 
 func (x *FlowParallelConfig) Reset() {
 	*x = FlowParallelConfig{}
-	mi := &file_business_proto_msgTypes[102]
+	mi := &file_business_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11232,7 +11343,7 @@ func (x *FlowParallelConfig) String() string {
 func (*FlowParallelConfig) ProtoMessage() {}
 
 func (x *FlowParallelConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[102]
+	mi := &file_business_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11245,7 +11356,7 @@ func (x *FlowParallelConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowParallelConfig.ProtoReflect.Descriptor instead.
 func (*FlowParallelConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{102}
+	return file_business_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *FlowParallelConfig) GetConcurrency() int32 {
@@ -11266,7 +11377,7 @@ type FlowOnceConfig struct {
 
 func (x *FlowOnceConfig) Reset() {
 	*x = FlowOnceConfig{}
-	mi := &file_business_proto_msgTypes[103]
+	mi := &file_business_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11278,7 +11389,7 @@ func (x *FlowOnceConfig) String() string {
 func (*FlowOnceConfig) ProtoMessage() {}
 
 func (x *FlowOnceConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[103]
+	mi := &file_business_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11291,7 +11402,7 @@ func (x *FlowOnceConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowOnceConfig.ProtoReflect.Descriptor instead.
 func (*FlowOnceConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{103}
+	return file_business_proto_rawDescGZIP(), []int{104}
 }
 
 // 子流程配置：可直接内嵌子流程，或用 flow_id 引用已保存流程
@@ -11307,7 +11418,7 @@ type FlowSubflowConfig struct {
 
 func (x *FlowSubflowConfig) Reset() {
 	*x = FlowSubflowConfig{}
-	mi := &file_business_proto_msgTypes[104]
+	mi := &file_business_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11319,7 +11430,7 @@ func (x *FlowSubflowConfig) String() string {
 func (*FlowSubflowConfig) ProtoMessage() {}
 
 func (x *FlowSubflowConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[104]
+	mi := &file_business_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11332,7 +11443,7 @@ func (x *FlowSubflowConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowSubflowConfig.ProtoReflect.Descriptor instead.
 func (*FlowSubflowConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{104}
+	return file_business_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *FlowSubflowConfig) GetFlowId() string {
@@ -11368,7 +11479,7 @@ type Flow struct {
 
 func (x *Flow) Reset() {
 	*x = Flow{}
-	mi := &file_business_proto_msgTypes[105]
+	mi := &file_business_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11380,7 +11491,7 @@ func (x *Flow) String() string {
 func (*Flow) ProtoMessage() {}
 
 func (x *Flow) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[105]
+	mi := &file_business_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11393,7 +11504,7 @@ func (x *Flow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Flow.ProtoReflect.Descriptor instead.
 func (*Flow) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{105}
+	return file_business_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *Flow) GetId() string {
@@ -11466,7 +11577,7 @@ type FlowIssue struct {
 
 func (x *FlowIssue) Reset() {
 	*x = FlowIssue{}
-	mi := &file_business_proto_msgTypes[106]
+	mi := &file_business_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11478,7 +11589,7 @@ func (x *FlowIssue) String() string {
 func (*FlowIssue) ProtoMessage() {}
 
 func (x *FlowIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[106]
+	mi := &file_business_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11491,7 +11602,7 @@ func (x *FlowIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowIssue.ProtoReflect.Descriptor instead.
 func (*FlowIssue) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{106}
+	return file_business_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *FlowIssue) GetNodeId() string {
@@ -11525,7 +11636,7 @@ type FlowGetRequest struct {
 
 func (x *FlowGetRequest) Reset() {
 	*x = FlowGetRequest{}
-	mi := &file_business_proto_msgTypes[107]
+	mi := &file_business_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11537,7 +11648,7 @@ func (x *FlowGetRequest) String() string {
 func (*FlowGetRequest) ProtoMessage() {}
 
 func (x *FlowGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[107]
+	mi := &file_business_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11550,7 +11661,7 @@ func (x *FlowGetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowGetRequest.ProtoReflect.Descriptor instead.
 func (*FlowGetRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{107}
+	return file_business_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *FlowGetRequest) GetCaseId() string {
@@ -11570,7 +11681,7 @@ type FlowGetResponse struct {
 
 func (x *FlowGetResponse) Reset() {
 	*x = FlowGetResponse{}
-	mi := &file_business_proto_msgTypes[108]
+	mi := &file_business_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11582,7 +11693,7 @@ func (x *FlowGetResponse) String() string {
 func (*FlowGetResponse) ProtoMessage() {}
 
 func (x *FlowGetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[108]
+	mi := &file_business_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11595,7 +11706,7 @@ func (x *FlowGetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowGetResponse.ProtoReflect.Descriptor instead.
 func (*FlowGetResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{108}
+	return file_business_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *FlowGetResponse) GetFlow() *Flow {
@@ -11619,7 +11730,7 @@ type FlowSaveRequest struct {
 
 func (x *FlowSaveRequest) Reset() {
 	*x = FlowSaveRequest{}
-	mi := &file_business_proto_msgTypes[109]
+	mi := &file_business_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11631,7 +11742,7 @@ func (x *FlowSaveRequest) String() string {
 func (*FlowSaveRequest) ProtoMessage() {}
 
 func (x *FlowSaveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[109]
+	mi := &file_business_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11644,7 +11755,7 @@ func (x *FlowSaveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowSaveRequest.ProtoReflect.Descriptor instead.
 func (*FlowSaveRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{109}
+	return file_business_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *FlowSaveRequest) GetCaseId() string {
@@ -11680,7 +11791,7 @@ type FlowSaveResponse struct {
 
 func (x *FlowSaveResponse) Reset() {
 	*x = FlowSaveResponse{}
-	mi := &file_business_proto_msgTypes[110]
+	mi := &file_business_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11692,7 +11803,7 @@ func (x *FlowSaveResponse) String() string {
 func (*FlowSaveResponse) ProtoMessage() {}
 
 func (x *FlowSaveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[110]
+	mi := &file_business_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11705,7 +11816,7 @@ func (x *FlowSaveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowSaveResponse.ProtoReflect.Descriptor instead.
 func (*FlowSaveResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{110}
+	return file_business_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *FlowSaveResponse) GetCase() *CaseItem {
@@ -11742,7 +11853,7 @@ type FlowValidateRequest struct {
 
 func (x *FlowValidateRequest) Reset() {
 	*x = FlowValidateRequest{}
-	mi := &file_business_proto_msgTypes[111]
+	mi := &file_business_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11754,7 +11865,7 @@ func (x *FlowValidateRequest) String() string {
 func (*FlowValidateRequest) ProtoMessage() {}
 
 func (x *FlowValidateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[111]
+	mi := &file_business_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11767,7 +11878,7 @@ func (x *FlowValidateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowValidateRequest.ProtoReflect.Descriptor instead.
 func (*FlowValidateRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{111}
+	return file_business_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *FlowValidateRequest) GetFlow() *Flow {
@@ -11795,7 +11906,7 @@ type FlowValidateResponse struct {
 
 func (x *FlowValidateResponse) Reset() {
 	*x = FlowValidateResponse{}
-	mi := &file_business_proto_msgTypes[112]
+	mi := &file_business_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11807,7 +11918,7 @@ func (x *FlowValidateResponse) String() string {
 func (*FlowValidateResponse) ProtoMessage() {}
 
 func (x *FlowValidateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[112]
+	mi := &file_business_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11820,7 +11931,7 @@ func (x *FlowValidateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowValidateResponse.ProtoReflect.Descriptor instead.
 func (*FlowValidateResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{112}
+	return file_business_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *FlowValidateResponse) GetOk() bool {
@@ -11850,7 +11961,7 @@ type FlowCompileRequest struct {
 
 func (x *FlowCompileRequest) Reset() {
 	*x = FlowCompileRequest{}
-	mi := &file_business_proto_msgTypes[113]
+	mi := &file_business_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11862,7 +11973,7 @@ func (x *FlowCompileRequest) String() string {
 func (*FlowCompileRequest) ProtoMessage() {}
 
 func (x *FlowCompileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[113]
+	mi := &file_business_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11875,7 +11986,7 @@ func (x *FlowCompileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowCompileRequest.ProtoReflect.Descriptor instead.
 func (*FlowCompileRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{113}
+	return file_business_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *FlowCompileRequest) GetFlow() *Flow {
@@ -11903,7 +12014,7 @@ type FlowCompileResponse struct {
 
 func (x *FlowCompileResponse) Reset() {
 	*x = FlowCompileResponse{}
-	mi := &file_business_proto_msgTypes[114]
+	mi := &file_business_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11915,7 +12026,7 @@ func (x *FlowCompileResponse) String() string {
 func (*FlowCompileResponse) ProtoMessage() {}
 
 func (x *FlowCompileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[114]
+	mi := &file_business_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11928,7 +12039,7 @@ func (x *FlowCompileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowCompileResponse.ProtoReflect.Descriptor instead.
 func (*FlowCompileResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{114}
+	return file_business_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *FlowCompileResponse) GetYaml() string {
@@ -11966,7 +12077,7 @@ type FlowDebugNodeRequest struct {
 
 func (x *FlowDebugNodeRequest) Reset() {
 	*x = FlowDebugNodeRequest{}
-	mi := &file_business_proto_msgTypes[115]
+	mi := &file_business_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11978,7 +12089,7 @@ func (x *FlowDebugNodeRequest) String() string {
 func (*FlowDebugNodeRequest) ProtoMessage() {}
 
 func (x *FlowDebugNodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[115]
+	mi := &file_business_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11991,7 +12102,7 @@ func (x *FlowDebugNodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowDebugNodeRequest.ProtoReflect.Descriptor instead.
 func (*FlowDebugNodeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{115}
+	return file_business_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *FlowDebugNodeRequest) GetCaseId() string {
@@ -12075,7 +12186,7 @@ type FlowDebugNodeResponse struct {
 
 func (x *FlowDebugNodeResponse) Reset() {
 	*x = FlowDebugNodeResponse{}
-	mi := &file_business_proto_msgTypes[116]
+	mi := &file_business_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12087,7 +12198,7 @@ func (x *FlowDebugNodeResponse) String() string {
 func (*FlowDebugNodeResponse) ProtoMessage() {}
 
 func (x *FlowDebugNodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[116]
+	mi := &file_business_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12100,7 +12211,7 @@ func (x *FlowDebugNodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowDebugNodeResponse.ProtoReflect.Descriptor instead.
 func (*FlowDebugNodeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{116}
+	return file_business_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *FlowDebugNodeResponse) GetResult() *CaseDebugResult {
@@ -12128,7 +12239,7 @@ type CaseImportSkip struct {
 
 func (x *CaseImportSkip) Reset() {
 	*x = CaseImportSkip{}
-	mi := &file_business_proto_msgTypes[117]
+	mi := &file_business_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12140,7 +12251,7 @@ func (x *CaseImportSkip) String() string {
 func (*CaseImportSkip) ProtoMessage() {}
 
 func (x *CaseImportSkip) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[117]
+	mi := &file_business_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12153,7 +12264,7 @@ func (x *CaseImportSkip) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseImportSkip.ProtoReflect.Descriptor instead.
 func (*CaseImportSkip) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{117}
+	return file_business_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *CaseImportSkip) GetFile() string {
@@ -12184,7 +12295,7 @@ type ImportCasesGitRequest struct {
 
 func (x *ImportCasesGitRequest) Reset() {
 	*x = ImportCasesGitRequest{}
-	mi := &file_business_proto_msgTypes[118]
+	mi := &file_business_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12196,7 +12307,7 @@ func (x *ImportCasesGitRequest) String() string {
 func (*ImportCasesGitRequest) ProtoMessage() {}
 
 func (x *ImportCasesGitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[118]
+	mi := &file_business_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12209,7 +12320,7 @@ func (x *ImportCasesGitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCasesGitRequest.ProtoReflect.Descriptor instead.
 func (*ImportCasesGitRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{118}
+	return file_business_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ImportCasesGitRequest) GetUrl() string {
@@ -12260,7 +12371,7 @@ type ImportCasesResult struct {
 
 func (x *ImportCasesResult) Reset() {
 	*x = ImportCasesResult{}
-	mi := &file_business_proto_msgTypes[119]
+	mi := &file_business_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12272,7 +12383,7 @@ func (x *ImportCasesResult) String() string {
 func (*ImportCasesResult) ProtoMessage() {}
 
 func (x *ImportCasesResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[119]
+	mi := &file_business_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12285,7 +12396,7 @@ func (x *ImportCasesResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCasesResult.ProtoReflect.Descriptor instead.
 func (*ImportCasesResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{119}
+	return file_business_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *ImportCasesResult) GetWorkspace() string {
@@ -12328,7 +12439,7 @@ type CaseSnapshotFile struct {
 
 func (x *CaseSnapshotFile) Reset() {
 	*x = CaseSnapshotFile{}
-	mi := &file_business_proto_msgTypes[120]
+	mi := &file_business_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12340,7 +12451,7 @@ func (x *CaseSnapshotFile) String() string {
 func (*CaseSnapshotFile) ProtoMessage() {}
 
 func (x *CaseSnapshotFile) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[120]
+	mi := &file_business_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12353,7 +12464,7 @@ func (x *CaseSnapshotFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseSnapshotFile.ProtoReflect.Descriptor instead.
 func (*CaseSnapshotFile) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{120}
+	return file_business_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *CaseSnapshotFile) GetPath() string {
@@ -12392,7 +12503,7 @@ type CaseSnapshot struct {
 
 func (x *CaseSnapshot) Reset() {
 	*x = CaseSnapshot{}
-	mi := &file_business_proto_msgTypes[121]
+	mi := &file_business_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12404,7 +12515,7 @@ func (x *CaseSnapshot) String() string {
 func (*CaseSnapshot) ProtoMessage() {}
 
 func (x *CaseSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[121]
+	mi := &file_business_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12417,7 +12528,7 @@ func (x *CaseSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseSnapshot.ProtoReflect.Descriptor instead.
 func (*CaseSnapshot) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{121}
+	return file_business_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *CaseSnapshot) GetId() string {
@@ -12473,7 +12584,7 @@ type ListCaseSnapshotsResponse struct {
 
 func (x *ListCaseSnapshotsResponse) Reset() {
 	*x = ListCaseSnapshotsResponse{}
-	mi := &file_business_proto_msgTypes[122]
+	mi := &file_business_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12485,7 +12596,7 @@ func (x *ListCaseSnapshotsResponse) String() string {
 func (*ListCaseSnapshotsResponse) ProtoMessage() {}
 
 func (x *ListCaseSnapshotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[122]
+	mi := &file_business_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12498,7 +12609,7 @@ func (x *ListCaseSnapshotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaseSnapshotsResponse.ProtoReflect.Descriptor instead.
 func (*ListCaseSnapshotsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{122}
+	return file_business_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *ListCaseSnapshotsResponse) GetSnapshots() []*CaseSnapshot {
@@ -12527,7 +12638,7 @@ type CaseSnapshotChange struct {
 
 func (x *CaseSnapshotChange) Reset() {
 	*x = CaseSnapshotChange{}
-	mi := &file_business_proto_msgTypes[123]
+	mi := &file_business_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12539,7 +12650,7 @@ func (x *CaseSnapshotChange) String() string {
 func (*CaseSnapshotChange) ProtoMessage() {}
 
 func (x *CaseSnapshotChange) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[123]
+	mi := &file_business_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12552,7 +12663,7 @@ func (x *CaseSnapshotChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseSnapshotChange.ProtoReflect.Descriptor instead.
 func (*CaseSnapshotChange) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{123}
+	return file_business_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *CaseSnapshotChange) GetPath() string {
@@ -12586,7 +12697,7 @@ type DiffCaseSnapshotRequest struct {
 
 func (x *DiffCaseSnapshotRequest) Reset() {
 	*x = DiffCaseSnapshotRequest{}
-	mi := &file_business_proto_msgTypes[124]
+	mi := &file_business_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12598,7 +12709,7 @@ func (x *DiffCaseSnapshotRequest) String() string {
 func (*DiffCaseSnapshotRequest) ProtoMessage() {}
 
 func (x *DiffCaseSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[124]
+	mi := &file_business_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12611,7 +12722,7 @@ func (x *DiffCaseSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffCaseSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*DiffCaseSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{124}
+	return file_business_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *DiffCaseSnapshotRequest) GetSnapshotId() string {
@@ -12632,7 +12743,7 @@ type DiffCaseSnapshotResponse struct {
 
 func (x *DiffCaseSnapshotResponse) Reset() {
 	*x = DiffCaseSnapshotResponse{}
-	mi := &file_business_proto_msgTypes[125]
+	mi := &file_business_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12644,7 +12755,7 @@ func (x *DiffCaseSnapshotResponse) String() string {
 func (*DiffCaseSnapshotResponse) ProtoMessage() {}
 
 func (x *DiffCaseSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[125]
+	mi := &file_business_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12657,7 +12768,7 @@ func (x *DiffCaseSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffCaseSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*DiffCaseSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{125}
+	return file_business_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *DiffCaseSnapshotResponse) GetChanges() []*CaseSnapshotChange {
@@ -12684,7 +12795,7 @@ type RestoreCaseSnapshotRequest struct {
 
 func (x *RestoreCaseSnapshotRequest) Reset() {
 	*x = RestoreCaseSnapshotRequest{}
-	mi := &file_business_proto_msgTypes[126]
+	mi := &file_business_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12696,7 +12807,7 @@ func (x *RestoreCaseSnapshotRequest) String() string {
 func (*RestoreCaseSnapshotRequest) ProtoMessage() {}
 
 func (x *RestoreCaseSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[126]
+	mi := &file_business_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12709,7 +12820,7 @@ func (x *RestoreCaseSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreCaseSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*RestoreCaseSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{126}
+	return file_business_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *RestoreCaseSnapshotRequest) GetSnapshotId() string {
@@ -12729,7 +12840,7 @@ type RestoreCaseSnapshotResponse struct {
 
 func (x *RestoreCaseSnapshotResponse) Reset() {
 	*x = RestoreCaseSnapshotResponse{}
-	mi := &file_business_proto_msgTypes[127]
+	mi := &file_business_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12741,7 +12852,7 @@ func (x *RestoreCaseSnapshotResponse) String() string {
 func (*RestoreCaseSnapshotResponse) ProtoMessage() {}
 
 func (x *RestoreCaseSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[127]
+	mi := &file_business_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12754,7 +12865,7 @@ func (x *RestoreCaseSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreCaseSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*RestoreCaseSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{127}
+	return file_business_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *RestoreCaseSnapshotResponse) GetMessage() string {
@@ -12778,7 +12889,7 @@ type CaseRunSummary struct {
 
 func (x *CaseRunSummary) Reset() {
 	*x = CaseRunSummary{}
-	mi := &file_business_proto_msgTypes[128]
+	mi := &file_business_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12790,7 +12901,7 @@ func (x *CaseRunSummary) String() string {
 func (*CaseRunSummary) ProtoMessage() {}
 
 func (x *CaseRunSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[128]
+	mi := &file_business_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12803,7 +12914,7 @@ func (x *CaseRunSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseRunSummary.ProtoReflect.Descriptor instead.
 func (*CaseRunSummary) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{128}
+	return file_business_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *CaseRunSummary) GetTotalRequests() uint32 {
@@ -12861,7 +12972,7 @@ type CaseRunRecord struct {
 
 func (x *CaseRunRecord) Reset() {
 	*x = CaseRunRecord{}
-	mi := &file_business_proto_msgTypes[129]
+	mi := &file_business_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12873,7 +12984,7 @@ func (x *CaseRunRecord) String() string {
 func (*CaseRunRecord) ProtoMessage() {}
 
 func (x *CaseRunRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[129]
+	mi := &file_business_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12886,7 +12997,7 @@ func (x *CaseRunRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseRunRecord.ProtoReflect.Descriptor instead.
 func (*CaseRunRecord) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{129}
+	return file_business_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *CaseRunRecord) GetTaskId() string {
@@ -12976,7 +13087,7 @@ type ListCaseRunsResponse struct {
 
 func (x *ListCaseRunsResponse) Reset() {
 	*x = ListCaseRunsResponse{}
-	mi := &file_business_proto_msgTypes[130]
+	mi := &file_business_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12988,7 +13099,7 @@ func (x *ListCaseRunsResponse) String() string {
 func (*ListCaseRunsResponse) ProtoMessage() {}
 
 func (x *ListCaseRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[130]
+	mi := &file_business_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13001,7 +13112,7 @@ func (x *ListCaseRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaseRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListCaseRunsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{130}
+	return file_business_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *ListCaseRunsResponse) GetRuns() []*CaseRunRecord {
@@ -13025,7 +13136,7 @@ type CaseReference struct {
 
 func (x *CaseReference) Reset() {
 	*x = CaseReference{}
-	mi := &file_business_proto_msgTypes[131]
+	mi := &file_business_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13037,7 +13148,7 @@ func (x *CaseReference) String() string {
 func (*CaseReference) ProtoMessage() {}
 
 func (x *CaseReference) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[131]
+	mi := &file_business_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13050,7 +13161,7 @@ func (x *CaseReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseReference.ProtoReflect.Descriptor instead.
 func (*CaseReference) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{131}
+	return file_business_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *CaseReference) GetPlanId() string {
@@ -13098,7 +13209,7 @@ type ListCaseReferencesResponse struct {
 
 func (x *ListCaseReferencesResponse) Reset() {
 	*x = ListCaseReferencesResponse{}
-	mi := &file_business_proto_msgTypes[132]
+	mi := &file_business_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13110,7 +13221,7 @@ func (x *ListCaseReferencesResponse) String() string {
 func (*ListCaseReferencesResponse) ProtoMessage() {}
 
 func (x *ListCaseReferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[132]
+	mi := &file_business_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13123,7 +13234,7 @@ func (x *ListCaseReferencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaseReferencesResponse.ProtoReflect.Descriptor instead.
 func (*ListCaseReferencesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{132}
+	return file_business_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *ListCaseReferencesResponse) GetReferences() []*CaseReference {
@@ -13144,7 +13255,7 @@ type CreateCaseFromRunRequest struct {
 
 func (x *CreateCaseFromRunRequest) Reset() {
 	*x = CreateCaseFromRunRequest{}
-	mi := &file_business_proto_msgTypes[133]
+	mi := &file_business_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13156,7 +13267,7 @@ func (x *CreateCaseFromRunRequest) String() string {
 func (*CreateCaseFromRunRequest) ProtoMessage() {}
 
 func (x *CreateCaseFromRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[133]
+	mi := &file_business_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13169,7 +13280,7 @@ func (x *CreateCaseFromRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCaseFromRunRequest.ProtoReflect.Descriptor instead.
 func (*CreateCaseFromRunRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{133}
+	return file_business_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *CreateCaseFromRunRequest) GetTaskId() string {
@@ -13196,7 +13307,7 @@ type CreateCaseFromRunResponse struct {
 
 func (x *CreateCaseFromRunResponse) Reset() {
 	*x = CreateCaseFromRunResponse{}
-	mi := &file_business_proto_msgTypes[134]
+	mi := &file_business_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13208,7 +13319,7 @@ func (x *CreateCaseFromRunResponse) String() string {
 func (*CreateCaseFromRunResponse) ProtoMessage() {}
 
 func (x *CreateCaseFromRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[134]
+	mi := &file_business_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13221,7 +13332,7 @@ func (x *CreateCaseFromRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCaseFromRunResponse.ProtoReflect.Descriptor instead.
 func (*CreateCaseFromRunResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{134}
+	return file_business_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *CreateCaseFromRunResponse) GetCase() *CaseItem {
@@ -13248,7 +13359,7 @@ type RunCaseRequest struct {
 
 func (x *RunCaseRequest) Reset() {
 	*x = RunCaseRequest{}
-	mi := &file_business_proto_msgTypes[135]
+	mi := &file_business_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13260,7 +13371,7 @@ func (x *RunCaseRequest) String() string {
 func (*RunCaseRequest) ProtoMessage() {}
 
 func (x *RunCaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[135]
+	mi := &file_business_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13273,7 +13384,7 @@ func (x *RunCaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCaseRequest.ProtoReflect.Descriptor instead.
 func (*RunCaseRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{135}
+	return file_business_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *RunCaseRequest) GetCaseId() string {
@@ -13345,7 +13456,7 @@ type RunCaseResponse struct {
 
 func (x *RunCaseResponse) Reset() {
 	*x = RunCaseResponse{}
-	mi := &file_business_proto_msgTypes[136]
+	mi := &file_business_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13357,7 +13468,7 @@ func (x *RunCaseResponse) String() string {
 func (*RunCaseResponse) ProtoMessage() {}
 
 func (x *RunCaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[136]
+	mi := &file_business_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13370,7 +13481,7 @@ func (x *RunCaseResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCaseResponse.ProtoReflect.Descriptor instead.
 func (*RunCaseResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{136}
+	return file_business_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *RunCaseResponse) GetCaseId() string {
@@ -13415,7 +13526,7 @@ type ImportCasesZipRequest struct {
 
 func (x *ImportCasesZipRequest) Reset() {
 	*x = ImportCasesZipRequest{}
-	mi := &file_business_proto_msgTypes[137]
+	mi := &file_business_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13427,7 +13538,7 @@ func (x *ImportCasesZipRequest) String() string {
 func (*ImportCasesZipRequest) ProtoMessage() {}
 
 func (x *ImportCasesZipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[137]
+	mi := &file_business_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13440,7 +13551,7 @@ func (x *ImportCasesZipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCasesZipRequest.ProtoReflect.Descriptor instead.
 func (*ImportCasesZipRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{137}
+	return file_business_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ImportCasesZipRequest) GetFile() []byte {
@@ -13499,7 +13610,7 @@ type ImportCasesSwaggerRequest struct {
 
 func (x *ImportCasesSwaggerRequest) Reset() {
 	*x = ImportCasesSwaggerRequest{}
-	mi := &file_business_proto_msgTypes[138]
+	mi := &file_business_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13511,7 +13622,7 @@ func (x *ImportCasesSwaggerRequest) String() string {
 func (*ImportCasesSwaggerRequest) ProtoMessage() {}
 
 func (x *ImportCasesSwaggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[138]
+	mi := &file_business_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13524,7 +13635,7 @@ func (x *ImportCasesSwaggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCasesSwaggerRequest.ProtoReflect.Descriptor instead.
 func (*ImportCasesSwaggerRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{138}
+	return file_business_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ImportCasesSwaggerRequest) GetFile() []byte {
@@ -13632,7 +13743,7 @@ type SwaggerSchedule struct {
 
 func (x *SwaggerSchedule) Reset() {
 	*x = SwaggerSchedule{}
-	mi := &file_business_proto_msgTypes[139]
+	mi := &file_business_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13644,7 +13755,7 @@ func (x *SwaggerSchedule) String() string {
 func (*SwaggerSchedule) ProtoMessage() {}
 
 func (x *SwaggerSchedule) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[139]
+	mi := &file_business_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13657,7 +13768,7 @@ func (x *SwaggerSchedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerSchedule.ProtoReflect.Descriptor instead.
 func (*SwaggerSchedule) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{139}
+	return file_business_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *SwaggerSchedule) GetId() string {
@@ -13764,7 +13875,7 @@ type SwaggerImportResponse struct {
 
 func (x *SwaggerImportResponse) Reset() {
 	*x = SwaggerImportResponse{}
-	mi := &file_business_proto_msgTypes[140]
+	mi := &file_business_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13776,7 +13887,7 @@ func (x *SwaggerImportResponse) String() string {
 func (*SwaggerImportResponse) ProtoMessage() {}
 
 func (x *SwaggerImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[140]
+	mi := &file_business_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13789,7 +13900,7 @@ func (x *SwaggerImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerImportResponse.ProtoReflect.Descriptor instead.
 func (*SwaggerImportResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{140}
+	return file_business_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *SwaggerImportResponse) GetCase() *CaseItem {
@@ -13878,7 +13989,7 @@ type ListSwaggerSchedulesRequest struct {
 
 func (x *ListSwaggerSchedulesRequest) Reset() {
 	*x = ListSwaggerSchedulesRequest{}
-	mi := &file_business_proto_msgTypes[141]
+	mi := &file_business_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13890,7 +14001,7 @@ func (x *ListSwaggerSchedulesRequest) String() string {
 func (*ListSwaggerSchedulesRequest) ProtoMessage() {}
 
 func (x *ListSwaggerSchedulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[141]
+	mi := &file_business_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13903,7 +14014,7 @@ func (x *ListSwaggerSchedulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSwaggerSchedulesRequest.ProtoReflect.Descriptor instead.
 func (*ListSwaggerSchedulesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{141}
+	return file_business_proto_rawDescGZIP(), []int{142}
 }
 
 // 定时导入任务列表响应
@@ -13916,7 +14027,7 @@ type ListSwaggerSchedulesResponse struct {
 
 func (x *ListSwaggerSchedulesResponse) Reset() {
 	*x = ListSwaggerSchedulesResponse{}
-	mi := &file_business_proto_msgTypes[142]
+	mi := &file_business_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13928,7 +14039,7 @@ func (x *ListSwaggerSchedulesResponse) String() string {
 func (*ListSwaggerSchedulesResponse) ProtoMessage() {}
 
 func (x *ListSwaggerSchedulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[142]
+	mi := &file_business_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13941,7 +14052,7 @@ func (x *ListSwaggerSchedulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSwaggerSchedulesResponse.ProtoReflect.Descriptor instead.
 func (*ListSwaggerSchedulesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{142}
+	return file_business_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *ListSwaggerSchedulesResponse) GetSchedules() []*SwaggerSchedule {
@@ -13966,7 +14077,7 @@ type CreateSwaggerScheduleRequest struct {
 
 func (x *CreateSwaggerScheduleRequest) Reset() {
 	*x = CreateSwaggerScheduleRequest{}
-	mi := &file_business_proto_msgTypes[143]
+	mi := &file_business_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13978,7 +14089,7 @@ func (x *CreateSwaggerScheduleRequest) String() string {
 func (*CreateSwaggerScheduleRequest) ProtoMessage() {}
 
 func (x *CreateSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[143]
+	mi := &file_business_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13991,7 +14102,7 @@ func (x *CreateSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSwaggerScheduleRequest.ProtoReflect.Descriptor instead.
 func (*CreateSwaggerScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{143}
+	return file_business_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *CreateSwaggerScheduleRequest) GetName() string {
@@ -14046,7 +14157,7 @@ type CreateSwaggerScheduleResponse struct {
 
 func (x *CreateSwaggerScheduleResponse) Reset() {
 	*x = CreateSwaggerScheduleResponse{}
-	mi := &file_business_proto_msgTypes[144]
+	mi := &file_business_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14058,7 +14169,7 @@ func (x *CreateSwaggerScheduleResponse) String() string {
 func (*CreateSwaggerScheduleResponse) ProtoMessage() {}
 
 func (x *CreateSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[144]
+	mi := &file_business_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14071,7 +14182,7 @@ func (x *CreateSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSwaggerScheduleResponse.ProtoReflect.Descriptor instead.
 func (*CreateSwaggerScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{144}
+	return file_business_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *CreateSwaggerScheduleResponse) GetSchedule() *SwaggerSchedule {
@@ -14091,7 +14202,7 @@ type DeleteSwaggerScheduleRequest struct {
 
 func (x *DeleteSwaggerScheduleRequest) Reset() {
 	*x = DeleteSwaggerScheduleRequest{}
-	mi := &file_business_proto_msgTypes[145]
+	mi := &file_business_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14103,7 +14214,7 @@ func (x *DeleteSwaggerScheduleRequest) String() string {
 func (*DeleteSwaggerScheduleRequest) ProtoMessage() {}
 
 func (x *DeleteSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[145]
+	mi := &file_business_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14116,7 +14227,7 @@ func (x *DeleteSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSwaggerScheduleRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSwaggerScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{145}
+	return file_business_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *DeleteSwaggerScheduleRequest) GetScheduleId() string {
@@ -14136,7 +14247,7 @@ type DeleteSwaggerScheduleResponse struct {
 
 func (x *DeleteSwaggerScheduleResponse) Reset() {
 	*x = DeleteSwaggerScheduleResponse{}
-	mi := &file_business_proto_msgTypes[146]
+	mi := &file_business_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14148,7 +14259,7 @@ func (x *DeleteSwaggerScheduleResponse) String() string {
 func (*DeleteSwaggerScheduleResponse) ProtoMessage() {}
 
 func (x *DeleteSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[146]
+	mi := &file_business_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14161,7 +14272,7 @@ func (x *DeleteSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSwaggerScheduleResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSwaggerScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{146}
+	return file_business_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *DeleteSwaggerScheduleResponse) GetMessage() string {
@@ -14181,7 +14292,7 @@ type SyncSwaggerScheduleRequest struct {
 
 func (x *SyncSwaggerScheduleRequest) Reset() {
 	*x = SyncSwaggerScheduleRequest{}
-	mi := &file_business_proto_msgTypes[147]
+	mi := &file_business_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14193,7 +14304,7 @@ func (x *SyncSwaggerScheduleRequest) String() string {
 func (*SyncSwaggerScheduleRequest) ProtoMessage() {}
 
 func (x *SyncSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[147]
+	mi := &file_business_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14206,7 +14317,7 @@ func (x *SyncSwaggerScheduleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSwaggerScheduleRequest.ProtoReflect.Descriptor instead.
 func (*SyncSwaggerScheduleRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{147}
+	return file_business_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *SyncSwaggerScheduleRequest) GetScheduleId() string {
@@ -14226,7 +14337,7 @@ type SyncSwaggerScheduleResponse struct {
 
 func (x *SyncSwaggerScheduleResponse) Reset() {
 	*x = SyncSwaggerScheduleResponse{}
-	mi := &file_business_proto_msgTypes[148]
+	mi := &file_business_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14238,7 +14349,7 @@ func (x *SyncSwaggerScheduleResponse) String() string {
 func (*SyncSwaggerScheduleResponse) ProtoMessage() {}
 
 func (x *SyncSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[148]
+	mi := &file_business_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14251,7 +14362,7 @@ func (x *SyncSwaggerScheduleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncSwaggerScheduleResponse.ProtoReflect.Descriptor instead.
 func (*SyncSwaggerScheduleResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{148}
+	return file_business_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *SyncSwaggerScheduleResponse) GetSchedule() *SwaggerSchedule {
@@ -14272,7 +14383,7 @@ type PreviewCaseSyncRequest struct {
 
 func (x *PreviewCaseSyncRequest) Reset() {
 	*x = PreviewCaseSyncRequest{}
-	mi := &file_business_proto_msgTypes[149]
+	mi := &file_business_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14284,7 +14395,7 @@ func (x *PreviewCaseSyncRequest) String() string {
 func (*PreviewCaseSyncRequest) ProtoMessage() {}
 
 func (x *PreviewCaseSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[149]
+	mi := &file_business_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14297,7 +14408,7 @@ func (x *PreviewCaseSyncRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewCaseSyncRequest.ProtoReflect.Descriptor instead.
 func (*PreviewCaseSyncRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{149}
+	return file_business_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *PreviewCaseSyncRequest) GetCaseId() string {
@@ -14327,7 +14438,7 @@ type PreviewCaseSyncResponse struct {
 
 func (x *PreviewCaseSyncResponse) Reset() {
 	*x = PreviewCaseSyncResponse{}
-	mi := &file_business_proto_msgTypes[150]
+	mi := &file_business_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14339,7 +14450,7 @@ func (x *PreviewCaseSyncResponse) String() string {
 func (*PreviewCaseSyncResponse) ProtoMessage() {}
 
 func (x *PreviewCaseSyncResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[150]
+	mi := &file_business_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14352,7 +14463,7 @@ func (x *PreviewCaseSyncResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewCaseSyncResponse.ProtoReflect.Descriptor instead.
 func (*PreviewCaseSyncResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{150}
+	return file_business_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *PreviewCaseSyncResponse) GetDiff() string {
@@ -14394,7 +14505,7 @@ type SyncCaseAPIRequest struct {
 
 func (x *SyncCaseAPIRequest) Reset() {
 	*x = SyncCaseAPIRequest{}
-	mi := &file_business_proto_msgTypes[151]
+	mi := &file_business_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14406,7 +14517,7 @@ func (x *SyncCaseAPIRequest) String() string {
 func (*SyncCaseAPIRequest) ProtoMessage() {}
 
 func (x *SyncCaseAPIRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[151]
+	mi := &file_business_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14419,7 +14530,7 @@ func (x *SyncCaseAPIRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncCaseAPIRequest.ProtoReflect.Descriptor instead.
 func (*SyncCaseAPIRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{151}
+	return file_business_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *SyncCaseAPIRequest) GetCaseId() string {
@@ -14447,7 +14558,7 @@ type SyncCaseAPIResponse struct {
 
 func (x *SyncCaseAPIResponse) Reset() {
 	*x = SyncCaseAPIResponse{}
-	mi := &file_business_proto_msgTypes[152]
+	mi := &file_business_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14459,7 +14570,7 @@ func (x *SyncCaseAPIResponse) String() string {
 func (*SyncCaseAPIResponse) ProtoMessage() {}
 
 func (x *SyncCaseAPIResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[152]
+	mi := &file_business_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14472,7 +14583,7 @@ func (x *SyncCaseAPIResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncCaseAPIResponse.ProtoReflect.Descriptor instead.
 func (*SyncCaseAPIResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{152}
+	return file_business_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *SyncCaseAPIResponse) GetCase() *CaseItem {
@@ -14511,7 +14622,7 @@ type DebugCaseRequest struct {
 
 func (x *DebugCaseRequest) Reset() {
 	*x = DebugCaseRequest{}
-	mi := &file_business_proto_msgTypes[153]
+	mi := &file_business_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14523,7 +14634,7 @@ func (x *DebugCaseRequest) String() string {
 func (*DebugCaseRequest) ProtoMessage() {}
 
 func (x *DebugCaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[153]
+	mi := &file_business_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14536,7 +14647,7 @@ func (x *DebugCaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugCaseRequest.ProtoReflect.Descriptor instead.
 func (*DebugCaseRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{153}
+	return file_business_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *DebugCaseRequest) GetCaseId() string {
@@ -14648,7 +14759,7 @@ type CaseDebugAssertion struct {
 
 func (x *CaseDebugAssertion) Reset() {
 	*x = CaseDebugAssertion{}
-	mi := &file_business_proto_msgTypes[154]
+	mi := &file_business_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14660,7 +14771,7 @@ func (x *CaseDebugAssertion) String() string {
 func (*CaseDebugAssertion) ProtoMessage() {}
 
 func (x *CaseDebugAssertion) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[154]
+	mi := &file_business_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14673,7 +14784,7 @@ func (x *CaseDebugAssertion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseDebugAssertion.ProtoReflect.Descriptor instead.
 func (*CaseDebugAssertion) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{154}
+	return file_business_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *CaseDebugAssertion) GetType() string {
@@ -14753,7 +14864,7 @@ type CaseDebugExtractor struct {
 
 func (x *CaseDebugExtractor) Reset() {
 	*x = CaseDebugExtractor{}
-	mi := &file_business_proto_msgTypes[155]
+	mi := &file_business_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14765,7 +14876,7 @@ func (x *CaseDebugExtractor) String() string {
 func (*CaseDebugExtractor) ProtoMessage() {}
 
 func (x *CaseDebugExtractor) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[155]
+	mi := &file_business_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14778,7 +14889,7 @@ func (x *CaseDebugExtractor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseDebugExtractor.ProtoReflect.Descriptor instead.
 func (*CaseDebugExtractor) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{155}
+	return file_business_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *CaseDebugExtractor) GetName() string {
@@ -14847,7 +14958,7 @@ type CaseDebugResult struct {
 
 func (x *CaseDebugResult) Reset() {
 	*x = CaseDebugResult{}
-	mi := &file_business_proto_msgTypes[156]
+	mi := &file_business_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14859,7 +14970,7 @@ func (x *CaseDebugResult) String() string {
 func (*CaseDebugResult) ProtoMessage() {}
 
 func (x *CaseDebugResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[156]
+	mi := &file_business_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14872,7 +14983,7 @@ func (x *CaseDebugResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseDebugResult.ProtoReflect.Descriptor instead.
 func (*CaseDebugResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{156}
+	return file_business_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *CaseDebugResult) GetApi() string {
@@ -15049,7 +15160,7 @@ type SaveCaseFromDebugRequest struct {
 
 func (x *SaveCaseFromDebugRequest) Reset() {
 	*x = SaveCaseFromDebugRequest{}
-	mi := &file_business_proto_msgTypes[157]
+	mi := &file_business_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15061,7 +15172,7 @@ func (x *SaveCaseFromDebugRequest) String() string {
 func (*SaveCaseFromDebugRequest) ProtoMessage() {}
 
 func (x *SaveCaseFromDebugRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[157]
+	mi := &file_business_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15074,7 +15185,7 @@ func (x *SaveCaseFromDebugRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveCaseFromDebugRequest.ProtoReflect.Descriptor instead.
 func (*SaveCaseFromDebugRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{157}
+	return file_business_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *SaveCaseFromDebugRequest) GetCaseId() string {
@@ -15164,7 +15275,7 @@ type SaveCaseFromDebugResponse struct {
 
 func (x *SaveCaseFromDebugResponse) Reset() {
 	*x = SaveCaseFromDebugResponse{}
-	mi := &file_business_proto_msgTypes[158]
+	mi := &file_business_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15176,7 +15287,7 @@ func (x *SaveCaseFromDebugResponse) String() string {
 func (*SaveCaseFromDebugResponse) ProtoMessage() {}
 
 func (x *SaveCaseFromDebugResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[158]
+	mi := &file_business_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15189,7 +15300,7 @@ func (x *SaveCaseFromDebugResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveCaseFromDebugResponse.ProtoReflect.Descriptor instead.
 func (*SaveCaseFromDebugResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{158}
+	return file_business_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *SaveCaseFromDebugResponse) GetCase() *CaseItem {
@@ -15213,7 +15324,7 @@ type ApiDefKV struct {
 
 func (x *ApiDefKV) Reset() {
 	*x = ApiDefKV{}
-	mi := &file_business_proto_msgTypes[159]
+	mi := &file_business_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15225,7 +15336,7 @@ func (x *ApiDefKV) String() string {
 func (*ApiDefKV) ProtoMessage() {}
 
 func (x *ApiDefKV) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[159]
+	mi := &file_business_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15238,7 +15349,7 @@ func (x *ApiDefKV) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefKV.ProtoReflect.Descriptor instead.
 func (*ApiDefKV) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{159}
+	return file_business_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *ApiDefKV) GetKey() string {
@@ -15278,7 +15389,7 @@ type ApiDefAuth struct {
 
 func (x *ApiDefAuth) Reset() {
 	*x = ApiDefAuth{}
-	mi := &file_business_proto_msgTypes[160]
+	mi := &file_business_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15290,7 +15401,7 @@ func (x *ApiDefAuth) String() string {
 func (*ApiDefAuth) ProtoMessage() {}
 
 func (x *ApiDefAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[160]
+	mi := &file_business_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15303,7 +15414,7 @@ func (x *ApiDefAuth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefAuth.ProtoReflect.Descriptor instead.
 func (*ApiDefAuth) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{160}
+	return file_business_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *ApiDefAuth) GetBearerToken() string {
@@ -15360,7 +15471,7 @@ type ApiDefVerify struct {
 
 func (x *ApiDefVerify) Reset() {
 	*x = ApiDefVerify{}
-	mi := &file_business_proto_msgTypes[161]
+	mi := &file_business_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15372,7 +15483,7 @@ func (x *ApiDefVerify) String() string {
 func (*ApiDefVerify) ProtoMessage() {}
 
 func (x *ApiDefVerify) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[161]
+	mi := &file_business_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15385,7 +15496,7 @@ func (x *ApiDefVerify) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefVerify.ProtoReflect.Descriptor instead.
 func (*ApiDefVerify) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{161}
+	return file_business_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *ApiDefVerify) GetType() ApiDefVerifyType {
@@ -15458,7 +15569,7 @@ type ApiDefTransform struct {
 
 func (x *ApiDefTransform) Reset() {
 	*x = ApiDefTransform{}
-	mi := &file_business_proto_msgTypes[162]
+	mi := &file_business_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15470,7 +15581,7 @@ func (x *ApiDefTransform) String() string {
 func (*ApiDefTransform) ProtoMessage() {}
 
 func (x *ApiDefTransform) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[162]
+	mi := &file_business_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15483,7 +15594,7 @@ func (x *ApiDefTransform) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefTransform.ProtoReflect.Descriptor instead.
 func (*ApiDefTransform) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{162}
+	return file_business_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *ApiDefTransform) GetFunction() string {
@@ -15530,7 +15641,7 @@ type ApiDefExtractor struct {
 
 func (x *ApiDefExtractor) Reset() {
 	*x = ApiDefExtractor{}
-	mi := &file_business_proto_msgTypes[163]
+	mi := &file_business_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15542,7 +15653,7 @@ func (x *ApiDefExtractor) String() string {
 func (*ApiDefExtractor) ProtoMessage() {}
 
 func (x *ApiDefExtractor) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[163]
+	mi := &file_business_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15555,7 +15666,7 @@ func (x *ApiDefExtractor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefExtractor.ProtoReflect.Descriptor instead.
 func (*ApiDefExtractor) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{163}
+	return file_business_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *ApiDefExtractor) GetName() string {
@@ -15682,7 +15793,7 @@ type ApiDefinition struct {
 
 func (x *ApiDefinition) Reset() {
 	*x = ApiDefinition{}
-	mi := &file_business_proto_msgTypes[164]
+	mi := &file_business_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15694,7 +15805,7 @@ func (x *ApiDefinition) String() string {
 func (*ApiDefinition) ProtoMessage() {}
 
 func (x *ApiDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[164]
+	mi := &file_business_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15707,7 +15818,7 @@ func (x *ApiDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefinition.ProtoReflect.Descriptor instead.
 func (*ApiDefinition) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{164}
+	return file_business_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *ApiDefinition) GetId() string {
@@ -15948,7 +16059,7 @@ type CreateApiDefRequest struct {
 
 func (x *CreateApiDefRequest) Reset() {
 	*x = CreateApiDefRequest{}
-	mi := &file_business_proto_msgTypes[165]
+	mi := &file_business_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15960,7 +16071,7 @@ func (x *CreateApiDefRequest) String() string {
 func (*CreateApiDefRequest) ProtoMessage() {}
 
 func (x *CreateApiDefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[165]
+	mi := &file_business_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15973,7 +16084,7 @@ func (x *CreateApiDefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiDefRequest.ProtoReflect.Descriptor instead.
 func (*CreateApiDefRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{165}
+	return file_business_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *CreateApiDefRequest) GetName() string {
@@ -16156,7 +16267,7 @@ type CreateApiDefResponse struct {
 
 func (x *CreateApiDefResponse) Reset() {
 	*x = CreateApiDefResponse{}
-	mi := &file_business_proto_msgTypes[166]
+	mi := &file_business_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16168,7 +16279,7 @@ func (x *CreateApiDefResponse) String() string {
 func (*CreateApiDefResponse) ProtoMessage() {}
 
 func (x *CreateApiDefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[166]
+	mi := &file_business_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16181,7 +16292,7 @@ func (x *CreateApiDefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiDefResponse.ProtoReflect.Descriptor instead.
 func (*CreateApiDefResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{166}
+	return file_business_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *CreateApiDefResponse) GetDefinition() *ApiDefinition {
@@ -16202,7 +16313,7 @@ type ListApiDefsRequest struct {
 
 func (x *ListApiDefsRequest) Reset() {
 	*x = ListApiDefsRequest{}
-	mi := &file_business_proto_msgTypes[167]
+	mi := &file_business_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16214,7 +16325,7 @@ func (x *ListApiDefsRequest) String() string {
 func (*ListApiDefsRequest) ProtoMessage() {}
 
 func (x *ListApiDefsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[167]
+	mi := &file_business_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16227,7 +16338,7 @@ func (x *ListApiDefsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiDefsRequest.ProtoReflect.Descriptor instead.
 func (*ListApiDefsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{167}
+	return file_business_proto_rawDescGZIP(), []int{168}
 }
 
 // 接口定义列表响应
@@ -16243,7 +16354,7 @@ type ListApiDefsResponse struct {
 
 func (x *ListApiDefsResponse) Reset() {
 	*x = ListApiDefsResponse{}
-	mi := &file_business_proto_msgTypes[168]
+	mi := &file_business_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16255,7 +16366,7 @@ func (x *ListApiDefsResponse) String() string {
 func (*ListApiDefsResponse) ProtoMessage() {}
 
 func (x *ListApiDefsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[168]
+	mi := &file_business_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16268,7 +16379,7 @@ func (x *ListApiDefsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiDefsResponse.ProtoReflect.Descriptor instead.
 func (*ListApiDefsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{168}
+	return file_business_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *ListApiDefsResponse) GetDefinitions() []*ApiDefinition {
@@ -16297,7 +16408,7 @@ type GetApiDefRequest struct {
 
 func (x *GetApiDefRequest) Reset() {
 	*x = GetApiDefRequest{}
-	mi := &file_business_proto_msgTypes[169]
+	mi := &file_business_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16309,7 +16420,7 @@ func (x *GetApiDefRequest) String() string {
 func (*GetApiDefRequest) ProtoMessage() {}
 
 func (x *GetApiDefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[169]
+	mi := &file_business_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16322,7 +16433,7 @@ func (x *GetApiDefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetApiDefRequest.ProtoReflect.Descriptor instead.
 func (*GetApiDefRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{169}
+	return file_business_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *GetApiDefRequest) GetId() string {
@@ -16344,7 +16455,7 @@ type GetApiDefResponse struct {
 
 func (x *GetApiDefResponse) Reset() {
 	*x = GetApiDefResponse{}
-	mi := &file_business_proto_msgTypes[170]
+	mi := &file_business_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16356,7 +16467,7 @@ func (x *GetApiDefResponse) String() string {
 func (*GetApiDefResponse) ProtoMessage() {}
 
 func (x *GetApiDefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[170]
+	mi := &file_business_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16369,7 +16480,7 @@ func (x *GetApiDefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetApiDefResponse.ProtoReflect.Descriptor instead.
 func (*GetApiDefResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{170}
+	return file_business_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *GetApiDefResponse) GetDefinition() *ApiDefinition {
@@ -16415,7 +16526,7 @@ type UpdateApiDefRequest struct {
 
 func (x *UpdateApiDefRequest) Reset() {
 	*x = UpdateApiDefRequest{}
-	mi := &file_business_proto_msgTypes[171]
+	mi := &file_business_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16427,7 +16538,7 @@ func (x *UpdateApiDefRequest) String() string {
 func (*UpdateApiDefRequest) ProtoMessage() {}
 
 func (x *UpdateApiDefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[171]
+	mi := &file_business_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16440,7 +16551,7 @@ func (x *UpdateApiDefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateApiDefRequest.ProtoReflect.Descriptor instead.
 func (*UpdateApiDefRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{171}
+	return file_business_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *UpdateApiDefRequest) GetId() string {
@@ -16630,7 +16741,7 @@ type UpdateApiDefResponse struct {
 
 func (x *UpdateApiDefResponse) Reset() {
 	*x = UpdateApiDefResponse{}
-	mi := &file_business_proto_msgTypes[172]
+	mi := &file_business_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16642,7 +16753,7 @@ func (x *UpdateApiDefResponse) String() string {
 func (*UpdateApiDefResponse) ProtoMessage() {}
 
 func (x *UpdateApiDefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[172]
+	mi := &file_business_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16655,7 +16766,7 @@ func (x *UpdateApiDefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateApiDefResponse.ProtoReflect.Descriptor instead.
 func (*UpdateApiDefResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{172}
+	return file_business_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *UpdateApiDefResponse) GetDefinition() *ApiDefinition {
@@ -16677,7 +16788,7 @@ type DeleteApiDefRequest struct {
 
 func (x *DeleteApiDefRequest) Reset() {
 	*x = DeleteApiDefRequest{}
-	mi := &file_business_proto_msgTypes[173]
+	mi := &file_business_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16689,7 +16800,7 @@ func (x *DeleteApiDefRequest) String() string {
 func (*DeleteApiDefRequest) ProtoMessage() {}
 
 func (x *DeleteApiDefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[173]
+	mi := &file_business_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16702,7 +16813,7 @@ func (x *DeleteApiDefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteApiDefRequest.ProtoReflect.Descriptor instead.
 func (*DeleteApiDefRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{173}
+	return file_business_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *DeleteApiDefRequest) GetId() string {
@@ -16724,7 +16835,7 @@ type DeleteApiDefResponse struct {
 
 func (x *DeleteApiDefResponse) Reset() {
 	*x = DeleteApiDefResponse{}
-	mi := &file_business_proto_msgTypes[174]
+	mi := &file_business_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16736,7 +16847,7 @@ func (x *DeleteApiDefResponse) String() string {
 func (*DeleteApiDefResponse) ProtoMessage() {}
 
 func (x *DeleteApiDefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[174]
+	mi := &file_business_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16749,7 +16860,7 @@ func (x *DeleteApiDefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteApiDefResponse.ProtoReflect.Descriptor instead.
 func (*DeleteApiDefResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{174}
+	return file_business_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *DeleteApiDefResponse) GetMessage() string {
@@ -16776,7 +16887,7 @@ type ApiDefReference struct {
 
 func (x *ApiDefReference) Reset() {
 	*x = ApiDefReference{}
-	mi := &file_business_proto_msgTypes[175]
+	mi := &file_business_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16788,7 +16899,7 @@ func (x *ApiDefReference) String() string {
 func (*ApiDefReference) ProtoMessage() {}
 
 func (x *ApiDefReference) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[175]
+	mi := &file_business_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16801,7 +16912,7 @@ func (x *ApiDefReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiDefReference.ProtoReflect.Descriptor instead.
 func (*ApiDefReference) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{175}
+	return file_business_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *ApiDefReference) GetCaseId() string {
@@ -16858,7 +16969,7 @@ type ListApiDefReferencesRequest struct {
 
 func (x *ListApiDefReferencesRequest) Reset() {
 	*x = ListApiDefReferencesRequest{}
-	mi := &file_business_proto_msgTypes[176]
+	mi := &file_business_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16870,7 +16981,7 @@ func (x *ListApiDefReferencesRequest) String() string {
 func (*ListApiDefReferencesRequest) ProtoMessage() {}
 
 func (x *ListApiDefReferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[176]
+	mi := &file_business_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16883,7 +16994,7 @@ func (x *ListApiDefReferencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiDefReferencesRequest.ProtoReflect.Descriptor instead.
 func (*ListApiDefReferencesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{176}
+	return file_business_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *ListApiDefReferencesRequest) GetId() string {
@@ -16905,7 +17016,7 @@ type ListApiDefReferencesResponse struct {
 
 func (x *ListApiDefReferencesResponse) Reset() {
 	*x = ListApiDefReferencesResponse{}
-	mi := &file_business_proto_msgTypes[177]
+	mi := &file_business_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16917,7 +17028,7 @@ func (x *ListApiDefReferencesResponse) String() string {
 func (*ListApiDefReferencesResponse) ProtoMessage() {}
 
 func (x *ListApiDefReferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[177]
+	mi := &file_business_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16930,7 +17041,7 @@ func (x *ListApiDefReferencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiDefReferencesResponse.ProtoReflect.Descriptor instead.
 func (*ListApiDefReferencesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{177}
+	return file_business_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *ListApiDefReferencesResponse) GetReferences() []*ApiDefReference {
@@ -16954,7 +17065,7 @@ type CreateCaseFromApiDefRequest struct {
 
 func (x *CreateCaseFromApiDefRequest) Reset() {
 	*x = CreateCaseFromApiDefRequest{}
-	mi := &file_business_proto_msgTypes[178]
+	mi := &file_business_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16966,7 +17077,7 @@ func (x *CreateCaseFromApiDefRequest) String() string {
 func (*CreateCaseFromApiDefRequest) ProtoMessage() {}
 
 func (x *CreateCaseFromApiDefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[178]
+	mi := &file_business_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16979,7 +17090,7 @@ func (x *CreateCaseFromApiDefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCaseFromApiDefRequest.ProtoReflect.Descriptor instead.
 func (*CreateCaseFromApiDefRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{178}
+	return file_business_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *CreateCaseFromApiDefRequest) GetId() string {
@@ -17015,7 +17126,7 @@ type CreateCaseFromApiDefResponse struct {
 
 func (x *CreateCaseFromApiDefResponse) Reset() {
 	*x = CreateCaseFromApiDefResponse{}
-	mi := &file_business_proto_msgTypes[179]
+	mi := &file_business_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17027,7 +17138,7 @@ func (x *CreateCaseFromApiDefResponse) String() string {
 func (*CreateCaseFromApiDefResponse) ProtoMessage() {}
 
 func (x *CreateCaseFromApiDefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[179]
+	mi := &file_business_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17040,7 +17151,7 @@ func (x *CreateCaseFromApiDefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCaseFromApiDefResponse.ProtoReflect.Descriptor instead.
 func (*CreateCaseFromApiDefResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{179}
+	return file_business_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *CreateCaseFromApiDefResponse) GetCase() *CaseItem {
@@ -17068,7 +17179,7 @@ type PlanStage struct {
 
 func (x *PlanStage) Reset() {
 	*x = PlanStage{}
-	mi := &file_business_proto_msgTypes[180]
+	mi := &file_business_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17080,7 +17191,7 @@ func (x *PlanStage) String() string {
 func (*PlanStage) ProtoMessage() {}
 
 func (x *PlanStage) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[180]
+	mi := &file_business_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17093,7 +17204,7 @@ func (x *PlanStage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanStage.ProtoReflect.Descriptor instead.
 func (*PlanStage) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{180}
+	return file_business_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *PlanStage) GetName() string {
@@ -17167,7 +17278,7 @@ type PlanStageProgress struct {
 
 func (x *PlanStageProgress) Reset() {
 	*x = PlanStageProgress{}
-	mi := &file_business_proto_msgTypes[181]
+	mi := &file_business_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17179,7 +17290,7 @@ func (x *PlanStageProgress) String() string {
 func (*PlanStageProgress) ProtoMessage() {}
 
 func (x *PlanStageProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[181]
+	mi := &file_business_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17192,7 +17303,7 @@ func (x *PlanStageProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanStageProgress.ProtoReflect.Descriptor instead.
 func (*PlanStageProgress) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{181}
+	return file_business_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *PlanStageProgress) GetIndex() int32 {
@@ -17288,7 +17399,7 @@ type PlanTrigger struct {
 
 func (x *PlanTrigger) Reset() {
 	*x = PlanTrigger{}
-	mi := &file_business_proto_msgTypes[182]
+	mi := &file_business_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17300,7 +17411,7 @@ func (x *PlanTrigger) String() string {
 func (*PlanTrigger) ProtoMessage() {}
 
 func (x *PlanTrigger) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[182]
+	mi := &file_business_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17313,7 +17424,7 @@ func (x *PlanTrigger) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTrigger.ProtoReflect.Descriptor instead.
 func (*PlanTrigger) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{182}
+	return file_business_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *PlanTrigger) GetMode() PlanTriggerMode {
@@ -17365,7 +17476,7 @@ type PlanRetry struct {
 
 func (x *PlanRetry) Reset() {
 	*x = PlanRetry{}
-	mi := &file_business_proto_msgTypes[183]
+	mi := &file_business_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17377,7 +17488,7 @@ func (x *PlanRetry) String() string {
 func (*PlanRetry) ProtoMessage() {}
 
 func (x *PlanRetry) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[183]
+	mi := &file_business_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17390,7 +17501,7 @@ func (x *PlanRetry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanRetry.ProtoReflect.Descriptor instead.
 func (*PlanRetry) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{183}
+	return file_business_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *PlanRetry) GetMaxRetries() int32 {
@@ -17430,7 +17541,7 @@ type PlanGoal struct {
 
 func (x *PlanGoal) Reset() {
 	*x = PlanGoal{}
-	mi := &file_business_proto_msgTypes[184]
+	mi := &file_business_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17442,7 +17553,7 @@ func (x *PlanGoal) String() string {
 func (*PlanGoal) ProtoMessage() {}
 
 func (x *PlanGoal) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[184]
+	mi := &file_business_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17455,7 +17566,7 @@ func (x *PlanGoal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanGoal.ProtoReflect.Descriptor instead.
 func (*PlanGoal) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{184}
+	return file_business_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *PlanGoal) GetDescription() string {
@@ -17528,7 +17639,7 @@ type Plan struct {
 
 func (x *Plan) Reset() {
 	*x = Plan{}
-	mi := &file_business_proto_msgTypes[185]
+	mi := &file_business_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17540,7 +17651,7 @@ func (x *Plan) String() string {
 func (*Plan) ProtoMessage() {}
 
 func (x *Plan) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[185]
+	mi := &file_business_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17553,7 +17664,7 @@ func (x *Plan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Plan.ProtoReflect.Descriptor instead.
 func (*Plan) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{185}
+	return file_business_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *Plan) GetId() string {
@@ -17739,7 +17850,7 @@ type PlanRunBrief struct {
 
 func (x *PlanRunBrief) Reset() {
 	*x = PlanRunBrief{}
-	mi := &file_business_proto_msgTypes[186]
+	mi := &file_business_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17751,7 +17862,7 @@ func (x *PlanRunBrief) String() string {
 func (*PlanRunBrief) ProtoMessage() {}
 
 func (x *PlanRunBrief) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[186]
+	mi := &file_business_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17764,7 +17875,7 @@ func (x *PlanRunBrief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanRunBrief.ProtoReflect.Descriptor instead.
 func (*PlanRunBrief) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{186}
+	return file_business_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *PlanRunBrief) GetTaskId() string {
@@ -17806,7 +17917,7 @@ type ListPlansRequest struct {
 
 func (x *ListPlansRequest) Reset() {
 	*x = ListPlansRequest{}
-	mi := &file_business_proto_msgTypes[187]
+	mi := &file_business_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17818,7 +17929,7 @@ func (x *ListPlansRequest) String() string {
 func (*ListPlansRequest) ProtoMessage() {}
 
 func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[187]
+	mi := &file_business_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17831,7 +17942,7 @@ func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlansRequest.ProtoReflect.Descriptor instead.
 func (*ListPlansRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{187}
+	return file_business_proto_rawDescGZIP(), []int{188}
 }
 
 // 计划列表响应
@@ -17849,7 +17960,7 @@ type ListPlansResponse struct {
 
 func (x *ListPlansResponse) Reset() {
 	*x = ListPlansResponse{}
-	mi := &file_business_proto_msgTypes[188]
+	mi := &file_business_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17861,7 +17972,7 @@ func (x *ListPlansResponse) String() string {
 func (*ListPlansResponse) ProtoMessage() {}
 
 func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[188]
+	mi := &file_business_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17874,7 +17985,7 @@ func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPlansResponse.ProtoReflect.Descriptor instead.
 func (*ListPlansResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{188}
+	return file_business_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *ListPlansResponse) GetPlans() []*Plan {
@@ -17927,7 +18038,7 @@ type CreatePlanRequest struct {
 
 func (x *CreatePlanRequest) Reset() {
 	*x = CreatePlanRequest{}
-	mi := &file_business_proto_msgTypes[189]
+	mi := &file_business_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17939,7 +18050,7 @@ func (x *CreatePlanRequest) String() string {
 func (*CreatePlanRequest) ProtoMessage() {}
 
 func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[189]
+	mi := &file_business_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17952,7 +18063,7 @@ func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanRequest.ProtoReflect.Descriptor instead.
 func (*CreatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{189}
+	return file_business_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *CreatePlanRequest) GetName() string {
@@ -18044,7 +18155,7 @@ type CreatePlanResponse struct {
 
 func (x *CreatePlanResponse) Reset() {
 	*x = CreatePlanResponse{}
-	mi := &file_business_proto_msgTypes[190]
+	mi := &file_business_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18056,7 +18167,7 @@ func (x *CreatePlanResponse) String() string {
 func (*CreatePlanResponse) ProtoMessage() {}
 
 func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[190]
+	mi := &file_business_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18069,7 +18180,7 @@ func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanResponse.ProtoReflect.Descriptor instead.
 func (*CreatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{190}
+	return file_business_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *CreatePlanResponse) GetPlan() *Plan {
@@ -18091,7 +18202,7 @@ type GetPlanRequest struct {
 
 func (x *GetPlanRequest) Reset() {
 	*x = GetPlanRequest{}
-	mi := &file_business_proto_msgTypes[191]
+	mi := &file_business_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18103,7 +18214,7 @@ func (x *GetPlanRequest) String() string {
 func (*GetPlanRequest) ProtoMessage() {}
 
 func (x *GetPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[191]
+	mi := &file_business_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18116,7 +18227,7 @@ func (x *GetPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanRequest.ProtoReflect.Descriptor instead.
 func (*GetPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{191}
+	return file_business_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *GetPlanRequest) GetId() string {
@@ -18139,7 +18250,7 @@ type GetPlanResponse struct {
 
 func (x *GetPlanResponse) Reset() {
 	*x = GetPlanResponse{}
-	mi := &file_business_proto_msgTypes[192]
+	mi := &file_business_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18151,7 +18262,7 @@ func (x *GetPlanResponse) String() string {
 func (*GetPlanResponse) ProtoMessage() {}
 
 func (x *GetPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[192]
+	mi := &file_business_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18164,7 +18275,7 @@ func (x *GetPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanResponse.ProtoReflect.Descriptor instead.
 func (*GetPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{192}
+	return file_business_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *GetPlanResponse) GetPlan() *Plan {
@@ -18204,7 +18315,7 @@ type UpdatePlanRequest struct {
 
 func (x *UpdatePlanRequest) Reset() {
 	*x = UpdatePlanRequest{}
-	mi := &file_business_proto_msgTypes[193]
+	mi := &file_business_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18216,7 +18327,7 @@ func (x *UpdatePlanRequest) String() string {
 func (*UpdatePlanRequest) ProtoMessage() {}
 
 func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[193]
+	mi := &file_business_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18229,7 +18340,7 @@ func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{193}
+	return file_business_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *UpdatePlanRequest) GetId() string {
@@ -18328,7 +18439,7 @@ type UpdatePlanResponse struct {
 
 func (x *UpdatePlanResponse) Reset() {
 	*x = UpdatePlanResponse{}
-	mi := &file_business_proto_msgTypes[194]
+	mi := &file_business_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18340,7 +18451,7 @@ func (x *UpdatePlanResponse) String() string {
 func (*UpdatePlanResponse) ProtoMessage() {}
 
 func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[194]
+	mi := &file_business_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18353,7 +18464,7 @@ func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{194}
+	return file_business_proto_rawDescGZIP(), []int{195}
 }
 
 func (x *UpdatePlanResponse) GetPlan() *Plan {
@@ -18375,7 +18486,7 @@ type DeletePlanRequest struct {
 
 func (x *DeletePlanRequest) Reset() {
 	*x = DeletePlanRequest{}
-	mi := &file_business_proto_msgTypes[195]
+	mi := &file_business_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18387,7 +18498,7 @@ func (x *DeletePlanRequest) String() string {
 func (*DeletePlanRequest) ProtoMessage() {}
 
 func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[195]
+	mi := &file_business_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18400,7 +18511,7 @@ func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanRequest.ProtoReflect.Descriptor instead.
 func (*DeletePlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{195}
+	return file_business_proto_rawDescGZIP(), []int{196}
 }
 
 func (x *DeletePlanRequest) GetId() string {
@@ -18422,7 +18533,7 @@ type DeletePlanResponse struct {
 
 func (x *DeletePlanResponse) Reset() {
 	*x = DeletePlanResponse{}
-	mi := &file_business_proto_msgTypes[196]
+	mi := &file_business_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18434,7 +18545,7 @@ func (x *DeletePlanResponse) String() string {
 func (*DeletePlanResponse) ProtoMessage() {}
 
 func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[196]
+	mi := &file_business_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18447,7 +18558,7 @@ func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanResponse.ProtoReflect.Descriptor instead.
 func (*DeletePlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{196}
+	return file_business_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *DeletePlanResponse) GetMessage() string {
@@ -18469,7 +18580,7 @@ type RunPlanRequest struct {
 
 func (x *RunPlanRequest) Reset() {
 	*x = RunPlanRequest{}
-	mi := &file_business_proto_msgTypes[197]
+	mi := &file_business_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18481,7 +18592,7 @@ func (x *RunPlanRequest) String() string {
 func (*RunPlanRequest) ProtoMessage() {}
 
 func (x *RunPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[197]
+	mi := &file_business_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18494,7 +18605,7 @@ func (x *RunPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunPlanRequest.ProtoReflect.Descriptor instead.
 func (*RunPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{197}
+	return file_business_proto_rawDescGZIP(), []int{198}
 }
 
 func (x *RunPlanRequest) GetId() string {
@@ -18517,7 +18628,7 @@ type RunPlanResponse struct {
 
 func (x *RunPlanResponse) Reset() {
 	*x = RunPlanResponse{}
-	mi := &file_business_proto_msgTypes[198]
+	mi := &file_business_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18529,7 +18640,7 @@ func (x *RunPlanResponse) String() string {
 func (*RunPlanResponse) ProtoMessage() {}
 
 func (x *RunPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[198]
+	mi := &file_business_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18542,7 +18653,7 @@ func (x *RunPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunPlanResponse.ProtoReflect.Descriptor instead.
 func (*RunPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{198}
+	return file_business_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *RunPlanResponse) GetPlanId() string {
@@ -18571,7 +18682,7 @@ type StopPlanRequest struct {
 
 func (x *StopPlanRequest) Reset() {
 	*x = StopPlanRequest{}
-	mi := &file_business_proto_msgTypes[199]
+	mi := &file_business_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18583,7 +18694,7 @@ func (x *StopPlanRequest) String() string {
 func (*StopPlanRequest) ProtoMessage() {}
 
 func (x *StopPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[199]
+	mi := &file_business_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18596,7 +18707,7 @@ func (x *StopPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPlanRequest.ProtoReflect.Descriptor instead.
 func (*StopPlanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{199}
+	return file_business_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *StopPlanRequest) GetId() string {
@@ -18619,7 +18730,7 @@ type StopPlanResponse struct {
 
 func (x *StopPlanResponse) Reset() {
 	*x = StopPlanResponse{}
-	mi := &file_business_proto_msgTypes[200]
+	mi := &file_business_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18631,7 +18742,7 @@ func (x *StopPlanResponse) String() string {
 func (*StopPlanResponse) ProtoMessage() {}
 
 func (x *StopPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[200]
+	mi := &file_business_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18644,7 +18755,7 @@ func (x *StopPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPlanResponse.ProtoReflect.Descriptor instead.
 func (*StopPlanResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{200}
+	return file_business_proto_rawDescGZIP(), []int{201}
 }
 
 func (x *StopPlanResponse) GetPlanId() string {
@@ -18688,7 +18799,7 @@ type DataSource struct {
 
 func (x *DataSource) Reset() {
 	*x = DataSource{}
-	mi := &file_business_proto_msgTypes[201]
+	mi := &file_business_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18700,7 +18811,7 @@ func (x *DataSource) String() string {
 func (*DataSource) ProtoMessage() {}
 
 func (x *DataSource) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[201]
+	mi := &file_business_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18713,7 +18824,7 @@ func (x *DataSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSource.ProtoReflect.Descriptor instead.
 func (*DataSource) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{201}
+	return file_business_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *DataSource) GetName() string {
@@ -18839,7 +18950,7 @@ type ListDataSourcesRequest struct {
 
 func (x *ListDataSourcesRequest) Reset() {
 	*x = ListDataSourcesRequest{}
-	mi := &file_business_proto_msgTypes[202]
+	mi := &file_business_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18851,7 +18962,7 @@ func (x *ListDataSourcesRequest) String() string {
 func (*ListDataSourcesRequest) ProtoMessage() {}
 
 func (x *ListDataSourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[202]
+	mi := &file_business_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18864,7 +18975,7 @@ func (x *ListDataSourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDataSourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListDataSourcesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{202}
+	return file_business_proto_rawDescGZIP(), []int{203}
 }
 
 // 数据源列表响应
@@ -18880,7 +18991,7 @@ type ListDataSourcesResponse struct {
 
 func (x *ListDataSourcesResponse) Reset() {
 	*x = ListDataSourcesResponse{}
-	mi := &file_business_proto_msgTypes[203]
+	mi := &file_business_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18892,7 +19003,7 @@ func (x *ListDataSourcesResponse) String() string {
 func (*ListDataSourcesResponse) ProtoMessage() {}
 
 func (x *ListDataSourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[203]
+	mi := &file_business_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18905,7 +19016,7 @@ func (x *ListDataSourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDataSourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListDataSourcesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{203}
+	return file_business_proto_rawDescGZIP(), []int{204}
 }
 
 func (x *ListDataSourcesResponse) GetItems() []*DataSource {
@@ -18934,7 +19045,7 @@ type GetDataSourceRequest struct {
 
 func (x *GetDataSourceRequest) Reset() {
 	*x = GetDataSourceRequest{}
-	mi := &file_business_proto_msgTypes[204]
+	mi := &file_business_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18946,7 +19057,7 @@ func (x *GetDataSourceRequest) String() string {
 func (*GetDataSourceRequest) ProtoMessage() {}
 
 func (x *GetDataSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[204]
+	mi := &file_business_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18959,7 +19070,7 @@ func (x *GetDataSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDataSourceRequest.ProtoReflect.Descriptor instead.
 func (*GetDataSourceRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{204}
+	return file_business_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *GetDataSourceRequest) GetName() string {
@@ -18981,7 +19092,7 @@ type DeleteDataSourceRequest struct {
 
 func (x *DeleteDataSourceRequest) Reset() {
 	*x = DeleteDataSourceRequest{}
-	mi := &file_business_proto_msgTypes[205]
+	mi := &file_business_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18993,7 +19104,7 @@ func (x *DeleteDataSourceRequest) String() string {
 func (*DeleteDataSourceRequest) ProtoMessage() {}
 
 func (x *DeleteDataSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[205]
+	mi := &file_business_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19006,7 +19117,7 @@ func (x *DeleteDataSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDataSourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDataSourceRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{205}
+	return file_business_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *DeleteDataSourceRequest) GetName() string {
@@ -19028,7 +19139,7 @@ type DeleteDataSourceResponse struct {
 
 func (x *DeleteDataSourceResponse) Reset() {
 	*x = DeleteDataSourceResponse{}
-	mi := &file_business_proto_msgTypes[206]
+	mi := &file_business_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19040,7 +19151,7 @@ func (x *DeleteDataSourceResponse) String() string {
 func (*DeleteDataSourceResponse) ProtoMessage() {}
 
 func (x *DeleteDataSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[206]
+	mi := &file_business_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19053,7 +19164,7 @@ func (x *DeleteDataSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDataSourceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDataSourceResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{206}
+	return file_business_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *DeleteDataSourceResponse) GetDeleted() string {
@@ -19077,7 +19188,7 @@ type DataSourceTestResult struct {
 
 func (x *DataSourceTestResult) Reset() {
 	*x = DataSourceTestResult{}
-	mi := &file_business_proto_msgTypes[207]
+	mi := &file_business_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19089,7 +19200,7 @@ func (x *DataSourceTestResult) String() string {
 func (*DataSourceTestResult) ProtoMessage() {}
 
 func (x *DataSourceTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[207]
+	mi := &file_business_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19102,7 +19213,7 @@ func (x *DataSourceTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataSourceTestResult.ProtoReflect.Descriptor instead.
 func (*DataSourceTestResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{207}
+	return file_business_proto_rawDescGZIP(), []int{208}
 }
 
 func (x *DataSourceTestResult) GetOk() bool {
@@ -19139,7 +19250,7 @@ type SqlColumn struct {
 
 func (x *SqlColumn) Reset() {
 	*x = SqlColumn{}
-	mi := &file_business_proto_msgTypes[208]
+	mi := &file_business_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19151,7 +19262,7 @@ func (x *SqlColumn) String() string {
 func (*SqlColumn) ProtoMessage() {}
 
 func (x *SqlColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[208]
+	mi := &file_business_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19164,7 +19275,7 @@ func (x *SqlColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlColumn.ProtoReflect.Descriptor instead.
 func (*SqlColumn) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{208}
+	return file_business_proto_rawDescGZIP(), []int{209}
 }
 
 func (x *SqlColumn) GetName() string {
@@ -19195,7 +19306,7 @@ type SqlQueryRequest struct {
 
 func (x *SqlQueryRequest) Reset() {
 	*x = SqlQueryRequest{}
-	mi := &file_business_proto_msgTypes[209]
+	mi := &file_business_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19207,7 +19318,7 @@ func (x *SqlQueryRequest) String() string {
 func (*SqlQueryRequest) ProtoMessage() {}
 
 func (x *SqlQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[209]
+	mi := &file_business_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19220,7 +19331,7 @@ func (x *SqlQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlQueryRequest.ProtoReflect.Descriptor instead.
 func (*SqlQueryRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{209}
+	return file_business_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *SqlQueryRequest) GetName() string {
@@ -19262,7 +19373,7 @@ type SqlQueryResult struct {
 
 func (x *SqlQueryResult) Reset() {
 	*x = SqlQueryResult{}
-	mi := &file_business_proto_msgTypes[210]
+	mi := &file_business_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19274,7 +19385,7 @@ func (x *SqlQueryResult) String() string {
 func (*SqlQueryResult) ProtoMessage() {}
 
 func (x *SqlQueryResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[210]
+	mi := &file_business_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19287,7 +19398,7 @@ func (x *SqlQueryResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlQueryResult.ProtoReflect.Descriptor instead.
 func (*SqlQueryResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{210}
+	return file_business_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *SqlQueryResult) GetColumns() []*SqlColumn {
@@ -19357,7 +19468,7 @@ type SqlTable struct {
 
 func (x *SqlTable) Reset() {
 	*x = SqlTable{}
-	mi := &file_business_proto_msgTypes[211]
+	mi := &file_business_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19369,7 +19480,7 @@ func (x *SqlTable) String() string {
 func (*SqlTable) ProtoMessage() {}
 
 func (x *SqlTable) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[211]
+	mi := &file_business_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19382,7 +19493,7 @@ func (x *SqlTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTable.ProtoReflect.Descriptor instead.
 func (*SqlTable) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{211}
+	return file_business_proto_rawDescGZIP(), []int{212}
 }
 
 func (x *SqlTable) GetSchema() string {
@@ -19452,7 +19563,7 @@ type SqlField struct {
 
 func (x *SqlField) Reset() {
 	*x = SqlField{}
-	mi := &file_business_proto_msgTypes[212]
+	mi := &file_business_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19464,7 +19575,7 @@ func (x *SqlField) String() string {
 func (*SqlField) ProtoMessage() {}
 
 func (x *SqlField) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[212]
+	mi := &file_business_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19477,7 +19588,7 @@ func (x *SqlField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlField.ProtoReflect.Descriptor instead.
 func (*SqlField) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{212}
+	return file_business_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *SqlField) GetName() string {
@@ -19544,7 +19655,7 @@ type SqlIndex struct {
 
 func (x *SqlIndex) Reset() {
 	*x = SqlIndex{}
-	mi := &file_business_proto_msgTypes[213]
+	mi := &file_business_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19556,7 +19667,7 @@ func (x *SqlIndex) String() string {
 func (*SqlIndex) ProtoMessage() {}
 
 func (x *SqlIndex) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[213]
+	mi := &file_business_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19569,7 +19680,7 @@ func (x *SqlIndex) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlIndex.ProtoReflect.Descriptor instead.
 func (*SqlIndex) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{213}
+	return file_business_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *SqlIndex) GetName() string {
@@ -19617,7 +19728,7 @@ type SqlTableInfo struct {
 
 func (x *SqlTableInfo) Reset() {
 	*x = SqlTableInfo{}
-	mi := &file_business_proto_msgTypes[214]
+	mi := &file_business_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19629,7 +19740,7 @@ func (x *SqlTableInfo) String() string {
 func (*SqlTableInfo) ProtoMessage() {}
 
 func (x *SqlTableInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[214]
+	mi := &file_business_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19642,7 +19753,7 @@ func (x *SqlTableInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTableInfo.ProtoReflect.Descriptor instead.
 func (*SqlTableInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{214}
+	return file_business_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *SqlTableInfo) GetDriver() SqlDriver {
@@ -19702,7 +19813,7 @@ type SqlSchema struct {
 
 func (x *SqlSchema) Reset() {
 	*x = SqlSchema{}
-	mi := &file_business_proto_msgTypes[215]
+	mi := &file_business_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19714,7 +19825,7 @@ func (x *SqlSchema) String() string {
 func (*SqlSchema) ProtoMessage() {}
 
 func (x *SqlSchema) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[215]
+	mi := &file_business_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19727,7 +19838,7 @@ func (x *SqlSchema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlSchema.ProtoReflect.Descriptor instead.
 func (*SqlSchema) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{215}
+	return file_business_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *SqlSchema) GetDriver() SqlDriver {
@@ -19771,7 +19882,7 @@ type SqlSchemaRequest struct {
 
 func (x *SqlSchemaRequest) Reset() {
 	*x = SqlSchemaRequest{}
-	mi := &file_business_proto_msgTypes[216]
+	mi := &file_business_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19783,7 +19894,7 @@ func (x *SqlSchemaRequest) String() string {
 func (*SqlSchemaRequest) ProtoMessage() {}
 
 func (x *SqlSchemaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[216]
+	mi := &file_business_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19796,7 +19907,7 @@ func (x *SqlSchemaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlSchemaRequest.ProtoReflect.Descriptor instead.
 func (*SqlSchemaRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{216}
+	return file_business_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *SqlSchemaRequest) GetName() string {
@@ -19826,7 +19937,7 @@ type SqlTableRequest struct {
 
 func (x *SqlTableRequest) Reset() {
 	*x = SqlTableRequest{}
-	mi := &file_business_proto_msgTypes[217]
+	mi := &file_business_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19838,7 +19949,7 @@ func (x *SqlTableRequest) String() string {
 func (*SqlTableRequest) ProtoMessage() {}
 
 func (x *SqlTableRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[217]
+	mi := &file_business_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19851,7 +19962,7 @@ func (x *SqlTableRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlTableRequest.ProtoReflect.Descriptor instead.
 func (*SqlTableRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{217}
+	return file_business_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *SqlTableRequest) GetName() string {
@@ -19887,7 +19998,7 @@ type SqlAssistRequest struct {
 
 func (x *SqlAssistRequest) Reset() {
 	*x = SqlAssistRequest{}
-	mi := &file_business_proto_msgTypes[218]
+	mi := &file_business_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19899,7 +20010,7 @@ func (x *SqlAssistRequest) String() string {
 func (*SqlAssistRequest) ProtoMessage() {}
 
 func (x *SqlAssistRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[218]
+	mi := &file_business_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19912,7 +20023,7 @@ func (x *SqlAssistRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlAssistRequest.ProtoReflect.Descriptor instead.
 func (*SqlAssistRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{218}
+	return file_business_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *SqlAssistRequest) GetName() string {
@@ -19986,7 +20097,7 @@ type SqlAssistResponse struct {
 
 func (x *SqlAssistResponse) Reset() {
 	*x = SqlAssistResponse{}
-	mi := &file_business_proto_msgTypes[219]
+	mi := &file_business_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19998,7 +20109,7 @@ func (x *SqlAssistResponse) String() string {
 func (*SqlAssistResponse) ProtoMessage() {}
 
 func (x *SqlAssistResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[219]
+	mi := &file_business_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20011,7 +20122,7 @@ func (x *SqlAssistResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlAssistResponse.ProtoReflect.Descriptor instead.
 func (*SqlAssistResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{219}
+	return file_business_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *SqlAssistResponse) GetSql() string {
@@ -20059,7 +20170,7 @@ type SqlRowUpdateRequest struct {
 
 func (x *SqlRowUpdateRequest) Reset() {
 	*x = SqlRowUpdateRequest{}
-	mi := &file_business_proto_msgTypes[220]
+	mi := &file_business_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20071,7 +20182,7 @@ func (x *SqlRowUpdateRequest) String() string {
 func (*SqlRowUpdateRequest) ProtoMessage() {}
 
 func (x *SqlRowUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[220]
+	mi := &file_business_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20084,7 +20195,7 @@ func (x *SqlRowUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlRowUpdateRequest.ProtoReflect.Descriptor instead.
 func (*SqlRowUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{220}
+	return file_business_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *SqlRowUpdateRequest) GetName() string {
@@ -20145,7 +20256,7 @@ type SqlRowsInsertRequest struct {
 
 func (x *SqlRowsInsertRequest) Reset() {
 	*x = SqlRowsInsertRequest{}
-	mi := &file_business_proto_msgTypes[221]
+	mi := &file_business_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20157,7 +20268,7 @@ func (x *SqlRowsInsertRequest) String() string {
 func (*SqlRowsInsertRequest) ProtoMessage() {}
 
 func (x *SqlRowsInsertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[221]
+	mi := &file_business_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20170,7 +20281,7 @@ func (x *SqlRowsInsertRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlRowsInsertRequest.ProtoReflect.Descriptor instead.
 func (*SqlRowsInsertRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{221}
+	return file_business_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *SqlRowsInsertRequest) GetName() string {
@@ -20222,7 +20333,7 @@ type SqlWriteResult struct {
 
 func (x *SqlWriteResult) Reset() {
 	*x = SqlWriteResult{}
-	mi := &file_business_proto_msgTypes[222]
+	mi := &file_business_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20234,7 +20345,7 @@ func (x *SqlWriteResult) String() string {
 func (*SqlWriteResult) ProtoMessage() {}
 
 func (x *SqlWriteResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[222]
+	mi := &file_business_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20247,7 +20358,7 @@ func (x *SqlWriteResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlWriteResult.ProtoReflect.Descriptor instead.
 func (*SqlWriteResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{222}
+	return file_business_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *SqlWriteResult) GetStatements() []string {
@@ -20284,7 +20395,7 @@ type RedisCommandRequest struct {
 
 func (x *RedisCommandRequest) Reset() {
 	*x = RedisCommandRequest{}
-	mi := &file_business_proto_msgTypes[223]
+	mi := &file_business_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20296,7 +20407,7 @@ func (x *RedisCommandRequest) String() string {
 func (*RedisCommandRequest) ProtoMessage() {}
 
 func (x *RedisCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[223]
+	mi := &file_business_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20309,7 +20420,7 @@ func (x *RedisCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedisCommandRequest.ProtoReflect.Descriptor instead.
 func (*RedisCommandRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{223}
+	return file_business_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *RedisCommandRequest) GetName() string {
@@ -20341,7 +20452,7 @@ type RedisResult struct {
 
 func (x *RedisResult) Reset() {
 	*x = RedisResult{}
-	mi := &file_business_proto_msgTypes[224]
+	mi := &file_business_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20353,7 +20464,7 @@ func (x *RedisResult) String() string {
 func (*RedisResult) ProtoMessage() {}
 
 func (x *RedisResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[224]
+	mi := &file_business_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20366,7 +20477,7 @@ func (x *RedisResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedisResult.ProtoReflect.Descriptor instead.
 func (*RedisResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{224}
+	return file_business_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *RedisResult) GetCommand() string {
@@ -20410,7 +20521,7 @@ type KafkaTopic struct {
 
 func (x *KafkaTopic) Reset() {
 	*x = KafkaTopic{}
-	mi := &file_business_proto_msgTypes[225]
+	mi := &file_business_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20422,7 +20533,7 @@ func (x *KafkaTopic) String() string {
 func (*KafkaTopic) ProtoMessage() {}
 
 func (x *KafkaTopic) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[225]
+	mi := &file_business_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20435,7 +20546,7 @@ func (x *KafkaTopic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaTopic.ProtoReflect.Descriptor instead.
 func (*KafkaTopic) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{225}
+	return file_business_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *KafkaTopic) GetName() string {
@@ -20464,7 +20575,7 @@ type KafkaTopicsResponse struct {
 
 func (x *KafkaTopicsResponse) Reset() {
 	*x = KafkaTopicsResponse{}
-	mi := &file_business_proto_msgTypes[226]
+	mi := &file_business_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20476,7 +20587,7 @@ func (x *KafkaTopicsResponse) String() string {
 func (*KafkaTopicsResponse) ProtoMessage() {}
 
 func (x *KafkaTopicsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[226]
+	mi := &file_business_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20489,7 +20600,7 @@ func (x *KafkaTopicsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaTopicsResponse.ProtoReflect.Descriptor instead.
 func (*KafkaTopicsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{226}
+	return file_business_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *KafkaTopicsResponse) GetTopics() []*KafkaTopic {
@@ -20513,7 +20624,7 @@ type KafkaMessagesRequest struct {
 
 func (x *KafkaMessagesRequest) Reset() {
 	*x = KafkaMessagesRequest{}
-	mi := &file_business_proto_msgTypes[227]
+	mi := &file_business_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20525,7 +20636,7 @@ func (x *KafkaMessagesRequest) String() string {
 func (*KafkaMessagesRequest) ProtoMessage() {}
 
 func (x *KafkaMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[227]
+	mi := &file_business_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20538,7 +20649,7 @@ func (x *KafkaMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessagesRequest.ProtoReflect.Descriptor instead.
 func (*KafkaMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{227}
+	return file_business_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *KafkaMessagesRequest) GetName() string {
@@ -20579,7 +20690,7 @@ type KafkaMessage struct {
 
 func (x *KafkaMessage) Reset() {
 	*x = KafkaMessage{}
-	mi := &file_business_proto_msgTypes[228]
+	mi := &file_business_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20591,7 +20702,7 @@ func (x *KafkaMessage) String() string {
 func (*KafkaMessage) ProtoMessage() {}
 
 func (x *KafkaMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[228]
+	mi := &file_business_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20604,7 +20715,7 @@ func (x *KafkaMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessage.ProtoReflect.Descriptor instead.
 func (*KafkaMessage) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{228}
+	return file_business_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *KafkaMessage) GetTopic() string {
@@ -20661,7 +20772,7 @@ type KafkaMessagesResponse struct {
 
 func (x *KafkaMessagesResponse) Reset() {
 	*x = KafkaMessagesResponse{}
-	mi := &file_business_proto_msgTypes[229]
+	mi := &file_business_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20673,7 +20784,7 @@ func (x *KafkaMessagesResponse) String() string {
 func (*KafkaMessagesResponse) ProtoMessage() {}
 
 func (x *KafkaMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[229]
+	mi := &file_business_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20686,7 +20797,7 @@ func (x *KafkaMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KafkaMessagesResponse.ProtoReflect.Descriptor instead.
 func (*KafkaMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{229}
+	return file_business_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *KafkaMessagesResponse) GetMessages() []*KafkaMessage {
@@ -20711,7 +20822,7 @@ type ErColumn struct {
 
 func (x *ErColumn) Reset() {
 	*x = ErColumn{}
-	mi := &file_business_proto_msgTypes[230]
+	mi := &file_business_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20723,7 +20834,7 @@ func (x *ErColumn) String() string {
 func (*ErColumn) ProtoMessage() {}
 
 func (x *ErColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[230]
+	mi := &file_business_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20736,7 +20847,7 @@ func (x *ErColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErColumn.ProtoReflect.Descriptor instead.
 func (*ErColumn) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{230}
+	return file_business_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *ErColumn) GetName() string {
@@ -20781,7 +20892,7 @@ type ErTable struct {
 
 func (x *ErTable) Reset() {
 	*x = ErTable{}
-	mi := &file_business_proto_msgTypes[231]
+	mi := &file_business_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20793,7 +20904,7 @@ func (x *ErTable) String() string {
 func (*ErTable) ProtoMessage() {}
 
 func (x *ErTable) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[231]
+	mi := &file_business_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20806,7 +20917,7 @@ func (x *ErTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErTable.ProtoReflect.Descriptor instead.
 func (*ErTable) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{231}
+	return file_business_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *ErTable) GetSchema() string {
@@ -20847,7 +20958,7 @@ type ErRelation struct {
 
 func (x *ErRelation) Reset() {
 	*x = ErRelation{}
-	mi := &file_business_proto_msgTypes[232]
+	mi := &file_business_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20859,7 +20970,7 @@ func (x *ErRelation) String() string {
 func (*ErRelation) ProtoMessage() {}
 
 func (x *ErRelation) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[232]
+	mi := &file_business_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20872,7 +20983,7 @@ func (x *ErRelation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErRelation.ProtoReflect.Descriptor instead.
 func (*ErRelation) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{232}
+	return file_business_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *ErRelation) GetFromSchema() string {
@@ -20932,7 +21043,7 @@ type ErDiagram struct {
 
 func (x *ErDiagram) Reset() {
 	*x = ErDiagram{}
-	mi := &file_business_proto_msgTypes[233]
+	mi := &file_business_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20944,7 +21055,7 @@ func (x *ErDiagram) String() string {
 func (*ErDiagram) ProtoMessage() {}
 
 func (x *ErDiagram) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[233]
+	mi := &file_business_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20957,7 +21068,7 @@ func (x *ErDiagram) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErDiagram.ProtoReflect.Descriptor instead.
 func (*ErDiagram) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{233}
+	return file_business_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *ErDiagram) GetDriver() SqlDriver {
@@ -21000,7 +21111,7 @@ type SqlErRequest struct {
 
 func (x *SqlErRequest) Reset() {
 	*x = SqlErRequest{}
-	mi := &file_business_proto_msgTypes[234]
+	mi := &file_business_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21012,7 +21123,7 @@ func (x *SqlErRequest) String() string {
 func (*SqlErRequest) ProtoMessage() {}
 
 func (x *SqlErRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[234]
+	mi := &file_business_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21025,7 +21136,7 @@ func (x *SqlErRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SqlErRequest.ProtoReflect.Descriptor instead.
 func (*SqlErRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{234}
+	return file_business_proto_rawDescGZIP(), []int{235}
 }
 
 func (x *SqlErRequest) GetName() string {
@@ -21053,7 +21164,7 @@ type FunctionDoc struct {
 
 func (x *FunctionDoc) Reset() {
 	*x = FunctionDoc{}
-	mi := &file_business_proto_msgTypes[235]
+	mi := &file_business_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21065,7 +21176,7 @@ func (x *FunctionDoc) String() string {
 func (*FunctionDoc) ProtoMessage() {}
 
 func (x *FunctionDoc) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[235]
+	mi := &file_business_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21078,7 +21189,7 @@ func (x *FunctionDoc) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionDoc.ProtoReflect.Descriptor instead.
 func (*FunctionDoc) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{235}
+	return file_business_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *FunctionDoc) GetName() string {
@@ -21141,7 +21252,7 @@ type GetFunctionCatalogRequest struct {
 
 func (x *GetFunctionCatalogRequest) Reset() {
 	*x = GetFunctionCatalogRequest{}
-	mi := &file_business_proto_msgTypes[236]
+	mi := &file_business_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21153,7 +21264,7 @@ func (x *GetFunctionCatalogRequest) String() string {
 func (*GetFunctionCatalogRequest) ProtoMessage() {}
 
 func (x *GetFunctionCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[236]
+	mi := &file_business_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21166,7 +21277,7 @@ func (x *GetFunctionCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFunctionCatalogRequest.ProtoReflect.Descriptor instead.
 func (*GetFunctionCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{236}
+	return file_business_proto_rawDescGZIP(), []int{237}
 }
 
 // 内置函数手册响应
@@ -21183,7 +21294,7 @@ type FunctionCatalogResponse struct {
 
 func (x *FunctionCatalogResponse) Reset() {
 	*x = FunctionCatalogResponse{}
-	mi := &file_business_proto_msgTypes[237]
+	mi := &file_business_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21195,7 +21306,7 @@ func (x *FunctionCatalogResponse) String() string {
 func (*FunctionCatalogResponse) ProtoMessage() {}
 
 func (x *FunctionCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[237]
+	mi := &file_business_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21208,7 +21319,7 @@ func (x *FunctionCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FunctionCatalogResponse.ProtoReflect.Descriptor instead.
 func (*FunctionCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{237}
+	return file_business_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *FunctionCatalogResponse) GetFunctions() []*FunctionDoc {
@@ -21248,7 +21359,7 @@ type HarStep struct {
 
 func (x *HarStep) Reset() {
 	*x = HarStep{}
-	mi := &file_business_proto_msgTypes[238]
+	mi := &file_business_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21260,7 +21371,7 @@ func (x *HarStep) String() string {
 func (*HarStep) ProtoMessage() {}
 
 func (x *HarStep) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[238]
+	mi := &file_business_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21273,7 +21384,7 @@ func (x *HarStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarStep.ProtoReflect.Descriptor instead.
 func (*HarStep) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{238}
+	return file_business_proto_rawDescGZIP(), []int{239}
 }
 
 func (x *HarStep) GetIndex() int32 {
@@ -21327,7 +21438,7 @@ type HarOccurrence struct {
 
 func (x *HarOccurrence) Reset() {
 	*x = HarOccurrence{}
-	mi := &file_business_proto_msgTypes[239]
+	mi := &file_business_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21339,7 +21450,7 @@ func (x *HarOccurrence) String() string {
 func (*HarOccurrence) ProtoMessage() {}
 
 func (x *HarOccurrence) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[239]
+	mi := &file_business_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21352,7 +21463,7 @@ func (x *HarOccurrence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarOccurrence.ProtoReflect.Descriptor instead.
 func (*HarOccurrence) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{239}
+	return file_business_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *HarOccurrence) GetStepIndex() int32 {
@@ -21411,7 +21522,7 @@ type HarVariableCandidate struct {
 
 func (x *HarVariableCandidate) Reset() {
 	*x = HarVariableCandidate{}
-	mi := &file_business_proto_msgTypes[240]
+	mi := &file_business_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21423,7 +21534,7 @@ func (x *HarVariableCandidate) String() string {
 func (*HarVariableCandidate) ProtoMessage() {}
 
 func (x *HarVariableCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[240]
+	mi := &file_business_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21436,7 +21547,7 @@ func (x *HarVariableCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarVariableCandidate.ProtoReflect.Descriptor instead.
 func (*HarVariableCandidate) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{240}
+	return file_business_proto_rawDescGZIP(), []int{241}
 }
 
 func (x *HarVariableCandidate) GetStepIndex() int32 {
@@ -21522,7 +21633,7 @@ type HarAnalyzeRequest struct {
 
 func (x *HarAnalyzeRequest) Reset() {
 	*x = HarAnalyzeRequest{}
-	mi := &file_business_proto_msgTypes[241]
+	mi := &file_business_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21534,7 +21645,7 @@ func (x *HarAnalyzeRequest) String() string {
 func (*HarAnalyzeRequest) ProtoMessage() {}
 
 func (x *HarAnalyzeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[241]
+	mi := &file_business_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21547,7 +21658,7 @@ func (x *HarAnalyzeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarAnalyzeRequest.ProtoReflect.Descriptor instead.
 func (*HarAnalyzeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{241}
+	return file_business_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *HarAnalyzeRequest) GetHar() string {
@@ -21577,7 +21688,7 @@ type HarAnalyzeResponse struct {
 
 func (x *HarAnalyzeResponse) Reset() {
 	*x = HarAnalyzeResponse{}
-	mi := &file_business_proto_msgTypes[242]
+	mi := &file_business_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21589,7 +21700,7 @@ func (x *HarAnalyzeResponse) String() string {
 func (*HarAnalyzeResponse) ProtoMessage() {}
 
 func (x *HarAnalyzeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[242]
+	mi := &file_business_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21602,7 +21713,7 @@ func (x *HarAnalyzeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarAnalyzeResponse.ProtoReflect.Descriptor instead.
 func (*HarAnalyzeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{242}
+	return file_business_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *HarAnalyzeResponse) GetSteps() []*HarStep {
@@ -21635,7 +21746,7 @@ type HarOccurrenceChoice struct {
 
 func (x *HarOccurrenceChoice) Reset() {
 	*x = HarOccurrenceChoice{}
-	mi := &file_business_proto_msgTypes[243]
+	mi := &file_business_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21647,7 +21758,7 @@ func (x *HarOccurrenceChoice) String() string {
 func (*HarOccurrenceChoice) ProtoMessage() {}
 
 func (x *HarOccurrenceChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[243]
+	mi := &file_business_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21660,7 +21771,7 @@ func (x *HarOccurrenceChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarOccurrenceChoice.ProtoReflect.Descriptor instead.
 func (*HarOccurrenceChoice) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{243}
+	return file_business_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *HarOccurrenceChoice) GetStepIndex() int32 {
@@ -21718,7 +21829,7 @@ type HarVariableChoice struct {
 
 func (x *HarVariableChoice) Reset() {
 	*x = HarVariableChoice{}
-	mi := &file_business_proto_msgTypes[244]
+	mi := &file_business_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21730,7 +21841,7 @@ func (x *HarVariableChoice) String() string {
 func (*HarVariableChoice) ProtoMessage() {}
 
 func (x *HarVariableChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[244]
+	mi := &file_business_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21743,7 +21854,7 @@ func (x *HarVariableChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarVariableChoice.ProtoReflect.Descriptor instead.
 func (*HarVariableChoice) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{244}
+	return file_business_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *HarVariableChoice) GetStepIndex() int32 {
@@ -21823,7 +21934,7 @@ type HarBuildRequest struct {
 
 func (x *HarBuildRequest) Reset() {
 	*x = HarBuildRequest{}
-	mi := &file_business_proto_msgTypes[245]
+	mi := &file_business_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21835,7 +21946,7 @@ func (x *HarBuildRequest) String() string {
 func (*HarBuildRequest) ProtoMessage() {}
 
 func (x *HarBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[245]
+	mi := &file_business_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21848,7 +21959,7 @@ func (x *HarBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarBuildRequest.ProtoReflect.Descriptor instead.
 func (*HarBuildRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{245}
+	return file_business_proto_rawDescGZIP(), []int{246}
 }
 
 func (x *HarBuildRequest) GetHar() string {
@@ -21885,7 +21996,7 @@ type HarBuildResponse struct {
 
 func (x *HarBuildResponse) Reset() {
 	*x = HarBuildResponse{}
-	mi := &file_business_proto_msgTypes[246]
+	mi := &file_business_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21897,7 +22008,7 @@ func (x *HarBuildResponse) String() string {
 func (*HarBuildResponse) ProtoMessage() {}
 
 func (x *HarBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[246]
+	mi := &file_business_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21910,7 +22021,7 @@ func (x *HarBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarBuildResponse.ProtoReflect.Descriptor instead.
 func (*HarBuildResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{246}
+	return file_business_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *HarBuildResponse) GetYaml() string {
@@ -21940,7 +22051,7 @@ type JmeterImportRequest struct {
 
 func (x *JmeterImportRequest) Reset() {
 	*x = JmeterImportRequest{}
-	mi := &file_business_proto_msgTypes[247]
+	mi := &file_business_proto_msgTypes[248]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21952,7 +22063,7 @@ func (x *JmeterImportRequest) String() string {
 func (*JmeterImportRequest) ProtoMessage() {}
 
 func (x *JmeterImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[247]
+	mi := &file_business_proto_msgTypes[248]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21965,7 +22076,7 @@ func (x *JmeterImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterImportRequest.ProtoReflect.Descriptor instead.
 func (*JmeterImportRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{247}
+	return file_business_proto_rawDescGZIP(), []int{248}
 }
 
 func (x *JmeterImportRequest) GetJmx() []byte {
@@ -21997,7 +22108,7 @@ type JmeterDrop struct {
 
 func (x *JmeterDrop) Reset() {
 	*x = JmeterDrop{}
-	mi := &file_business_proto_msgTypes[248]
+	mi := &file_business_proto_msgTypes[249]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22009,7 +22120,7 @@ func (x *JmeterDrop) String() string {
 func (*JmeterDrop) ProtoMessage() {}
 
 func (x *JmeterDrop) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[248]
+	mi := &file_business_proto_msgTypes[249]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22022,7 +22133,7 @@ func (x *JmeterDrop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterDrop.ProtoReflect.Descriptor instead.
 func (*JmeterDrop) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{248}
+	return file_business_proto_rawDescGZIP(), []int{249}
 }
 
 func (x *JmeterDrop) GetElement() string {
@@ -22071,7 +22182,7 @@ type JmeterImportResponse struct {
 
 func (x *JmeterImportResponse) Reset() {
 	*x = JmeterImportResponse{}
-	mi := &file_business_proto_msgTypes[249]
+	mi := &file_business_proto_msgTypes[250]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22083,7 +22194,7 @@ func (x *JmeterImportResponse) String() string {
 func (*JmeterImportResponse) ProtoMessage() {}
 
 func (x *JmeterImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[249]
+	mi := &file_business_proto_msgTypes[250]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22096,7 +22207,7 @@ func (x *JmeterImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JmeterImportResponse.ProtoReflect.Descriptor instead.
 func (*JmeterImportResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{249}
+	return file_business_proto_rawDescGZIP(), []int{250}
 }
 
 func (x *JmeterImportResponse) GetVersion() string {
@@ -22164,7 +22275,7 @@ type GrpcProbeRequest struct {
 
 func (x *GrpcProbeRequest) Reset() {
 	*x = GrpcProbeRequest{}
-	mi := &file_business_proto_msgTypes[250]
+	mi := &file_business_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22176,7 +22287,7 @@ func (x *GrpcProbeRequest) String() string {
 func (*GrpcProbeRequest) ProtoMessage() {}
 
 func (x *GrpcProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[250]
+	mi := &file_business_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22189,7 +22300,7 @@ func (x *GrpcProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcProbeRequest.ProtoReflect.Descriptor instead.
 func (*GrpcProbeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{250}
+	return file_business_proto_rawDescGZIP(), []int{251}
 }
 
 func (x *GrpcProbeRequest) GetTarget() string {
@@ -22244,7 +22355,7 @@ type GrpcMethodInfo struct {
 
 func (x *GrpcMethodInfo) Reset() {
 	*x = GrpcMethodInfo{}
-	mi := &file_business_proto_msgTypes[251]
+	mi := &file_business_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22256,7 +22367,7 @@ func (x *GrpcMethodInfo) String() string {
 func (*GrpcMethodInfo) ProtoMessage() {}
 
 func (x *GrpcMethodInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[251]
+	mi := &file_business_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22269,7 +22380,7 @@ func (x *GrpcMethodInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcMethodInfo.ProtoReflect.Descriptor instead.
 func (*GrpcMethodInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{251}
+	return file_business_proto_rawDescGZIP(), []int{252}
 }
 
 func (x *GrpcMethodInfo) GetName() string {
@@ -22327,7 +22438,7 @@ type GrpcServiceInfo struct {
 
 func (x *GrpcServiceInfo) Reset() {
 	*x = GrpcServiceInfo{}
-	mi := &file_business_proto_msgTypes[252]
+	mi := &file_business_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22339,7 +22450,7 @@ func (x *GrpcServiceInfo) String() string {
 func (*GrpcServiceInfo) ProtoMessage() {}
 
 func (x *GrpcServiceInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[252]
+	mi := &file_business_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22352,7 +22463,7 @@ func (x *GrpcServiceInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcServiceInfo.ProtoReflect.Descriptor instead.
 func (*GrpcServiceInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{252}
+	return file_business_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *GrpcServiceInfo) GetName() string {
@@ -22388,7 +22499,7 @@ type GrpcProbeResponse struct {
 
 func (x *GrpcProbeResponse) Reset() {
 	*x = GrpcProbeResponse{}
-	mi := &file_business_proto_msgTypes[253]
+	mi := &file_business_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22400,7 +22511,7 @@ func (x *GrpcProbeResponse) String() string {
 func (*GrpcProbeResponse) ProtoMessage() {}
 
 func (x *GrpcProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[253]
+	mi := &file_business_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22413,7 +22524,7 @@ func (x *GrpcProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrpcProbeResponse.ProtoReflect.Descriptor instead.
 func (*GrpcProbeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{253}
+	return file_business_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *GrpcProbeResponse) GetTarget() string {
@@ -22489,7 +22600,7 @@ type SwaggerParamInfo struct {
 
 func (x *SwaggerParamInfo) Reset() {
 	*x = SwaggerParamInfo{}
-	mi := &file_business_proto_msgTypes[254]
+	mi := &file_business_proto_msgTypes[255]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22501,7 +22612,7 @@ func (x *SwaggerParamInfo) String() string {
 func (*SwaggerParamInfo) ProtoMessage() {}
 
 func (x *SwaggerParamInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[254]
+	mi := &file_business_proto_msgTypes[255]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22514,7 +22625,7 @@ func (x *SwaggerParamInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerParamInfo.ProtoReflect.Descriptor instead.
 func (*SwaggerParamInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{254}
+	return file_business_proto_rawDescGZIP(), []int{255}
 }
 
 func (x *SwaggerParamInfo) GetName() string {
@@ -22578,7 +22689,7 @@ type SwaggerOperation struct {
 
 func (x *SwaggerOperation) Reset() {
 	*x = SwaggerOperation{}
-	mi := &file_business_proto_msgTypes[255]
+	mi := &file_business_proto_msgTypes[256]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22590,7 +22701,7 @@ func (x *SwaggerOperation) String() string {
 func (*SwaggerOperation) ProtoMessage() {}
 
 func (x *SwaggerOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[255]
+	mi := &file_business_proto_msgTypes[256]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22603,7 +22714,7 @@ func (x *SwaggerOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerOperation.ProtoReflect.Descriptor instead.
 func (*SwaggerOperation) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{255}
+	return file_business_proto_rawDescGZIP(), []int{256}
 }
 
 func (x *SwaggerOperation) GetIndex() int32 {
@@ -22676,7 +22787,7 @@ type SwaggerAnalyzeRequest struct {
 
 func (x *SwaggerAnalyzeRequest) Reset() {
 	*x = SwaggerAnalyzeRequest{}
-	mi := &file_business_proto_msgTypes[256]
+	mi := &file_business_proto_msgTypes[257]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22688,7 +22799,7 @@ func (x *SwaggerAnalyzeRequest) String() string {
 func (*SwaggerAnalyzeRequest) ProtoMessage() {}
 
 func (x *SwaggerAnalyzeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[256]
+	mi := &file_business_proto_msgTypes[257]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22701,7 +22812,7 @@ func (x *SwaggerAnalyzeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerAnalyzeRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerAnalyzeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{256}
+	return file_business_proto_rawDescGZIP(), []int{257}
 }
 
 func (x *SwaggerAnalyzeRequest) GetSource() string {
@@ -22742,7 +22853,7 @@ type SwaggerAnalysis struct {
 
 func (x *SwaggerAnalysis) Reset() {
 	*x = SwaggerAnalysis{}
-	mi := &file_business_proto_msgTypes[257]
+	mi := &file_business_proto_msgTypes[258]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22754,7 +22865,7 @@ func (x *SwaggerAnalysis) String() string {
 func (*SwaggerAnalysis) ProtoMessage() {}
 
 func (x *SwaggerAnalysis) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[257]
+	mi := &file_business_proto_msgTypes[258]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22767,7 +22878,7 @@ func (x *SwaggerAnalysis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerAnalysis.ProtoReflect.Descriptor instead.
 func (*SwaggerAnalysis) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{257}
+	return file_business_proto_rawDescGZIP(), []int{258}
 }
 
 func (x *SwaggerAnalysis) GetTitle() string {
@@ -22828,7 +22939,7 @@ type SwaggerBuildRequest struct {
 
 func (x *SwaggerBuildRequest) Reset() {
 	*x = SwaggerBuildRequest{}
-	mi := &file_business_proto_msgTypes[258]
+	mi := &file_business_proto_msgTypes[259]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22840,7 +22951,7 @@ func (x *SwaggerBuildRequest) String() string {
 func (*SwaggerBuildRequest) ProtoMessage() {}
 
 func (x *SwaggerBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[258]
+	mi := &file_business_proto_msgTypes[259]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22853,7 +22964,7 @@ func (x *SwaggerBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerBuildRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerBuildRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{258}
+	return file_business_proto_rawDescGZIP(), []int{259}
 }
 
 func (x *SwaggerBuildRequest) GetSource() string {
@@ -22908,7 +23019,7 @@ type SwaggerBuildResponse struct {
 
 func (x *SwaggerBuildResponse) Reset() {
 	*x = SwaggerBuildResponse{}
-	mi := &file_business_proto_msgTypes[259]
+	mi := &file_business_proto_msgTypes[260]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22920,7 +23031,7 @@ func (x *SwaggerBuildResponse) String() string {
 func (*SwaggerBuildResponse) ProtoMessage() {}
 
 func (x *SwaggerBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[259]
+	mi := &file_business_proto_msgTypes[260]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22933,7 +23044,7 @@ func (x *SwaggerBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerBuildResponse.ProtoReflect.Descriptor instead.
 func (*SwaggerBuildResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{259}
+	return file_business_proto_rawDescGZIP(), []int{260}
 }
 
 func (x *SwaggerBuildResponse) GetTitle() string {
@@ -22992,7 +23103,7 @@ type SwaggerImportWizardRequest struct {
 
 func (x *SwaggerImportWizardRequest) Reset() {
 	*x = SwaggerImportWizardRequest{}
-	mi := &file_business_proto_msgTypes[260]
+	mi := &file_business_proto_msgTypes[261]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23004,7 +23115,7 @@ func (x *SwaggerImportWizardRequest) String() string {
 func (*SwaggerImportWizardRequest) ProtoMessage() {}
 
 func (x *SwaggerImportWizardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[260]
+	mi := &file_business_proto_msgTypes[261]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23017,7 +23128,7 @@ func (x *SwaggerImportWizardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwaggerImportWizardRequest.ProtoReflect.Descriptor instead.
 func (*SwaggerImportWizardRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{260}
+	return file_business_proto_rawDescGZIP(), []int{261}
 }
 
 func (x *SwaggerImportWizardRequest) GetSource() string {
@@ -23058,7 +23169,7 @@ type PostmanParamInfo struct {
 
 func (x *PostmanParamInfo) Reset() {
 	*x = PostmanParamInfo{}
-	mi := &file_business_proto_msgTypes[261]
+	mi := &file_business_proto_msgTypes[262]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23070,7 +23181,7 @@ func (x *PostmanParamInfo) String() string {
 func (*PostmanParamInfo) ProtoMessage() {}
 
 func (x *PostmanParamInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[261]
+	mi := &file_business_proto_msgTypes[262]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23083,7 +23194,7 @@ func (x *PostmanParamInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanParamInfo.ProtoReflect.Descriptor instead.
 func (*PostmanParamInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{261}
+	return file_business_proto_rawDescGZIP(), []int{262}
 }
 
 func (x *PostmanParamInfo) GetName() string {
@@ -23150,7 +23261,7 @@ type PostmanRequestInfo struct {
 
 func (x *PostmanRequestInfo) Reset() {
 	*x = PostmanRequestInfo{}
-	mi := &file_business_proto_msgTypes[262]
+	mi := &file_business_proto_msgTypes[263]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23162,7 +23273,7 @@ func (x *PostmanRequestInfo) String() string {
 func (*PostmanRequestInfo) ProtoMessage() {}
 
 func (x *PostmanRequestInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[262]
+	mi := &file_business_proto_msgTypes[263]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23175,7 +23286,7 @@ func (x *PostmanRequestInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanRequestInfo.ProtoReflect.Descriptor instead.
 func (*PostmanRequestInfo) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{262}
+	return file_business_proto_rawDescGZIP(), []int{263}
 }
 
 func (x *PostmanRequestInfo) GetIndex() int32 {
@@ -23269,7 +23380,7 @@ type PostmanAnalyzeRequest struct {
 
 func (x *PostmanAnalyzeRequest) Reset() {
 	*x = PostmanAnalyzeRequest{}
-	mi := &file_business_proto_msgTypes[263]
+	mi := &file_business_proto_msgTypes[264]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23281,7 +23392,7 @@ func (x *PostmanAnalyzeRequest) String() string {
 func (*PostmanAnalyzeRequest) ProtoMessage() {}
 
 func (x *PostmanAnalyzeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[263]
+	mi := &file_business_proto_msgTypes[264]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23294,7 +23405,7 @@ func (x *PostmanAnalyzeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanAnalyzeRequest.ProtoReflect.Descriptor instead.
 func (*PostmanAnalyzeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{263}
+	return file_business_proto_rawDescGZIP(), []int{264}
 }
 
 func (x *PostmanAnalyzeRequest) GetSource() string {
@@ -23336,7 +23447,7 @@ type PostmanAnalysis struct {
 
 func (x *PostmanAnalysis) Reset() {
 	*x = PostmanAnalysis{}
-	mi := &file_business_proto_msgTypes[264]
+	mi := &file_business_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23348,7 +23459,7 @@ func (x *PostmanAnalysis) String() string {
 func (*PostmanAnalysis) ProtoMessage() {}
 
 func (x *PostmanAnalysis) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[264]
+	mi := &file_business_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23361,7 +23472,7 @@ func (x *PostmanAnalysis) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanAnalysis.ProtoReflect.Descriptor instead.
 func (*PostmanAnalysis) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{264}
+	return file_business_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *PostmanAnalysis) GetTitle() string {
@@ -23429,7 +23540,7 @@ type PostmanBuildRequest struct {
 
 func (x *PostmanBuildRequest) Reset() {
 	*x = PostmanBuildRequest{}
-	mi := &file_business_proto_msgTypes[265]
+	mi := &file_business_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23441,7 +23552,7 @@ func (x *PostmanBuildRequest) String() string {
 func (*PostmanBuildRequest) ProtoMessage() {}
 
 func (x *PostmanBuildRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[265]
+	mi := &file_business_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23454,7 +23565,7 @@ func (x *PostmanBuildRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanBuildRequest.ProtoReflect.Descriptor instead.
 func (*PostmanBuildRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{265}
+	return file_business_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *PostmanBuildRequest) GetSource() string {
@@ -23509,7 +23620,7 @@ type PostmanBuildResponse struct {
 
 func (x *PostmanBuildResponse) Reset() {
 	*x = PostmanBuildResponse{}
-	mi := &file_business_proto_msgTypes[266]
+	mi := &file_business_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23521,7 +23632,7 @@ func (x *PostmanBuildResponse) String() string {
 func (*PostmanBuildResponse) ProtoMessage() {}
 
 func (x *PostmanBuildResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[266]
+	mi := &file_business_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23534,7 +23645,7 @@ func (x *PostmanBuildResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanBuildResponse.ProtoReflect.Descriptor instead.
 func (*PostmanBuildResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{266}
+	return file_business_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *PostmanBuildResponse) GetTitle() string {
@@ -23593,7 +23704,7 @@ type PostmanImportWizardRequest struct {
 
 func (x *PostmanImportWizardRequest) Reset() {
 	*x = PostmanImportWizardRequest{}
-	mi := &file_business_proto_msgTypes[267]
+	mi := &file_business_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23605,7 +23716,7 @@ func (x *PostmanImportWizardRequest) String() string {
 func (*PostmanImportWizardRequest) ProtoMessage() {}
 
 func (x *PostmanImportWizardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[267]
+	mi := &file_business_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23618,7 +23729,7 @@ func (x *PostmanImportWizardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanImportWizardRequest.ProtoReflect.Descriptor instead.
 func (*PostmanImportWizardRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{267}
+	return file_business_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *PostmanImportWizardRequest) GetSource() string {
@@ -23664,7 +23775,7 @@ type ImportCasesPostmanRequest struct {
 
 func (x *ImportCasesPostmanRequest) Reset() {
 	*x = ImportCasesPostmanRequest{}
-	mi := &file_business_proto_msgTypes[268]
+	mi := &file_business_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23676,7 +23787,7 @@ func (x *ImportCasesPostmanRequest) String() string {
 func (*ImportCasesPostmanRequest) ProtoMessage() {}
 
 func (x *ImportCasesPostmanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[268]
+	mi := &file_business_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23689,7 +23800,7 @@ func (x *ImportCasesPostmanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCasesPostmanRequest.ProtoReflect.Descriptor instead.
 func (*ImportCasesPostmanRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{268}
+	return file_business_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *ImportCasesPostmanRequest) GetFile() []byte {
@@ -23790,7 +23901,7 @@ type PostmanImportResponse struct {
 
 func (x *PostmanImportResponse) Reset() {
 	*x = PostmanImportResponse{}
-	mi := &file_business_proto_msgTypes[269]
+	mi := &file_business_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23802,7 +23913,7 @@ func (x *PostmanImportResponse) String() string {
 func (*PostmanImportResponse) ProtoMessage() {}
 
 func (x *PostmanImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[269]
+	mi := &file_business_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23815,7 +23926,7 @@ func (x *PostmanImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PostmanImportResponse.ProtoReflect.Descriptor instead.
 func (*PostmanImportResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{269}
+	return file_business_proto_rawDescGZIP(), []int{270}
 }
 
 func (x *PostmanImportResponse) GetCase() *CaseItem {
@@ -23905,7 +24016,7 @@ type ExportSpecRequest struct {
 
 func (x *ExportSpecRequest) Reset() {
 	*x = ExportSpecRequest{}
-	mi := &file_business_proto_msgTypes[270]
+	mi := &file_business_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23917,7 +24028,7 @@ func (x *ExportSpecRequest) String() string {
 func (*ExportSpecRequest) ProtoMessage() {}
 
 func (x *ExportSpecRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[270]
+	mi := &file_business_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23930,7 +24041,7 @@ func (x *ExportSpecRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSpecRequest.ProtoReflect.Descriptor instead.
 func (*ExportSpecRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{270}
+	return file_business_proto_rawDescGZIP(), []int{271}
 }
 
 func (x *ExportSpecRequest) GetCaseId() string {
@@ -23991,7 +24102,7 @@ type ExportSpecResponse struct {
 
 func (x *ExportSpecResponse) Reset() {
 	*x = ExportSpecResponse{}
-	mi := &file_business_proto_msgTypes[271]
+	mi := &file_business_proto_msgTypes[272]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24003,7 +24114,7 @@ func (x *ExportSpecResponse) String() string {
 func (*ExportSpecResponse) ProtoMessage() {}
 
 func (x *ExportSpecResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[271]
+	mi := &file_business_proto_msgTypes[272]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24016,7 +24127,7 @@ func (x *ExportSpecResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportSpecResponse.ProtoReflect.Descriptor instead.
 func (*ExportSpecResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{271}
+	return file_business_proto_rawDescGZIP(), []int{272}
 }
 
 func (x *ExportSpecResponse) GetContent() string {
@@ -24065,7 +24176,7 @@ type AuthVerifyRequest struct {
 
 func (x *AuthVerifyRequest) Reset() {
 	*x = AuthVerifyRequest{}
-	mi := &file_business_proto_msgTypes[272]
+	mi := &file_business_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24077,7 +24188,7 @@ func (x *AuthVerifyRequest) String() string {
 func (*AuthVerifyRequest) ProtoMessage() {}
 
 func (x *AuthVerifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[272]
+	mi := &file_business_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24090,7 +24201,7 @@ func (x *AuthVerifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthVerifyRequest.ProtoReflect.Descriptor instead.
 func (*AuthVerifyRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{272}
+	return file_business_proto_rawDescGZIP(), []int{273}
 }
 
 // 鉴权校验结果
@@ -24106,7 +24217,7 @@ type AuthVerifyResponse struct {
 
 func (x *AuthVerifyResponse) Reset() {
 	*x = AuthVerifyResponse{}
-	mi := &file_business_proto_msgTypes[273]
+	mi := &file_business_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24118,7 +24229,7 @@ func (x *AuthVerifyResponse) String() string {
 func (*AuthVerifyResponse) ProtoMessage() {}
 
 func (x *AuthVerifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[273]
+	mi := &file_business_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24131,7 +24242,7 @@ func (x *AuthVerifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthVerifyResponse.ProtoReflect.Descriptor instead.
 func (*AuthVerifyResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{273}
+	return file_business_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *AuthVerifyResponse) GetOk() bool {
@@ -24160,7 +24271,7 @@ type AuthLoginRequest struct {
 
 func (x *AuthLoginRequest) Reset() {
 	*x = AuthLoginRequest{}
-	mi := &file_business_proto_msgTypes[274]
+	mi := &file_business_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24172,7 +24283,7 @@ func (x *AuthLoginRequest) String() string {
 func (*AuthLoginRequest) ProtoMessage() {}
 
 func (x *AuthLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[274]
+	mi := &file_business_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24185,7 +24296,7 @@ func (x *AuthLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthLoginRequest.ProtoReflect.Descriptor instead.
 func (*AuthLoginRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{274}
+	return file_business_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *AuthLoginRequest) GetToken() string {
@@ -24208,7 +24319,7 @@ type AuthLoginResponse struct {
 
 func (x *AuthLoginResponse) Reset() {
 	*x = AuthLoginResponse{}
-	mi := &file_business_proto_msgTypes[275]
+	mi := &file_business_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24220,7 +24331,7 @@ func (x *AuthLoginResponse) String() string {
 func (*AuthLoginResponse) ProtoMessage() {}
 
 func (x *AuthLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[275]
+	mi := &file_business_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24233,7 +24344,7 @@ func (x *AuthLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthLoginResponse.ProtoReflect.Descriptor instead.
 func (*AuthLoginResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{275}
+	return file_business_proto_rawDescGZIP(), []int{276}
 }
 
 func (x *AuthLoginResponse) GetOk() bool {
@@ -24261,7 +24372,7 @@ type AuthLogoutRequest struct {
 
 func (x *AuthLogoutRequest) Reset() {
 	*x = AuthLogoutRequest{}
-	mi := &file_business_proto_msgTypes[276]
+	mi := &file_business_proto_msgTypes[277]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24273,7 +24384,7 @@ func (x *AuthLogoutRequest) String() string {
 func (*AuthLogoutRequest) ProtoMessage() {}
 
 func (x *AuthLogoutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[276]
+	mi := &file_business_proto_msgTypes[277]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24286,7 +24397,7 @@ func (x *AuthLogoutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthLogoutRequest.ProtoReflect.Descriptor instead.
 func (*AuthLogoutRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{276}
+	return file_business_proto_rawDescGZIP(), []int{277}
 }
 
 // 退出登录结果
@@ -24301,7 +24412,7 @@ type AuthLogoutResponse struct {
 
 func (x *AuthLogoutResponse) Reset() {
 	*x = AuthLogoutResponse{}
-	mi := &file_business_proto_msgTypes[277]
+	mi := &file_business_proto_msgTypes[278]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24313,7 +24424,7 @@ func (x *AuthLogoutResponse) String() string {
 func (*AuthLogoutResponse) ProtoMessage() {}
 
 func (x *AuthLogoutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[277]
+	mi := &file_business_proto_msgTypes[278]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24326,7 +24437,7 @@ func (x *AuthLogoutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthLogoutResponse.ProtoReflect.Descriptor instead.
 func (*AuthLogoutResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{277}
+	return file_business_proto_rawDescGZIP(), []int{278}
 }
 
 func (x *AuthLogoutResponse) GetOk() bool {
@@ -24353,7 +24464,7 @@ type ExportReportRequest struct {
 
 func (x *ExportReportRequest) Reset() {
 	*x = ExportReportRequest{}
-	mi := &file_business_proto_msgTypes[278]
+	mi := &file_business_proto_msgTypes[279]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24365,7 +24476,7 @@ func (x *ExportReportRequest) String() string {
 func (*ExportReportRequest) ProtoMessage() {}
 
 func (x *ExportReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[278]
+	mi := &file_business_proto_msgTypes[279]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24378,7 +24489,7 @@ func (x *ExportReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportReportRequest.ProtoReflect.Descriptor instead.
 func (*ExportReportRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{278}
+	return file_business_proto_rawDescGZIP(), []int{279}
 }
 
 func (x *ExportReportRequest) GetRunId() string {
@@ -24438,7 +24549,7 @@ type ReportRunRef struct {
 
 func (x *ReportRunRef) Reset() {
 	*x = ReportRunRef{}
-	mi := &file_business_proto_msgTypes[279]
+	mi := &file_business_proto_msgTypes[280]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24450,7 +24561,7 @@ func (x *ReportRunRef) String() string {
 func (*ReportRunRef) ProtoMessage() {}
 
 func (x *ReportRunRef) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[279]
+	mi := &file_business_proto_msgTypes[280]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24463,7 +24574,7 @@ func (x *ReportRunRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportRunRef.ProtoReflect.Descriptor instead.
 func (*ReportRunRef) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{279}
+	return file_business_proto_rawDescGZIP(), []int{280}
 }
 
 func (x *ReportRunRef) GetRunId() string {
@@ -24507,7 +24618,7 @@ type CompareReportsRequest struct {
 
 func (x *CompareReportsRequest) Reset() {
 	*x = CompareReportsRequest{}
-	mi := &file_business_proto_msgTypes[280]
+	mi := &file_business_proto_msgTypes[281]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24519,7 +24630,7 @@ func (x *CompareReportsRequest) String() string {
 func (*CompareReportsRequest) ProtoMessage() {}
 
 func (x *CompareReportsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[280]
+	mi := &file_business_proto_msgTypes[281]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24532,7 +24643,7 @@ func (x *CompareReportsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareReportsRequest.ProtoReflect.Descriptor instead.
 func (*CompareReportsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{280}
+	return file_business_proto_rawDescGZIP(), []int{281}
 }
 
 func (x *CompareReportsRequest) GetRuns() []*ReportRunRef {
@@ -24573,7 +24684,7 @@ type ReportMetricSummary struct {
 
 func (x *ReportMetricSummary) Reset() {
 	*x = ReportMetricSummary{}
-	mi := &file_business_proto_msgTypes[281]
+	mi := &file_business_proto_msgTypes[282]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24585,7 +24696,7 @@ func (x *ReportMetricSummary) String() string {
 func (*ReportMetricSummary) ProtoMessage() {}
 
 func (x *ReportMetricSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[281]
+	mi := &file_business_proto_msgTypes[282]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24598,7 +24709,7 @@ func (x *ReportMetricSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportMetricSummary.ProtoReflect.Descriptor instead.
 func (*ReportMetricSummary) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{281}
+	return file_business_proto_rawDescGZIP(), []int{282}
 }
 
 func (x *ReportMetricSummary) GetRunId() string {
@@ -24712,7 +24823,7 @@ type ReportMetricComparison struct {
 
 func (x *ReportMetricComparison) Reset() {
 	*x = ReportMetricComparison{}
-	mi := &file_business_proto_msgTypes[282]
+	mi := &file_business_proto_msgTypes[283]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24724,7 +24835,7 @@ func (x *ReportMetricComparison) String() string {
 func (*ReportMetricComparison) ProtoMessage() {}
 
 func (x *ReportMetricComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[282]
+	mi := &file_business_proto_msgTypes[283]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24737,7 +24848,7 @@ func (x *ReportMetricComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportMetricComparison.ProtoReflect.Descriptor instead.
 func (*ReportMetricComparison) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{282}
+	return file_business_proto_rawDescGZIP(), []int{283}
 }
 
 func (x *ReportMetricComparison) GetName() string {
@@ -24820,7 +24931,7 @@ type ReportPairComparison struct {
 
 func (x *ReportPairComparison) Reset() {
 	*x = ReportPairComparison{}
-	mi := &file_business_proto_msgTypes[283]
+	mi := &file_business_proto_msgTypes[284]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24832,7 +24943,7 @@ func (x *ReportPairComparison) String() string {
 func (*ReportPairComparison) ProtoMessage() {}
 
 func (x *ReportPairComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[283]
+	mi := &file_business_proto_msgTypes[284]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24845,7 +24956,7 @@ func (x *ReportPairComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPairComparison.ProtoReflect.Descriptor instead.
 func (*ReportPairComparison) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{283}
+	return file_business_proto_rawDescGZIP(), []int{284}
 }
 
 func (x *ReportPairComparison) GetBaseRunId() string {
@@ -24905,7 +25016,7 @@ type ReportComparison struct {
 
 func (x *ReportComparison) Reset() {
 	*x = ReportComparison{}
-	mi := &file_business_proto_msgTypes[284]
+	mi := &file_business_proto_msgTypes[285]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24917,7 +25028,7 @@ func (x *ReportComparison) String() string {
 func (*ReportComparison) ProtoMessage() {}
 
 func (x *ReportComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[284]
+	mi := &file_business_proto_msgTypes[285]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24930,7 +25041,7 @@ func (x *ReportComparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportComparison.ProtoReflect.Descriptor instead.
 func (*ReportComparison) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{284}
+	return file_business_proto_rawDescGZIP(), []int{285}
 }
 
 func (x *ReportComparison) GetRuns() []*ReportMetricSummary {
@@ -24974,7 +25085,7 @@ type CompareReportsResponse struct {
 
 func (x *CompareReportsResponse) Reset() {
 	*x = CompareReportsResponse{}
-	mi := &file_business_proto_msgTypes[285]
+	mi := &file_business_proto_msgTypes[286]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24986,7 +25097,7 @@ func (x *CompareReportsResponse) String() string {
 func (*CompareReportsResponse) ProtoMessage() {}
 
 func (x *CompareReportsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[285]
+	mi := &file_business_proto_msgTypes[286]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24999,7 +25110,7 @@ func (x *CompareReportsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareReportsResponse.ProtoReflect.Descriptor instead.
 func (*CompareReportsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{285}
+	return file_business_proto_rawDescGZIP(), []int{286}
 }
 
 func (x *CompareReportsResponse) GetComparison() *ReportComparison {
@@ -25032,7 +25143,7 @@ type RequirementDimension struct {
 
 func (x *RequirementDimension) Reset() {
 	*x = RequirementDimension{}
-	mi := &file_business_proto_msgTypes[286]
+	mi := &file_business_proto_msgTypes[287]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25044,7 +25155,7 @@ func (x *RequirementDimension) String() string {
 func (*RequirementDimension) ProtoMessage() {}
 
 func (x *RequirementDimension) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[286]
+	mi := &file_business_proto_msgTypes[287]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25057,7 +25168,7 @@ func (x *RequirementDimension) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementDimension.ProtoReflect.Descriptor instead.
 func (*RequirementDimension) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{286}
+	return file_business_proto_rawDescGZIP(), []int{287}
 }
 
 func (x *RequirementDimension) GetKey() RequirementDimensionKey {
@@ -25112,7 +25223,7 @@ type RequirementTestPoint struct {
 
 func (x *RequirementTestPoint) Reset() {
 	*x = RequirementTestPoint{}
-	mi := &file_business_proto_msgTypes[287]
+	mi := &file_business_proto_msgTypes[288]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25124,7 +25235,7 @@ func (x *RequirementTestPoint) String() string {
 func (*RequirementTestPoint) ProtoMessage() {}
 
 func (x *RequirementTestPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[287]
+	mi := &file_business_proto_msgTypes[288]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25137,7 +25248,7 @@ func (x *RequirementTestPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementTestPoint.ProtoReflect.Descriptor instead.
 func (*RequirementTestPoint) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{287}
+	return file_business_proto_rawDescGZIP(), []int{288}
 }
 
 func (x *RequirementTestPoint) GetId() string {
@@ -25195,7 +25306,7 @@ type RequirementDraftStep struct {
 
 func (x *RequirementDraftStep) Reset() {
 	*x = RequirementDraftStep{}
-	mi := &file_business_proto_msgTypes[288]
+	mi := &file_business_proto_msgTypes[289]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25207,7 +25318,7 @@ func (x *RequirementDraftStep) String() string {
 func (*RequirementDraftStep) ProtoMessage() {}
 
 func (x *RequirementDraftStep) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[288]
+	mi := &file_business_proto_msgTypes[289]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25220,7 +25331,7 @@ func (x *RequirementDraftStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementDraftStep.ProtoReflect.Descriptor instead.
 func (*RequirementDraftStep) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{288}
+	return file_business_proto_rawDescGZIP(), []int{289}
 }
 
 func (x *RequirementDraftStep) GetAction() string {
@@ -25258,7 +25369,7 @@ type RequirementCaseDraft struct {
 
 func (x *RequirementCaseDraft) Reset() {
 	*x = RequirementCaseDraft{}
-	mi := &file_business_proto_msgTypes[289]
+	mi := &file_business_proto_msgTypes[290]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25270,7 +25381,7 @@ func (x *RequirementCaseDraft) String() string {
 func (*RequirementCaseDraft) ProtoMessage() {}
 
 func (x *RequirementCaseDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[289]
+	mi := &file_business_proto_msgTypes[290]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25283,7 +25394,7 @@ func (x *RequirementCaseDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementCaseDraft.ProtoReflect.Descriptor instead.
 func (*RequirementCaseDraft) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{289}
+	return file_business_proto_rawDescGZIP(), []int{290}
 }
 
 func (x *RequirementCaseDraft) GetId() string {
@@ -25379,7 +25490,7 @@ type RequirementReview struct {
 
 func (x *RequirementReview) Reset() {
 	*x = RequirementReview{}
-	mi := &file_business_proto_msgTypes[290]
+	mi := &file_business_proto_msgTypes[291]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25391,7 +25502,7 @@ func (x *RequirementReview) String() string {
 func (*RequirementReview) ProtoMessage() {}
 
 func (x *RequirementReview) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[290]
+	mi := &file_business_proto_msgTypes[291]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25404,7 +25515,7 @@ func (x *RequirementReview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequirementReview.ProtoReflect.Descriptor instead.
 func (*RequirementReview) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{290}
+	return file_business_proto_rawDescGZIP(), []int{291}
 }
 
 func (x *RequirementReview) GetId() string {
@@ -25503,7 +25614,7 @@ type ListRequirementsRequest struct {
 
 func (x *ListRequirementsRequest) Reset() {
 	*x = ListRequirementsRequest{}
-	mi := &file_business_proto_msgTypes[291]
+	mi := &file_business_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25515,7 +25626,7 @@ func (x *ListRequirementsRequest) String() string {
 func (*ListRequirementsRequest) ProtoMessage() {}
 
 func (x *ListRequirementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[291]
+	mi := &file_business_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25528,7 +25639,7 @@ func (x *ListRequirementsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequirementsRequest.ProtoReflect.Descriptor instead.
 func (*ListRequirementsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{291}
+	return file_business_proto_rawDescGZIP(), []int{292}
 }
 
 func (x *ListRequirementsRequest) GetLimit() int32 {
@@ -25550,7 +25661,7 @@ type ListRequirementsResponse struct {
 
 func (x *ListRequirementsResponse) Reset() {
 	*x = ListRequirementsResponse{}
-	mi := &file_business_proto_msgTypes[292]
+	mi := &file_business_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25562,7 +25673,7 @@ func (x *ListRequirementsResponse) String() string {
 func (*ListRequirementsResponse) ProtoMessage() {}
 
 func (x *ListRequirementsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[292]
+	mi := &file_business_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25575,7 +25686,7 @@ func (x *ListRequirementsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequirementsResponse.ProtoReflect.Descriptor instead.
 func (*ListRequirementsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{292}
+	return file_business_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *ListRequirementsResponse) GetReviews() []*RequirementReview {
@@ -25598,7 +25709,7 @@ type CreateRequirementRequest struct {
 
 func (x *CreateRequirementRequest) Reset() {
 	*x = CreateRequirementRequest{}
-	mi := &file_business_proto_msgTypes[293]
+	mi := &file_business_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25610,7 +25721,7 @@ func (x *CreateRequirementRequest) String() string {
 func (*CreateRequirementRequest) ProtoMessage() {}
 
 func (x *CreateRequirementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[293]
+	mi := &file_business_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25623,7 +25734,7 @@ func (x *CreateRequirementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRequirementRequest.ProtoReflect.Descriptor instead.
 func (*CreateRequirementRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{293}
+	return file_business_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *CreateRequirementRequest) GetTitle() string {
@@ -25653,7 +25764,7 @@ type CreateRequirementResponse struct {
 
 func (x *CreateRequirementResponse) Reset() {
 	*x = CreateRequirementResponse{}
-	mi := &file_business_proto_msgTypes[294]
+	mi := &file_business_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25665,7 +25776,7 @@ func (x *CreateRequirementResponse) String() string {
 func (*CreateRequirementResponse) ProtoMessage() {}
 
 func (x *CreateRequirementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[294]
+	mi := &file_business_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25678,7 +25789,7 @@ func (x *CreateRequirementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRequirementResponse.ProtoReflect.Descriptor instead.
 func (*CreateRequirementResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{294}
+	return file_business_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *CreateRequirementResponse) GetOk() bool {
@@ -25707,7 +25818,7 @@ type GetRequirementRequest struct {
 
 func (x *GetRequirementRequest) Reset() {
 	*x = GetRequirementRequest{}
-	mi := &file_business_proto_msgTypes[295]
+	mi := &file_business_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25719,7 +25830,7 @@ func (x *GetRequirementRequest) String() string {
 func (*GetRequirementRequest) ProtoMessage() {}
 
 func (x *GetRequirementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[295]
+	mi := &file_business_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25732,7 +25843,7 @@ func (x *GetRequirementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequirementRequest.ProtoReflect.Descriptor instead.
 func (*GetRequirementRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{295}
+	return file_business_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *GetRequirementRequest) GetId() string {
@@ -25754,7 +25865,7 @@ type GetRequirementResponse struct {
 
 func (x *GetRequirementResponse) Reset() {
 	*x = GetRequirementResponse{}
-	mi := &file_business_proto_msgTypes[296]
+	mi := &file_business_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25766,7 +25877,7 @@ func (x *GetRequirementResponse) String() string {
 func (*GetRequirementResponse) ProtoMessage() {}
 
 func (x *GetRequirementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[296]
+	mi := &file_business_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25779,7 +25890,7 @@ func (x *GetRequirementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequirementResponse.ProtoReflect.Descriptor instead.
 func (*GetRequirementResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{296}
+	return file_business_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *GetRequirementResponse) GetReview() *RequirementReview {
@@ -25801,7 +25912,7 @@ type DeleteRequirementRequest struct {
 
 func (x *DeleteRequirementRequest) Reset() {
 	*x = DeleteRequirementRequest{}
-	mi := &file_business_proto_msgTypes[297]
+	mi := &file_business_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25813,7 +25924,7 @@ func (x *DeleteRequirementRequest) String() string {
 func (*DeleteRequirementRequest) ProtoMessage() {}
 
 func (x *DeleteRequirementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[297]
+	mi := &file_business_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25826,7 +25937,7 @@ func (x *DeleteRequirementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRequirementRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRequirementRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{297}
+	return file_business_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *DeleteRequirementRequest) GetId() string {
@@ -25848,7 +25959,7 @@ type DeleteRequirementResponse struct {
 
 func (x *DeleteRequirementResponse) Reset() {
 	*x = DeleteRequirementResponse{}
-	mi := &file_business_proto_msgTypes[298]
+	mi := &file_business_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25860,7 +25971,7 @@ func (x *DeleteRequirementResponse) String() string {
 func (*DeleteRequirementResponse) ProtoMessage() {}
 
 func (x *DeleteRequirementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[298]
+	mi := &file_business_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25873,7 +25984,7 @@ func (x *DeleteRequirementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRequirementResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRequirementResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{298}
+	return file_business_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *DeleteRequirementResponse) GetOk() bool {
@@ -25897,7 +26008,7 @@ type ConvertRequirementRequest struct {
 
 func (x *ConvertRequirementRequest) Reset() {
 	*x = ConvertRequirementRequest{}
-	mi := &file_business_proto_msgTypes[299]
+	mi := &file_business_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25909,7 +26020,7 @@ func (x *ConvertRequirementRequest) String() string {
 func (*ConvertRequirementRequest) ProtoMessage() {}
 
 func (x *ConvertRequirementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[299]
+	mi := &file_business_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25922,7 +26033,7 @@ func (x *ConvertRequirementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConvertRequirementRequest.ProtoReflect.Descriptor instead.
 func (*ConvertRequirementRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{299}
+	return file_business_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *ConvertRequirementRequest) GetId() string {
@@ -25961,7 +26072,7 @@ type ConvertedRequirementCase struct {
 
 func (x *ConvertedRequirementCase) Reset() {
 	*x = ConvertedRequirementCase{}
-	mi := &file_business_proto_msgTypes[300]
+	mi := &file_business_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25973,7 +26084,7 @@ func (x *ConvertedRequirementCase) String() string {
 func (*ConvertedRequirementCase) ProtoMessage() {}
 
 func (x *ConvertedRequirementCase) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[300]
+	mi := &file_business_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25986,7 +26097,7 @@ func (x *ConvertedRequirementCase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConvertedRequirementCase.ProtoReflect.Descriptor instead.
 func (*ConvertedRequirementCase) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{300}
+	return file_business_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *ConvertedRequirementCase) GetCaseId() string {
@@ -26031,7 +26142,7 @@ type ConvertRequirementResponse struct {
 
 func (x *ConvertRequirementResponse) Reset() {
 	*x = ConvertRequirementResponse{}
-	mi := &file_business_proto_msgTypes[301]
+	mi := &file_business_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26043,7 +26154,7 @@ func (x *ConvertRequirementResponse) String() string {
 func (*ConvertRequirementResponse) ProtoMessage() {}
 
 func (x *ConvertRequirementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[301]
+	mi := &file_business_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26056,7 +26167,7 @@ func (x *ConvertRequirementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConvertRequirementResponse.ProtoReflect.Descriptor instead.
 func (*ConvertRequirementResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{301}
+	return file_business_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *ConvertRequirementResponse) GetOk() bool {
@@ -26101,7 +26212,7 @@ type CaseAsset struct {
 
 func (x *CaseAsset) Reset() {
 	*x = CaseAsset{}
-	mi := &file_business_proto_msgTypes[302]
+	mi := &file_business_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26113,7 +26224,7 @@ func (x *CaseAsset) String() string {
 func (*CaseAsset) ProtoMessage() {}
 
 func (x *CaseAsset) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[302]
+	mi := &file_business_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26126,7 +26237,7 @@ func (x *CaseAsset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseAsset.ProtoReflect.Descriptor instead.
 func (*CaseAsset) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{302}
+	return file_business_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *CaseAsset) GetId() string {
@@ -26213,7 +26324,7 @@ type ListCaseAssetsRequest struct {
 
 func (x *ListCaseAssetsRequest) Reset() {
 	*x = ListCaseAssetsRequest{}
-	mi := &file_business_proto_msgTypes[303]
+	mi := &file_business_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26225,7 +26336,7 @@ func (x *ListCaseAssetsRequest) String() string {
 func (*ListCaseAssetsRequest) ProtoMessage() {}
 
 func (x *ListCaseAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[303]
+	mi := &file_business_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26238,7 +26349,7 @@ func (x *ListCaseAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaseAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListCaseAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{303}
+	return file_business_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *ListCaseAssetsRequest) GetSuite() string {
@@ -26274,7 +26385,7 @@ type ListCaseAssetsResponse struct {
 
 func (x *ListCaseAssetsResponse) Reset() {
 	*x = ListCaseAssetsResponse{}
-	mi := &file_business_proto_msgTypes[304]
+	mi := &file_business_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26286,7 +26397,7 @@ func (x *ListCaseAssetsResponse) String() string {
 func (*ListCaseAssetsResponse) ProtoMessage() {}
 
 func (x *ListCaseAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[304]
+	mi := &file_business_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26299,7 +26410,7 @@ func (x *ListCaseAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaseAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListCaseAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{304}
+	return file_business_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *ListCaseAssetsResponse) GetCases() []*CaseAsset {
@@ -26327,7 +26438,7 @@ type UpdateCaseAssetRequest struct {
 
 func (x *UpdateCaseAssetRequest) Reset() {
 	*x = UpdateCaseAssetRequest{}
-	mi := &file_business_proto_msgTypes[305]
+	mi := &file_business_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26339,7 +26450,7 @@ func (x *UpdateCaseAssetRequest) String() string {
 func (*UpdateCaseAssetRequest) ProtoMessage() {}
 
 func (x *UpdateCaseAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[305]
+	mi := &file_business_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26352,7 +26463,7 @@ func (x *UpdateCaseAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCaseAssetRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCaseAssetRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{305}
+	return file_business_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *UpdateCaseAssetRequest) GetCaseId() string {
@@ -26417,7 +26528,7 @@ type UpdateCaseAssetResponse struct {
 
 func (x *UpdateCaseAssetResponse) Reset() {
 	*x = UpdateCaseAssetResponse{}
-	mi := &file_business_proto_msgTypes[306]
+	mi := &file_business_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26429,7 +26540,7 @@ func (x *UpdateCaseAssetResponse) String() string {
 func (*UpdateCaseAssetResponse) ProtoMessage() {}
 
 func (x *UpdateCaseAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[306]
+	mi := &file_business_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26442,7 +26553,7 @@ func (x *UpdateCaseAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCaseAssetResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCaseAssetResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{306}
+	return file_business_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *UpdateCaseAssetResponse) GetOk() bool {
@@ -26471,7 +26582,7 @@ type ExportCaseAssetsRequest struct {
 
 func (x *ExportCaseAssetsRequest) Reset() {
 	*x = ExportCaseAssetsRequest{}
-	mi := &file_business_proto_msgTypes[307]
+	mi := &file_business_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26483,7 +26594,7 @@ func (x *ExportCaseAssetsRequest) String() string {
 func (*ExportCaseAssetsRequest) ProtoMessage() {}
 
 func (x *ExportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[307]
+	mi := &file_business_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26496,7 +26607,7 @@ func (x *ExportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportCaseAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ExportCaseAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{307}
+	return file_business_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *ExportCaseAssetsRequest) GetSuite() string {
@@ -26519,7 +26630,7 @@ type ImportCaseAssetsRequest struct {
 
 func (x *ImportCaseAssetsRequest) Reset() {
 	*x = ImportCaseAssetsRequest{}
-	mi := &file_business_proto_msgTypes[308]
+	mi := &file_business_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26531,7 +26642,7 @@ func (x *ImportCaseAssetsRequest) String() string {
 func (*ImportCaseAssetsRequest) ProtoMessage() {}
 
 func (x *ImportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[308]
+	mi := &file_business_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26544,7 +26655,7 @@ func (x *ImportCaseAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCaseAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ImportCaseAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{308}
+	return file_business_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *ImportCaseAssetsRequest) GetCsv() string {
@@ -26575,7 +26686,7 @@ type ImportCaseAssetsResponse struct {
 
 func (x *ImportCaseAssetsResponse) Reset() {
 	*x = ImportCaseAssetsResponse{}
-	mi := &file_business_proto_msgTypes[309]
+	mi := &file_business_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26587,7 +26698,7 @@ func (x *ImportCaseAssetsResponse) String() string {
 func (*ImportCaseAssetsResponse) ProtoMessage() {}
 
 func (x *ImportCaseAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[309]
+	mi := &file_business_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26600,7 +26711,7 @@ func (x *ImportCaseAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCaseAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ImportCaseAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{309}
+	return file_business_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *ImportCaseAssetsResponse) GetOk() bool {
@@ -26646,7 +26757,7 @@ type PlanTrendPoint struct {
 
 func (x *PlanTrendPoint) Reset() {
 	*x = PlanTrendPoint{}
-	mi := &file_business_proto_msgTypes[310]
+	mi := &file_business_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26658,7 +26769,7 @@ func (x *PlanTrendPoint) String() string {
 func (*PlanTrendPoint) ProtoMessage() {}
 
 func (x *PlanTrendPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[310]
+	mi := &file_business_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26671,7 +26782,7 @@ func (x *PlanTrendPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTrendPoint.ProtoReflect.Descriptor instead.
 func (*PlanTrendPoint) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{310}
+	return file_business_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *PlanTrendPoint) GetTaskId() string {
@@ -26768,7 +26879,7 @@ type PlanTrendSummary struct {
 
 func (x *PlanTrendSummary) Reset() {
 	*x = PlanTrendSummary{}
-	mi := &file_business_proto_msgTypes[311]
+	mi := &file_business_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26780,7 +26891,7 @@ func (x *PlanTrendSummary) String() string {
 func (*PlanTrendSummary) ProtoMessage() {}
 
 func (x *PlanTrendSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[311]
+	mi := &file_business_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26793,7 +26904,7 @@ func (x *PlanTrendSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanTrendSummary.ProtoReflect.Descriptor instead.
 func (*PlanTrendSummary) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{311}
+	return file_business_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *PlanTrendSummary) GetPoints() int32 {
@@ -26851,7 +26962,7 @@ type GetPlanTrendRequest struct {
 
 func (x *GetPlanTrendRequest) Reset() {
 	*x = GetPlanTrendRequest{}
-	mi := &file_business_proto_msgTypes[312]
+	mi := &file_business_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26863,7 +26974,7 @@ func (x *GetPlanTrendRequest) String() string {
 func (*GetPlanTrendRequest) ProtoMessage() {}
 
 func (x *GetPlanTrendRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[312]
+	mi := &file_business_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26876,7 +26987,7 @@ func (x *GetPlanTrendRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanTrendRequest.ProtoReflect.Descriptor instead.
 func (*GetPlanTrendRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{312}
+	return file_business_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *GetPlanTrendRequest) GetPlanId() string {
@@ -26914,7 +27025,7 @@ type GetPlanTrendResponse struct {
 
 func (x *GetPlanTrendResponse) Reset() {
 	*x = GetPlanTrendResponse{}
-	mi := &file_business_proto_msgTypes[313]
+	mi := &file_business_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26926,7 +27037,7 @@ func (x *GetPlanTrendResponse) String() string {
 func (*GetPlanTrendResponse) ProtoMessage() {}
 
 func (x *GetPlanTrendResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[313]
+	mi := &file_business_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26939,7 +27050,7 @@ func (x *GetPlanTrendResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlanTrendResponse.ProtoReflect.Descriptor instead.
 func (*GetPlanTrendResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{313}
+	return file_business_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *GetPlanTrendResponse) GetPlanId() string {
@@ -27034,7 +27145,7 @@ type RegressionSpec struct {
 
 func (x *RegressionSpec) Reset() {
 	*x = RegressionSpec{}
-	mi := &file_business_proto_msgTypes[314]
+	mi := &file_business_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27046,7 +27157,7 @@ func (x *RegressionSpec) String() string {
 func (*RegressionSpec) ProtoMessage() {}
 
 func (x *RegressionSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[314]
+	mi := &file_business_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27059,7 +27170,7 @@ func (x *RegressionSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegressionSpec.ProtoReflect.Descriptor instead.
 func (*RegressionSpec) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{314}
+	return file_business_proto_rawDescGZIP(), []int{315}
 }
 
 func (x *RegressionSpec) GetId() string {
@@ -27158,7 +27269,7 @@ type RegressionReplayResult struct {
 
 func (x *RegressionReplayResult) Reset() {
 	*x = RegressionReplayResult{}
-	mi := &file_business_proto_msgTypes[315]
+	mi := &file_business_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27170,7 +27281,7 @@ func (x *RegressionReplayResult) String() string {
 func (*RegressionReplayResult) ProtoMessage() {}
 
 func (x *RegressionReplayResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[315]
+	mi := &file_business_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27183,7 +27294,7 @@ func (x *RegressionReplayResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegressionReplayResult.ProtoReflect.Descriptor instead.
 func (*RegressionReplayResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{315}
+	return file_business_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *RegressionReplayResult) GetSpecId() string {
@@ -27257,7 +27368,7 @@ type EvidenceLevels struct {
 
 func (x *EvidenceLevels) Reset() {
 	*x = EvidenceLevels{}
-	mi := &file_business_proto_msgTypes[316]
+	mi := &file_business_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27269,7 +27380,7 @@ func (x *EvidenceLevels) String() string {
 func (*EvidenceLevels) ProtoMessage() {}
 
 func (x *EvidenceLevels) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[316]
+	mi := &file_business_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27282,7 +27393,7 @@ func (x *EvidenceLevels) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvidenceLevels.ProtoReflect.Descriptor instead.
 func (*EvidenceLevels) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{316}
+	return file_business_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *EvidenceLevels) GetL1() int32 {
@@ -27324,7 +27435,7 @@ type ListRegressionsRequest struct {
 
 func (x *ListRegressionsRequest) Reset() {
 	*x = ListRegressionsRequest{}
-	mi := &file_business_proto_msgTypes[317]
+	mi := &file_business_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27336,7 +27447,7 @@ func (x *ListRegressionsRequest) String() string {
 func (*ListRegressionsRequest) ProtoMessage() {}
 
 func (x *ListRegressionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[317]
+	mi := &file_business_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27349,7 +27460,7 @@ func (x *ListRegressionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegressionsRequest.ProtoReflect.Descriptor instead.
 func (*ListRegressionsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{317}
+	return file_business_proto_rawDescGZIP(), []int{318}
 }
 
 // 回归规格列表响应
@@ -27364,7 +27475,7 @@ type ListRegressionsResponse struct {
 
 func (x *ListRegressionsResponse) Reset() {
 	*x = ListRegressionsResponse{}
-	mi := &file_business_proto_msgTypes[318]
+	mi := &file_business_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27376,7 +27487,7 @@ func (x *ListRegressionsResponse) String() string {
 func (*ListRegressionsResponse) ProtoMessage() {}
 
 func (x *ListRegressionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[318]
+	mi := &file_business_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27389,7 +27500,7 @@ func (x *ListRegressionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegressionsResponse.ProtoReflect.Descriptor instead.
 func (*ListRegressionsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{318}
+	return file_business_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *ListRegressionsResponse) GetSpecs() []*RegressionSpec {
@@ -27413,7 +27524,7 @@ type CreateRegressionsRequest struct {
 
 func (x *CreateRegressionsRequest) Reset() {
 	*x = CreateRegressionsRequest{}
-	mi := &file_business_proto_msgTypes[319]
+	mi := &file_business_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27425,7 +27536,7 @@ func (x *CreateRegressionsRequest) String() string {
 func (*CreateRegressionsRequest) ProtoMessage() {}
 
 func (x *CreateRegressionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[319]
+	mi := &file_business_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27438,7 +27549,7 @@ func (x *CreateRegressionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRegressionsRequest.ProtoReflect.Descriptor instead.
 func (*CreateRegressionsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{319}
+	return file_business_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *CreateRegressionsRequest) GetRunId() string {
@@ -27477,7 +27588,7 @@ type CreateRegressionsResponse struct {
 
 func (x *CreateRegressionsResponse) Reset() {
 	*x = CreateRegressionsResponse{}
-	mi := &file_business_proto_msgTypes[320]
+	mi := &file_business_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27489,7 +27600,7 @@ func (x *CreateRegressionsResponse) String() string {
 func (*CreateRegressionsResponse) ProtoMessage() {}
 
 func (x *CreateRegressionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[320]
+	mi := &file_business_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27502,7 +27613,7 @@ func (x *CreateRegressionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRegressionsResponse.ProtoReflect.Descriptor instead.
 func (*CreateRegressionsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{320}
+	return file_business_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *CreateRegressionsResponse) GetOk() bool {
@@ -27545,7 +27656,7 @@ type DeleteRegressionRequest struct {
 
 func (x *DeleteRegressionRequest) Reset() {
 	*x = DeleteRegressionRequest{}
-	mi := &file_business_proto_msgTypes[321]
+	mi := &file_business_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27557,7 +27668,7 @@ func (x *DeleteRegressionRequest) String() string {
 func (*DeleteRegressionRequest) ProtoMessage() {}
 
 func (x *DeleteRegressionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[321]
+	mi := &file_business_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27570,7 +27681,7 @@ func (x *DeleteRegressionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRegressionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRegressionRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{321}
+	return file_business_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *DeleteRegressionRequest) GetId() string {
@@ -27592,7 +27703,7 @@ type DeleteRegressionResponse struct {
 
 func (x *DeleteRegressionResponse) Reset() {
 	*x = DeleteRegressionResponse{}
-	mi := &file_business_proto_msgTypes[322]
+	mi := &file_business_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27604,7 +27715,7 @@ func (x *DeleteRegressionResponse) String() string {
 func (*DeleteRegressionResponse) ProtoMessage() {}
 
 func (x *DeleteRegressionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[322]
+	mi := &file_business_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27617,7 +27728,7 @@ func (x *DeleteRegressionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRegressionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRegressionResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{322}
+	return file_business_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *DeleteRegressionResponse) GetOk() bool {
@@ -27639,7 +27750,7 @@ type ReplayRegressionRequest struct {
 
 func (x *ReplayRegressionRequest) Reset() {
 	*x = ReplayRegressionRequest{}
-	mi := &file_business_proto_msgTypes[323]
+	mi := &file_business_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27651,7 +27762,7 @@ func (x *ReplayRegressionRequest) String() string {
 func (*ReplayRegressionRequest) ProtoMessage() {}
 
 func (x *ReplayRegressionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[323]
+	mi := &file_business_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27664,7 +27775,7 @@ func (x *ReplayRegressionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayRegressionRequest.ProtoReflect.Descriptor instead.
 func (*ReplayRegressionRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{323}
+	return file_business_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *ReplayRegressionRequest) GetId() string {
@@ -27687,7 +27798,7 @@ type ReplayRegressionResponse struct {
 
 func (x *ReplayRegressionResponse) Reset() {
 	*x = ReplayRegressionResponse{}
-	mi := &file_business_proto_msgTypes[324]
+	mi := &file_business_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27699,7 +27810,7 @@ func (x *ReplayRegressionResponse) String() string {
 func (*ReplayRegressionResponse) ProtoMessage() {}
 
 func (x *ReplayRegressionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[324]
+	mi := &file_business_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27712,7 +27823,7 @@ func (x *ReplayRegressionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayRegressionResponse.ProtoReflect.Descriptor instead.
 func (*ReplayRegressionResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{324}
+	return file_business_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *ReplayRegressionResponse) GetOk() bool {
@@ -27744,7 +27855,7 @@ type EgressSSHJump struct {
 
 func (x *EgressSSHJump) Reset() {
 	*x = EgressSSHJump{}
-	mi := &file_business_proto_msgTypes[325]
+	mi := &file_business_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27756,7 +27867,7 @@ func (x *EgressSSHJump) String() string {
 func (*EgressSSHJump) ProtoMessage() {}
 
 func (x *EgressSSHJump) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[325]
+	mi := &file_business_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27769,7 +27880,7 @@ func (x *EgressSSHJump) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressSSHJump.ProtoReflect.Descriptor instead.
 func (*EgressSSHJump) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{325}
+	return file_business_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *EgressSSHJump) GetHost() string {
@@ -27816,7 +27927,7 @@ type EgressConfig struct {
 
 func (x *EgressConfig) Reset() {
 	*x = EgressConfig{}
-	mi := &file_business_proto_msgTypes[326]
+	mi := &file_business_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27828,7 +27939,7 @@ func (x *EgressConfig) String() string {
 func (*EgressConfig) ProtoMessage() {}
 
 func (x *EgressConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[326]
+	mi := &file_business_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27841,7 +27952,7 @@ func (x *EgressConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressConfig.ProtoReflect.Descriptor instead.
 func (*EgressConfig) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{326}
+	return file_business_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *EgressConfig) GetMode() EgressMode {
@@ -27898,7 +28009,7 @@ type EgressReceipt struct {
 
 func (x *EgressReceipt) Reset() {
 	*x = EgressReceipt{}
-	mi := &file_business_proto_msgTypes[327]
+	mi := &file_business_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27910,7 +28021,7 @@ func (x *EgressReceipt) String() string {
 func (*EgressReceipt) ProtoMessage() {}
 
 func (x *EgressReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[327]
+	mi := &file_business_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27923,7 +28034,7 @@ func (x *EgressReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressReceipt.ProtoReflect.Descriptor instead.
 func (*EgressReceipt) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{327}
+	return file_business_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *EgressReceipt) GetId() string {
@@ -27994,7 +28105,7 @@ type ListEgressReceiptsRequest struct {
 
 func (x *ListEgressReceiptsRequest) Reset() {
 	*x = ListEgressReceiptsRequest{}
-	mi := &file_business_proto_msgTypes[328]
+	mi := &file_business_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28006,7 +28117,7 @@ func (x *ListEgressReceiptsRequest) String() string {
 func (*ListEgressReceiptsRequest) ProtoMessage() {}
 
 func (x *ListEgressReceiptsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[328]
+	mi := &file_business_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28019,7 +28130,7 @@ func (x *ListEgressReceiptsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEgressReceiptsRequest.ProtoReflect.Descriptor instead.
 func (*ListEgressReceiptsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{328}
+	return file_business_proto_rawDescGZIP(), []int{329}
 }
 
 func (x *ListEgressReceiptsRequest) GetLimit() int32 {
@@ -28041,7 +28152,7 @@ type ListEgressReceiptsResponse struct {
 
 func (x *ListEgressReceiptsResponse) Reset() {
 	*x = ListEgressReceiptsResponse{}
-	mi := &file_business_proto_msgTypes[329]
+	mi := &file_business_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28053,7 +28164,7 @@ func (x *ListEgressReceiptsResponse) String() string {
 func (*ListEgressReceiptsResponse) ProtoMessage() {}
 
 func (x *ListEgressReceiptsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[329]
+	mi := &file_business_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28066,7 +28177,7 @@ func (x *ListEgressReceiptsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEgressReceiptsResponse.ProtoReflect.Descriptor instead.
 func (*ListEgressReceiptsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{329}
+	return file_business_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *ListEgressReceiptsResponse) GetReceipts() []*EgressReceipt {
@@ -28089,7 +28200,7 @@ type EgressValidationResponse struct {
 
 func (x *EgressValidationResponse) Reset() {
 	*x = EgressValidationResponse{}
-	mi := &file_business_proto_msgTypes[330]
+	mi := &file_business_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28101,7 +28212,7 @@ func (x *EgressValidationResponse) String() string {
 func (*EgressValidationResponse) ProtoMessage() {}
 
 func (x *EgressValidationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[330]
+	mi := &file_business_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28114,7 +28225,7 @@ func (x *EgressValidationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressValidationResponse.ProtoReflect.Descriptor instead.
 func (*EgressValidationResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{330}
+	return file_business_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *EgressValidationResponse) GetOk() bool {
@@ -28144,7 +28255,7 @@ type TestEgressProxyRequest struct {
 
 func (x *TestEgressProxyRequest) Reset() {
 	*x = TestEgressProxyRequest{}
-	mi := &file_business_proto_msgTypes[331]
+	mi := &file_business_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28156,7 +28267,7 @@ func (x *TestEgressProxyRequest) String() string {
 func (*TestEgressProxyRequest) ProtoMessage() {}
 
 func (x *TestEgressProxyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[331]
+	mi := &file_business_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28169,7 +28280,7 @@ func (x *TestEgressProxyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestEgressProxyRequest.ProtoReflect.Descriptor instead.
 func (*TestEgressProxyRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{331}
+	return file_business_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *TestEgressProxyRequest) GetProxy() string {
@@ -28202,7 +28313,7 @@ type GraphNode struct {
 
 func (x *GraphNode) Reset() {
 	*x = GraphNode{}
-	mi := &file_business_proto_msgTypes[332]
+	mi := &file_business_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28214,7 +28325,7 @@ func (x *GraphNode) String() string {
 func (*GraphNode) ProtoMessage() {}
 
 func (x *GraphNode) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[332]
+	mi := &file_business_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28227,7 +28338,7 @@ func (x *GraphNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphNode.ProtoReflect.Descriptor instead.
 func (*GraphNode) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{332}
+	return file_business_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *GraphNode) GetId() string {
@@ -28279,7 +28390,7 @@ type GraphEdge struct {
 
 func (x *GraphEdge) Reset() {
 	*x = GraphEdge{}
-	mi := &file_business_proto_msgTypes[333]
+	mi := &file_business_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28291,7 +28402,7 @@ func (x *GraphEdge) String() string {
 func (*GraphEdge) ProtoMessage() {}
 
 func (x *GraphEdge) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[333]
+	mi := &file_business_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28304,7 +28415,7 @@ func (x *GraphEdge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphEdge.ProtoReflect.Descriptor instead.
 func (*GraphEdge) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{333}
+	return file_business_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *GraphEdge) GetFrom() string {
@@ -28345,7 +28456,7 @@ type GraphSummary struct {
 
 func (x *GraphSummary) Reset() {
 	*x = GraphSummary{}
-	mi := &file_business_proto_msgTypes[334]
+	mi := &file_business_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28357,7 +28468,7 @@ func (x *GraphSummary) String() string {
 func (*GraphSummary) ProtoMessage() {}
 
 func (x *GraphSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[334]
+	mi := &file_business_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28370,7 +28481,7 @@ func (x *GraphSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphSummary.ProtoReflect.Descriptor instead.
 func (*GraphSummary) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{334}
+	return file_business_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *GraphSummary) GetApis() int32 {
@@ -28426,7 +28537,7 @@ type GetAssetGraphRequest struct {
 
 func (x *GetAssetGraphRequest) Reset() {
 	*x = GetAssetGraphRequest{}
-	mi := &file_business_proto_msgTypes[335]
+	mi := &file_business_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28438,7 +28549,7 @@ func (x *GetAssetGraphRequest) String() string {
 func (*GetAssetGraphRequest) ProtoMessage() {}
 
 func (x *GetAssetGraphRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[335]
+	mi := &file_business_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28451,7 +28562,7 @@ func (x *GetAssetGraphRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetGraphRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetGraphRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{335}
+	return file_business_proto_rawDescGZIP(), []int{336}
 }
 
 // 资产图响应
@@ -28468,7 +28579,7 @@ type AssetGraph struct {
 
 func (x *AssetGraph) Reset() {
 	*x = AssetGraph{}
-	mi := &file_business_proto_msgTypes[336]
+	mi := &file_business_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28480,7 +28591,7 @@ func (x *AssetGraph) String() string {
 func (*AssetGraph) ProtoMessage() {}
 
 func (x *AssetGraph) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[336]
+	mi := &file_business_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28493,7 +28604,7 @@ func (x *AssetGraph) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssetGraph.ProtoReflect.Descriptor instead.
 func (*AssetGraph) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{336}
+	return file_business_proto_rawDescGZIP(), []int{337}
 }
 
 func (x *AssetGraph) GetNodes() []*GraphNode {
@@ -28533,7 +28644,7 @@ type ResiliencePolicy struct {
 
 func (x *ResiliencePolicy) Reset() {
 	*x = ResiliencePolicy{}
-	mi := &file_business_proto_msgTypes[337]
+	mi := &file_business_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28545,7 +28656,7 @@ func (x *ResiliencePolicy) String() string {
 func (*ResiliencePolicy) ProtoMessage() {}
 
 func (x *ResiliencePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[337]
+	mi := &file_business_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28558,7 +28669,7 @@ func (x *ResiliencePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResiliencePolicy.ProtoReflect.Descriptor instead.
 func (*ResiliencePolicy) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{337}
+	return file_business_proto_rawDescGZIP(), []int{338}
 }
 
 func (x *ResiliencePolicy) GetCheckpointIntervalSeconds() int32 {
@@ -28617,7 +28728,7 @@ type ResilienceCheckpoint struct {
 
 func (x *ResilienceCheckpoint) Reset() {
 	*x = ResilienceCheckpoint{}
-	mi := &file_business_proto_msgTypes[338]
+	mi := &file_business_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28629,7 +28740,7 @@ func (x *ResilienceCheckpoint) String() string {
 func (*ResilienceCheckpoint) ProtoMessage() {}
 
 func (x *ResilienceCheckpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[338]
+	mi := &file_business_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28642,7 +28753,7 @@ func (x *ResilienceCheckpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResilienceCheckpoint.ProtoReflect.Descriptor instead.
 func (*ResilienceCheckpoint) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{338}
+	return file_business_proto_rawDescGZIP(), []int{339}
 }
 
 func (x *ResilienceCheckpoint) GetTaskId() string {
@@ -28726,7 +28837,7 @@ type ListResilienceCheckpointsRequest struct {
 
 func (x *ListResilienceCheckpointsRequest) Reset() {
 	*x = ListResilienceCheckpointsRequest{}
-	mi := &file_business_proto_msgTypes[339]
+	mi := &file_business_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28738,7 +28849,7 @@ func (x *ListResilienceCheckpointsRequest) String() string {
 func (*ListResilienceCheckpointsRequest) ProtoMessage() {}
 
 func (x *ListResilienceCheckpointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[339]
+	mi := &file_business_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28751,7 +28862,7 @@ func (x *ListResilienceCheckpointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResilienceCheckpointsRequest.ProtoReflect.Descriptor instead.
 func (*ListResilienceCheckpointsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{339}
+	return file_business_proto_rawDescGZIP(), []int{340}
 }
 
 // 断点列表响应
@@ -28766,7 +28877,7 @@ type ListResilienceCheckpointsResponse struct {
 
 func (x *ListResilienceCheckpointsResponse) Reset() {
 	*x = ListResilienceCheckpointsResponse{}
-	mi := &file_business_proto_msgTypes[340]
+	mi := &file_business_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28778,7 +28889,7 @@ func (x *ListResilienceCheckpointsResponse) String() string {
 func (*ListResilienceCheckpointsResponse) ProtoMessage() {}
 
 func (x *ListResilienceCheckpointsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[340]
+	mi := &file_business_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28791,7 +28902,7 @@ func (x *ListResilienceCheckpointsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListResilienceCheckpointsResponse.ProtoReflect.Descriptor instead.
 func (*ListResilienceCheckpointsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{340}
+	return file_business_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *ListResilienceCheckpointsResponse) GetCheckpoints() []*ResilienceCheckpoint {
@@ -28814,7 +28925,7 @@ type SaveResilienceCheckpointResponse struct {
 
 func (x *SaveResilienceCheckpointResponse) Reset() {
 	*x = SaveResilienceCheckpointResponse{}
-	mi := &file_business_proto_msgTypes[341]
+	mi := &file_business_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28826,7 +28937,7 @@ func (x *SaveResilienceCheckpointResponse) String() string {
 func (*SaveResilienceCheckpointResponse) ProtoMessage() {}
 
 func (x *SaveResilienceCheckpointResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[341]
+	mi := &file_business_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28839,7 +28950,7 @@ func (x *SaveResilienceCheckpointResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveResilienceCheckpointResponse.ProtoReflect.Descriptor instead.
 func (*SaveResilienceCheckpointResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{341}
+	return file_business_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *SaveResilienceCheckpointResponse) GetOk() bool {
@@ -28868,7 +28979,7 @@ type DeleteResilienceCheckpointRequest struct {
 
 func (x *DeleteResilienceCheckpointRequest) Reset() {
 	*x = DeleteResilienceCheckpointRequest{}
-	mi := &file_business_proto_msgTypes[342]
+	mi := &file_business_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28880,7 +28991,7 @@ func (x *DeleteResilienceCheckpointRequest) String() string {
 func (*DeleteResilienceCheckpointRequest) ProtoMessage() {}
 
 func (x *DeleteResilienceCheckpointRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[342]
+	mi := &file_business_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28893,7 +29004,7 @@ func (x *DeleteResilienceCheckpointRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DeleteResilienceCheckpointRequest.ProtoReflect.Descriptor instead.
 func (*DeleteResilienceCheckpointRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{342}
+	return file_business_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *DeleteResilienceCheckpointRequest) GetTaskId() string {
@@ -28915,7 +29026,7 @@ type DeleteResilienceCheckpointResponse struct {
 
 func (x *DeleteResilienceCheckpointResponse) Reset() {
 	*x = DeleteResilienceCheckpointResponse{}
-	mi := &file_business_proto_msgTypes[343]
+	mi := &file_business_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28927,7 +29038,7 @@ func (x *DeleteResilienceCheckpointResponse) String() string {
 func (*DeleteResilienceCheckpointResponse) ProtoMessage() {}
 
 func (x *DeleteResilienceCheckpointResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[343]
+	mi := &file_business_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28940,7 +29051,7 @@ func (x *DeleteResilienceCheckpointResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use DeleteResilienceCheckpointResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResilienceCheckpointResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{343}
+	return file_business_proto_rawDescGZIP(), []int{344}
 }
 
 func (x *DeleteResilienceCheckpointResponse) GetOk() bool {
@@ -28963,7 +29074,7 @@ type ResilienceValidationResponse struct {
 
 func (x *ResilienceValidationResponse) Reset() {
 	*x = ResilienceValidationResponse{}
-	mi := &file_business_proto_msgTypes[344]
+	mi := &file_business_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28975,7 +29086,7 @@ func (x *ResilienceValidationResponse) String() string {
 func (*ResilienceValidationResponse) ProtoMessage() {}
 
 func (x *ResilienceValidationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[344]
+	mi := &file_business_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28988,7 +29099,7 @@ func (x *ResilienceValidationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResilienceValidationResponse.ProtoReflect.Descriptor instead.
 func (*ResilienceValidationResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{344}
+	return file_business_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *ResilienceValidationResponse) GetOk() bool {
@@ -29018,7 +29129,7 @@ type DecideResilienceResumeRequest struct {
 
 func (x *DecideResilienceResumeRequest) Reset() {
 	*x = DecideResilienceResumeRequest{}
-	mi := &file_business_proto_msgTypes[345]
+	mi := &file_business_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29030,7 +29141,7 @@ func (x *DecideResilienceResumeRequest) String() string {
 func (*DecideResilienceResumeRequest) ProtoMessage() {}
 
 func (x *DecideResilienceResumeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[345]
+	mi := &file_business_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29043,7 +29154,7 @@ func (x *DecideResilienceResumeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecideResilienceResumeRequest.ProtoReflect.Descriptor instead.
 func (*DecideResilienceResumeRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{345}
+	return file_business_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *DecideResilienceResumeRequest) GetPolicy() *ResiliencePolicy {
@@ -29073,7 +29184,7 @@ type DecideResilienceResumeResponse struct {
 
 func (x *DecideResilienceResumeResponse) Reset() {
 	*x = DecideResilienceResumeResponse{}
-	mi := &file_business_proto_msgTypes[346]
+	mi := &file_business_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29085,7 +29196,7 @@ func (x *DecideResilienceResumeResponse) String() string {
 func (*DecideResilienceResumeResponse) ProtoMessage() {}
 
 func (x *DecideResilienceResumeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[346]
+	mi := &file_business_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29098,7 +29209,7 @@ func (x *DecideResilienceResumeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecideResilienceResumeResponse.ProtoReflect.Descriptor instead.
 func (*DecideResilienceResumeResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{346}
+	return file_business_proto_rawDescGZIP(), []int{347}
 }
 
 func (x *DecideResilienceResumeResponse) GetResume() bool {
@@ -29130,7 +29241,7 @@ type UpdateAsset struct {
 
 func (x *UpdateAsset) Reset() {
 	*x = UpdateAsset{}
-	mi := &file_business_proto_msgTypes[347]
+	mi := &file_business_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29142,7 +29253,7 @@ func (x *UpdateAsset) String() string {
 func (*UpdateAsset) ProtoMessage() {}
 
 func (x *UpdateAsset) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[347]
+	mi := &file_business_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29155,7 +29266,7 @@ func (x *UpdateAsset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAsset.ProtoReflect.Descriptor instead.
 func (*UpdateAsset) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{347}
+	return file_business_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *UpdateAsset) GetName() string {
@@ -29202,7 +29313,7 @@ type UpdateRelease struct {
 
 func (x *UpdateRelease) Reset() {
 	*x = UpdateRelease{}
-	mi := &file_business_proto_msgTypes[348]
+	mi := &file_business_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29214,7 +29325,7 @@ func (x *UpdateRelease) String() string {
 func (*UpdateRelease) ProtoMessage() {}
 
 func (x *UpdateRelease) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[348]
+	mi := &file_business_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29227,7 +29338,7 @@ func (x *UpdateRelease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRelease.ProtoReflect.Descriptor instead.
 func (*UpdateRelease) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{348}
+	return file_business_proto_rawDescGZIP(), []int{349}
 }
 
 func (x *UpdateRelease) GetVersion() string {
@@ -29282,7 +29393,7 @@ type UpdateCheckResult struct {
 
 func (x *UpdateCheckResult) Reset() {
 	*x = UpdateCheckResult{}
-	mi := &file_business_proto_msgTypes[349]
+	mi := &file_business_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29294,7 +29405,7 @@ func (x *UpdateCheckResult) String() string {
 func (*UpdateCheckResult) ProtoMessage() {}
 
 func (x *UpdateCheckResult) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[349]
+	mi := &file_business_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29307,7 +29418,7 @@ func (x *UpdateCheckResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCheckResult.ProtoReflect.Descriptor instead.
 func (*UpdateCheckResult) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{349}
+	return file_business_proto_rawDescGZIP(), []int{350}
 }
 
 func (x *UpdateCheckResult) GetCurrentVersion() string {
@@ -29365,7 +29476,7 @@ type CheckUpdateRequest struct {
 
 func (x *CheckUpdateRequest) Reset() {
 	*x = CheckUpdateRequest{}
-	mi := &file_business_proto_msgTypes[350]
+	mi := &file_business_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29377,7 +29488,7 @@ func (x *CheckUpdateRequest) String() string {
 func (*CheckUpdateRequest) ProtoMessage() {}
 
 func (x *CheckUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[350]
+	mi := &file_business_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29390,7 +29501,7 @@ func (x *CheckUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckUpdateRequest.ProtoReflect.Descriptor instead.
 func (*CheckUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{350}
+	return file_business_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *CheckUpdateRequest) GetVersion() string {
@@ -29424,7 +29535,7 @@ type UpdateRecord struct {
 
 func (x *UpdateRecord) Reset() {
 	*x = UpdateRecord{}
-	mi := &file_business_proto_msgTypes[351]
+	mi := &file_business_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29436,7 +29547,7 @@ func (x *UpdateRecord) String() string {
 func (*UpdateRecord) ProtoMessage() {}
 
 func (x *UpdateRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[351]
+	mi := &file_business_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29449,7 +29560,7 @@ func (x *UpdateRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRecord.ProtoReflect.Descriptor instead.
 func (*UpdateRecord) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{351}
+	return file_business_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *UpdateRecord) GetVersion() string {
@@ -29505,7 +29616,7 @@ type ListUpdateRecordsRequest struct {
 
 func (x *ListUpdateRecordsRequest) Reset() {
 	*x = ListUpdateRecordsRequest{}
-	mi := &file_business_proto_msgTypes[352]
+	mi := &file_business_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29517,7 +29628,7 @@ func (x *ListUpdateRecordsRequest) String() string {
 func (*ListUpdateRecordsRequest) ProtoMessage() {}
 
 func (x *ListUpdateRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[352]
+	mi := &file_business_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29530,7 +29641,7 @@ func (x *ListUpdateRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUpdateRecordsRequest.ProtoReflect.Descriptor instead.
 func (*ListUpdateRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{352}
+	return file_business_proto_rawDescGZIP(), []int{353}
 }
 
 // 更新记录列表响应
@@ -29545,7 +29656,7 @@ type ListUpdateRecordsResponse struct {
 
 func (x *ListUpdateRecordsResponse) Reset() {
 	*x = ListUpdateRecordsResponse{}
-	mi := &file_business_proto_msgTypes[353]
+	mi := &file_business_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29557,7 +29668,7 @@ func (x *ListUpdateRecordsResponse) String() string {
 func (*ListUpdateRecordsResponse) ProtoMessage() {}
 
 func (x *ListUpdateRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[353]
+	mi := &file_business_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29570,7 +29681,7 @@ func (x *ListUpdateRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListUpdateRecordsResponse.ProtoReflect.Descriptor instead.
 func (*ListUpdateRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{353}
+	return file_business_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *ListUpdateRecordsResponse) GetRecords() []*UpdateRecord {
@@ -29594,7 +29705,7 @@ type ApplyUpdateRequest struct {
 
 func (x *ApplyUpdateRequest) Reset() {
 	*x = ApplyUpdateRequest{}
-	mi := &file_business_proto_msgTypes[354]
+	mi := &file_business_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29606,7 +29717,7 @@ func (x *ApplyUpdateRequest) String() string {
 func (*ApplyUpdateRequest) ProtoMessage() {}
 
 func (x *ApplyUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[354]
+	mi := &file_business_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29619,7 +29730,7 @@ func (x *ApplyUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyUpdateRequest.ProtoReflect.Descriptor instead.
 func (*ApplyUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{354}
+	return file_business_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *ApplyUpdateRequest) GetUrl() string {
@@ -29658,7 +29769,7 @@ type ApplyUpdateResponse struct {
 
 func (x *ApplyUpdateResponse) Reset() {
 	*x = ApplyUpdateResponse{}
-	mi := &file_business_proto_msgTypes[355]
+	mi := &file_business_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29670,7 +29781,7 @@ func (x *ApplyUpdateResponse) String() string {
 func (*ApplyUpdateResponse) ProtoMessage() {}
 
 func (x *ApplyUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[355]
+	mi := &file_business_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29683,7 +29794,7 @@ func (x *ApplyUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyUpdateResponse.ProtoReflect.Descriptor instead.
 func (*ApplyUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{355}
+	return file_business_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *ApplyUpdateResponse) GetOk() bool {
@@ -29728,7 +29839,7 @@ type StartUpdateDownloadRequest struct {
 
 func (x *StartUpdateDownloadRequest) Reset() {
 	*x = StartUpdateDownloadRequest{}
-	mi := &file_business_proto_msgTypes[356]
+	mi := &file_business_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29740,7 +29851,7 @@ func (x *StartUpdateDownloadRequest) String() string {
 func (*StartUpdateDownloadRequest) ProtoMessage() {}
 
 func (x *StartUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[356]
+	mi := &file_business_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29753,7 +29864,7 @@ func (x *StartUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartUpdateDownloadRequest.ProtoReflect.Descriptor instead.
 func (*StartUpdateDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{356}
+	return file_business_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *StartUpdateDownloadRequest) GetUrl() string {
@@ -29788,7 +29899,7 @@ type GetUpdateDownloadRequest struct {
 
 func (x *GetUpdateDownloadRequest) Reset() {
 	*x = GetUpdateDownloadRequest{}
-	mi := &file_business_proto_msgTypes[357]
+	mi := &file_business_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29800,7 +29911,7 @@ func (x *GetUpdateDownloadRequest) String() string {
 func (*GetUpdateDownloadRequest) ProtoMessage() {}
 
 func (x *GetUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[357]
+	mi := &file_business_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29813,7 +29924,7 @@ func (x *GetUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUpdateDownloadRequest.ProtoReflect.Descriptor instead.
 func (*GetUpdateDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{357}
+	return file_business_proto_rawDescGZIP(), []int{358}
 }
 
 // 取消后台更新下载请求
@@ -29827,7 +29938,7 @@ type CancelUpdateDownloadRequest struct {
 
 func (x *CancelUpdateDownloadRequest) Reset() {
 	*x = CancelUpdateDownloadRequest{}
-	mi := &file_business_proto_msgTypes[358]
+	mi := &file_business_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29839,7 +29950,7 @@ func (x *CancelUpdateDownloadRequest) String() string {
 func (*CancelUpdateDownloadRequest) ProtoMessage() {}
 
 func (x *CancelUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[358]
+	mi := &file_business_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29852,7 +29963,7 @@ func (x *CancelUpdateDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelUpdateDownloadRequest.ProtoReflect.Descriptor instead.
 func (*CancelUpdateDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{358}
+	return file_business_proto_rawDescGZIP(), []int{359}
 }
 
 // 后台更新下载状态
@@ -29876,7 +29987,7 @@ type UpdateDownloadStatus struct {
 
 func (x *UpdateDownloadStatus) Reset() {
 	*x = UpdateDownloadStatus{}
-	mi := &file_business_proto_msgTypes[359]
+	mi := &file_business_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29888,7 +29999,7 @@ func (x *UpdateDownloadStatus) String() string {
 func (*UpdateDownloadStatus) ProtoMessage() {}
 
 func (x *UpdateDownloadStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_business_proto_msgTypes[359]
+	mi := &file_business_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29901,7 +30012,7 @@ func (x *UpdateDownloadStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDownloadStatus.ProtoReflect.Descriptor instead.
 func (*UpdateDownloadStatus) Descriptor() ([]byte, []int) {
-	return file_business_proto_rawDescGZIP(), []int{359}
+	return file_business_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *UpdateDownloadStatus) GetPhase() UpdateDownloadPhase {
@@ -30599,7 +30710,7 @@ const file_business_proto_rawDesc = "" +
 	"\atimeout\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x12,\n" +
 	"\x04apis\x18\x02 \x03(\v2\x18.stress.v1.FlowAPIConfigR\x04apis\x12\x16\n" +
 	"\x06rounds\x18\x03 \x01(\x04R\x06rounds\x12*\n" +
-	"\x11continue_on_error\x18\x04 \x01(\bR\x0fcontinueOnError\"\x9e\x12\n" +
+	"\x11continue_on_error\x18\x04 \x01(\bR\x0fcontinueOnError\"\xdb\x12\n" +
 	"\fFlowSettings\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12 \n" +
 	"\vconcurrency\x18\x02 \x01(\x04R\vconcurrency\x12\x1a\n" +
@@ -30648,7 +30759,8 @@ const file_business_proto_rawDesc = "" +
 	"\amonitor\x18) \x01(\v2\x1c.stress.v1.FlowMonitorConfigR\amonitor\x12?\n" +
 	"\n" +
 	"breakpoint\x18* \x01(\v2\x1f.stress.v1.FlowBreakpointConfigR\n" +
-	"breakpoint\x1a:\n" +
+	"breakpoint\x12;\n" +
+	"\tscenarios\x18+ \x03(\v2\x1d.stress.v1.FlowScenarioConfigR\tscenarios\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aa\n" +
@@ -30660,7 +30772,18 @@ const file_business_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x15.stress.v1.StringListR\x05value:\x028\x01\x1a_\n" +
 	"\x10ConnectionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
-	"\x05value\x18\x02 \x01(\v2\x1f.stress.v1.FlowConnectionConfigR\x05value:\x028\x01\"\xe2\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1f.stress.v1.FlowConnectionConfigR\x05value:\x028\x01\"\xd0\x02\n" +
+	"\x12FlowScenarioConfig\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04apis\x18\x02 \x03(\tR\x04apis\x12 \n" +
+	"\vconcurrency\x18\x03 \x01(\x04R\vconcurrency\x12\x1d\n" +
+	"\n" +
+	"target_qps\x18\x04 \x01(\x01R\ttargetQps\x12,\n" +
+	"\x06stages\x18\x05 \x03(\v2\x14.stress.v1.FlowStageR\x06stages\x122\n" +
+	"\aramp_up\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x06rampUp\x128\n" +
+	"\n" +
+	"start_time\x18\a \x01(\v2\x19.google.protobuf.DurationR\tstartTime\x125\n" +
+	"\bduration\x18\b \x01(\v2\x19.google.protobuf.DurationR\bduration\"\xe2\x01\n" +
 	"\x14FlowBreakpointConfig\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12+\n" +
 	"\x03p95\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\x03p95\x12\x1d\n" +
@@ -32798,7 +32921,7 @@ func file_business_proto_rawDescGZIP() []byte {
 }
 
 var file_business_proto_enumTypes = make([]protoimpl.EnumInfo, 44)
-var file_business_proto_msgTypes = make([]protoimpl.MessageInfo, 389)
+var file_business_proto_msgTypes = make([]protoimpl.MessageInfo, 390)
 var file_business_proto_goTypes = []any{
 	(ApiDefStatus)(0),                          // 0: stress.v1.ApiDefStatus
 	(ApiDefBodyType)(0),                        // 1: stress.v1.ApiDefBodyType
@@ -32933,320 +33056,321 @@ var file_business_proto_goTypes = []any{
 	(*FlowHookConfig)(nil),                     // 130: stress.v1.FlowHookConfig
 	(*FlowSetupConfig)(nil),                    // 131: stress.v1.FlowSetupConfig
 	(*FlowSettings)(nil),                       // 132: stress.v1.FlowSettings
-	(*FlowBreakpointConfig)(nil),               // 133: stress.v1.FlowBreakpointConfig
-	(*FlowAbortOnFailConfig)(nil),              // 134: stress.v1.FlowAbortOnFailConfig
-	(*FlowMonitorConfig)(nil),                  // 135: stress.v1.FlowMonitorConfig
-	(*FlowMonitorMetric)(nil),                  // 136: stress.v1.FlowMonitorMetric
-	(*FlowNode)(nil),                           // 137: stress.v1.FlowNode
-	(*FlowGRPCRequestConfig)(nil),              // 138: stress.v1.FlowGRPCRequestConfig
-	(*FlowWSSessionConfig)(nil),                // 139: stress.v1.FlowWSSessionConfig
-	(*FlowKafkaConfig)(nil),                    // 140: stress.v1.FlowKafkaConfig
-	(*FlowRedisConfig)(nil),                    // 141: stress.v1.FlowRedisConfig
-	(*FlowAssertConfig)(nil),                   // 142: stress.v1.FlowAssertConfig
-	(*FlowSetVariableConfig)(nil),              // 143: stress.v1.FlowSetVariableConfig
-	(*FlowLoopConfig)(nil),                     // 144: stress.v1.FlowLoopConfig
-	(*FlowBranchConfig)(nil),                   // 145: stress.v1.FlowBranchConfig
-	(*FlowParallelConfig)(nil),                 // 146: stress.v1.FlowParallelConfig
-	(*FlowOnceConfig)(nil),                     // 147: stress.v1.FlowOnceConfig
-	(*FlowSubflowConfig)(nil),                  // 148: stress.v1.FlowSubflowConfig
-	(*Flow)(nil),                               // 149: stress.v1.Flow
-	(*FlowIssue)(nil),                          // 150: stress.v1.FlowIssue
-	(*FlowGetRequest)(nil),                     // 151: stress.v1.FlowGetRequest
-	(*FlowGetResponse)(nil),                    // 152: stress.v1.FlowGetResponse
-	(*FlowSaveRequest)(nil),                    // 153: stress.v1.FlowSaveRequest
-	(*FlowSaveResponse)(nil),                   // 154: stress.v1.FlowSaveResponse
-	(*FlowValidateRequest)(nil),                // 155: stress.v1.FlowValidateRequest
-	(*FlowValidateResponse)(nil),               // 156: stress.v1.FlowValidateResponse
-	(*FlowCompileRequest)(nil),                 // 157: stress.v1.FlowCompileRequest
-	(*FlowCompileResponse)(nil),                // 158: stress.v1.FlowCompileResponse
-	(*FlowDebugNodeRequest)(nil),               // 159: stress.v1.FlowDebugNodeRequest
-	(*FlowDebugNodeResponse)(nil),              // 160: stress.v1.FlowDebugNodeResponse
-	(*CaseImportSkip)(nil),                     // 161: stress.v1.CaseImportSkip
-	(*ImportCasesGitRequest)(nil),              // 162: stress.v1.ImportCasesGitRequest
-	(*ImportCasesResult)(nil),                  // 163: stress.v1.ImportCasesResult
-	(*CaseSnapshotFile)(nil),                   // 164: stress.v1.CaseSnapshotFile
-	(*CaseSnapshot)(nil),                       // 165: stress.v1.CaseSnapshot
-	(*ListCaseSnapshotsResponse)(nil),          // 166: stress.v1.ListCaseSnapshotsResponse
-	(*CaseSnapshotChange)(nil),                 // 167: stress.v1.CaseSnapshotChange
-	(*DiffCaseSnapshotRequest)(nil),            // 168: stress.v1.DiffCaseSnapshotRequest
-	(*DiffCaseSnapshotResponse)(nil),           // 169: stress.v1.DiffCaseSnapshotResponse
-	(*RestoreCaseSnapshotRequest)(nil),         // 170: stress.v1.RestoreCaseSnapshotRequest
-	(*RestoreCaseSnapshotResponse)(nil),        // 171: stress.v1.RestoreCaseSnapshotResponse
-	(*CaseRunSummary)(nil),                     // 172: stress.v1.CaseRunSummary
-	(*CaseRunRecord)(nil),                      // 173: stress.v1.CaseRunRecord
-	(*ListCaseRunsResponse)(nil),               // 174: stress.v1.ListCaseRunsResponse
-	(*CaseReference)(nil),                      // 175: stress.v1.CaseReference
-	(*ListCaseReferencesResponse)(nil),         // 176: stress.v1.ListCaseReferencesResponse
-	(*CreateCaseFromRunRequest)(nil),           // 177: stress.v1.CreateCaseFromRunRequest
-	(*CreateCaseFromRunResponse)(nil),          // 178: stress.v1.CreateCaseFromRunResponse
-	(*RunCaseRequest)(nil),                     // 179: stress.v1.RunCaseRequest
-	(*RunCaseResponse)(nil),                    // 180: stress.v1.RunCaseResponse
-	(*ImportCasesZipRequest)(nil),              // 181: stress.v1.ImportCasesZipRequest
-	(*ImportCasesSwaggerRequest)(nil),          // 182: stress.v1.ImportCasesSwaggerRequest
-	(*SwaggerSchedule)(nil),                    // 183: stress.v1.SwaggerSchedule
-	(*SwaggerImportResponse)(nil),              // 184: stress.v1.SwaggerImportResponse
-	(*ListSwaggerSchedulesRequest)(nil),        // 185: stress.v1.ListSwaggerSchedulesRequest
-	(*ListSwaggerSchedulesResponse)(nil),       // 186: stress.v1.ListSwaggerSchedulesResponse
-	(*CreateSwaggerScheduleRequest)(nil),       // 187: stress.v1.CreateSwaggerScheduleRequest
-	(*CreateSwaggerScheduleResponse)(nil),      // 188: stress.v1.CreateSwaggerScheduleResponse
-	(*DeleteSwaggerScheduleRequest)(nil),       // 189: stress.v1.DeleteSwaggerScheduleRequest
-	(*DeleteSwaggerScheduleResponse)(nil),      // 190: stress.v1.DeleteSwaggerScheduleResponse
-	(*SyncSwaggerScheduleRequest)(nil),         // 191: stress.v1.SyncSwaggerScheduleRequest
-	(*SyncSwaggerScheduleResponse)(nil),        // 192: stress.v1.SyncSwaggerScheduleResponse
-	(*PreviewCaseSyncRequest)(nil),             // 193: stress.v1.PreviewCaseSyncRequest
-	(*PreviewCaseSyncResponse)(nil),            // 194: stress.v1.PreviewCaseSyncResponse
-	(*SyncCaseAPIRequest)(nil),                 // 195: stress.v1.SyncCaseAPIRequest
-	(*SyncCaseAPIResponse)(nil),                // 196: stress.v1.SyncCaseAPIResponse
-	(*DebugCaseRequest)(nil),                   // 197: stress.v1.DebugCaseRequest
-	(*CaseDebugAssertion)(nil),                 // 198: stress.v1.CaseDebugAssertion
-	(*CaseDebugExtractor)(nil),                 // 199: stress.v1.CaseDebugExtractor
-	(*CaseDebugResult)(nil),                    // 200: stress.v1.CaseDebugResult
-	(*SaveCaseFromDebugRequest)(nil),           // 201: stress.v1.SaveCaseFromDebugRequest
-	(*SaveCaseFromDebugResponse)(nil),          // 202: stress.v1.SaveCaseFromDebugResponse
-	(*ApiDefKV)(nil),                           // 203: stress.v1.ApiDefKV
-	(*ApiDefAuth)(nil),                         // 204: stress.v1.ApiDefAuth
-	(*ApiDefVerify)(nil),                       // 205: stress.v1.ApiDefVerify
-	(*ApiDefTransform)(nil),                    // 206: stress.v1.ApiDefTransform
-	(*ApiDefExtractor)(nil),                    // 207: stress.v1.ApiDefExtractor
-	(*ApiDefinition)(nil),                      // 208: stress.v1.ApiDefinition
-	(*CreateApiDefRequest)(nil),                // 209: stress.v1.CreateApiDefRequest
-	(*CreateApiDefResponse)(nil),               // 210: stress.v1.CreateApiDefResponse
-	(*ListApiDefsRequest)(nil),                 // 211: stress.v1.ListApiDefsRequest
-	(*ListApiDefsResponse)(nil),                // 212: stress.v1.ListApiDefsResponse
-	(*GetApiDefRequest)(nil),                   // 213: stress.v1.GetApiDefRequest
-	(*GetApiDefResponse)(nil),                  // 214: stress.v1.GetApiDefResponse
-	(*UpdateApiDefRequest)(nil),                // 215: stress.v1.UpdateApiDefRequest
-	(*UpdateApiDefResponse)(nil),               // 216: stress.v1.UpdateApiDefResponse
-	(*DeleteApiDefRequest)(nil),                // 217: stress.v1.DeleteApiDefRequest
-	(*DeleteApiDefResponse)(nil),               // 218: stress.v1.DeleteApiDefResponse
-	(*ApiDefReference)(nil),                    // 219: stress.v1.ApiDefReference
-	(*ListApiDefReferencesRequest)(nil),        // 220: stress.v1.ListApiDefReferencesRequest
-	(*ListApiDefReferencesResponse)(nil),       // 221: stress.v1.ListApiDefReferencesResponse
-	(*CreateCaseFromApiDefRequest)(nil),        // 222: stress.v1.CreateCaseFromApiDefRequest
-	(*CreateCaseFromApiDefResponse)(nil),       // 223: stress.v1.CreateCaseFromApiDefResponse
-	(*PlanStage)(nil),                          // 224: stress.v1.PlanStage
-	(*PlanStageProgress)(nil),                  // 225: stress.v1.PlanStageProgress
-	(*PlanTrigger)(nil),                        // 226: stress.v1.PlanTrigger
-	(*PlanRetry)(nil),                          // 227: stress.v1.PlanRetry
-	(*PlanGoal)(nil),                           // 228: stress.v1.PlanGoal
-	(*Plan)(nil),                               // 229: stress.v1.Plan
-	(*PlanRunBrief)(nil),                       // 230: stress.v1.PlanRunBrief
-	(*ListPlansRequest)(nil),                   // 231: stress.v1.ListPlansRequest
-	(*ListPlansResponse)(nil),                  // 232: stress.v1.ListPlansResponse
-	(*CreatePlanRequest)(nil),                  // 233: stress.v1.CreatePlanRequest
-	(*CreatePlanResponse)(nil),                 // 234: stress.v1.CreatePlanResponse
-	(*GetPlanRequest)(nil),                     // 235: stress.v1.GetPlanRequest
-	(*GetPlanResponse)(nil),                    // 236: stress.v1.GetPlanResponse
-	(*UpdatePlanRequest)(nil),                  // 237: stress.v1.UpdatePlanRequest
-	(*UpdatePlanResponse)(nil),                 // 238: stress.v1.UpdatePlanResponse
-	(*DeletePlanRequest)(nil),                  // 239: stress.v1.DeletePlanRequest
-	(*DeletePlanResponse)(nil),                 // 240: stress.v1.DeletePlanResponse
-	(*RunPlanRequest)(nil),                     // 241: stress.v1.RunPlanRequest
-	(*RunPlanResponse)(nil),                    // 242: stress.v1.RunPlanResponse
-	(*StopPlanRequest)(nil),                    // 243: stress.v1.StopPlanRequest
-	(*StopPlanResponse)(nil),                   // 244: stress.v1.StopPlanResponse
-	(*DataSource)(nil),                         // 245: stress.v1.DataSource
-	(*ListDataSourcesRequest)(nil),             // 246: stress.v1.ListDataSourcesRequest
-	(*ListDataSourcesResponse)(nil),            // 247: stress.v1.ListDataSourcesResponse
-	(*GetDataSourceRequest)(nil),               // 248: stress.v1.GetDataSourceRequest
-	(*DeleteDataSourceRequest)(nil),            // 249: stress.v1.DeleteDataSourceRequest
-	(*DeleteDataSourceResponse)(nil),           // 250: stress.v1.DeleteDataSourceResponse
-	(*DataSourceTestResult)(nil),               // 251: stress.v1.DataSourceTestResult
-	(*SqlColumn)(nil),                          // 252: stress.v1.SqlColumn
-	(*SqlQueryRequest)(nil),                    // 253: stress.v1.SqlQueryRequest
-	(*SqlQueryResult)(nil),                     // 254: stress.v1.SqlQueryResult
-	(*SqlTable)(nil),                           // 255: stress.v1.SqlTable
-	(*SqlField)(nil),                           // 256: stress.v1.SqlField
-	(*SqlIndex)(nil),                           // 257: stress.v1.SqlIndex
-	(*SqlTableInfo)(nil),                       // 258: stress.v1.SqlTableInfo
-	(*SqlSchema)(nil),                          // 259: stress.v1.SqlSchema
-	(*SqlSchemaRequest)(nil),                   // 260: stress.v1.SqlSchemaRequest
-	(*SqlTableRequest)(nil),                    // 261: stress.v1.SqlTableRequest
-	(*SqlAssistRequest)(nil),                   // 262: stress.v1.SqlAssistRequest
-	(*SqlAssistResponse)(nil),                  // 263: stress.v1.SqlAssistResponse
-	(*SqlRowUpdateRequest)(nil),                // 264: stress.v1.SqlRowUpdateRequest
-	(*SqlRowsInsertRequest)(nil),               // 265: stress.v1.SqlRowsInsertRequest
-	(*SqlWriteResult)(nil),                     // 266: stress.v1.SqlWriteResult
-	(*RedisCommandRequest)(nil),                // 267: stress.v1.RedisCommandRequest
-	(*RedisResult)(nil),                        // 268: stress.v1.RedisResult
-	(*KafkaTopic)(nil),                         // 269: stress.v1.KafkaTopic
-	(*KafkaTopicsResponse)(nil),                // 270: stress.v1.KafkaTopicsResponse
-	(*KafkaMessagesRequest)(nil),               // 271: stress.v1.KafkaMessagesRequest
-	(*KafkaMessage)(nil),                       // 272: stress.v1.KafkaMessage
-	(*KafkaMessagesResponse)(nil),              // 273: stress.v1.KafkaMessagesResponse
-	(*ErColumn)(nil),                           // 274: stress.v1.ErColumn
-	(*ErTable)(nil),                            // 275: stress.v1.ErTable
-	(*ErRelation)(nil),                         // 276: stress.v1.ErRelation
-	(*ErDiagram)(nil),                          // 277: stress.v1.ErDiagram
-	(*SqlErRequest)(nil),                       // 278: stress.v1.SqlErRequest
-	(*FunctionDoc)(nil),                        // 279: stress.v1.FunctionDoc
-	(*GetFunctionCatalogRequest)(nil),          // 280: stress.v1.GetFunctionCatalogRequest
-	(*FunctionCatalogResponse)(nil),            // 281: stress.v1.FunctionCatalogResponse
-	(*HarStep)(nil),                            // 282: stress.v1.HarStep
-	(*HarOccurrence)(nil),                      // 283: stress.v1.HarOccurrence
-	(*HarVariableCandidate)(nil),               // 284: stress.v1.HarVariableCandidate
-	(*HarAnalyzeRequest)(nil),                  // 285: stress.v1.HarAnalyzeRequest
-	(*HarAnalyzeResponse)(nil),                 // 286: stress.v1.HarAnalyzeResponse
-	(*HarOccurrenceChoice)(nil),                // 287: stress.v1.HarOccurrenceChoice
-	(*HarVariableChoice)(nil),                  // 288: stress.v1.HarVariableChoice
-	(*HarBuildRequest)(nil),                    // 289: stress.v1.HarBuildRequest
-	(*HarBuildResponse)(nil),                   // 290: stress.v1.HarBuildResponse
-	(*JmeterImportRequest)(nil),                // 291: stress.v1.JmeterImportRequest
-	(*JmeterDrop)(nil),                         // 292: stress.v1.JmeterDrop
-	(*JmeterImportResponse)(nil),               // 293: stress.v1.JmeterImportResponse
-	(*GrpcProbeRequest)(nil),                   // 294: stress.v1.GrpcProbeRequest
-	(*GrpcMethodInfo)(nil),                     // 295: stress.v1.GrpcMethodInfo
-	(*GrpcServiceInfo)(nil),                    // 296: stress.v1.GrpcServiceInfo
-	(*GrpcProbeResponse)(nil),                  // 297: stress.v1.GrpcProbeResponse
-	(*SwaggerParamInfo)(nil),                   // 298: stress.v1.SwaggerParamInfo
-	(*SwaggerOperation)(nil),                   // 299: stress.v1.SwaggerOperation
-	(*SwaggerAnalyzeRequest)(nil),              // 300: stress.v1.SwaggerAnalyzeRequest
-	(*SwaggerAnalysis)(nil),                    // 301: stress.v1.SwaggerAnalysis
-	(*SwaggerBuildRequest)(nil),                // 302: stress.v1.SwaggerBuildRequest
-	(*SwaggerBuildResponse)(nil),               // 303: stress.v1.SwaggerBuildResponse
-	(*SwaggerImportWizardRequest)(nil),         // 304: stress.v1.SwaggerImportWizardRequest
-	(*PostmanParamInfo)(nil),                   // 305: stress.v1.PostmanParamInfo
-	(*PostmanRequestInfo)(nil),                 // 306: stress.v1.PostmanRequestInfo
-	(*PostmanAnalyzeRequest)(nil),              // 307: stress.v1.PostmanAnalyzeRequest
-	(*PostmanAnalysis)(nil),                    // 308: stress.v1.PostmanAnalysis
-	(*PostmanBuildRequest)(nil),                // 309: stress.v1.PostmanBuildRequest
-	(*PostmanBuildResponse)(nil),               // 310: stress.v1.PostmanBuildResponse
-	(*PostmanImportWizardRequest)(nil),         // 311: stress.v1.PostmanImportWizardRequest
-	(*ImportCasesPostmanRequest)(nil),          // 312: stress.v1.ImportCasesPostmanRequest
-	(*PostmanImportResponse)(nil),              // 313: stress.v1.PostmanImportResponse
-	(*ExportSpecRequest)(nil),                  // 314: stress.v1.ExportSpecRequest
-	(*ExportSpecResponse)(nil),                 // 315: stress.v1.ExportSpecResponse
-	(*AuthVerifyRequest)(nil),                  // 316: stress.v1.AuthVerifyRequest
-	(*AuthVerifyResponse)(nil),                 // 317: stress.v1.AuthVerifyResponse
-	(*AuthLoginRequest)(nil),                   // 318: stress.v1.AuthLoginRequest
-	(*AuthLoginResponse)(nil),                  // 319: stress.v1.AuthLoginResponse
-	(*AuthLogoutRequest)(nil),                  // 320: stress.v1.AuthLogoutRequest
-	(*AuthLogoutResponse)(nil),                 // 321: stress.v1.AuthLogoutResponse
-	(*ExportReportRequest)(nil),                // 322: stress.v1.ExportReportRequest
-	(*ReportRunRef)(nil),                       // 323: stress.v1.ReportRunRef
-	(*CompareReportsRequest)(nil),              // 324: stress.v1.CompareReportsRequest
-	(*ReportMetricSummary)(nil),                // 325: stress.v1.ReportMetricSummary
-	(*ReportMetricComparison)(nil),             // 326: stress.v1.ReportMetricComparison
-	(*ReportPairComparison)(nil),               // 327: stress.v1.ReportPairComparison
-	(*ReportComparison)(nil),                   // 328: stress.v1.ReportComparison
-	(*CompareReportsResponse)(nil),             // 329: stress.v1.CompareReportsResponse
-	(*RequirementDimension)(nil),               // 330: stress.v1.RequirementDimension
-	(*RequirementTestPoint)(nil),               // 331: stress.v1.RequirementTestPoint
-	(*RequirementDraftStep)(nil),               // 332: stress.v1.RequirementDraftStep
-	(*RequirementCaseDraft)(nil),               // 333: stress.v1.RequirementCaseDraft
-	(*RequirementReview)(nil),                  // 334: stress.v1.RequirementReview
-	(*ListRequirementsRequest)(nil),            // 335: stress.v1.ListRequirementsRequest
-	(*ListRequirementsResponse)(nil),           // 336: stress.v1.ListRequirementsResponse
-	(*CreateRequirementRequest)(nil),           // 337: stress.v1.CreateRequirementRequest
-	(*CreateRequirementResponse)(nil),          // 338: stress.v1.CreateRequirementResponse
-	(*GetRequirementRequest)(nil),              // 339: stress.v1.GetRequirementRequest
-	(*GetRequirementResponse)(nil),             // 340: stress.v1.GetRequirementResponse
-	(*DeleteRequirementRequest)(nil),           // 341: stress.v1.DeleteRequirementRequest
-	(*DeleteRequirementResponse)(nil),          // 342: stress.v1.DeleteRequirementResponse
-	(*ConvertRequirementRequest)(nil),          // 343: stress.v1.ConvertRequirementRequest
-	(*ConvertedRequirementCase)(nil),           // 344: stress.v1.ConvertedRequirementCase
-	(*ConvertRequirementResponse)(nil),         // 345: stress.v1.ConvertRequirementResponse
-	(*CaseAsset)(nil),                          // 346: stress.v1.CaseAsset
-	(*ListCaseAssetsRequest)(nil),              // 347: stress.v1.ListCaseAssetsRequest
-	(*ListCaseAssetsResponse)(nil),             // 348: stress.v1.ListCaseAssetsResponse
-	(*UpdateCaseAssetRequest)(nil),             // 349: stress.v1.UpdateCaseAssetRequest
-	(*UpdateCaseAssetResponse)(nil),            // 350: stress.v1.UpdateCaseAssetResponse
-	(*ExportCaseAssetsRequest)(nil),            // 351: stress.v1.ExportCaseAssetsRequest
-	(*ImportCaseAssetsRequest)(nil),            // 352: stress.v1.ImportCaseAssetsRequest
-	(*ImportCaseAssetsResponse)(nil),           // 353: stress.v1.ImportCaseAssetsResponse
-	(*PlanTrendPoint)(nil),                     // 354: stress.v1.PlanTrendPoint
-	(*PlanTrendSummary)(nil),                   // 355: stress.v1.PlanTrendSummary
-	(*GetPlanTrendRequest)(nil),                // 356: stress.v1.GetPlanTrendRequest
-	(*GetPlanTrendResponse)(nil),               // 357: stress.v1.GetPlanTrendResponse
-	(*RegressionSpec)(nil),                     // 358: stress.v1.RegressionSpec
-	(*RegressionReplayResult)(nil),             // 359: stress.v1.RegressionReplayResult
-	(*EvidenceLevels)(nil),                     // 360: stress.v1.EvidenceLevels
-	(*ListRegressionsRequest)(nil),             // 361: stress.v1.ListRegressionsRequest
-	(*ListRegressionsResponse)(nil),            // 362: stress.v1.ListRegressionsResponse
-	(*CreateRegressionsRequest)(nil),           // 363: stress.v1.CreateRegressionsRequest
-	(*CreateRegressionsResponse)(nil),          // 364: stress.v1.CreateRegressionsResponse
-	(*DeleteRegressionRequest)(nil),            // 365: stress.v1.DeleteRegressionRequest
-	(*DeleteRegressionResponse)(nil),           // 366: stress.v1.DeleteRegressionResponse
-	(*ReplayRegressionRequest)(nil),            // 367: stress.v1.ReplayRegressionRequest
-	(*ReplayRegressionResponse)(nil),           // 368: stress.v1.ReplayRegressionResponse
-	(*EgressSSHJump)(nil),                      // 369: stress.v1.EgressSSHJump
-	(*EgressConfig)(nil),                       // 370: stress.v1.EgressConfig
-	(*EgressReceipt)(nil),                      // 371: stress.v1.EgressReceipt
-	(*ListEgressReceiptsRequest)(nil),          // 372: stress.v1.ListEgressReceiptsRequest
-	(*ListEgressReceiptsResponse)(nil),         // 373: stress.v1.ListEgressReceiptsResponse
-	(*EgressValidationResponse)(nil),           // 374: stress.v1.EgressValidationResponse
-	(*TestEgressProxyRequest)(nil),             // 375: stress.v1.TestEgressProxyRequest
-	(*GraphNode)(nil),                          // 376: stress.v1.GraphNode
-	(*GraphEdge)(nil),                          // 377: stress.v1.GraphEdge
-	(*GraphSummary)(nil),                       // 378: stress.v1.GraphSummary
-	(*GetAssetGraphRequest)(nil),               // 379: stress.v1.GetAssetGraphRequest
-	(*AssetGraph)(nil),                         // 380: stress.v1.AssetGraph
-	(*ResiliencePolicy)(nil),                   // 381: stress.v1.ResiliencePolicy
-	(*ResilienceCheckpoint)(nil),               // 382: stress.v1.ResilienceCheckpoint
-	(*ListResilienceCheckpointsRequest)(nil),   // 383: stress.v1.ListResilienceCheckpointsRequest
-	(*ListResilienceCheckpointsResponse)(nil),  // 384: stress.v1.ListResilienceCheckpointsResponse
-	(*SaveResilienceCheckpointResponse)(nil),   // 385: stress.v1.SaveResilienceCheckpointResponse
-	(*DeleteResilienceCheckpointRequest)(nil),  // 386: stress.v1.DeleteResilienceCheckpointRequest
-	(*DeleteResilienceCheckpointResponse)(nil), // 387: stress.v1.DeleteResilienceCheckpointResponse
-	(*ResilienceValidationResponse)(nil),       // 388: stress.v1.ResilienceValidationResponse
-	(*DecideResilienceResumeRequest)(nil),      // 389: stress.v1.DecideResilienceResumeRequest
-	(*DecideResilienceResumeResponse)(nil),     // 390: stress.v1.DecideResilienceResumeResponse
-	(*UpdateAsset)(nil),                        // 391: stress.v1.UpdateAsset
-	(*UpdateRelease)(nil),                      // 392: stress.v1.UpdateRelease
-	(*UpdateCheckResult)(nil),                  // 393: stress.v1.UpdateCheckResult
-	(*CheckUpdateRequest)(nil),                 // 394: stress.v1.CheckUpdateRequest
-	(*UpdateRecord)(nil),                       // 395: stress.v1.UpdateRecord
-	(*ListUpdateRecordsRequest)(nil),           // 396: stress.v1.ListUpdateRecordsRequest
-	(*ListUpdateRecordsResponse)(nil),          // 397: stress.v1.ListUpdateRecordsResponse
-	(*ApplyUpdateRequest)(nil),                 // 398: stress.v1.ApplyUpdateRequest
-	(*ApplyUpdateResponse)(nil),                // 399: stress.v1.ApplyUpdateResponse
-	(*StartUpdateDownloadRequest)(nil),         // 400: stress.v1.StartUpdateDownloadRequest
-	(*GetUpdateDownloadRequest)(nil),           // 401: stress.v1.GetUpdateDownloadRequest
-	(*CancelUpdateDownloadRequest)(nil),        // 402: stress.v1.CancelUpdateDownloadRequest
-	(*UpdateDownloadStatus)(nil),               // 403: stress.v1.UpdateDownloadStatus
-	nil,                                        // 404: stress.v1.RecordEntry.RequestHeadersEntry
-	nil,                                        // 405: stress.v1.RecordEntry.ResponseHeadersEntry
-	nil,                                        // 406: stress.v1.CasePreviewAPI.HeadersEntry
-	nil,                                        // 407: stress.v1.CasePreview.ThresholdsEntry
-	nil,                                        // 408: stress.v1.CaseBatchResult.FailedEntry
-	nil,                                        // 409: stress.v1.FlowExecScriptConfig.EnvEntry
-	nil,                                        // 410: stress.v1.FlowGRPCConfig.MetadataEntry
-	nil,                                        // 411: stress.v1.FlowEnvironmentConfig.HeadersEntry
-	nil,                                        // 412: stress.v1.FlowEnvironmentConfig.VariablesEntry
-	nil,                                        // 413: stress.v1.FlowEnvironmentConfig.SecretsEntry
-	nil,                                        // 414: stress.v1.FlowRequestConfig.HeadersEntry
-	nil,                                        // 415: stress.v1.FlowSettings.HeadersEntry
-	nil,                                        // 416: stress.v1.FlowSettings.EnvironmentsEntry
-	nil,                                        // 417: stress.v1.FlowSettings.ThresholdsEntry
-	nil,                                        // 418: stress.v1.FlowSettings.ConnectionsEntry
-	nil,                                        // 419: stress.v1.FlowMonitorConfig.HeadersEntry
-	nil,                                        // 420: stress.v1.FlowGRPCRequestConfig.MetadataEntry
-	nil,                                        // 421: stress.v1.FlowKafkaConfig.DialHostsEntry
-	nil,                                        // 422: stress.v1.FlowDebugNodeRequest.VariablesEntry
-	nil,                                        // 423: stress.v1.FlowDebugNodeResponse.VariablesEntry
-	nil,                                        // 424: stress.v1.DebugCaseRequest.HeadersEntry
-	nil,                                        // 425: stress.v1.CaseDebugResult.HeadersEntry
-	nil,                                        // 426: stress.v1.CaseDebugResult.RequestHeadersEntry
-	nil,                                        // 427: stress.v1.CaseDebugResult.VariablesEntry
-	nil,                                        // 428: stress.v1.SaveCaseFromDebugRequest.HeadersEntry
-	nil,                                        // 429: stress.v1.PlanGoal.CriteriaEntry
-	nil,                                        // 430: stress.v1.GrpcProbeRequest.MetadataEntry
-	nil,                                        // 431: stress.v1.RegressionSpec.HeadersEntry
-	nil,                                        // 432: stress.v1.GraphNode.MetaEntry
-	(*timestamppb.Timestamp)(nil),              // 433: google.protobuf.Timestamp
-	(*structpb.Value)(nil),                     // 434: google.protobuf.Value
-	(*durationpb.Duration)(nil),                // 435: google.protobuf.Duration
-	(*structpb.Struct)(nil),                    // 436: google.protobuf.Struct
-	(apis.Protocol)(0),                         // 437: stress.v1.Protocol
-	(apis.TaskState)(0),                        // 438: stress.v1.TaskState
-	(*structpb.ListValue)(nil),                 // 439: google.protobuf.ListValue
-	(*httpbody.HttpBody)(nil),                  // 440: google.api.HttpBody
+	(*FlowScenarioConfig)(nil),                 // 133: stress.v1.FlowScenarioConfig
+	(*FlowBreakpointConfig)(nil),               // 134: stress.v1.FlowBreakpointConfig
+	(*FlowAbortOnFailConfig)(nil),              // 135: stress.v1.FlowAbortOnFailConfig
+	(*FlowMonitorConfig)(nil),                  // 136: stress.v1.FlowMonitorConfig
+	(*FlowMonitorMetric)(nil),                  // 137: stress.v1.FlowMonitorMetric
+	(*FlowNode)(nil),                           // 138: stress.v1.FlowNode
+	(*FlowGRPCRequestConfig)(nil),              // 139: stress.v1.FlowGRPCRequestConfig
+	(*FlowWSSessionConfig)(nil),                // 140: stress.v1.FlowWSSessionConfig
+	(*FlowKafkaConfig)(nil),                    // 141: stress.v1.FlowKafkaConfig
+	(*FlowRedisConfig)(nil),                    // 142: stress.v1.FlowRedisConfig
+	(*FlowAssertConfig)(nil),                   // 143: stress.v1.FlowAssertConfig
+	(*FlowSetVariableConfig)(nil),              // 144: stress.v1.FlowSetVariableConfig
+	(*FlowLoopConfig)(nil),                     // 145: stress.v1.FlowLoopConfig
+	(*FlowBranchConfig)(nil),                   // 146: stress.v1.FlowBranchConfig
+	(*FlowParallelConfig)(nil),                 // 147: stress.v1.FlowParallelConfig
+	(*FlowOnceConfig)(nil),                     // 148: stress.v1.FlowOnceConfig
+	(*FlowSubflowConfig)(nil),                  // 149: stress.v1.FlowSubflowConfig
+	(*Flow)(nil),                               // 150: stress.v1.Flow
+	(*FlowIssue)(nil),                          // 151: stress.v1.FlowIssue
+	(*FlowGetRequest)(nil),                     // 152: stress.v1.FlowGetRequest
+	(*FlowGetResponse)(nil),                    // 153: stress.v1.FlowGetResponse
+	(*FlowSaveRequest)(nil),                    // 154: stress.v1.FlowSaveRequest
+	(*FlowSaveResponse)(nil),                   // 155: stress.v1.FlowSaveResponse
+	(*FlowValidateRequest)(nil),                // 156: stress.v1.FlowValidateRequest
+	(*FlowValidateResponse)(nil),               // 157: stress.v1.FlowValidateResponse
+	(*FlowCompileRequest)(nil),                 // 158: stress.v1.FlowCompileRequest
+	(*FlowCompileResponse)(nil),                // 159: stress.v1.FlowCompileResponse
+	(*FlowDebugNodeRequest)(nil),               // 160: stress.v1.FlowDebugNodeRequest
+	(*FlowDebugNodeResponse)(nil),              // 161: stress.v1.FlowDebugNodeResponse
+	(*CaseImportSkip)(nil),                     // 162: stress.v1.CaseImportSkip
+	(*ImportCasesGitRequest)(nil),              // 163: stress.v1.ImportCasesGitRequest
+	(*ImportCasesResult)(nil),                  // 164: stress.v1.ImportCasesResult
+	(*CaseSnapshotFile)(nil),                   // 165: stress.v1.CaseSnapshotFile
+	(*CaseSnapshot)(nil),                       // 166: stress.v1.CaseSnapshot
+	(*ListCaseSnapshotsResponse)(nil),          // 167: stress.v1.ListCaseSnapshotsResponse
+	(*CaseSnapshotChange)(nil),                 // 168: stress.v1.CaseSnapshotChange
+	(*DiffCaseSnapshotRequest)(nil),            // 169: stress.v1.DiffCaseSnapshotRequest
+	(*DiffCaseSnapshotResponse)(nil),           // 170: stress.v1.DiffCaseSnapshotResponse
+	(*RestoreCaseSnapshotRequest)(nil),         // 171: stress.v1.RestoreCaseSnapshotRequest
+	(*RestoreCaseSnapshotResponse)(nil),        // 172: stress.v1.RestoreCaseSnapshotResponse
+	(*CaseRunSummary)(nil),                     // 173: stress.v1.CaseRunSummary
+	(*CaseRunRecord)(nil),                      // 174: stress.v1.CaseRunRecord
+	(*ListCaseRunsResponse)(nil),               // 175: stress.v1.ListCaseRunsResponse
+	(*CaseReference)(nil),                      // 176: stress.v1.CaseReference
+	(*ListCaseReferencesResponse)(nil),         // 177: stress.v1.ListCaseReferencesResponse
+	(*CreateCaseFromRunRequest)(nil),           // 178: stress.v1.CreateCaseFromRunRequest
+	(*CreateCaseFromRunResponse)(nil),          // 179: stress.v1.CreateCaseFromRunResponse
+	(*RunCaseRequest)(nil),                     // 180: stress.v1.RunCaseRequest
+	(*RunCaseResponse)(nil),                    // 181: stress.v1.RunCaseResponse
+	(*ImportCasesZipRequest)(nil),              // 182: stress.v1.ImportCasesZipRequest
+	(*ImportCasesSwaggerRequest)(nil),          // 183: stress.v1.ImportCasesSwaggerRequest
+	(*SwaggerSchedule)(nil),                    // 184: stress.v1.SwaggerSchedule
+	(*SwaggerImportResponse)(nil),              // 185: stress.v1.SwaggerImportResponse
+	(*ListSwaggerSchedulesRequest)(nil),        // 186: stress.v1.ListSwaggerSchedulesRequest
+	(*ListSwaggerSchedulesResponse)(nil),       // 187: stress.v1.ListSwaggerSchedulesResponse
+	(*CreateSwaggerScheduleRequest)(nil),       // 188: stress.v1.CreateSwaggerScheduleRequest
+	(*CreateSwaggerScheduleResponse)(nil),      // 189: stress.v1.CreateSwaggerScheduleResponse
+	(*DeleteSwaggerScheduleRequest)(nil),       // 190: stress.v1.DeleteSwaggerScheduleRequest
+	(*DeleteSwaggerScheduleResponse)(nil),      // 191: stress.v1.DeleteSwaggerScheduleResponse
+	(*SyncSwaggerScheduleRequest)(nil),         // 192: stress.v1.SyncSwaggerScheduleRequest
+	(*SyncSwaggerScheduleResponse)(nil),        // 193: stress.v1.SyncSwaggerScheduleResponse
+	(*PreviewCaseSyncRequest)(nil),             // 194: stress.v1.PreviewCaseSyncRequest
+	(*PreviewCaseSyncResponse)(nil),            // 195: stress.v1.PreviewCaseSyncResponse
+	(*SyncCaseAPIRequest)(nil),                 // 196: stress.v1.SyncCaseAPIRequest
+	(*SyncCaseAPIResponse)(nil),                // 197: stress.v1.SyncCaseAPIResponse
+	(*DebugCaseRequest)(nil),                   // 198: stress.v1.DebugCaseRequest
+	(*CaseDebugAssertion)(nil),                 // 199: stress.v1.CaseDebugAssertion
+	(*CaseDebugExtractor)(nil),                 // 200: stress.v1.CaseDebugExtractor
+	(*CaseDebugResult)(nil),                    // 201: stress.v1.CaseDebugResult
+	(*SaveCaseFromDebugRequest)(nil),           // 202: stress.v1.SaveCaseFromDebugRequest
+	(*SaveCaseFromDebugResponse)(nil),          // 203: stress.v1.SaveCaseFromDebugResponse
+	(*ApiDefKV)(nil),                           // 204: stress.v1.ApiDefKV
+	(*ApiDefAuth)(nil),                         // 205: stress.v1.ApiDefAuth
+	(*ApiDefVerify)(nil),                       // 206: stress.v1.ApiDefVerify
+	(*ApiDefTransform)(nil),                    // 207: stress.v1.ApiDefTransform
+	(*ApiDefExtractor)(nil),                    // 208: stress.v1.ApiDefExtractor
+	(*ApiDefinition)(nil),                      // 209: stress.v1.ApiDefinition
+	(*CreateApiDefRequest)(nil),                // 210: stress.v1.CreateApiDefRequest
+	(*CreateApiDefResponse)(nil),               // 211: stress.v1.CreateApiDefResponse
+	(*ListApiDefsRequest)(nil),                 // 212: stress.v1.ListApiDefsRequest
+	(*ListApiDefsResponse)(nil),                // 213: stress.v1.ListApiDefsResponse
+	(*GetApiDefRequest)(nil),                   // 214: stress.v1.GetApiDefRequest
+	(*GetApiDefResponse)(nil),                  // 215: stress.v1.GetApiDefResponse
+	(*UpdateApiDefRequest)(nil),                // 216: stress.v1.UpdateApiDefRequest
+	(*UpdateApiDefResponse)(nil),               // 217: stress.v1.UpdateApiDefResponse
+	(*DeleteApiDefRequest)(nil),                // 218: stress.v1.DeleteApiDefRequest
+	(*DeleteApiDefResponse)(nil),               // 219: stress.v1.DeleteApiDefResponse
+	(*ApiDefReference)(nil),                    // 220: stress.v1.ApiDefReference
+	(*ListApiDefReferencesRequest)(nil),        // 221: stress.v1.ListApiDefReferencesRequest
+	(*ListApiDefReferencesResponse)(nil),       // 222: stress.v1.ListApiDefReferencesResponse
+	(*CreateCaseFromApiDefRequest)(nil),        // 223: stress.v1.CreateCaseFromApiDefRequest
+	(*CreateCaseFromApiDefResponse)(nil),       // 224: stress.v1.CreateCaseFromApiDefResponse
+	(*PlanStage)(nil),                          // 225: stress.v1.PlanStage
+	(*PlanStageProgress)(nil),                  // 226: stress.v1.PlanStageProgress
+	(*PlanTrigger)(nil),                        // 227: stress.v1.PlanTrigger
+	(*PlanRetry)(nil),                          // 228: stress.v1.PlanRetry
+	(*PlanGoal)(nil),                           // 229: stress.v1.PlanGoal
+	(*Plan)(nil),                               // 230: stress.v1.Plan
+	(*PlanRunBrief)(nil),                       // 231: stress.v1.PlanRunBrief
+	(*ListPlansRequest)(nil),                   // 232: stress.v1.ListPlansRequest
+	(*ListPlansResponse)(nil),                  // 233: stress.v1.ListPlansResponse
+	(*CreatePlanRequest)(nil),                  // 234: stress.v1.CreatePlanRequest
+	(*CreatePlanResponse)(nil),                 // 235: stress.v1.CreatePlanResponse
+	(*GetPlanRequest)(nil),                     // 236: stress.v1.GetPlanRequest
+	(*GetPlanResponse)(nil),                    // 237: stress.v1.GetPlanResponse
+	(*UpdatePlanRequest)(nil),                  // 238: stress.v1.UpdatePlanRequest
+	(*UpdatePlanResponse)(nil),                 // 239: stress.v1.UpdatePlanResponse
+	(*DeletePlanRequest)(nil),                  // 240: stress.v1.DeletePlanRequest
+	(*DeletePlanResponse)(nil),                 // 241: stress.v1.DeletePlanResponse
+	(*RunPlanRequest)(nil),                     // 242: stress.v1.RunPlanRequest
+	(*RunPlanResponse)(nil),                    // 243: stress.v1.RunPlanResponse
+	(*StopPlanRequest)(nil),                    // 244: stress.v1.StopPlanRequest
+	(*StopPlanResponse)(nil),                   // 245: stress.v1.StopPlanResponse
+	(*DataSource)(nil),                         // 246: stress.v1.DataSource
+	(*ListDataSourcesRequest)(nil),             // 247: stress.v1.ListDataSourcesRequest
+	(*ListDataSourcesResponse)(nil),            // 248: stress.v1.ListDataSourcesResponse
+	(*GetDataSourceRequest)(nil),               // 249: stress.v1.GetDataSourceRequest
+	(*DeleteDataSourceRequest)(nil),            // 250: stress.v1.DeleteDataSourceRequest
+	(*DeleteDataSourceResponse)(nil),           // 251: stress.v1.DeleteDataSourceResponse
+	(*DataSourceTestResult)(nil),               // 252: stress.v1.DataSourceTestResult
+	(*SqlColumn)(nil),                          // 253: stress.v1.SqlColumn
+	(*SqlQueryRequest)(nil),                    // 254: stress.v1.SqlQueryRequest
+	(*SqlQueryResult)(nil),                     // 255: stress.v1.SqlQueryResult
+	(*SqlTable)(nil),                           // 256: stress.v1.SqlTable
+	(*SqlField)(nil),                           // 257: stress.v1.SqlField
+	(*SqlIndex)(nil),                           // 258: stress.v1.SqlIndex
+	(*SqlTableInfo)(nil),                       // 259: stress.v1.SqlTableInfo
+	(*SqlSchema)(nil),                          // 260: stress.v1.SqlSchema
+	(*SqlSchemaRequest)(nil),                   // 261: stress.v1.SqlSchemaRequest
+	(*SqlTableRequest)(nil),                    // 262: stress.v1.SqlTableRequest
+	(*SqlAssistRequest)(nil),                   // 263: stress.v1.SqlAssistRequest
+	(*SqlAssistResponse)(nil),                  // 264: stress.v1.SqlAssistResponse
+	(*SqlRowUpdateRequest)(nil),                // 265: stress.v1.SqlRowUpdateRequest
+	(*SqlRowsInsertRequest)(nil),               // 266: stress.v1.SqlRowsInsertRequest
+	(*SqlWriteResult)(nil),                     // 267: stress.v1.SqlWriteResult
+	(*RedisCommandRequest)(nil),                // 268: stress.v1.RedisCommandRequest
+	(*RedisResult)(nil),                        // 269: stress.v1.RedisResult
+	(*KafkaTopic)(nil),                         // 270: stress.v1.KafkaTopic
+	(*KafkaTopicsResponse)(nil),                // 271: stress.v1.KafkaTopicsResponse
+	(*KafkaMessagesRequest)(nil),               // 272: stress.v1.KafkaMessagesRequest
+	(*KafkaMessage)(nil),                       // 273: stress.v1.KafkaMessage
+	(*KafkaMessagesResponse)(nil),              // 274: stress.v1.KafkaMessagesResponse
+	(*ErColumn)(nil),                           // 275: stress.v1.ErColumn
+	(*ErTable)(nil),                            // 276: stress.v1.ErTable
+	(*ErRelation)(nil),                         // 277: stress.v1.ErRelation
+	(*ErDiagram)(nil),                          // 278: stress.v1.ErDiagram
+	(*SqlErRequest)(nil),                       // 279: stress.v1.SqlErRequest
+	(*FunctionDoc)(nil),                        // 280: stress.v1.FunctionDoc
+	(*GetFunctionCatalogRequest)(nil),          // 281: stress.v1.GetFunctionCatalogRequest
+	(*FunctionCatalogResponse)(nil),            // 282: stress.v1.FunctionCatalogResponse
+	(*HarStep)(nil),                            // 283: stress.v1.HarStep
+	(*HarOccurrence)(nil),                      // 284: stress.v1.HarOccurrence
+	(*HarVariableCandidate)(nil),               // 285: stress.v1.HarVariableCandidate
+	(*HarAnalyzeRequest)(nil),                  // 286: stress.v1.HarAnalyzeRequest
+	(*HarAnalyzeResponse)(nil),                 // 287: stress.v1.HarAnalyzeResponse
+	(*HarOccurrenceChoice)(nil),                // 288: stress.v1.HarOccurrenceChoice
+	(*HarVariableChoice)(nil),                  // 289: stress.v1.HarVariableChoice
+	(*HarBuildRequest)(nil),                    // 290: stress.v1.HarBuildRequest
+	(*HarBuildResponse)(nil),                   // 291: stress.v1.HarBuildResponse
+	(*JmeterImportRequest)(nil),                // 292: stress.v1.JmeterImportRequest
+	(*JmeterDrop)(nil),                         // 293: stress.v1.JmeterDrop
+	(*JmeterImportResponse)(nil),               // 294: stress.v1.JmeterImportResponse
+	(*GrpcProbeRequest)(nil),                   // 295: stress.v1.GrpcProbeRequest
+	(*GrpcMethodInfo)(nil),                     // 296: stress.v1.GrpcMethodInfo
+	(*GrpcServiceInfo)(nil),                    // 297: stress.v1.GrpcServiceInfo
+	(*GrpcProbeResponse)(nil),                  // 298: stress.v1.GrpcProbeResponse
+	(*SwaggerParamInfo)(nil),                   // 299: stress.v1.SwaggerParamInfo
+	(*SwaggerOperation)(nil),                   // 300: stress.v1.SwaggerOperation
+	(*SwaggerAnalyzeRequest)(nil),              // 301: stress.v1.SwaggerAnalyzeRequest
+	(*SwaggerAnalysis)(nil),                    // 302: stress.v1.SwaggerAnalysis
+	(*SwaggerBuildRequest)(nil),                // 303: stress.v1.SwaggerBuildRequest
+	(*SwaggerBuildResponse)(nil),               // 304: stress.v1.SwaggerBuildResponse
+	(*SwaggerImportWizardRequest)(nil),         // 305: stress.v1.SwaggerImportWizardRequest
+	(*PostmanParamInfo)(nil),                   // 306: stress.v1.PostmanParamInfo
+	(*PostmanRequestInfo)(nil),                 // 307: stress.v1.PostmanRequestInfo
+	(*PostmanAnalyzeRequest)(nil),              // 308: stress.v1.PostmanAnalyzeRequest
+	(*PostmanAnalysis)(nil),                    // 309: stress.v1.PostmanAnalysis
+	(*PostmanBuildRequest)(nil),                // 310: stress.v1.PostmanBuildRequest
+	(*PostmanBuildResponse)(nil),               // 311: stress.v1.PostmanBuildResponse
+	(*PostmanImportWizardRequest)(nil),         // 312: stress.v1.PostmanImportWizardRequest
+	(*ImportCasesPostmanRequest)(nil),          // 313: stress.v1.ImportCasesPostmanRequest
+	(*PostmanImportResponse)(nil),              // 314: stress.v1.PostmanImportResponse
+	(*ExportSpecRequest)(nil),                  // 315: stress.v1.ExportSpecRequest
+	(*ExportSpecResponse)(nil),                 // 316: stress.v1.ExportSpecResponse
+	(*AuthVerifyRequest)(nil),                  // 317: stress.v1.AuthVerifyRequest
+	(*AuthVerifyResponse)(nil),                 // 318: stress.v1.AuthVerifyResponse
+	(*AuthLoginRequest)(nil),                   // 319: stress.v1.AuthLoginRequest
+	(*AuthLoginResponse)(nil),                  // 320: stress.v1.AuthLoginResponse
+	(*AuthLogoutRequest)(nil),                  // 321: stress.v1.AuthLogoutRequest
+	(*AuthLogoutResponse)(nil),                 // 322: stress.v1.AuthLogoutResponse
+	(*ExportReportRequest)(nil),                // 323: stress.v1.ExportReportRequest
+	(*ReportRunRef)(nil),                       // 324: stress.v1.ReportRunRef
+	(*CompareReportsRequest)(nil),              // 325: stress.v1.CompareReportsRequest
+	(*ReportMetricSummary)(nil),                // 326: stress.v1.ReportMetricSummary
+	(*ReportMetricComparison)(nil),             // 327: stress.v1.ReportMetricComparison
+	(*ReportPairComparison)(nil),               // 328: stress.v1.ReportPairComparison
+	(*ReportComparison)(nil),                   // 329: stress.v1.ReportComparison
+	(*CompareReportsResponse)(nil),             // 330: stress.v1.CompareReportsResponse
+	(*RequirementDimension)(nil),               // 331: stress.v1.RequirementDimension
+	(*RequirementTestPoint)(nil),               // 332: stress.v1.RequirementTestPoint
+	(*RequirementDraftStep)(nil),               // 333: stress.v1.RequirementDraftStep
+	(*RequirementCaseDraft)(nil),               // 334: stress.v1.RequirementCaseDraft
+	(*RequirementReview)(nil),                  // 335: stress.v1.RequirementReview
+	(*ListRequirementsRequest)(nil),            // 336: stress.v1.ListRequirementsRequest
+	(*ListRequirementsResponse)(nil),           // 337: stress.v1.ListRequirementsResponse
+	(*CreateRequirementRequest)(nil),           // 338: stress.v1.CreateRequirementRequest
+	(*CreateRequirementResponse)(nil),          // 339: stress.v1.CreateRequirementResponse
+	(*GetRequirementRequest)(nil),              // 340: stress.v1.GetRequirementRequest
+	(*GetRequirementResponse)(nil),             // 341: stress.v1.GetRequirementResponse
+	(*DeleteRequirementRequest)(nil),           // 342: stress.v1.DeleteRequirementRequest
+	(*DeleteRequirementResponse)(nil),          // 343: stress.v1.DeleteRequirementResponse
+	(*ConvertRequirementRequest)(nil),          // 344: stress.v1.ConvertRequirementRequest
+	(*ConvertedRequirementCase)(nil),           // 345: stress.v1.ConvertedRequirementCase
+	(*ConvertRequirementResponse)(nil),         // 346: stress.v1.ConvertRequirementResponse
+	(*CaseAsset)(nil),                          // 347: stress.v1.CaseAsset
+	(*ListCaseAssetsRequest)(nil),              // 348: stress.v1.ListCaseAssetsRequest
+	(*ListCaseAssetsResponse)(nil),             // 349: stress.v1.ListCaseAssetsResponse
+	(*UpdateCaseAssetRequest)(nil),             // 350: stress.v1.UpdateCaseAssetRequest
+	(*UpdateCaseAssetResponse)(nil),            // 351: stress.v1.UpdateCaseAssetResponse
+	(*ExportCaseAssetsRequest)(nil),            // 352: stress.v1.ExportCaseAssetsRequest
+	(*ImportCaseAssetsRequest)(nil),            // 353: stress.v1.ImportCaseAssetsRequest
+	(*ImportCaseAssetsResponse)(nil),           // 354: stress.v1.ImportCaseAssetsResponse
+	(*PlanTrendPoint)(nil),                     // 355: stress.v1.PlanTrendPoint
+	(*PlanTrendSummary)(nil),                   // 356: stress.v1.PlanTrendSummary
+	(*GetPlanTrendRequest)(nil),                // 357: stress.v1.GetPlanTrendRequest
+	(*GetPlanTrendResponse)(nil),               // 358: stress.v1.GetPlanTrendResponse
+	(*RegressionSpec)(nil),                     // 359: stress.v1.RegressionSpec
+	(*RegressionReplayResult)(nil),             // 360: stress.v1.RegressionReplayResult
+	(*EvidenceLevels)(nil),                     // 361: stress.v1.EvidenceLevels
+	(*ListRegressionsRequest)(nil),             // 362: stress.v1.ListRegressionsRequest
+	(*ListRegressionsResponse)(nil),            // 363: stress.v1.ListRegressionsResponse
+	(*CreateRegressionsRequest)(nil),           // 364: stress.v1.CreateRegressionsRequest
+	(*CreateRegressionsResponse)(nil),          // 365: stress.v1.CreateRegressionsResponse
+	(*DeleteRegressionRequest)(nil),            // 366: stress.v1.DeleteRegressionRequest
+	(*DeleteRegressionResponse)(nil),           // 367: stress.v1.DeleteRegressionResponse
+	(*ReplayRegressionRequest)(nil),            // 368: stress.v1.ReplayRegressionRequest
+	(*ReplayRegressionResponse)(nil),           // 369: stress.v1.ReplayRegressionResponse
+	(*EgressSSHJump)(nil),                      // 370: stress.v1.EgressSSHJump
+	(*EgressConfig)(nil),                       // 371: stress.v1.EgressConfig
+	(*EgressReceipt)(nil),                      // 372: stress.v1.EgressReceipt
+	(*ListEgressReceiptsRequest)(nil),          // 373: stress.v1.ListEgressReceiptsRequest
+	(*ListEgressReceiptsResponse)(nil),         // 374: stress.v1.ListEgressReceiptsResponse
+	(*EgressValidationResponse)(nil),           // 375: stress.v1.EgressValidationResponse
+	(*TestEgressProxyRequest)(nil),             // 376: stress.v1.TestEgressProxyRequest
+	(*GraphNode)(nil),                          // 377: stress.v1.GraphNode
+	(*GraphEdge)(nil),                          // 378: stress.v1.GraphEdge
+	(*GraphSummary)(nil),                       // 379: stress.v1.GraphSummary
+	(*GetAssetGraphRequest)(nil),               // 380: stress.v1.GetAssetGraphRequest
+	(*AssetGraph)(nil),                         // 381: stress.v1.AssetGraph
+	(*ResiliencePolicy)(nil),                   // 382: stress.v1.ResiliencePolicy
+	(*ResilienceCheckpoint)(nil),               // 383: stress.v1.ResilienceCheckpoint
+	(*ListResilienceCheckpointsRequest)(nil),   // 384: stress.v1.ListResilienceCheckpointsRequest
+	(*ListResilienceCheckpointsResponse)(nil),  // 385: stress.v1.ListResilienceCheckpointsResponse
+	(*SaveResilienceCheckpointResponse)(nil),   // 386: stress.v1.SaveResilienceCheckpointResponse
+	(*DeleteResilienceCheckpointRequest)(nil),  // 387: stress.v1.DeleteResilienceCheckpointRequest
+	(*DeleteResilienceCheckpointResponse)(nil), // 388: stress.v1.DeleteResilienceCheckpointResponse
+	(*ResilienceValidationResponse)(nil),       // 389: stress.v1.ResilienceValidationResponse
+	(*DecideResilienceResumeRequest)(nil),      // 390: stress.v1.DecideResilienceResumeRequest
+	(*DecideResilienceResumeResponse)(nil),     // 391: stress.v1.DecideResilienceResumeResponse
+	(*UpdateAsset)(nil),                        // 392: stress.v1.UpdateAsset
+	(*UpdateRelease)(nil),                      // 393: stress.v1.UpdateRelease
+	(*UpdateCheckResult)(nil),                  // 394: stress.v1.UpdateCheckResult
+	(*CheckUpdateRequest)(nil),                 // 395: stress.v1.CheckUpdateRequest
+	(*UpdateRecord)(nil),                       // 396: stress.v1.UpdateRecord
+	(*ListUpdateRecordsRequest)(nil),           // 397: stress.v1.ListUpdateRecordsRequest
+	(*ListUpdateRecordsResponse)(nil),          // 398: stress.v1.ListUpdateRecordsResponse
+	(*ApplyUpdateRequest)(nil),                 // 399: stress.v1.ApplyUpdateRequest
+	(*ApplyUpdateResponse)(nil),                // 400: stress.v1.ApplyUpdateResponse
+	(*StartUpdateDownloadRequest)(nil),         // 401: stress.v1.StartUpdateDownloadRequest
+	(*GetUpdateDownloadRequest)(nil),           // 402: stress.v1.GetUpdateDownloadRequest
+	(*CancelUpdateDownloadRequest)(nil),        // 403: stress.v1.CancelUpdateDownloadRequest
+	(*UpdateDownloadStatus)(nil),               // 404: stress.v1.UpdateDownloadStatus
+	nil,                                        // 405: stress.v1.RecordEntry.RequestHeadersEntry
+	nil,                                        // 406: stress.v1.RecordEntry.ResponseHeadersEntry
+	nil,                                        // 407: stress.v1.CasePreviewAPI.HeadersEntry
+	nil,                                        // 408: stress.v1.CasePreview.ThresholdsEntry
+	nil,                                        // 409: stress.v1.CaseBatchResult.FailedEntry
+	nil,                                        // 410: stress.v1.FlowExecScriptConfig.EnvEntry
+	nil,                                        // 411: stress.v1.FlowGRPCConfig.MetadataEntry
+	nil,                                        // 412: stress.v1.FlowEnvironmentConfig.HeadersEntry
+	nil,                                        // 413: stress.v1.FlowEnvironmentConfig.VariablesEntry
+	nil,                                        // 414: stress.v1.FlowEnvironmentConfig.SecretsEntry
+	nil,                                        // 415: stress.v1.FlowRequestConfig.HeadersEntry
+	nil,                                        // 416: stress.v1.FlowSettings.HeadersEntry
+	nil,                                        // 417: stress.v1.FlowSettings.EnvironmentsEntry
+	nil,                                        // 418: stress.v1.FlowSettings.ThresholdsEntry
+	nil,                                        // 419: stress.v1.FlowSettings.ConnectionsEntry
+	nil,                                        // 420: stress.v1.FlowMonitorConfig.HeadersEntry
+	nil,                                        // 421: stress.v1.FlowGRPCRequestConfig.MetadataEntry
+	nil,                                        // 422: stress.v1.FlowKafkaConfig.DialHostsEntry
+	nil,                                        // 423: stress.v1.FlowDebugNodeRequest.VariablesEntry
+	nil,                                        // 424: stress.v1.FlowDebugNodeResponse.VariablesEntry
+	nil,                                        // 425: stress.v1.DebugCaseRequest.HeadersEntry
+	nil,                                        // 426: stress.v1.CaseDebugResult.HeadersEntry
+	nil,                                        // 427: stress.v1.CaseDebugResult.RequestHeadersEntry
+	nil,                                        // 428: stress.v1.CaseDebugResult.VariablesEntry
+	nil,                                        // 429: stress.v1.SaveCaseFromDebugRequest.HeadersEntry
+	nil,                                        // 430: stress.v1.PlanGoal.CriteriaEntry
+	nil,                                        // 431: stress.v1.GrpcProbeRequest.MetadataEntry
+	nil,                                        // 432: stress.v1.RegressionSpec.HeadersEntry
+	nil,                                        // 433: stress.v1.GraphNode.MetaEntry
+	(*timestamppb.Timestamp)(nil),              // 434: google.protobuf.Timestamp
+	(*structpb.Value)(nil),                     // 435: google.protobuf.Value
+	(*durationpb.Duration)(nil),                // 436: google.protobuf.Duration
+	(*structpb.Struct)(nil),                    // 437: google.protobuf.Struct
+	(apis.Protocol)(0),                         // 438: stress.v1.Protocol
+	(apis.TaskState)(0),                        // 439: stress.v1.TaskState
+	(*structpb.ListValue)(nil),                 // 440: google.protobuf.ListValue
+	(*httpbody.HttpBody)(nil),                  // 441: google.api.HttpBody
 }
 var file_business_proto_depIdxs = []int32{
-	433, // 0: stress.v1.RecordEntryView.time:type_name -> google.protobuf.Timestamp
-	433, // 1: stress.v1.RecordEntry.time:type_name -> google.protobuf.Timestamp
-	404, // 2: stress.v1.RecordEntry.request_headers:type_name -> stress.v1.RecordEntry.RequestHeadersEntry
-	405, // 3: stress.v1.RecordEntry.response_headers:type_name -> stress.v1.RecordEntry.ResponseHeadersEntry
+	434, // 0: stress.v1.RecordEntryView.time:type_name -> google.protobuf.Timestamp
+	434, // 1: stress.v1.RecordEntry.time:type_name -> google.protobuf.Timestamp
+	405, // 2: stress.v1.RecordEntry.request_headers:type_name -> stress.v1.RecordEntry.RequestHeadersEntry
+	406, // 3: stress.v1.RecordEntry.response_headers:type_name -> stress.v1.RecordEntry.ResponseHeadersEntry
 	44,  // 4: stress.v1.RecordStatus.recent:type_name -> stress.v1.RecordEntryView
 	46,  // 5: stress.v1.RecordStatusResponse.status:type_name -> stress.v1.RecordStatus
 	46,  // 6: stress.v1.RecordStartResponse.status:type_name -> stress.v1.RecordStatus
@@ -33254,20 +33378,20 @@ var file_business_proto_depIdxs = []int32{
 	46,  // 8: stress.v1.RecordClearResponse.status:type_name -> stress.v1.RecordStatus
 	45,  // 9: stress.v1.RecordEntryResponse.entry:type_name -> stress.v1.RecordEntry
 	46,  // 10: stress.v1.RecordEntryDeleteResponse.status:type_name -> stress.v1.RecordStatus
-	433, // 11: stress.v1.CaseItem.created_at:type_name -> google.protobuf.Timestamp
-	433, // 12: stress.v1.CaseItem.updated_at:type_name -> google.protobuf.Timestamp
-	433, // 13: stress.v1.CaseItem.last_run_at:type_name -> google.protobuf.Timestamp
-	433, // 14: stress.v1.CaseRevision.created_at:type_name -> google.protobuf.Timestamp
+	434, // 11: stress.v1.CaseItem.created_at:type_name -> google.protobuf.Timestamp
+	434, // 12: stress.v1.CaseItem.updated_at:type_name -> google.protobuf.Timestamp
+	434, // 13: stress.v1.CaseItem.last_run_at:type_name -> google.protobuf.Timestamp
+	434, // 14: stress.v1.CaseRevision.created_at:type_name -> google.protobuf.Timestamp
 	69,  // 15: stress.v1.CasePreviewProcessors.pre:type_name -> stress.v1.CasePreviewProcessor
 	69,  // 16: stress.v1.CasePreviewProcessors.post:type_name -> stress.v1.CasePreviewProcessor
-	406, // 17: stress.v1.CasePreviewAPI.headers:type_name -> stress.v1.CasePreviewAPI.HeadersEntry
+	407, // 17: stress.v1.CasePreviewAPI.headers:type_name -> stress.v1.CasePreviewAPI.HeadersEntry
 	67,  // 18: stress.v1.CasePreviewAPI.verify:type_name -> stress.v1.CasePreviewVerify
 	68,  // 19: stress.v1.CasePreviewAPI.extractors:type_name -> stress.v1.CasePreviewExtractor
 	70,  // 20: stress.v1.CasePreviewAPI.processors:type_name -> stress.v1.CasePreviewProcessors
 	64,  // 21: stress.v1.CasePreview.validation:type_name -> stress.v1.CaseValidation
 	71,  // 22: stress.v1.CasePreview.apis:type_name -> stress.v1.CasePreviewAPI
-	407, // 23: stress.v1.CasePreview.thresholds:type_name -> stress.v1.CasePreview.ThresholdsEntry
-	433, // 24: stress.v1.CasePreview.last_run_at:type_name -> google.protobuf.Timestamp
+	408, // 23: stress.v1.CasePreview.thresholds:type_name -> stress.v1.CasePreview.ThresholdsEntry
+	434, // 24: stress.v1.CasePreview.last_run_at:type_name -> google.protobuf.Timestamp
 	63,  // 25: stress.v1.ListCasesResponse.cases:type_name -> stress.v1.CaseItem
 	63,  // 26: stress.v1.CreateCaseResponse.case:type_name -> stress.v1.CaseItem
 	63,  // 27: stress.v1.GetCaseResponse.case:type_name -> stress.v1.CaseItem
@@ -33277,7 +33401,7 @@ var file_business_proto_depIdxs = []int32{
 	65,  // 31: stress.v1.ListCaseRevisionsResponse.revisions:type_name -> stress.v1.CaseRevision
 	63,  // 32: stress.v1.RevertCaseResponse.case:type_name -> stress.v1.CaseItem
 	65,  // 33: stress.v1.RevertCaseResponse.revision:type_name -> stress.v1.CaseRevision
-	408, // 34: stress.v1.CaseBatchResult.failed:type_name -> stress.v1.CaseBatchResult.FailedEntry
+	409, // 34: stress.v1.CaseBatchResult.failed:type_name -> stress.v1.CaseBatchResult.FailedEntry
 	96,  // 35: stress.v1.ScenarioSaveRequest.steps:type_name -> stress.v1.CaseScenarioStep
 	63,  // 36: stress.v1.ScenarioSaveResponse.case:type_name -> stress.v1.CaseItem
 	65,  // 37: stress.v1.ScenarioSaveResponse.revision:type_name -> stress.v1.CaseRevision
@@ -33285,39 +33409,39 @@ var file_business_proto_depIdxs = []int32{
 	63,  // 39: stress.v1.AddCaseStepsResponse.case:type_name -> stress.v1.CaseItem
 	65,  // 40: stress.v1.AddCaseStepsResponse.revision:type_name -> stress.v1.CaseRevision
 	63,  // 41: stress.v1.CreateCaseFromDefsResponse.case:type_name -> stress.v1.CaseItem
-	434, // 42: stress.v1.FlowVariable.value:type_name -> google.protobuf.Value
-	435, // 43: stress.v1.FlowThinkTimeConfig.delay:type_name -> google.protobuf.Duration
-	435, // 44: stress.v1.FlowThinkTimeConfig.range:type_name -> google.protobuf.Duration
-	435, // 45: stress.v1.FlowThinkTimeConfig.deviation:type_name -> google.protobuf.Duration
-	435, // 46: stress.v1.FlowDelayConfig.duration:type_name -> google.protobuf.Duration
-	434, // 47: stress.v1.FlowVerifyConfig.expect:type_name -> google.protobuf.Value
-	434, // 48: stress.v1.FlowTransformConfig.args:type_name -> google.protobuf.Value
+	435, // 42: stress.v1.FlowVariable.value:type_name -> google.protobuf.Value
+	436, // 43: stress.v1.FlowThinkTimeConfig.delay:type_name -> google.protobuf.Duration
+	436, // 44: stress.v1.FlowThinkTimeConfig.range:type_name -> google.protobuf.Duration
+	436, // 45: stress.v1.FlowThinkTimeConfig.deviation:type_name -> google.protobuf.Duration
+	436, // 46: stress.v1.FlowDelayConfig.duration:type_name -> google.protobuf.Duration
+	435, // 47: stress.v1.FlowVerifyConfig.expect:type_name -> google.protobuf.Value
+	435, // 48: stress.v1.FlowTransformConfig.args:type_name -> google.protobuf.Value
 	109, // 49: stress.v1.FlowExtractorConfig.transforms:type_name -> stress.v1.FlowTransformConfig
-	435, // 50: stress.v1.FlowProcessorConfig.timeout:type_name -> google.protobuf.Duration
-	435, // 51: stress.v1.FlowScriptConfig.timeout:type_name -> google.protobuf.Duration
-	435, // 52: stress.v1.FlowScriptConfig.tick:type_name -> google.protobuf.Duration
+	436, // 50: stress.v1.FlowProcessorConfig.timeout:type_name -> google.protobuf.Duration
+	436, // 51: stress.v1.FlowScriptConfig.timeout:type_name -> google.protobuf.Duration
+	436, // 52: stress.v1.FlowScriptConfig.tick:type_name -> google.protobuf.Duration
 	113, // 53: stress.v1.FlowScriptConfig.exec:type_name -> stress.v1.FlowExecScriptConfig
-	409, // 54: stress.v1.FlowExecScriptConfig.env:type_name -> stress.v1.FlowExecScriptConfig.EnvEntry
-	435, // 55: stress.v1.FlowHTTPConfig.idle_conn_timeout:type_name -> google.protobuf.Duration
-	435, // 56: stress.v1.FlowGRPCStreamConfig.interval:type_name -> google.protobuf.Duration
-	410, // 57: stress.v1.FlowGRPCConfig.metadata:type_name -> stress.v1.FlowGRPCConfig.MetadataEntry
+	410, // 54: stress.v1.FlowExecScriptConfig.env:type_name -> stress.v1.FlowExecScriptConfig.EnvEntry
+	436, // 55: stress.v1.FlowHTTPConfig.idle_conn_timeout:type_name -> google.protobuf.Duration
+	436, // 56: stress.v1.FlowGRPCStreamConfig.interval:type_name -> google.protobuf.Duration
+	411, // 57: stress.v1.FlowGRPCConfig.metadata:type_name -> stress.v1.FlowGRPCConfig.MetadataEntry
 	115, // 58: stress.v1.FlowGRPCConfig.tls:type_name -> stress.v1.FlowTLSConfig
 	116, // 59: stress.v1.FlowGRPCConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
-	435, // 60: stress.v1.FlowWebSocketConfig.ping_interval:type_name -> google.protobuf.Duration
-	435, // 61: stress.v1.FlowWebSocketConfig.ping_timeout:type_name -> google.protobuf.Duration
-	435, // 62: stress.v1.FlowChaosConfig.latency:type_name -> google.protobuf.Duration
-	435, // 63: stress.v1.FlowChaosConfig.jitter:type_name -> google.protobuf.Duration
-	435, // 64: stress.v1.FlowStage.duration:type_name -> google.protobuf.Duration
-	435, // 65: stress.v1.FlowAdvancedConfig.reset_timeout:type_name -> google.protobuf.Duration
-	435, // 66: stress.v1.FlowAdvancedConfig.retry_interval:type_name -> google.protobuf.Duration
-	435, // 67: stress.v1.FlowAdvancedConfig.ramp_up:type_name -> google.protobuf.Duration
+	436, // 60: stress.v1.FlowWebSocketConfig.ping_interval:type_name -> google.protobuf.Duration
+	436, // 61: stress.v1.FlowWebSocketConfig.ping_timeout:type_name -> google.protobuf.Duration
+	436, // 62: stress.v1.FlowChaosConfig.latency:type_name -> google.protobuf.Duration
+	436, // 63: stress.v1.FlowChaosConfig.jitter:type_name -> google.protobuf.Duration
+	436, // 64: stress.v1.FlowStage.duration:type_name -> google.protobuf.Duration
+	436, // 65: stress.v1.FlowAdvancedConfig.reset_timeout:type_name -> google.protobuf.Duration
+	436, // 66: stress.v1.FlowAdvancedConfig.retry_interval:type_name -> google.protobuf.Duration
+	436, // 67: stress.v1.FlowAdvancedConfig.ramp_up:type_name -> google.protobuf.Duration
 	120, // 68: stress.v1.FlowAdvancedConfig.stages:type_name -> stress.v1.FlowStage
-	411, // 69: stress.v1.FlowEnvironmentConfig.headers:type_name -> stress.v1.FlowEnvironmentConfig.HeadersEntry
-	412, // 70: stress.v1.FlowEnvironmentConfig.variables:type_name -> stress.v1.FlowEnvironmentConfig.VariablesEntry
-	413, // 71: stress.v1.FlowEnvironmentConfig.secrets:type_name -> stress.v1.FlowEnvironmentConfig.SecretsEntry
-	435, // 72: stress.v1.FlowNotifyConfig.timeout:type_name -> google.protobuf.Duration
-	435, // 73: stress.v1.FlowConnectionConfig.conn_max_lifetime:type_name -> google.protobuf.Duration
-	414, // 74: stress.v1.FlowRequestConfig.headers:type_name -> stress.v1.FlowRequestConfig.HeadersEntry
+	412, // 69: stress.v1.FlowEnvironmentConfig.headers:type_name -> stress.v1.FlowEnvironmentConfig.HeadersEntry
+	413, // 70: stress.v1.FlowEnvironmentConfig.variables:type_name -> stress.v1.FlowEnvironmentConfig.VariablesEntry
+	414, // 71: stress.v1.FlowEnvironmentConfig.secrets:type_name -> stress.v1.FlowEnvironmentConfig.SecretsEntry
+	436, // 72: stress.v1.FlowNotifyConfig.timeout:type_name -> google.protobuf.Duration
+	436, // 73: stress.v1.FlowConnectionConfig.conn_max_lifetime:type_name -> google.protobuf.Duration
+	415, // 74: stress.v1.FlowRequestConfig.headers:type_name -> stress.v1.FlowRequestConfig.HeadersEntry
 	108, // 75: stress.v1.FlowRequestConfig.verify:type_name -> stress.v1.FlowVerifyConfig
 	110, // 76: stress.v1.FlowRequestConfig.extractors:type_name -> stress.v1.FlowExtractorConfig
 	111, // 77: stress.v1.FlowRequestConfig.pre_processors:type_name -> stress.v1.FlowProcessorConfig
@@ -33325,614 +33449,619 @@ var file_business_proto_depIdxs = []int32{
 	112, // 79: stress.v1.FlowRequestConfig.script:type_name -> stress.v1.FlowScriptConfig
 	128, // 80: stress.v1.FlowAPIConfig.request:type_name -> stress.v1.FlowRequestConfig
 	106, // 81: stress.v1.FlowAPIConfig.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	435, // 82: stress.v1.FlowHookConfig.timeout:type_name -> google.protobuf.Duration
+	436, // 82: stress.v1.FlowHookConfig.timeout:type_name -> google.protobuf.Duration
 	129, // 83: stress.v1.FlowHookConfig.apis:type_name -> stress.v1.FlowAPIConfig
-	435, // 84: stress.v1.FlowSetupConfig.timeout:type_name -> google.protobuf.Duration
+	436, // 84: stress.v1.FlowSetupConfig.timeout:type_name -> google.protobuf.Duration
 	129, // 85: stress.v1.FlowSetupConfig.apis:type_name -> stress.v1.FlowAPIConfig
-	435, // 86: stress.v1.FlowSettings.duration:type_name -> google.protobuf.Duration
-	435, // 87: stress.v1.FlowSettings.timeout:type_name -> google.protobuf.Duration
-	415, // 88: stress.v1.FlowSettings.headers:type_name -> stress.v1.FlowSettings.HeadersEntry
+	436, // 86: stress.v1.FlowSettings.duration:type_name -> google.protobuf.Duration
+	436, // 87: stress.v1.FlowSettings.timeout:type_name -> google.protobuf.Duration
+	416, // 88: stress.v1.FlowSettings.headers:type_name -> stress.v1.FlowSettings.HeadersEntry
 	106, // 89: stress.v1.FlowSettings.think_time:type_name -> stress.v1.FlowThinkTimeConfig
 	122, // 90: stress.v1.FlowSettings.csv_data:type_name -> stress.v1.FlowCSVDataConfig
-	416, // 91: stress.v1.FlowSettings.environments:type_name -> stress.v1.FlowSettings.EnvironmentsEntry
+	417, // 91: stress.v1.FlowSettings.environments:type_name -> stress.v1.FlowSettings.EnvironmentsEntry
 	114, // 92: stress.v1.FlowSettings.http:type_name -> stress.v1.FlowHTTPConfig
 	117, // 93: stress.v1.FlowSettings.grpc:type_name -> stress.v1.FlowGRPCConfig
 	118, // 94: stress.v1.FlowSettings.websocket:type_name -> stress.v1.FlowWebSocketConfig
 	121, // 95: stress.v1.FlowSettings.advanced:type_name -> stress.v1.FlowAdvancedConfig
 	119, // 96: stress.v1.FlowSettings.chaos:type_name -> stress.v1.FlowChaosConfig
 	108, // 97: stress.v1.FlowSettings.verify:type_name -> stress.v1.FlowVerifyConfig
-	417, // 98: stress.v1.FlowSettings.thresholds:type_name -> stress.v1.FlowSettings.ThresholdsEntry
+	418, // 98: stress.v1.FlowSettings.thresholds:type_name -> stress.v1.FlowSettings.ThresholdsEntry
 	124, // 99: stress.v1.FlowSettings.outputs:type_name -> stress.v1.FlowOutputConfig
 	125, // 100: stress.v1.FlowSettings.notify:type_name -> stress.v1.FlowNotifyConfig
-	418, // 101: stress.v1.FlowSettings.connections:type_name -> stress.v1.FlowSettings.ConnectionsEntry
+	419, // 101: stress.v1.FlowSettings.connections:type_name -> stress.v1.FlowSettings.ConnectionsEntry
 	111, // 102: stress.v1.FlowSettings.pre_processors:type_name -> stress.v1.FlowProcessorConfig
 	111, // 103: stress.v1.FlowSettings.post_processors:type_name -> stress.v1.FlowProcessorConfig
 	112, // 104: stress.v1.FlowSettings.script:type_name -> stress.v1.FlowScriptConfig
 	127, // 105: stress.v1.FlowSettings.token:type_name -> stress.v1.FlowTokenConfig
 	130, // 106: stress.v1.FlowSettings.hook:type_name -> stress.v1.FlowHookConfig
 	131, // 107: stress.v1.FlowSettings.setup:type_name -> stress.v1.FlowSetupConfig
-	140, // 108: stress.v1.FlowSettings.kafka:type_name -> stress.v1.FlowKafkaConfig
-	141, // 109: stress.v1.FlowSettings.redis:type_name -> stress.v1.FlowRedisConfig
-	134, // 110: stress.v1.FlowSettings.abort_on_fail:type_name -> stress.v1.FlowAbortOnFailConfig
-	435, // 111: stress.v1.FlowSettings.apdex_t:type_name -> google.protobuf.Duration
-	135, // 112: stress.v1.FlowSettings.monitor:type_name -> stress.v1.FlowMonitorConfig
-	133, // 113: stress.v1.FlowSettings.breakpoint:type_name -> stress.v1.FlowBreakpointConfig
-	435, // 114: stress.v1.FlowBreakpointConfig.p95:type_name -> google.protobuf.Duration
-	435, // 115: stress.v1.FlowBreakpointConfig.sustain:type_name -> google.protobuf.Duration
-	435, // 116: stress.v1.FlowBreakpointConfig.delay:type_name -> google.protobuf.Duration
-	435, // 117: stress.v1.FlowAbortOnFailConfig.delay:type_name -> google.protobuf.Duration
-	419, // 118: stress.v1.FlowMonitorConfig.headers:type_name -> stress.v1.FlowMonitorConfig.HeadersEntry
-	136, // 119: stress.v1.FlowMonitorConfig.metrics:type_name -> stress.v1.FlowMonitorMetric
-	21,  // 120: stress.v1.FlowNode.type:type_name -> stress.v1.FlowNodeType
-	128, // 121: stress.v1.FlowNode.http:type_name -> stress.v1.FlowRequestConfig
-	138, // 122: stress.v1.FlowNode.grpc:type_name -> stress.v1.FlowGRPCRequestConfig
-	139, // 123: stress.v1.FlowNode.ws:type_name -> stress.v1.FlowWSSessionConfig
-	107, // 124: stress.v1.FlowNode.wait:type_name -> stress.v1.FlowDelayConfig
-	112, // 125: stress.v1.FlowNode.script:type_name -> stress.v1.FlowScriptConfig
-	110, // 126: stress.v1.FlowNode.extract:type_name -> stress.v1.FlowExtractorConfig
-	142, // 127: stress.v1.FlowNode.assert:type_name -> stress.v1.FlowAssertConfig
-	143, // 128: stress.v1.FlowNode.set_variable:type_name -> stress.v1.FlowSetVariableConfig
-	144, // 129: stress.v1.FlowNode.loop:type_name -> stress.v1.FlowLoopConfig
-	145, // 130: stress.v1.FlowNode.branch:type_name -> stress.v1.FlowBranchConfig
-	146, // 131: stress.v1.FlowNode.parallel:type_name -> stress.v1.FlowParallelConfig
-	147, // 132: stress.v1.FlowNode.once:type_name -> stress.v1.FlowOnceConfig
-	148, // 133: stress.v1.FlowNode.subflow:type_name -> stress.v1.FlowSubflowConfig
-	119, // 134: stress.v1.FlowNode.chaos:type_name -> stress.v1.FlowChaosConfig
-	128, // 135: stress.v1.FlowNode.kafka:type_name -> stress.v1.FlowRequestConfig
-	128, // 136: stress.v1.FlowNode.redis:type_name -> stress.v1.FlowRequestConfig
-	435, // 137: stress.v1.FlowNode.timeout:type_name -> google.protobuf.Duration
-	106, // 138: stress.v1.FlowNode.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	128, // 139: stress.v1.FlowGRPCRequestConfig.request:type_name -> stress.v1.FlowRequestConfig
-	420, // 140: stress.v1.FlowGRPCRequestConfig.metadata:type_name -> stress.v1.FlowGRPCRequestConfig.MetadataEntry
-	115, // 141: stress.v1.FlowGRPCRequestConfig.tls:type_name -> stress.v1.FlowTLSConfig
-	116, // 142: stress.v1.FlowGRPCRequestConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
-	128, // 143: stress.v1.FlowWSSessionConfig.request:type_name -> stress.v1.FlowRequestConfig
-	435, // 144: stress.v1.FlowWSSessionConfig.ping_interval:type_name -> google.protobuf.Duration
-	435, // 145: stress.v1.FlowWSSessionConfig.ping_timeout:type_name -> google.protobuf.Duration
-	421, // 146: stress.v1.FlowKafkaConfig.dial_hosts:type_name -> stress.v1.FlowKafkaConfig.DialHostsEntry
-	115, // 147: stress.v1.FlowKafkaConfig.tls:type_name -> stress.v1.FlowTLSConfig
-	435, // 148: stress.v1.FlowKafkaConfig.linger:type_name -> google.protobuf.Duration
-	115, // 149: stress.v1.FlowRedisConfig.tls:type_name -> stress.v1.FlowTLSConfig
-	435, // 150: stress.v1.FlowRedisConfig.dial_timeout:type_name -> google.protobuf.Duration
-	435, // 151: stress.v1.FlowRedisConfig.read_timeout:type_name -> google.protobuf.Duration
-	435, // 152: stress.v1.FlowRedisConfig.write_timeout:type_name -> google.protobuf.Duration
-	108, // 153: stress.v1.FlowAssertConfig.rules:type_name -> stress.v1.FlowVerifyConfig
-	104, // 154: stress.v1.FlowSetVariableConfig.variables:type_name -> stress.v1.FlowVariable
-	149, // 155: stress.v1.FlowSubflowConfig.flow:type_name -> stress.v1.Flow
-	137, // 156: stress.v1.Flow.nodes:type_name -> stress.v1.FlowNode
-	105, // 157: stress.v1.Flow.edges:type_name -> stress.v1.FlowEdge
-	104, // 158: stress.v1.Flow.variables:type_name -> stress.v1.FlowVariable
-	132, // 159: stress.v1.Flow.settings:type_name -> stress.v1.FlowSettings
-	149, // 160: stress.v1.FlowGetResponse.flow:type_name -> stress.v1.Flow
-	149, // 161: stress.v1.FlowSaveRequest.flow:type_name -> stress.v1.Flow
-	63,  // 162: stress.v1.FlowSaveResponse.case:type_name -> stress.v1.CaseItem
-	65,  // 163: stress.v1.FlowSaveResponse.revision:type_name -> stress.v1.CaseRevision
-	149, // 164: stress.v1.FlowSaveResponse.flow:type_name -> stress.v1.Flow
-	149, // 165: stress.v1.FlowValidateRequest.flow:type_name -> stress.v1.Flow
-	150, // 166: stress.v1.FlowValidateResponse.issues:type_name -> stress.v1.FlowIssue
-	149, // 167: stress.v1.FlowCompileRequest.flow:type_name -> stress.v1.Flow
-	137, // 168: stress.v1.FlowDebugNodeRequest.node:type_name -> stress.v1.FlowNode
-	149, // 169: stress.v1.FlowDebugNodeRequest.flow:type_name -> stress.v1.Flow
-	422, // 170: stress.v1.FlowDebugNodeRequest.variables:type_name -> stress.v1.FlowDebugNodeRequest.VariablesEntry
-	200, // 171: stress.v1.FlowDebugNodeResponse.result:type_name -> stress.v1.CaseDebugResult
-	423, // 172: stress.v1.FlowDebugNodeResponse.variables:type_name -> stress.v1.FlowDebugNodeResponse.VariablesEntry
-	63,  // 173: stress.v1.ImportCasesResult.cases:type_name -> stress.v1.CaseItem
-	161, // 174: stress.v1.ImportCasesResult.skipped:type_name -> stress.v1.CaseImportSkip
-	433, // 175: stress.v1.CaseSnapshot.created_at:type_name -> google.protobuf.Timestamp
-	164, // 176: stress.v1.CaseSnapshot.files:type_name -> stress.v1.CaseSnapshotFile
-	165, // 177: stress.v1.ListCaseSnapshotsResponse.snapshots:type_name -> stress.v1.CaseSnapshot
-	167, // 178: stress.v1.DiffCaseSnapshotResponse.changes:type_name -> stress.v1.CaseSnapshotChange
-	433, // 179: stress.v1.CaseRunRecord.created_at:type_name -> google.protobuf.Timestamp
-	433, // 180: stress.v1.CaseRunRecord.started_at:type_name -> google.protobuf.Timestamp
-	433, // 181: stress.v1.CaseRunRecord.completed_at:type_name -> google.protobuf.Timestamp
-	172, // 182: stress.v1.CaseRunRecord.summary:type_name -> stress.v1.CaseRunSummary
-	173, // 183: stress.v1.ListCaseRunsResponse.runs:type_name -> stress.v1.CaseRunRecord
-	175, // 184: stress.v1.ListCaseReferencesResponse.references:type_name -> stress.v1.CaseReference
-	63,  // 185: stress.v1.CreateCaseFromRunResponse.case:type_name -> stress.v1.CaseItem
-	436, // 186: stress.v1.ImportCasesSwaggerRequest.variables:type_name -> google.protobuf.Struct
-	433, // 187: stress.v1.SwaggerSchedule.last_run_at:type_name -> google.protobuf.Timestamp
-	433, // 188: stress.v1.SwaggerSchedule.created_at:type_name -> google.protobuf.Timestamp
-	433, // 189: stress.v1.SwaggerSchedule.updated_at:type_name -> google.protobuf.Timestamp
-	63,  // 190: stress.v1.SwaggerImportResponse.case:type_name -> stress.v1.CaseItem
-	183, // 191: stress.v1.SwaggerImportResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	183, // 192: stress.v1.ListSwaggerSchedulesResponse.schedules:type_name -> stress.v1.SwaggerSchedule
-	183, // 193: stress.v1.CreateSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	183, // 194: stress.v1.SyncSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
-	63,  // 195: stress.v1.SyncCaseAPIResponse.case:type_name -> stress.v1.CaseItem
-	424, // 196: stress.v1.DebugCaseRequest.headers:type_name -> stress.v1.DebugCaseRequest.HeadersEntry
-	425, // 197: stress.v1.CaseDebugResult.headers:type_name -> stress.v1.CaseDebugResult.HeadersEntry
-	426, // 198: stress.v1.CaseDebugResult.request_headers:type_name -> stress.v1.CaseDebugResult.RequestHeadersEntry
-	198, // 199: stress.v1.CaseDebugResult.assertions:type_name -> stress.v1.CaseDebugAssertion
-	199, // 200: stress.v1.CaseDebugResult.extractors:type_name -> stress.v1.CaseDebugExtractor
-	427, // 201: stress.v1.CaseDebugResult.variables:type_name -> stress.v1.CaseDebugResult.VariablesEntry
-	428, // 202: stress.v1.SaveCaseFromDebugRequest.headers:type_name -> stress.v1.SaveCaseFromDebugRequest.HeadersEntry
-	63,  // 203: stress.v1.SaveCaseFromDebugResponse.case:type_name -> stress.v1.CaseItem
-	3,   // 204: stress.v1.ApiDefVerify.type:type_name -> stress.v1.ApiDefVerifyType
-	434, // 205: stress.v1.ApiDefVerify.expect:type_name -> google.protobuf.Value
-	434, // 206: stress.v1.ApiDefTransform.args:type_name -> google.protobuf.Value
-	4,   // 207: stress.v1.ApiDefExtractor.source:type_name -> stress.v1.ApiDefExtractorSource
-	5,   // 208: stress.v1.ApiDefExtractor.type:type_name -> stress.v1.ApiDefExtractorType
-	206, // 209: stress.v1.ApiDefExtractor.transforms:type_name -> stress.v1.ApiDefTransform
-	0,   // 210: stress.v1.ApiDefinition.status:type_name -> stress.v1.ApiDefStatus
-	437, // 211: stress.v1.ApiDefinition.protocol:type_name -> stress.v1.Protocol
-	203, // 212: stress.v1.ApiDefinition.headers:type_name -> stress.v1.ApiDefKV
-	203, // 213: stress.v1.ApiDefinition.query:type_name -> stress.v1.ApiDefKV
-	203, // 214: stress.v1.ApiDefinition.rest:type_name -> stress.v1.ApiDefKV
-	1,   // 215: stress.v1.ApiDefinition.body_type:type_name -> stress.v1.ApiDefBodyType
-	2,   // 216: stress.v1.ApiDefinition.auth_type:type_name -> stress.v1.ApiDefAuthType
-	204, // 217: stress.v1.ApiDefinition.auth:type_name -> stress.v1.ApiDefAuth
-	205, // 218: stress.v1.ApiDefinition.verify:type_name -> stress.v1.ApiDefVerify
-	207, // 219: stress.v1.ApiDefinition.extractors:type_name -> stress.v1.ApiDefExtractor
-	433, // 220: stress.v1.ApiDefinition.created_at:type_name -> google.protobuf.Timestamp
-	433, // 221: stress.v1.ApiDefinition.updated_at:type_name -> google.protobuf.Timestamp
-	106, // 222: stress.v1.ApiDefinition.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	111, // 223: stress.v1.ApiDefinition.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	111, // 224: stress.v1.ApiDefinition.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	112, // 225: stress.v1.ApiDefinition.script:type_name -> stress.v1.FlowScriptConfig
-	0,   // 226: stress.v1.CreateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
-	203, // 227: stress.v1.CreateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
-	203, // 228: stress.v1.CreateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
-	203, // 229: stress.v1.CreateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
-	1,   // 230: stress.v1.CreateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
-	2,   // 231: stress.v1.CreateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
-	204, // 232: stress.v1.CreateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
-	205, // 233: stress.v1.CreateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
-	207, // 234: stress.v1.CreateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
-	106, // 235: stress.v1.CreateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	111, // 236: stress.v1.CreateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	111, // 237: stress.v1.CreateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	112, // 238: stress.v1.CreateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
-	208, // 239: stress.v1.CreateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
-	208, // 240: stress.v1.ListApiDefsResponse.definitions:type_name -> stress.v1.ApiDefinition
-	208, // 241: stress.v1.GetApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
-	0,   // 242: stress.v1.UpdateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
-	203, // 243: stress.v1.UpdateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
-	203, // 244: stress.v1.UpdateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
-	203, // 245: stress.v1.UpdateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
-	1,   // 246: stress.v1.UpdateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
-	2,   // 247: stress.v1.UpdateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
-	204, // 248: stress.v1.UpdateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
-	205, // 249: stress.v1.UpdateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
-	207, // 250: stress.v1.UpdateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
-	106, // 251: stress.v1.UpdateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
-	111, // 252: stress.v1.UpdateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
-	111, // 253: stress.v1.UpdateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
-	112, // 254: stress.v1.UpdateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
-	208, // 255: stress.v1.UpdateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
-	219, // 256: stress.v1.ListApiDefReferencesResponse.references:type_name -> stress.v1.ApiDefReference
-	63,  // 257: stress.v1.CreateCaseFromApiDefResponse.case:type_name -> stress.v1.CaseItem
-	43,  // 258: stress.v1.PlanStageProgress.state:type_name -> stress.v1.PlanStageState
-	433, // 259: stress.v1.PlanStageProgress.started_at:type_name -> google.protobuf.Timestamp
-	433, // 260: stress.v1.PlanStageProgress.finished_at:type_name -> google.protobuf.Timestamp
-	6,   // 261: stress.v1.PlanTrigger.mode:type_name -> stress.v1.PlanTriggerMode
-	433, // 262: stress.v1.PlanTrigger.run_at:type_name -> google.protobuf.Timestamp
-	227, // 263: stress.v1.PlanTrigger.retry:type_name -> stress.v1.PlanRetry
-	429, // 264: stress.v1.PlanGoal.criteria:type_name -> stress.v1.PlanGoal.CriteriaEntry
-	433, // 265: stress.v1.PlanGoal.evaluated_at:type_name -> google.protobuf.Timestamp
-	224, // 266: stress.v1.Plan.stages:type_name -> stress.v1.PlanStage
-	226, // 267: stress.v1.Plan.trigger:type_name -> stress.v1.PlanTrigger
-	433, // 268: stress.v1.Plan.created_at:type_name -> google.protobuf.Timestamp
-	433, // 269: stress.v1.Plan.updated_at:type_name -> google.protobuf.Timestamp
-	433, // 270: stress.v1.Plan.last_run_at:type_name -> google.protobuf.Timestamp
-	433, // 271: stress.v1.Plan.next_run_at:type_name -> google.protobuf.Timestamp
-	228, // 272: stress.v1.Plan.goal:type_name -> stress.v1.PlanGoal
-	225, // 273: stress.v1.Plan.stage_progress:type_name -> stress.v1.PlanStageProgress
-	438, // 274: stress.v1.PlanRunBrief.state:type_name -> stress.v1.TaskState
-	229, // 275: stress.v1.ListPlansResponse.plans:type_name -> stress.v1.Plan
-	224, // 276: stress.v1.CreatePlanRequest.stages:type_name -> stress.v1.PlanStage
-	226, // 277: stress.v1.CreatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
-	228, // 278: stress.v1.CreatePlanRequest.goal:type_name -> stress.v1.PlanGoal
-	229, // 279: stress.v1.CreatePlanResponse.plan:type_name -> stress.v1.Plan
-	229, // 280: stress.v1.GetPlanResponse.plan:type_name -> stress.v1.Plan
-	230, // 281: stress.v1.GetPlanResponse.runs:type_name -> stress.v1.PlanRunBrief
-	224, // 282: stress.v1.UpdatePlanRequest.stages:type_name -> stress.v1.PlanStage
-	226, // 283: stress.v1.UpdatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
-	228, // 284: stress.v1.UpdatePlanRequest.goal:type_name -> stress.v1.PlanGoal
-	229, // 285: stress.v1.UpdatePlanResponse.plan:type_name -> stress.v1.Plan
-	7,   // 286: stress.v1.DataSource.type:type_name -> stress.v1.DataSourceType
-	8,   // 287: stress.v1.DataSource.driver:type_name -> stress.v1.SqlDriver
-	9,   // 288: stress.v1.DataSource.sasl_mechanism:type_name -> stress.v1.KafkaSaslMechanism
-	433, // 289: stress.v1.DataSource.updated_at:type_name -> google.protobuf.Timestamp
-	245, // 290: stress.v1.ListDataSourcesResponse.items:type_name -> stress.v1.DataSource
-	252, // 291: stress.v1.SqlQueryResult.columns:type_name -> stress.v1.SqlColumn
-	439, // 292: stress.v1.SqlQueryResult.rows:type_name -> google.protobuf.ListValue
-	10,  // 293: stress.v1.SqlQueryResult.statement:type_name -> stress.v1.SqlStatementKind
-	11,  // 294: stress.v1.SqlTable.kind:type_name -> stress.v1.SqlTableKind
-	12,  // 295: stress.v1.SqlField.key:type_name -> stress.v1.SqlFieldKey
-	8,   // 296: stress.v1.SqlTableInfo.driver:type_name -> stress.v1.SqlDriver
-	256, // 297: stress.v1.SqlTableInfo.columns:type_name -> stress.v1.SqlField
-	257, // 298: stress.v1.SqlTableInfo.indexes:type_name -> stress.v1.SqlIndex
-	8,   // 299: stress.v1.SqlSchema.driver:type_name -> stress.v1.SqlDriver
-	255, // 300: stress.v1.SqlSchema.tables:type_name -> stress.v1.SqlTable
-	256, // 301: stress.v1.SqlSchema.columns:type_name -> stress.v1.SqlField
-	13,  // 302: stress.v1.SqlAssistRequest.mode:type_name -> stress.v1.SqlAssistMode
-	13,  // 303: stress.v1.SqlAssistResponse.mode:type_name -> stress.v1.SqlAssistMode
-	436, // 304: stress.v1.SqlRowUpdateRequest.changes:type_name -> google.protobuf.Struct
-	439, // 305: stress.v1.SqlRowsInsertRequest.rows:type_name -> google.protobuf.ListValue
-	14,  // 306: stress.v1.RedisResult.type:type_name -> stress.v1.RedisValueType
-	434, // 307: stress.v1.RedisResult.value:type_name -> google.protobuf.Value
-	269, // 308: stress.v1.KafkaTopicsResponse.topics:type_name -> stress.v1.KafkaTopic
-	272, // 309: stress.v1.KafkaMessagesResponse.messages:type_name -> stress.v1.KafkaMessage
-	274, // 310: stress.v1.ErTable.columns:type_name -> stress.v1.ErColumn
-	8,   // 311: stress.v1.ErDiagram.driver:type_name -> stress.v1.SqlDriver
-	275, // 312: stress.v1.ErDiagram.tables:type_name -> stress.v1.ErTable
-	276, // 313: stress.v1.ErDiagram.relations:type_name -> stress.v1.ErRelation
-	15,  // 314: stress.v1.FunctionDoc.scope:type_name -> stress.v1.FunctionScope
-	279, // 315: stress.v1.FunctionCatalogResponse.functions:type_name -> stress.v1.FunctionDoc
-	17,  // 316: stress.v1.HarOccurrence.location:type_name -> stress.v1.HarLocation
-	16,  // 317: stress.v1.HarVariableCandidate.source:type_name -> stress.v1.HarValueSource
-	283, // 318: stress.v1.HarVariableCandidate.occurrences:type_name -> stress.v1.HarOccurrence
-	282, // 319: stress.v1.HarAnalyzeResponse.steps:type_name -> stress.v1.HarStep
-	284, // 320: stress.v1.HarAnalyzeResponse.variables:type_name -> stress.v1.HarVariableCandidate
-	17,  // 321: stress.v1.HarOccurrenceChoice.location:type_name -> stress.v1.HarLocation
-	16,  // 322: stress.v1.HarVariableChoice.source:type_name -> stress.v1.HarValueSource
-	287, // 323: stress.v1.HarVariableChoice.occurrences:type_name -> stress.v1.HarOccurrenceChoice
-	288, // 324: stress.v1.HarBuildRequest.variables:type_name -> stress.v1.HarVariableChoice
-	18,  // 325: stress.v1.JmeterDrop.severity:type_name -> stress.v1.JmxDropSeverity
-	292, // 326: stress.v1.JmeterImportResponse.drops:type_name -> stress.v1.JmeterDrop
-	430, // 327: stress.v1.GrpcProbeRequest.metadata:type_name -> stress.v1.GrpcProbeRequest.MetadataEntry
-	295, // 328: stress.v1.GrpcServiceInfo.methods:type_name -> stress.v1.GrpcMethodInfo
-	296, // 329: stress.v1.GrpcProbeResponse.services:type_name -> stress.v1.GrpcServiceInfo
-	19,  // 330: stress.v1.SwaggerParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
-	434, // 331: stress.v1.SwaggerParamInfo.example:type_name -> google.protobuf.Value
-	434, // 332: stress.v1.SwaggerParamInfo.default:type_name -> google.protobuf.Value
-	298, // 333: stress.v1.SwaggerOperation.parameters:type_name -> stress.v1.SwaggerParamInfo
-	299, // 334: stress.v1.SwaggerAnalysis.operations:type_name -> stress.v1.SwaggerOperation
-	436, // 335: stress.v1.SwaggerAnalysis.variables:type_name -> google.protobuf.Struct
-	436, // 336: stress.v1.SwaggerBuildRequest.variables:type_name -> google.protobuf.Struct
-	19,  // 337: stress.v1.PostmanParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
-	434, // 338: stress.v1.PostmanParamInfo.example:type_name -> google.protobuf.Value
-	434, // 339: stress.v1.PostmanParamInfo.default:type_name -> google.protobuf.Value
-	305, // 340: stress.v1.PostmanRequestInfo.headers:type_name -> stress.v1.PostmanParamInfo
-	305, // 341: stress.v1.PostmanRequestInfo.query:type_name -> stress.v1.PostmanParamInfo
-	20,  // 342: stress.v1.PostmanRequestInfo.body_mode:type_name -> stress.v1.PostmanBodyMode
-	306, // 343: stress.v1.PostmanAnalysis.requests:type_name -> stress.v1.PostmanRequestInfo
-	436, // 344: stress.v1.PostmanAnalysis.variables:type_name -> google.protobuf.Struct
-	436, // 345: stress.v1.PostmanBuildRequest.variables:type_name -> google.protobuf.Struct
-	436, // 346: stress.v1.ImportCasesPostmanRequest.variables:type_name -> google.protobuf.Struct
-	63,  // 347: stress.v1.PostmanImportResponse.case:type_name -> stress.v1.CaseItem
-	37,  // 348: stress.v1.ExportReportRequest.format:type_name -> stress.v1.ReportExportFormat
-	38,  // 349: stress.v1.ExportReportRequest.lang:type_name -> stress.v1.ReportLanguage
-	323, // 350: stress.v1.CompareReportsRequest.runs:type_name -> stress.v1.ReportRunRef
-	39,  // 351: stress.v1.ReportMetricComparison.direction:type_name -> stress.v1.CompareDirection
-	326, // 352: stress.v1.ReportPairComparison.metrics:type_name -> stress.v1.ReportMetricComparison
-	325, // 353: stress.v1.ReportComparison.runs:type_name -> stress.v1.ReportMetricSummary
-	327, // 354: stress.v1.ReportComparison.pairs:type_name -> stress.v1.ReportPairComparison
-	40,  // 355: stress.v1.ReportComparison.trend:type_name -> stress.v1.CompareTrend
-	328, // 356: stress.v1.CompareReportsResponse.comparison:type_name -> stress.v1.ReportComparison
-	25,  // 357: stress.v1.RequirementDimension.key:type_name -> stress.v1.RequirementDimensionKey
-	26,  // 358: stress.v1.RequirementTestPoint.type:type_name -> stress.v1.RequirementTestPointType
-	23,  // 359: stress.v1.RequirementTestPoint.priority:type_name -> stress.v1.PriorityLevel
-	22,  // 360: stress.v1.RequirementCaseDraft.test_type:type_name -> stress.v1.CaseTestType
-	23,  // 361: stress.v1.RequirementCaseDraft.priority:type_name -> stress.v1.PriorityLevel
-	24,  // 362: stress.v1.RequirementCaseDraft.review_status:type_name -> stress.v1.ReviewStatus
-	332, // 363: stress.v1.RequirementCaseDraft.steps:type_name -> stress.v1.RequirementDraftStep
-	330, // 364: stress.v1.RequirementReview.dimensions:type_name -> stress.v1.RequirementDimension
-	27,  // 365: stress.v1.RequirementReview.grade:type_name -> stress.v1.RequirementGrade
-	331, // 366: stress.v1.RequirementReview.test_points:type_name -> stress.v1.RequirementTestPoint
-	333, // 367: stress.v1.RequirementReview.drafts:type_name -> stress.v1.RequirementCaseDraft
-	28,  // 368: stress.v1.RequirementReview.status:type_name -> stress.v1.RequirementStatus
-	433, // 369: stress.v1.RequirementReview.created_at:type_name -> google.protobuf.Timestamp
-	433, // 370: stress.v1.RequirementReview.updated_at:type_name -> google.protobuf.Timestamp
-	334, // 371: stress.v1.ListRequirementsResponse.reviews:type_name -> stress.v1.RequirementReview
-	334, // 372: stress.v1.CreateRequirementResponse.review:type_name -> stress.v1.RequirementReview
-	334, // 373: stress.v1.GetRequirementResponse.review:type_name -> stress.v1.RequirementReview
-	23,  // 374: stress.v1.ConvertedRequirementCase.priority:type_name -> stress.v1.PriorityLevel
-	344, // 375: stress.v1.ConvertRequirementResponse.created:type_name -> stress.v1.ConvertedRequirementCase
-	334, // 376: stress.v1.ConvertRequirementResponse.review:type_name -> stress.v1.RequirementReview
-	22,  // 377: stress.v1.CaseAsset.test_type:type_name -> stress.v1.CaseTestType
-	23,  // 378: stress.v1.CaseAsset.priority:type_name -> stress.v1.PriorityLevel
-	24,  // 379: stress.v1.CaseAsset.review_status:type_name -> stress.v1.ReviewStatus
-	433, // 380: stress.v1.CaseAsset.updated_at:type_name -> google.protobuf.Timestamp
-	23,  // 381: stress.v1.ListCaseAssetsRequest.priority:type_name -> stress.v1.PriorityLevel
-	22,  // 382: stress.v1.ListCaseAssetsRequest.test_type:type_name -> stress.v1.CaseTestType
-	346, // 383: stress.v1.ListCaseAssetsResponse.cases:type_name -> stress.v1.CaseAsset
-	22,  // 384: stress.v1.UpdateCaseAssetRequest.test_type:type_name -> stress.v1.CaseTestType
-	23,  // 385: stress.v1.UpdateCaseAssetRequest.priority:type_name -> stress.v1.PriorityLevel
-	24,  // 386: stress.v1.UpdateCaseAssetRequest.review_status:type_name -> stress.v1.ReviewStatus
-	346, // 387: stress.v1.UpdateCaseAssetResponse.case:type_name -> stress.v1.CaseAsset
-	36,  // 388: stress.v1.PlanTrendPoint.state:type_name -> stress.v1.PlanTrendPointState
-	433, // 389: stress.v1.PlanTrendPoint.at:type_name -> google.protobuf.Timestamp
-	35,  // 390: stress.v1.PlanTrendPoint.goal_status:type_name -> stress.v1.GoalStatus
-	433, // 391: stress.v1.GetPlanTrendResponse.next_run_at:type_name -> google.protobuf.Timestamp
-	433, // 392: stress.v1.GetPlanTrendResponse.last_run_at:type_name -> google.protobuf.Timestamp
-	354, // 393: stress.v1.GetPlanTrendResponse.points:type_name -> stress.v1.PlanTrendPoint
-	355, // 394: stress.v1.GetPlanTrendResponse.summary:type_name -> stress.v1.PlanTrendSummary
-	29,  // 395: stress.v1.RegressionSpec.evidence_level:type_name -> stress.v1.EvidenceLevel
-	431, // 396: stress.v1.RegressionSpec.headers:type_name -> stress.v1.RegressionSpec.HeadersEntry
-	433, // 397: stress.v1.RegressionSpec.created_at:type_name -> google.protobuf.Timestamp
-	358, // 398: stress.v1.ListRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
-	358, // 399: stress.v1.CreateRegressionsRequest.spec:type_name -> stress.v1.RegressionSpec
-	358, // 400: stress.v1.CreateRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
-	360, // 401: stress.v1.CreateRegressionsResponse.levels:type_name -> stress.v1.EvidenceLevels
-	359, // 402: stress.v1.ReplayRegressionResponse.result:type_name -> stress.v1.RegressionReplayResult
-	32,  // 403: stress.v1.EgressConfig.mode:type_name -> stress.v1.EgressMode
-	33,  // 404: stress.v1.EgressConfig.strategy:type_name -> stress.v1.EgressStrategy
-	369, // 405: stress.v1.EgressConfig.ssh_jump:type_name -> stress.v1.EgressSSHJump
-	32,  // 406: stress.v1.EgressReceipt.mode:type_name -> stress.v1.EgressMode
-	433, // 407: stress.v1.EgressReceipt.at:type_name -> google.protobuf.Timestamp
-	371, // 408: stress.v1.ListEgressReceiptsResponse.receipts:type_name -> stress.v1.EgressReceipt
-	30,  // 409: stress.v1.GraphNode.kind:type_name -> stress.v1.GraphNodeKind
-	432, // 410: stress.v1.GraphNode.meta:type_name -> stress.v1.GraphNode.MetaEntry
-	31,  // 411: stress.v1.GraphEdge.kind:type_name -> stress.v1.GraphEdgeKind
-	376, // 412: stress.v1.AssetGraph.nodes:type_name -> stress.v1.GraphNode
-	377, // 413: stress.v1.AssetGraph.edges:type_name -> stress.v1.GraphEdge
-	378, // 414: stress.v1.AssetGraph.summary:type_name -> stress.v1.GraphSummary
-	34,  // 415: stress.v1.ResilienceCheckpoint.phase:type_name -> stress.v1.ResiliencePhase
-	433, // 416: stress.v1.ResilienceCheckpoint.started_at:type_name -> google.protobuf.Timestamp
-	433, // 417: stress.v1.ResilienceCheckpoint.updated_at:type_name -> google.protobuf.Timestamp
-	382, // 418: stress.v1.ListResilienceCheckpointsResponse.checkpoints:type_name -> stress.v1.ResilienceCheckpoint
-	382, // 419: stress.v1.SaveResilienceCheckpointResponse.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
-	381, // 420: stress.v1.DecideResilienceResumeRequest.policy:type_name -> stress.v1.ResiliencePolicy
-	382, // 421: stress.v1.DecideResilienceResumeRequest.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
-	391, // 422: stress.v1.UpdateRelease.assets:type_name -> stress.v1.UpdateAsset
-	392, // 423: stress.v1.UpdateCheckResult.release:type_name -> stress.v1.UpdateRelease
-	391, // 424: stress.v1.UpdateCheckResult.platform_asset:type_name -> stress.v1.UpdateAsset
-	41,  // 425: stress.v1.UpdateRecord.status:type_name -> stress.v1.UpdateStatus
-	433, // 426: stress.v1.UpdateRecord.at:type_name -> google.protobuf.Timestamp
-	395, // 427: stress.v1.ListUpdateRecordsResponse.records:type_name -> stress.v1.UpdateRecord
-	42,  // 428: stress.v1.UpdateDownloadStatus.phase:type_name -> stress.v1.UpdateDownloadPhase
-	433, // 429: stress.v1.UpdateDownloadStatus.started_at:type_name -> google.protobuf.Timestamp
-	433, // 430: stress.v1.UpdateDownloadStatus.finished_at:type_name -> google.protobuf.Timestamp
-	66,  // 431: stress.v1.CasePreview.ThresholdsEntry.value:type_name -> stress.v1.StringList
-	434, // 432: stress.v1.FlowEnvironmentConfig.VariablesEntry.value:type_name -> google.protobuf.Value
-	123, // 433: stress.v1.FlowSettings.EnvironmentsEntry.value:type_name -> stress.v1.FlowEnvironmentConfig
-	66,  // 434: stress.v1.FlowSettings.ThresholdsEntry.value:type_name -> stress.v1.StringList
-	126, // 435: stress.v1.FlowSettings.ConnectionsEntry.value:type_name -> stress.v1.FlowConnectionConfig
-	66,  // 436: stress.v1.PlanGoal.CriteriaEntry.value:type_name -> stress.v1.StringList
-	47,  // 437: stress.v1.RecordService.RecordStatus:input_type -> stress.v1.RecordStatusRequest
-	49,  // 438: stress.v1.RecordService.RecordStart:input_type -> stress.v1.RecordStartRequest
-	51,  // 439: stress.v1.RecordService.RecordStop:input_type -> stress.v1.RecordStopRequest
-	53,  // 440: stress.v1.RecordService.RecordClear:input_type -> stress.v1.RecordClearRequest
-	55,  // 441: stress.v1.RecordService.RecordEntry:input_type -> stress.v1.RecordEntryRequest
-	57,  // 442: stress.v1.RecordService.RecordEntryDelete:input_type -> stress.v1.RecordEntryDeleteRequest
-	59,  // 443: stress.v1.RecordService.RecordSnapshot:input_type -> stress.v1.RecordSnapshotRequest
-	61,  // 444: stress.v1.RecordService.RecordCA:input_type -> stress.v1.RecordCARequest
-	73,  // 445: stress.v1.CaseService.ListCases:input_type -> stress.v1.ListCasesRequest
-	75,  // 446: stress.v1.CaseService.CreateCase:input_type -> stress.v1.CreateCaseRequest
-	77,  // 447: stress.v1.CaseService.GetCase:input_type -> stress.v1.GetCaseRequest
-	79,  // 448: stress.v1.CaseService.UpdateCase:input_type -> stress.v1.UpdateCaseRequest
-	81,  // 449: stress.v1.CaseService.DeleteCase:input_type -> stress.v1.DeleteCaseRequest
-	83,  // 450: stress.v1.CaseService.ValidateCase:input_type -> stress.v1.ValidateCaseRequest
-	84,  // 451: stress.v1.CaseService.CommitCase:input_type -> stress.v1.CommitCaseRequest
-	86,  // 452: stress.v1.CaseService.ListCaseRevisions:input_type -> stress.v1.ListCaseRevisionsRequest
-	88,  // 453: stress.v1.CaseService.DiffCase:input_type -> stress.v1.DiffCaseRequest
-	90,  // 454: stress.v1.CaseService.RevertCase:input_type -> stress.v1.RevertCaseRequest
-	92,  // 455: stress.v1.CaseService.PreviewCase:input_type -> stress.v1.PreviewCaseRequest
-	93,  // 456: stress.v1.CaseService.BatchDeleteCases:input_type -> stress.v1.BatchDeleteCasesRequest
-	95,  // 457: stress.v1.CaseService.BatchMoveCases:input_type -> stress.v1.BatchMoveCasesRequest
-	97,  // 458: stress.v1.CaseService.SaveCaseScenario:input_type -> stress.v1.ScenarioSaveRequest
-	100, // 459: stress.v1.CaseService.AddCaseSteps:input_type -> stress.v1.AddCaseStepsRequest
-	102, // 460: stress.v1.CaseService.CreateCaseFromDefs:input_type -> stress.v1.CreateCaseFromDefsRequest
-	162, // 461: stress.v1.CaseService.ImportCasesGit:input_type -> stress.v1.ImportCasesGitRequest
-	73,  // 462: stress.v1.CaseService.ListCaseSnapshots:input_type -> stress.v1.ListCasesRequest
-	168, // 463: stress.v1.CaseService.DiffCaseSnapshot:input_type -> stress.v1.DiffCaseSnapshotRequest
-	170, // 464: stress.v1.CaseService.RestoreCaseSnapshot:input_type -> stress.v1.RestoreCaseSnapshotRequest
-	177, // 465: stress.v1.CaseService.CreateCaseFromRun:input_type -> stress.v1.CreateCaseFromRunRequest
-	77,  // 466: stress.v1.CaseService.ListCaseReferences:input_type -> stress.v1.GetCaseRequest
-	77,  // 467: stress.v1.CaseService.ListCaseRuns:input_type -> stress.v1.GetCaseRequest
-	179, // 468: stress.v1.CaseService.RunCase:input_type -> stress.v1.RunCaseRequest
-	181, // 469: stress.v1.CaseService.ImportCasesZip:input_type -> stress.v1.ImportCasesZipRequest
-	182, // 470: stress.v1.CaseService.ImportCasesSwagger:input_type -> stress.v1.ImportCasesSwaggerRequest
-	312, // 471: stress.v1.CaseService.ImportCasesPostman:input_type -> stress.v1.ImportCasesPostmanRequest
-	185, // 472: stress.v1.CaseService.ListSwaggerSchedules:input_type -> stress.v1.ListSwaggerSchedulesRequest
-	187, // 473: stress.v1.CaseService.CreateSwaggerSchedule:input_type -> stress.v1.CreateSwaggerScheduleRequest
-	189, // 474: stress.v1.CaseService.DeleteSwaggerSchedule:input_type -> stress.v1.DeleteSwaggerScheduleRequest
-	191, // 475: stress.v1.CaseService.SyncSwaggerSchedule:input_type -> stress.v1.SyncSwaggerScheduleRequest
-	193, // 476: stress.v1.CaseService.PreviewCaseSync:input_type -> stress.v1.PreviewCaseSyncRequest
-	195, // 477: stress.v1.CaseService.SyncCaseAPI:input_type -> stress.v1.SyncCaseAPIRequest
-	197, // 478: stress.v1.CaseService.DebugCase:input_type -> stress.v1.DebugCaseRequest
-	201, // 479: stress.v1.CaseService.SaveCaseFromDebug:input_type -> stress.v1.SaveCaseFromDebugRequest
-	347, // 480: stress.v1.CaseService.ListCaseAssets:input_type -> stress.v1.ListCaseAssetsRequest
-	349, // 481: stress.v1.CaseService.UpdateCaseAsset:input_type -> stress.v1.UpdateCaseAssetRequest
-	351, // 482: stress.v1.CaseService.ExportCaseAssets:input_type -> stress.v1.ExportCaseAssetsRequest
-	352, // 483: stress.v1.CaseService.ImportCaseAssets:input_type -> stress.v1.ImportCaseAssetsRequest
-	211, // 484: stress.v1.ApiDefService.ListApiDefs:input_type -> stress.v1.ListApiDefsRequest
-	209, // 485: stress.v1.ApiDefService.CreateApiDef:input_type -> stress.v1.CreateApiDefRequest
-	213, // 486: stress.v1.ApiDefService.GetApiDef:input_type -> stress.v1.GetApiDefRequest
-	215, // 487: stress.v1.ApiDefService.UpdateApiDef:input_type -> stress.v1.UpdateApiDefRequest
-	217, // 488: stress.v1.ApiDefService.DeleteApiDef:input_type -> stress.v1.DeleteApiDefRequest
-	220, // 489: stress.v1.ApiDefService.ListApiDefReferences:input_type -> stress.v1.ListApiDefReferencesRequest
-	222, // 490: stress.v1.ApiDefService.CreateCaseFromApiDef:input_type -> stress.v1.CreateCaseFromApiDefRequest
-	231, // 491: stress.v1.PlanService.ListPlans:input_type -> stress.v1.ListPlansRequest
-	233, // 492: stress.v1.PlanService.CreatePlan:input_type -> stress.v1.CreatePlanRequest
-	235, // 493: stress.v1.PlanService.GetPlan:input_type -> stress.v1.GetPlanRequest
-	237, // 494: stress.v1.PlanService.UpdatePlan:input_type -> stress.v1.UpdatePlanRequest
-	239, // 495: stress.v1.PlanService.DeletePlan:input_type -> stress.v1.DeletePlanRequest
-	241, // 496: stress.v1.PlanService.RunPlan:input_type -> stress.v1.RunPlanRequest
-	243, // 497: stress.v1.PlanService.StopPlan:input_type -> stress.v1.StopPlanRequest
-	356, // 498: stress.v1.PlanService.GetPlanTrend:input_type -> stress.v1.GetPlanTrendRequest
-	246, // 499: stress.v1.DataSourceService.ListDataSources:input_type -> stress.v1.ListDataSourcesRequest
-	245, // 500: stress.v1.DataSourceService.UpsertDataSource:input_type -> stress.v1.DataSource
-	245, // 501: stress.v1.DataSourceService.TestDataSource:input_type -> stress.v1.DataSource
-	248, // 502: stress.v1.DataSourceService.GetDataSource:input_type -> stress.v1.GetDataSourceRequest
-	249, // 503: stress.v1.DataSourceService.DeleteDataSource:input_type -> stress.v1.DeleteDataSourceRequest
-	253, // 504: stress.v1.DataSourceService.SqlQuery:input_type -> stress.v1.SqlQueryRequest
-	260, // 505: stress.v1.DataSourceService.GetSqlSchema:input_type -> stress.v1.SqlSchemaRequest
-	262, // 506: stress.v1.DataSourceService.SqlAssist:input_type -> stress.v1.SqlAssistRequest
-	261, // 507: stress.v1.DataSourceService.GetSqlTable:input_type -> stress.v1.SqlTableRequest
-	278, // 508: stress.v1.DataSourceService.SqlEr:input_type -> stress.v1.SqlErRequest
-	264, // 509: stress.v1.DataSourceService.SqlRowUpdate:input_type -> stress.v1.SqlRowUpdateRequest
-	265, // 510: stress.v1.DataSourceService.SqlRowsInsert:input_type -> stress.v1.SqlRowsInsertRequest
-	267, // 511: stress.v1.DataSourceService.RedisCommand:input_type -> stress.v1.RedisCommandRequest
-	248, // 512: stress.v1.DataSourceService.KafkaTopics:input_type -> stress.v1.GetDataSourceRequest
-	271, // 513: stress.v1.DataSourceService.KafkaMessages:input_type -> stress.v1.KafkaMessagesRequest
-	280, // 514: stress.v1.ImportService.GetFunctionCatalog:input_type -> stress.v1.GetFunctionCatalogRequest
-	285, // 515: stress.v1.ImportService.HarAnalyze:input_type -> stress.v1.HarAnalyzeRequest
-	289, // 516: stress.v1.ImportService.HarBuild:input_type -> stress.v1.HarBuildRequest
-	291, // 517: stress.v1.ImportService.JmeterImport:input_type -> stress.v1.JmeterImportRequest
-	294, // 518: stress.v1.ImportService.GrpcProbe:input_type -> stress.v1.GrpcProbeRequest
-	300, // 519: stress.v1.ImportService.SwaggerAnalyze:input_type -> stress.v1.SwaggerAnalyzeRequest
-	302, // 520: stress.v1.ImportService.SwaggerBuild:input_type -> stress.v1.SwaggerBuildRequest
-	304, // 521: stress.v1.ImportService.SwaggerImport:input_type -> stress.v1.SwaggerImportWizardRequest
-	307, // 522: stress.v1.ImportService.PostmanAnalyze:input_type -> stress.v1.PostmanAnalyzeRequest
-	309, // 523: stress.v1.ImportService.PostmanBuild:input_type -> stress.v1.PostmanBuildRequest
-	311, // 524: stress.v1.ImportService.PostmanImport:input_type -> stress.v1.PostmanImportWizardRequest
-	314, // 525: stress.v1.ImportService.ExportPostman:input_type -> stress.v1.ExportSpecRequest
-	314, // 526: stress.v1.ImportService.ExportOpenAPI:input_type -> stress.v1.ExportSpecRequest
-	151, // 527: stress.v1.FlowService.FlowGet:input_type -> stress.v1.FlowGetRequest
-	153, // 528: stress.v1.FlowService.FlowSave:input_type -> stress.v1.FlowSaveRequest
-	155, // 529: stress.v1.FlowService.FlowValidate:input_type -> stress.v1.FlowValidateRequest
-	159, // 530: stress.v1.FlowService.FlowDebugNode:input_type -> stress.v1.FlowDebugNodeRequest
-	157, // 531: stress.v1.FlowService.FlowCompile:input_type -> stress.v1.FlowCompileRequest
-	316, // 532: stress.v1.AuthService.AuthVerify:input_type -> stress.v1.AuthVerifyRequest
-	318, // 533: stress.v1.AuthService.AuthLogin:input_type -> stress.v1.AuthLoginRequest
-	320, // 534: stress.v1.AuthService.AuthLogout:input_type -> stress.v1.AuthLogoutRequest
-	322, // 535: stress.v1.ReportService.ExportReport:input_type -> stress.v1.ExportReportRequest
-	324, // 536: stress.v1.ReportService.CompareReports:input_type -> stress.v1.CompareReportsRequest
-	335, // 537: stress.v1.RequirementService.ListRequirements:input_type -> stress.v1.ListRequirementsRequest
-	337, // 538: stress.v1.RequirementService.CreateRequirement:input_type -> stress.v1.CreateRequirementRequest
-	339, // 539: stress.v1.RequirementService.GetRequirement:input_type -> stress.v1.GetRequirementRequest
-	341, // 540: stress.v1.RequirementService.DeleteRequirement:input_type -> stress.v1.DeleteRequirementRequest
-	343, // 541: stress.v1.RequirementService.ConvertRequirement:input_type -> stress.v1.ConvertRequirementRequest
-	361, // 542: stress.v1.RegressionService.ListRegressions:input_type -> stress.v1.ListRegressionsRequest
-	363, // 543: stress.v1.RegressionService.CreateRegressions:input_type -> stress.v1.CreateRegressionsRequest
-	365, // 544: stress.v1.RegressionService.DeleteRegression:input_type -> stress.v1.DeleteRegressionRequest
-	367, // 545: stress.v1.RegressionService.ReplayRegression:input_type -> stress.v1.ReplayRegressionRequest
-	372, // 546: stress.v1.EgressService.ListEgressReceipts:input_type -> stress.v1.ListEgressReceiptsRequest
-	370, // 547: stress.v1.EgressService.ValidateEgressPolicy:input_type -> stress.v1.EgressConfig
-	375, // 548: stress.v1.EgressService.TestEgressProxy:input_type -> stress.v1.TestEgressProxyRequest
-	379, // 549: stress.v1.GraphService.GetAssetGraph:input_type -> stress.v1.GetAssetGraphRequest
-	383, // 550: stress.v1.ResilienceService.ListResilienceCheckpoints:input_type -> stress.v1.ListResilienceCheckpointsRequest
-	382, // 551: stress.v1.ResilienceService.SaveResilienceCheckpoint:input_type -> stress.v1.ResilienceCheckpoint
-	386, // 552: stress.v1.ResilienceService.DeleteResilienceCheckpoint:input_type -> stress.v1.DeleteResilienceCheckpointRequest
-	381, // 553: stress.v1.ResilienceService.ValidateResiliencePolicy:input_type -> stress.v1.ResiliencePolicy
-	389, // 554: stress.v1.ResilienceService.DecideResilienceResume:input_type -> stress.v1.DecideResilienceResumeRequest
-	394, // 555: stress.v1.UpdateService.CheckUpdate:input_type -> stress.v1.CheckUpdateRequest
-	396, // 556: stress.v1.UpdateService.ListUpdateRecords:input_type -> stress.v1.ListUpdateRecordsRequest
-	398, // 557: stress.v1.UpdateService.ApplyUpdate:input_type -> stress.v1.ApplyUpdateRequest
-	400, // 558: stress.v1.UpdateService.StartUpdateDownload:input_type -> stress.v1.StartUpdateDownloadRequest
-	401, // 559: stress.v1.UpdateService.GetUpdateDownload:input_type -> stress.v1.GetUpdateDownloadRequest
-	402, // 560: stress.v1.UpdateService.CancelUpdateDownload:input_type -> stress.v1.CancelUpdateDownloadRequest
-	48,  // 561: stress.v1.RecordService.RecordStatus:output_type -> stress.v1.RecordStatusResponse
-	50,  // 562: stress.v1.RecordService.RecordStart:output_type -> stress.v1.RecordStartResponse
-	52,  // 563: stress.v1.RecordService.RecordStop:output_type -> stress.v1.RecordStopResponse
-	54,  // 564: stress.v1.RecordService.RecordClear:output_type -> stress.v1.RecordClearResponse
-	56,  // 565: stress.v1.RecordService.RecordEntry:output_type -> stress.v1.RecordEntryResponse
-	58,  // 566: stress.v1.RecordService.RecordEntryDelete:output_type -> stress.v1.RecordEntryDeleteResponse
-	60,  // 567: stress.v1.RecordService.RecordSnapshot:output_type -> stress.v1.RecordSnapshotResponse
-	62,  // 568: stress.v1.RecordService.RecordCA:output_type -> stress.v1.RecordCAResponse
-	74,  // 569: stress.v1.CaseService.ListCases:output_type -> stress.v1.ListCasesResponse
-	76,  // 570: stress.v1.CaseService.CreateCase:output_type -> stress.v1.CreateCaseResponse
-	78,  // 571: stress.v1.CaseService.GetCase:output_type -> stress.v1.GetCaseResponse
-	80,  // 572: stress.v1.CaseService.UpdateCase:output_type -> stress.v1.UpdateCaseResponse
-	82,  // 573: stress.v1.CaseService.DeleteCase:output_type -> stress.v1.DeleteCaseResponse
-	64,  // 574: stress.v1.CaseService.ValidateCase:output_type -> stress.v1.CaseValidation
-	85,  // 575: stress.v1.CaseService.CommitCase:output_type -> stress.v1.CommitCaseResponse
-	87,  // 576: stress.v1.CaseService.ListCaseRevisions:output_type -> stress.v1.ListCaseRevisionsResponse
-	89,  // 577: stress.v1.CaseService.DiffCase:output_type -> stress.v1.DiffCaseResponse
-	91,  // 578: stress.v1.CaseService.RevertCase:output_type -> stress.v1.RevertCaseResponse
-	72,  // 579: stress.v1.CaseService.PreviewCase:output_type -> stress.v1.CasePreview
-	94,  // 580: stress.v1.CaseService.BatchDeleteCases:output_type -> stress.v1.CaseBatchResult
-	94,  // 581: stress.v1.CaseService.BatchMoveCases:output_type -> stress.v1.CaseBatchResult
-	98,  // 582: stress.v1.CaseService.SaveCaseScenario:output_type -> stress.v1.ScenarioSaveResponse
-	101, // 583: stress.v1.CaseService.AddCaseSteps:output_type -> stress.v1.AddCaseStepsResponse
-	103, // 584: stress.v1.CaseService.CreateCaseFromDefs:output_type -> stress.v1.CreateCaseFromDefsResponse
-	163, // 585: stress.v1.CaseService.ImportCasesGit:output_type -> stress.v1.ImportCasesResult
-	166, // 586: stress.v1.CaseService.ListCaseSnapshots:output_type -> stress.v1.ListCaseSnapshotsResponse
-	169, // 587: stress.v1.CaseService.DiffCaseSnapshot:output_type -> stress.v1.DiffCaseSnapshotResponse
-	171, // 588: stress.v1.CaseService.RestoreCaseSnapshot:output_type -> stress.v1.RestoreCaseSnapshotResponse
-	178, // 589: stress.v1.CaseService.CreateCaseFromRun:output_type -> stress.v1.CreateCaseFromRunResponse
-	176, // 590: stress.v1.CaseService.ListCaseReferences:output_type -> stress.v1.ListCaseReferencesResponse
-	174, // 591: stress.v1.CaseService.ListCaseRuns:output_type -> stress.v1.ListCaseRunsResponse
-	180, // 592: stress.v1.CaseService.RunCase:output_type -> stress.v1.RunCaseResponse
-	163, // 593: stress.v1.CaseService.ImportCasesZip:output_type -> stress.v1.ImportCasesResult
-	184, // 594: stress.v1.CaseService.ImportCasesSwagger:output_type -> stress.v1.SwaggerImportResponse
-	313, // 595: stress.v1.CaseService.ImportCasesPostman:output_type -> stress.v1.PostmanImportResponse
-	186, // 596: stress.v1.CaseService.ListSwaggerSchedules:output_type -> stress.v1.ListSwaggerSchedulesResponse
-	188, // 597: stress.v1.CaseService.CreateSwaggerSchedule:output_type -> stress.v1.CreateSwaggerScheduleResponse
-	190, // 598: stress.v1.CaseService.DeleteSwaggerSchedule:output_type -> stress.v1.DeleteSwaggerScheduleResponse
-	192, // 599: stress.v1.CaseService.SyncSwaggerSchedule:output_type -> stress.v1.SyncSwaggerScheduleResponse
-	194, // 600: stress.v1.CaseService.PreviewCaseSync:output_type -> stress.v1.PreviewCaseSyncResponse
-	196, // 601: stress.v1.CaseService.SyncCaseAPI:output_type -> stress.v1.SyncCaseAPIResponse
-	200, // 602: stress.v1.CaseService.DebugCase:output_type -> stress.v1.CaseDebugResult
-	202, // 603: stress.v1.CaseService.SaveCaseFromDebug:output_type -> stress.v1.SaveCaseFromDebugResponse
-	348, // 604: stress.v1.CaseService.ListCaseAssets:output_type -> stress.v1.ListCaseAssetsResponse
-	350, // 605: stress.v1.CaseService.UpdateCaseAsset:output_type -> stress.v1.UpdateCaseAssetResponse
-	440, // 606: stress.v1.CaseService.ExportCaseAssets:output_type -> google.api.HttpBody
-	353, // 607: stress.v1.CaseService.ImportCaseAssets:output_type -> stress.v1.ImportCaseAssetsResponse
-	212, // 608: stress.v1.ApiDefService.ListApiDefs:output_type -> stress.v1.ListApiDefsResponse
-	210, // 609: stress.v1.ApiDefService.CreateApiDef:output_type -> stress.v1.CreateApiDefResponse
-	214, // 610: stress.v1.ApiDefService.GetApiDef:output_type -> stress.v1.GetApiDefResponse
-	216, // 611: stress.v1.ApiDefService.UpdateApiDef:output_type -> stress.v1.UpdateApiDefResponse
-	218, // 612: stress.v1.ApiDefService.DeleteApiDef:output_type -> stress.v1.DeleteApiDefResponse
-	221, // 613: stress.v1.ApiDefService.ListApiDefReferences:output_type -> stress.v1.ListApiDefReferencesResponse
-	223, // 614: stress.v1.ApiDefService.CreateCaseFromApiDef:output_type -> stress.v1.CreateCaseFromApiDefResponse
-	232, // 615: stress.v1.PlanService.ListPlans:output_type -> stress.v1.ListPlansResponse
-	234, // 616: stress.v1.PlanService.CreatePlan:output_type -> stress.v1.CreatePlanResponse
-	236, // 617: stress.v1.PlanService.GetPlan:output_type -> stress.v1.GetPlanResponse
-	238, // 618: stress.v1.PlanService.UpdatePlan:output_type -> stress.v1.UpdatePlanResponse
-	240, // 619: stress.v1.PlanService.DeletePlan:output_type -> stress.v1.DeletePlanResponse
-	242, // 620: stress.v1.PlanService.RunPlan:output_type -> stress.v1.RunPlanResponse
-	244, // 621: stress.v1.PlanService.StopPlan:output_type -> stress.v1.StopPlanResponse
-	357, // 622: stress.v1.PlanService.GetPlanTrend:output_type -> stress.v1.GetPlanTrendResponse
-	247, // 623: stress.v1.DataSourceService.ListDataSources:output_type -> stress.v1.ListDataSourcesResponse
-	245, // 624: stress.v1.DataSourceService.UpsertDataSource:output_type -> stress.v1.DataSource
-	251, // 625: stress.v1.DataSourceService.TestDataSource:output_type -> stress.v1.DataSourceTestResult
-	245, // 626: stress.v1.DataSourceService.GetDataSource:output_type -> stress.v1.DataSource
-	250, // 627: stress.v1.DataSourceService.DeleteDataSource:output_type -> stress.v1.DeleteDataSourceResponse
-	254, // 628: stress.v1.DataSourceService.SqlQuery:output_type -> stress.v1.SqlQueryResult
-	259, // 629: stress.v1.DataSourceService.GetSqlSchema:output_type -> stress.v1.SqlSchema
-	263, // 630: stress.v1.DataSourceService.SqlAssist:output_type -> stress.v1.SqlAssistResponse
-	258, // 631: stress.v1.DataSourceService.GetSqlTable:output_type -> stress.v1.SqlTableInfo
-	277, // 632: stress.v1.DataSourceService.SqlEr:output_type -> stress.v1.ErDiagram
-	266, // 633: stress.v1.DataSourceService.SqlRowUpdate:output_type -> stress.v1.SqlWriteResult
-	266, // 634: stress.v1.DataSourceService.SqlRowsInsert:output_type -> stress.v1.SqlWriteResult
-	268, // 635: stress.v1.DataSourceService.RedisCommand:output_type -> stress.v1.RedisResult
-	270, // 636: stress.v1.DataSourceService.KafkaTopics:output_type -> stress.v1.KafkaTopicsResponse
-	273, // 637: stress.v1.DataSourceService.KafkaMessages:output_type -> stress.v1.KafkaMessagesResponse
-	281, // 638: stress.v1.ImportService.GetFunctionCatalog:output_type -> stress.v1.FunctionCatalogResponse
-	286, // 639: stress.v1.ImportService.HarAnalyze:output_type -> stress.v1.HarAnalyzeResponse
-	290, // 640: stress.v1.ImportService.HarBuild:output_type -> stress.v1.HarBuildResponse
-	293, // 641: stress.v1.ImportService.JmeterImport:output_type -> stress.v1.JmeterImportResponse
-	297, // 642: stress.v1.ImportService.GrpcProbe:output_type -> stress.v1.GrpcProbeResponse
-	301, // 643: stress.v1.ImportService.SwaggerAnalyze:output_type -> stress.v1.SwaggerAnalysis
-	303, // 644: stress.v1.ImportService.SwaggerBuild:output_type -> stress.v1.SwaggerBuildResponse
-	303, // 645: stress.v1.ImportService.SwaggerImport:output_type -> stress.v1.SwaggerBuildResponse
-	308, // 646: stress.v1.ImportService.PostmanAnalyze:output_type -> stress.v1.PostmanAnalysis
-	310, // 647: stress.v1.ImportService.PostmanBuild:output_type -> stress.v1.PostmanBuildResponse
-	310, // 648: stress.v1.ImportService.PostmanImport:output_type -> stress.v1.PostmanBuildResponse
-	315, // 649: stress.v1.ImportService.ExportPostman:output_type -> stress.v1.ExportSpecResponse
-	315, // 650: stress.v1.ImportService.ExportOpenAPI:output_type -> stress.v1.ExportSpecResponse
-	152, // 651: stress.v1.FlowService.FlowGet:output_type -> stress.v1.FlowGetResponse
-	154, // 652: stress.v1.FlowService.FlowSave:output_type -> stress.v1.FlowSaveResponse
-	156, // 653: stress.v1.FlowService.FlowValidate:output_type -> stress.v1.FlowValidateResponse
-	160, // 654: stress.v1.FlowService.FlowDebugNode:output_type -> stress.v1.FlowDebugNodeResponse
-	158, // 655: stress.v1.FlowService.FlowCompile:output_type -> stress.v1.FlowCompileResponse
-	317, // 656: stress.v1.AuthService.AuthVerify:output_type -> stress.v1.AuthVerifyResponse
-	319, // 657: stress.v1.AuthService.AuthLogin:output_type -> stress.v1.AuthLoginResponse
-	321, // 658: stress.v1.AuthService.AuthLogout:output_type -> stress.v1.AuthLogoutResponse
-	440, // 659: stress.v1.ReportService.ExportReport:output_type -> google.api.HttpBody
-	329, // 660: stress.v1.ReportService.CompareReports:output_type -> stress.v1.CompareReportsResponse
-	336, // 661: stress.v1.RequirementService.ListRequirements:output_type -> stress.v1.ListRequirementsResponse
-	338, // 662: stress.v1.RequirementService.CreateRequirement:output_type -> stress.v1.CreateRequirementResponse
-	340, // 663: stress.v1.RequirementService.GetRequirement:output_type -> stress.v1.GetRequirementResponse
-	342, // 664: stress.v1.RequirementService.DeleteRequirement:output_type -> stress.v1.DeleteRequirementResponse
-	345, // 665: stress.v1.RequirementService.ConvertRequirement:output_type -> stress.v1.ConvertRequirementResponse
-	362, // 666: stress.v1.RegressionService.ListRegressions:output_type -> stress.v1.ListRegressionsResponse
-	364, // 667: stress.v1.RegressionService.CreateRegressions:output_type -> stress.v1.CreateRegressionsResponse
-	366, // 668: stress.v1.RegressionService.DeleteRegression:output_type -> stress.v1.DeleteRegressionResponse
-	368, // 669: stress.v1.RegressionService.ReplayRegression:output_type -> stress.v1.ReplayRegressionResponse
-	373, // 670: stress.v1.EgressService.ListEgressReceipts:output_type -> stress.v1.ListEgressReceiptsResponse
-	374, // 671: stress.v1.EgressService.ValidateEgressPolicy:output_type -> stress.v1.EgressValidationResponse
-	374, // 672: stress.v1.EgressService.TestEgressProxy:output_type -> stress.v1.EgressValidationResponse
-	380, // 673: stress.v1.GraphService.GetAssetGraph:output_type -> stress.v1.AssetGraph
-	384, // 674: stress.v1.ResilienceService.ListResilienceCheckpoints:output_type -> stress.v1.ListResilienceCheckpointsResponse
-	385, // 675: stress.v1.ResilienceService.SaveResilienceCheckpoint:output_type -> stress.v1.SaveResilienceCheckpointResponse
-	387, // 676: stress.v1.ResilienceService.DeleteResilienceCheckpoint:output_type -> stress.v1.DeleteResilienceCheckpointResponse
-	388, // 677: stress.v1.ResilienceService.ValidateResiliencePolicy:output_type -> stress.v1.ResilienceValidationResponse
-	390, // 678: stress.v1.ResilienceService.DecideResilienceResume:output_type -> stress.v1.DecideResilienceResumeResponse
-	393, // 679: stress.v1.UpdateService.CheckUpdate:output_type -> stress.v1.UpdateCheckResult
-	397, // 680: stress.v1.UpdateService.ListUpdateRecords:output_type -> stress.v1.ListUpdateRecordsResponse
-	399, // 681: stress.v1.UpdateService.ApplyUpdate:output_type -> stress.v1.ApplyUpdateResponse
-	403, // 682: stress.v1.UpdateService.StartUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
-	403, // 683: stress.v1.UpdateService.GetUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
-	403, // 684: stress.v1.UpdateService.CancelUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
-	561, // [561:685] is the sub-list for method output_type
-	437, // [437:561] is the sub-list for method input_type
-	437, // [437:437] is the sub-list for extension type_name
-	437, // [437:437] is the sub-list for extension extendee
-	0,   // [0:437] is the sub-list for field type_name
+	141, // 108: stress.v1.FlowSettings.kafka:type_name -> stress.v1.FlowKafkaConfig
+	142, // 109: stress.v1.FlowSettings.redis:type_name -> stress.v1.FlowRedisConfig
+	135, // 110: stress.v1.FlowSettings.abort_on_fail:type_name -> stress.v1.FlowAbortOnFailConfig
+	436, // 111: stress.v1.FlowSettings.apdex_t:type_name -> google.protobuf.Duration
+	136, // 112: stress.v1.FlowSettings.monitor:type_name -> stress.v1.FlowMonitorConfig
+	134, // 113: stress.v1.FlowSettings.breakpoint:type_name -> stress.v1.FlowBreakpointConfig
+	133, // 114: stress.v1.FlowSettings.scenarios:type_name -> stress.v1.FlowScenarioConfig
+	120, // 115: stress.v1.FlowScenarioConfig.stages:type_name -> stress.v1.FlowStage
+	436, // 116: stress.v1.FlowScenarioConfig.ramp_up:type_name -> google.protobuf.Duration
+	436, // 117: stress.v1.FlowScenarioConfig.start_time:type_name -> google.protobuf.Duration
+	436, // 118: stress.v1.FlowScenarioConfig.duration:type_name -> google.protobuf.Duration
+	436, // 119: stress.v1.FlowBreakpointConfig.p95:type_name -> google.protobuf.Duration
+	436, // 120: stress.v1.FlowBreakpointConfig.sustain:type_name -> google.protobuf.Duration
+	436, // 121: stress.v1.FlowBreakpointConfig.delay:type_name -> google.protobuf.Duration
+	436, // 122: stress.v1.FlowAbortOnFailConfig.delay:type_name -> google.protobuf.Duration
+	420, // 123: stress.v1.FlowMonitorConfig.headers:type_name -> stress.v1.FlowMonitorConfig.HeadersEntry
+	137, // 124: stress.v1.FlowMonitorConfig.metrics:type_name -> stress.v1.FlowMonitorMetric
+	21,  // 125: stress.v1.FlowNode.type:type_name -> stress.v1.FlowNodeType
+	128, // 126: stress.v1.FlowNode.http:type_name -> stress.v1.FlowRequestConfig
+	139, // 127: stress.v1.FlowNode.grpc:type_name -> stress.v1.FlowGRPCRequestConfig
+	140, // 128: stress.v1.FlowNode.ws:type_name -> stress.v1.FlowWSSessionConfig
+	107, // 129: stress.v1.FlowNode.wait:type_name -> stress.v1.FlowDelayConfig
+	112, // 130: stress.v1.FlowNode.script:type_name -> stress.v1.FlowScriptConfig
+	110, // 131: stress.v1.FlowNode.extract:type_name -> stress.v1.FlowExtractorConfig
+	143, // 132: stress.v1.FlowNode.assert:type_name -> stress.v1.FlowAssertConfig
+	144, // 133: stress.v1.FlowNode.set_variable:type_name -> stress.v1.FlowSetVariableConfig
+	145, // 134: stress.v1.FlowNode.loop:type_name -> stress.v1.FlowLoopConfig
+	146, // 135: stress.v1.FlowNode.branch:type_name -> stress.v1.FlowBranchConfig
+	147, // 136: stress.v1.FlowNode.parallel:type_name -> stress.v1.FlowParallelConfig
+	148, // 137: stress.v1.FlowNode.once:type_name -> stress.v1.FlowOnceConfig
+	149, // 138: stress.v1.FlowNode.subflow:type_name -> stress.v1.FlowSubflowConfig
+	119, // 139: stress.v1.FlowNode.chaos:type_name -> stress.v1.FlowChaosConfig
+	128, // 140: stress.v1.FlowNode.kafka:type_name -> stress.v1.FlowRequestConfig
+	128, // 141: stress.v1.FlowNode.redis:type_name -> stress.v1.FlowRequestConfig
+	436, // 142: stress.v1.FlowNode.timeout:type_name -> google.protobuf.Duration
+	106, // 143: stress.v1.FlowNode.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	128, // 144: stress.v1.FlowGRPCRequestConfig.request:type_name -> stress.v1.FlowRequestConfig
+	421, // 145: stress.v1.FlowGRPCRequestConfig.metadata:type_name -> stress.v1.FlowGRPCRequestConfig.MetadataEntry
+	115, // 146: stress.v1.FlowGRPCRequestConfig.tls:type_name -> stress.v1.FlowTLSConfig
+	116, // 147: stress.v1.FlowGRPCRequestConfig.stream:type_name -> stress.v1.FlowGRPCStreamConfig
+	128, // 148: stress.v1.FlowWSSessionConfig.request:type_name -> stress.v1.FlowRequestConfig
+	436, // 149: stress.v1.FlowWSSessionConfig.ping_interval:type_name -> google.protobuf.Duration
+	436, // 150: stress.v1.FlowWSSessionConfig.ping_timeout:type_name -> google.protobuf.Duration
+	422, // 151: stress.v1.FlowKafkaConfig.dial_hosts:type_name -> stress.v1.FlowKafkaConfig.DialHostsEntry
+	115, // 152: stress.v1.FlowKafkaConfig.tls:type_name -> stress.v1.FlowTLSConfig
+	436, // 153: stress.v1.FlowKafkaConfig.linger:type_name -> google.protobuf.Duration
+	115, // 154: stress.v1.FlowRedisConfig.tls:type_name -> stress.v1.FlowTLSConfig
+	436, // 155: stress.v1.FlowRedisConfig.dial_timeout:type_name -> google.protobuf.Duration
+	436, // 156: stress.v1.FlowRedisConfig.read_timeout:type_name -> google.protobuf.Duration
+	436, // 157: stress.v1.FlowRedisConfig.write_timeout:type_name -> google.protobuf.Duration
+	108, // 158: stress.v1.FlowAssertConfig.rules:type_name -> stress.v1.FlowVerifyConfig
+	104, // 159: stress.v1.FlowSetVariableConfig.variables:type_name -> stress.v1.FlowVariable
+	150, // 160: stress.v1.FlowSubflowConfig.flow:type_name -> stress.v1.Flow
+	138, // 161: stress.v1.Flow.nodes:type_name -> stress.v1.FlowNode
+	105, // 162: stress.v1.Flow.edges:type_name -> stress.v1.FlowEdge
+	104, // 163: stress.v1.Flow.variables:type_name -> stress.v1.FlowVariable
+	132, // 164: stress.v1.Flow.settings:type_name -> stress.v1.FlowSettings
+	150, // 165: stress.v1.FlowGetResponse.flow:type_name -> stress.v1.Flow
+	150, // 166: stress.v1.FlowSaveRequest.flow:type_name -> stress.v1.Flow
+	63,  // 167: stress.v1.FlowSaveResponse.case:type_name -> stress.v1.CaseItem
+	65,  // 168: stress.v1.FlowSaveResponse.revision:type_name -> stress.v1.CaseRevision
+	150, // 169: stress.v1.FlowSaveResponse.flow:type_name -> stress.v1.Flow
+	150, // 170: stress.v1.FlowValidateRequest.flow:type_name -> stress.v1.Flow
+	151, // 171: stress.v1.FlowValidateResponse.issues:type_name -> stress.v1.FlowIssue
+	150, // 172: stress.v1.FlowCompileRequest.flow:type_name -> stress.v1.Flow
+	138, // 173: stress.v1.FlowDebugNodeRequest.node:type_name -> stress.v1.FlowNode
+	150, // 174: stress.v1.FlowDebugNodeRequest.flow:type_name -> stress.v1.Flow
+	423, // 175: stress.v1.FlowDebugNodeRequest.variables:type_name -> stress.v1.FlowDebugNodeRequest.VariablesEntry
+	201, // 176: stress.v1.FlowDebugNodeResponse.result:type_name -> stress.v1.CaseDebugResult
+	424, // 177: stress.v1.FlowDebugNodeResponse.variables:type_name -> stress.v1.FlowDebugNodeResponse.VariablesEntry
+	63,  // 178: stress.v1.ImportCasesResult.cases:type_name -> stress.v1.CaseItem
+	162, // 179: stress.v1.ImportCasesResult.skipped:type_name -> stress.v1.CaseImportSkip
+	434, // 180: stress.v1.CaseSnapshot.created_at:type_name -> google.protobuf.Timestamp
+	165, // 181: stress.v1.CaseSnapshot.files:type_name -> stress.v1.CaseSnapshotFile
+	166, // 182: stress.v1.ListCaseSnapshotsResponse.snapshots:type_name -> stress.v1.CaseSnapshot
+	168, // 183: stress.v1.DiffCaseSnapshotResponse.changes:type_name -> stress.v1.CaseSnapshotChange
+	434, // 184: stress.v1.CaseRunRecord.created_at:type_name -> google.protobuf.Timestamp
+	434, // 185: stress.v1.CaseRunRecord.started_at:type_name -> google.protobuf.Timestamp
+	434, // 186: stress.v1.CaseRunRecord.completed_at:type_name -> google.protobuf.Timestamp
+	173, // 187: stress.v1.CaseRunRecord.summary:type_name -> stress.v1.CaseRunSummary
+	174, // 188: stress.v1.ListCaseRunsResponse.runs:type_name -> stress.v1.CaseRunRecord
+	176, // 189: stress.v1.ListCaseReferencesResponse.references:type_name -> stress.v1.CaseReference
+	63,  // 190: stress.v1.CreateCaseFromRunResponse.case:type_name -> stress.v1.CaseItem
+	437, // 191: stress.v1.ImportCasesSwaggerRequest.variables:type_name -> google.protobuf.Struct
+	434, // 192: stress.v1.SwaggerSchedule.last_run_at:type_name -> google.protobuf.Timestamp
+	434, // 193: stress.v1.SwaggerSchedule.created_at:type_name -> google.protobuf.Timestamp
+	434, // 194: stress.v1.SwaggerSchedule.updated_at:type_name -> google.protobuf.Timestamp
+	63,  // 195: stress.v1.SwaggerImportResponse.case:type_name -> stress.v1.CaseItem
+	184, // 196: stress.v1.SwaggerImportResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	184, // 197: stress.v1.ListSwaggerSchedulesResponse.schedules:type_name -> stress.v1.SwaggerSchedule
+	184, // 198: stress.v1.CreateSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	184, // 199: stress.v1.SyncSwaggerScheduleResponse.schedule:type_name -> stress.v1.SwaggerSchedule
+	63,  // 200: stress.v1.SyncCaseAPIResponse.case:type_name -> stress.v1.CaseItem
+	425, // 201: stress.v1.DebugCaseRequest.headers:type_name -> stress.v1.DebugCaseRequest.HeadersEntry
+	426, // 202: stress.v1.CaseDebugResult.headers:type_name -> stress.v1.CaseDebugResult.HeadersEntry
+	427, // 203: stress.v1.CaseDebugResult.request_headers:type_name -> stress.v1.CaseDebugResult.RequestHeadersEntry
+	199, // 204: stress.v1.CaseDebugResult.assertions:type_name -> stress.v1.CaseDebugAssertion
+	200, // 205: stress.v1.CaseDebugResult.extractors:type_name -> stress.v1.CaseDebugExtractor
+	428, // 206: stress.v1.CaseDebugResult.variables:type_name -> stress.v1.CaseDebugResult.VariablesEntry
+	429, // 207: stress.v1.SaveCaseFromDebugRequest.headers:type_name -> stress.v1.SaveCaseFromDebugRequest.HeadersEntry
+	63,  // 208: stress.v1.SaveCaseFromDebugResponse.case:type_name -> stress.v1.CaseItem
+	3,   // 209: stress.v1.ApiDefVerify.type:type_name -> stress.v1.ApiDefVerifyType
+	435, // 210: stress.v1.ApiDefVerify.expect:type_name -> google.protobuf.Value
+	435, // 211: stress.v1.ApiDefTransform.args:type_name -> google.protobuf.Value
+	4,   // 212: stress.v1.ApiDefExtractor.source:type_name -> stress.v1.ApiDefExtractorSource
+	5,   // 213: stress.v1.ApiDefExtractor.type:type_name -> stress.v1.ApiDefExtractorType
+	207, // 214: stress.v1.ApiDefExtractor.transforms:type_name -> stress.v1.ApiDefTransform
+	0,   // 215: stress.v1.ApiDefinition.status:type_name -> stress.v1.ApiDefStatus
+	438, // 216: stress.v1.ApiDefinition.protocol:type_name -> stress.v1.Protocol
+	204, // 217: stress.v1.ApiDefinition.headers:type_name -> stress.v1.ApiDefKV
+	204, // 218: stress.v1.ApiDefinition.query:type_name -> stress.v1.ApiDefKV
+	204, // 219: stress.v1.ApiDefinition.rest:type_name -> stress.v1.ApiDefKV
+	1,   // 220: stress.v1.ApiDefinition.body_type:type_name -> stress.v1.ApiDefBodyType
+	2,   // 221: stress.v1.ApiDefinition.auth_type:type_name -> stress.v1.ApiDefAuthType
+	205, // 222: stress.v1.ApiDefinition.auth:type_name -> stress.v1.ApiDefAuth
+	206, // 223: stress.v1.ApiDefinition.verify:type_name -> stress.v1.ApiDefVerify
+	208, // 224: stress.v1.ApiDefinition.extractors:type_name -> stress.v1.ApiDefExtractor
+	434, // 225: stress.v1.ApiDefinition.created_at:type_name -> google.protobuf.Timestamp
+	434, // 226: stress.v1.ApiDefinition.updated_at:type_name -> google.protobuf.Timestamp
+	106, // 227: stress.v1.ApiDefinition.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	111, // 228: stress.v1.ApiDefinition.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 229: stress.v1.ApiDefinition.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	112, // 230: stress.v1.ApiDefinition.script:type_name -> stress.v1.FlowScriptConfig
+	0,   // 231: stress.v1.CreateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
+	204, // 232: stress.v1.CreateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
+	204, // 233: stress.v1.CreateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
+	204, // 234: stress.v1.CreateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
+	1,   // 235: stress.v1.CreateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
+	2,   // 236: stress.v1.CreateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
+	205, // 237: stress.v1.CreateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
+	206, // 238: stress.v1.CreateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
+	208, // 239: stress.v1.CreateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
+	106, // 240: stress.v1.CreateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	111, // 241: stress.v1.CreateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 242: stress.v1.CreateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	112, // 243: stress.v1.CreateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
+	209, // 244: stress.v1.CreateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	209, // 245: stress.v1.ListApiDefsResponse.definitions:type_name -> stress.v1.ApiDefinition
+	209, // 246: stress.v1.GetApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	0,   // 247: stress.v1.UpdateApiDefRequest.status:type_name -> stress.v1.ApiDefStatus
+	204, // 248: stress.v1.UpdateApiDefRequest.headers:type_name -> stress.v1.ApiDefKV
+	204, // 249: stress.v1.UpdateApiDefRequest.query:type_name -> stress.v1.ApiDefKV
+	204, // 250: stress.v1.UpdateApiDefRequest.rest:type_name -> stress.v1.ApiDefKV
+	1,   // 251: stress.v1.UpdateApiDefRequest.body_type:type_name -> stress.v1.ApiDefBodyType
+	2,   // 252: stress.v1.UpdateApiDefRequest.auth_type:type_name -> stress.v1.ApiDefAuthType
+	205, // 253: stress.v1.UpdateApiDefRequest.auth:type_name -> stress.v1.ApiDefAuth
+	206, // 254: stress.v1.UpdateApiDefRequest.verify:type_name -> stress.v1.ApiDefVerify
+	208, // 255: stress.v1.UpdateApiDefRequest.extractors:type_name -> stress.v1.ApiDefExtractor
+	106, // 256: stress.v1.UpdateApiDefRequest.think_time:type_name -> stress.v1.FlowThinkTimeConfig
+	111, // 257: stress.v1.UpdateApiDefRequest.pre_processors:type_name -> stress.v1.FlowProcessorConfig
+	111, // 258: stress.v1.UpdateApiDefRequest.post_processors:type_name -> stress.v1.FlowProcessorConfig
+	112, // 259: stress.v1.UpdateApiDefRequest.script:type_name -> stress.v1.FlowScriptConfig
+	209, // 260: stress.v1.UpdateApiDefResponse.definition:type_name -> stress.v1.ApiDefinition
+	220, // 261: stress.v1.ListApiDefReferencesResponse.references:type_name -> stress.v1.ApiDefReference
+	63,  // 262: stress.v1.CreateCaseFromApiDefResponse.case:type_name -> stress.v1.CaseItem
+	43,  // 263: stress.v1.PlanStageProgress.state:type_name -> stress.v1.PlanStageState
+	434, // 264: stress.v1.PlanStageProgress.started_at:type_name -> google.protobuf.Timestamp
+	434, // 265: stress.v1.PlanStageProgress.finished_at:type_name -> google.protobuf.Timestamp
+	6,   // 266: stress.v1.PlanTrigger.mode:type_name -> stress.v1.PlanTriggerMode
+	434, // 267: stress.v1.PlanTrigger.run_at:type_name -> google.protobuf.Timestamp
+	228, // 268: stress.v1.PlanTrigger.retry:type_name -> stress.v1.PlanRetry
+	430, // 269: stress.v1.PlanGoal.criteria:type_name -> stress.v1.PlanGoal.CriteriaEntry
+	434, // 270: stress.v1.PlanGoal.evaluated_at:type_name -> google.protobuf.Timestamp
+	225, // 271: stress.v1.Plan.stages:type_name -> stress.v1.PlanStage
+	227, // 272: stress.v1.Plan.trigger:type_name -> stress.v1.PlanTrigger
+	434, // 273: stress.v1.Plan.created_at:type_name -> google.protobuf.Timestamp
+	434, // 274: stress.v1.Plan.updated_at:type_name -> google.protobuf.Timestamp
+	434, // 275: stress.v1.Plan.last_run_at:type_name -> google.protobuf.Timestamp
+	434, // 276: stress.v1.Plan.next_run_at:type_name -> google.protobuf.Timestamp
+	229, // 277: stress.v1.Plan.goal:type_name -> stress.v1.PlanGoal
+	226, // 278: stress.v1.Plan.stage_progress:type_name -> stress.v1.PlanStageProgress
+	439, // 279: stress.v1.PlanRunBrief.state:type_name -> stress.v1.TaskState
+	230, // 280: stress.v1.ListPlansResponse.plans:type_name -> stress.v1.Plan
+	225, // 281: stress.v1.CreatePlanRequest.stages:type_name -> stress.v1.PlanStage
+	227, // 282: stress.v1.CreatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
+	229, // 283: stress.v1.CreatePlanRequest.goal:type_name -> stress.v1.PlanGoal
+	230, // 284: stress.v1.CreatePlanResponse.plan:type_name -> stress.v1.Plan
+	230, // 285: stress.v1.GetPlanResponse.plan:type_name -> stress.v1.Plan
+	231, // 286: stress.v1.GetPlanResponse.runs:type_name -> stress.v1.PlanRunBrief
+	225, // 287: stress.v1.UpdatePlanRequest.stages:type_name -> stress.v1.PlanStage
+	227, // 288: stress.v1.UpdatePlanRequest.trigger:type_name -> stress.v1.PlanTrigger
+	229, // 289: stress.v1.UpdatePlanRequest.goal:type_name -> stress.v1.PlanGoal
+	230, // 290: stress.v1.UpdatePlanResponse.plan:type_name -> stress.v1.Plan
+	7,   // 291: stress.v1.DataSource.type:type_name -> stress.v1.DataSourceType
+	8,   // 292: stress.v1.DataSource.driver:type_name -> stress.v1.SqlDriver
+	9,   // 293: stress.v1.DataSource.sasl_mechanism:type_name -> stress.v1.KafkaSaslMechanism
+	434, // 294: stress.v1.DataSource.updated_at:type_name -> google.protobuf.Timestamp
+	246, // 295: stress.v1.ListDataSourcesResponse.items:type_name -> stress.v1.DataSource
+	253, // 296: stress.v1.SqlQueryResult.columns:type_name -> stress.v1.SqlColumn
+	440, // 297: stress.v1.SqlQueryResult.rows:type_name -> google.protobuf.ListValue
+	10,  // 298: stress.v1.SqlQueryResult.statement:type_name -> stress.v1.SqlStatementKind
+	11,  // 299: stress.v1.SqlTable.kind:type_name -> stress.v1.SqlTableKind
+	12,  // 300: stress.v1.SqlField.key:type_name -> stress.v1.SqlFieldKey
+	8,   // 301: stress.v1.SqlTableInfo.driver:type_name -> stress.v1.SqlDriver
+	257, // 302: stress.v1.SqlTableInfo.columns:type_name -> stress.v1.SqlField
+	258, // 303: stress.v1.SqlTableInfo.indexes:type_name -> stress.v1.SqlIndex
+	8,   // 304: stress.v1.SqlSchema.driver:type_name -> stress.v1.SqlDriver
+	256, // 305: stress.v1.SqlSchema.tables:type_name -> stress.v1.SqlTable
+	257, // 306: stress.v1.SqlSchema.columns:type_name -> stress.v1.SqlField
+	13,  // 307: stress.v1.SqlAssistRequest.mode:type_name -> stress.v1.SqlAssistMode
+	13,  // 308: stress.v1.SqlAssistResponse.mode:type_name -> stress.v1.SqlAssistMode
+	437, // 309: stress.v1.SqlRowUpdateRequest.changes:type_name -> google.protobuf.Struct
+	440, // 310: stress.v1.SqlRowsInsertRequest.rows:type_name -> google.protobuf.ListValue
+	14,  // 311: stress.v1.RedisResult.type:type_name -> stress.v1.RedisValueType
+	435, // 312: stress.v1.RedisResult.value:type_name -> google.protobuf.Value
+	270, // 313: stress.v1.KafkaTopicsResponse.topics:type_name -> stress.v1.KafkaTopic
+	273, // 314: stress.v1.KafkaMessagesResponse.messages:type_name -> stress.v1.KafkaMessage
+	275, // 315: stress.v1.ErTable.columns:type_name -> stress.v1.ErColumn
+	8,   // 316: stress.v1.ErDiagram.driver:type_name -> stress.v1.SqlDriver
+	276, // 317: stress.v1.ErDiagram.tables:type_name -> stress.v1.ErTable
+	277, // 318: stress.v1.ErDiagram.relations:type_name -> stress.v1.ErRelation
+	15,  // 319: stress.v1.FunctionDoc.scope:type_name -> stress.v1.FunctionScope
+	280, // 320: stress.v1.FunctionCatalogResponse.functions:type_name -> stress.v1.FunctionDoc
+	17,  // 321: stress.v1.HarOccurrence.location:type_name -> stress.v1.HarLocation
+	16,  // 322: stress.v1.HarVariableCandidate.source:type_name -> stress.v1.HarValueSource
+	284, // 323: stress.v1.HarVariableCandidate.occurrences:type_name -> stress.v1.HarOccurrence
+	283, // 324: stress.v1.HarAnalyzeResponse.steps:type_name -> stress.v1.HarStep
+	285, // 325: stress.v1.HarAnalyzeResponse.variables:type_name -> stress.v1.HarVariableCandidate
+	17,  // 326: stress.v1.HarOccurrenceChoice.location:type_name -> stress.v1.HarLocation
+	16,  // 327: stress.v1.HarVariableChoice.source:type_name -> stress.v1.HarValueSource
+	288, // 328: stress.v1.HarVariableChoice.occurrences:type_name -> stress.v1.HarOccurrenceChoice
+	289, // 329: stress.v1.HarBuildRequest.variables:type_name -> stress.v1.HarVariableChoice
+	18,  // 330: stress.v1.JmeterDrop.severity:type_name -> stress.v1.JmxDropSeverity
+	293, // 331: stress.v1.JmeterImportResponse.drops:type_name -> stress.v1.JmeterDrop
+	431, // 332: stress.v1.GrpcProbeRequest.metadata:type_name -> stress.v1.GrpcProbeRequest.MetadataEntry
+	296, // 333: stress.v1.GrpcServiceInfo.methods:type_name -> stress.v1.GrpcMethodInfo
+	297, // 334: stress.v1.GrpcProbeResponse.services:type_name -> stress.v1.GrpcServiceInfo
+	19,  // 335: stress.v1.SwaggerParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
+	435, // 336: stress.v1.SwaggerParamInfo.example:type_name -> google.protobuf.Value
+	435, // 337: stress.v1.SwaggerParamInfo.default:type_name -> google.protobuf.Value
+	299, // 338: stress.v1.SwaggerOperation.parameters:type_name -> stress.v1.SwaggerParamInfo
+	300, // 339: stress.v1.SwaggerAnalysis.operations:type_name -> stress.v1.SwaggerOperation
+	437, // 340: stress.v1.SwaggerAnalysis.variables:type_name -> google.protobuf.Struct
+	437, // 341: stress.v1.SwaggerBuildRequest.variables:type_name -> google.protobuf.Struct
+	19,  // 342: stress.v1.PostmanParamInfo.in:type_name -> stress.v1.SwaggerParamLocation
+	435, // 343: stress.v1.PostmanParamInfo.example:type_name -> google.protobuf.Value
+	435, // 344: stress.v1.PostmanParamInfo.default:type_name -> google.protobuf.Value
+	306, // 345: stress.v1.PostmanRequestInfo.headers:type_name -> stress.v1.PostmanParamInfo
+	306, // 346: stress.v1.PostmanRequestInfo.query:type_name -> stress.v1.PostmanParamInfo
+	20,  // 347: stress.v1.PostmanRequestInfo.body_mode:type_name -> stress.v1.PostmanBodyMode
+	307, // 348: stress.v1.PostmanAnalysis.requests:type_name -> stress.v1.PostmanRequestInfo
+	437, // 349: stress.v1.PostmanAnalysis.variables:type_name -> google.protobuf.Struct
+	437, // 350: stress.v1.PostmanBuildRequest.variables:type_name -> google.protobuf.Struct
+	437, // 351: stress.v1.ImportCasesPostmanRequest.variables:type_name -> google.protobuf.Struct
+	63,  // 352: stress.v1.PostmanImportResponse.case:type_name -> stress.v1.CaseItem
+	37,  // 353: stress.v1.ExportReportRequest.format:type_name -> stress.v1.ReportExportFormat
+	38,  // 354: stress.v1.ExportReportRequest.lang:type_name -> stress.v1.ReportLanguage
+	324, // 355: stress.v1.CompareReportsRequest.runs:type_name -> stress.v1.ReportRunRef
+	39,  // 356: stress.v1.ReportMetricComparison.direction:type_name -> stress.v1.CompareDirection
+	327, // 357: stress.v1.ReportPairComparison.metrics:type_name -> stress.v1.ReportMetricComparison
+	326, // 358: stress.v1.ReportComparison.runs:type_name -> stress.v1.ReportMetricSummary
+	328, // 359: stress.v1.ReportComparison.pairs:type_name -> stress.v1.ReportPairComparison
+	40,  // 360: stress.v1.ReportComparison.trend:type_name -> stress.v1.CompareTrend
+	329, // 361: stress.v1.CompareReportsResponse.comparison:type_name -> stress.v1.ReportComparison
+	25,  // 362: stress.v1.RequirementDimension.key:type_name -> stress.v1.RequirementDimensionKey
+	26,  // 363: stress.v1.RequirementTestPoint.type:type_name -> stress.v1.RequirementTestPointType
+	23,  // 364: stress.v1.RequirementTestPoint.priority:type_name -> stress.v1.PriorityLevel
+	22,  // 365: stress.v1.RequirementCaseDraft.test_type:type_name -> stress.v1.CaseTestType
+	23,  // 366: stress.v1.RequirementCaseDraft.priority:type_name -> stress.v1.PriorityLevel
+	24,  // 367: stress.v1.RequirementCaseDraft.review_status:type_name -> stress.v1.ReviewStatus
+	333, // 368: stress.v1.RequirementCaseDraft.steps:type_name -> stress.v1.RequirementDraftStep
+	331, // 369: stress.v1.RequirementReview.dimensions:type_name -> stress.v1.RequirementDimension
+	27,  // 370: stress.v1.RequirementReview.grade:type_name -> stress.v1.RequirementGrade
+	332, // 371: stress.v1.RequirementReview.test_points:type_name -> stress.v1.RequirementTestPoint
+	334, // 372: stress.v1.RequirementReview.drafts:type_name -> stress.v1.RequirementCaseDraft
+	28,  // 373: stress.v1.RequirementReview.status:type_name -> stress.v1.RequirementStatus
+	434, // 374: stress.v1.RequirementReview.created_at:type_name -> google.protobuf.Timestamp
+	434, // 375: stress.v1.RequirementReview.updated_at:type_name -> google.protobuf.Timestamp
+	335, // 376: stress.v1.ListRequirementsResponse.reviews:type_name -> stress.v1.RequirementReview
+	335, // 377: stress.v1.CreateRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	335, // 378: stress.v1.GetRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	23,  // 379: stress.v1.ConvertedRequirementCase.priority:type_name -> stress.v1.PriorityLevel
+	345, // 380: stress.v1.ConvertRequirementResponse.created:type_name -> stress.v1.ConvertedRequirementCase
+	335, // 381: stress.v1.ConvertRequirementResponse.review:type_name -> stress.v1.RequirementReview
+	22,  // 382: stress.v1.CaseAsset.test_type:type_name -> stress.v1.CaseTestType
+	23,  // 383: stress.v1.CaseAsset.priority:type_name -> stress.v1.PriorityLevel
+	24,  // 384: stress.v1.CaseAsset.review_status:type_name -> stress.v1.ReviewStatus
+	434, // 385: stress.v1.CaseAsset.updated_at:type_name -> google.protobuf.Timestamp
+	23,  // 386: stress.v1.ListCaseAssetsRequest.priority:type_name -> stress.v1.PriorityLevel
+	22,  // 387: stress.v1.ListCaseAssetsRequest.test_type:type_name -> stress.v1.CaseTestType
+	347, // 388: stress.v1.ListCaseAssetsResponse.cases:type_name -> stress.v1.CaseAsset
+	22,  // 389: stress.v1.UpdateCaseAssetRequest.test_type:type_name -> stress.v1.CaseTestType
+	23,  // 390: stress.v1.UpdateCaseAssetRequest.priority:type_name -> stress.v1.PriorityLevel
+	24,  // 391: stress.v1.UpdateCaseAssetRequest.review_status:type_name -> stress.v1.ReviewStatus
+	347, // 392: stress.v1.UpdateCaseAssetResponse.case:type_name -> stress.v1.CaseAsset
+	36,  // 393: stress.v1.PlanTrendPoint.state:type_name -> stress.v1.PlanTrendPointState
+	434, // 394: stress.v1.PlanTrendPoint.at:type_name -> google.protobuf.Timestamp
+	35,  // 395: stress.v1.PlanTrendPoint.goal_status:type_name -> stress.v1.GoalStatus
+	434, // 396: stress.v1.GetPlanTrendResponse.next_run_at:type_name -> google.protobuf.Timestamp
+	434, // 397: stress.v1.GetPlanTrendResponse.last_run_at:type_name -> google.protobuf.Timestamp
+	355, // 398: stress.v1.GetPlanTrendResponse.points:type_name -> stress.v1.PlanTrendPoint
+	356, // 399: stress.v1.GetPlanTrendResponse.summary:type_name -> stress.v1.PlanTrendSummary
+	29,  // 400: stress.v1.RegressionSpec.evidence_level:type_name -> stress.v1.EvidenceLevel
+	432, // 401: stress.v1.RegressionSpec.headers:type_name -> stress.v1.RegressionSpec.HeadersEntry
+	434, // 402: stress.v1.RegressionSpec.created_at:type_name -> google.protobuf.Timestamp
+	359, // 403: stress.v1.ListRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
+	359, // 404: stress.v1.CreateRegressionsRequest.spec:type_name -> stress.v1.RegressionSpec
+	359, // 405: stress.v1.CreateRegressionsResponse.specs:type_name -> stress.v1.RegressionSpec
+	361, // 406: stress.v1.CreateRegressionsResponse.levels:type_name -> stress.v1.EvidenceLevels
+	360, // 407: stress.v1.ReplayRegressionResponse.result:type_name -> stress.v1.RegressionReplayResult
+	32,  // 408: stress.v1.EgressConfig.mode:type_name -> stress.v1.EgressMode
+	33,  // 409: stress.v1.EgressConfig.strategy:type_name -> stress.v1.EgressStrategy
+	370, // 410: stress.v1.EgressConfig.ssh_jump:type_name -> stress.v1.EgressSSHJump
+	32,  // 411: stress.v1.EgressReceipt.mode:type_name -> stress.v1.EgressMode
+	434, // 412: stress.v1.EgressReceipt.at:type_name -> google.protobuf.Timestamp
+	372, // 413: stress.v1.ListEgressReceiptsResponse.receipts:type_name -> stress.v1.EgressReceipt
+	30,  // 414: stress.v1.GraphNode.kind:type_name -> stress.v1.GraphNodeKind
+	433, // 415: stress.v1.GraphNode.meta:type_name -> stress.v1.GraphNode.MetaEntry
+	31,  // 416: stress.v1.GraphEdge.kind:type_name -> stress.v1.GraphEdgeKind
+	377, // 417: stress.v1.AssetGraph.nodes:type_name -> stress.v1.GraphNode
+	378, // 418: stress.v1.AssetGraph.edges:type_name -> stress.v1.GraphEdge
+	379, // 419: stress.v1.AssetGraph.summary:type_name -> stress.v1.GraphSummary
+	34,  // 420: stress.v1.ResilienceCheckpoint.phase:type_name -> stress.v1.ResiliencePhase
+	434, // 421: stress.v1.ResilienceCheckpoint.started_at:type_name -> google.protobuf.Timestamp
+	434, // 422: stress.v1.ResilienceCheckpoint.updated_at:type_name -> google.protobuf.Timestamp
+	383, // 423: stress.v1.ListResilienceCheckpointsResponse.checkpoints:type_name -> stress.v1.ResilienceCheckpoint
+	383, // 424: stress.v1.SaveResilienceCheckpointResponse.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
+	382, // 425: stress.v1.DecideResilienceResumeRequest.policy:type_name -> stress.v1.ResiliencePolicy
+	383, // 426: stress.v1.DecideResilienceResumeRequest.checkpoint:type_name -> stress.v1.ResilienceCheckpoint
+	392, // 427: stress.v1.UpdateRelease.assets:type_name -> stress.v1.UpdateAsset
+	393, // 428: stress.v1.UpdateCheckResult.release:type_name -> stress.v1.UpdateRelease
+	392, // 429: stress.v1.UpdateCheckResult.platform_asset:type_name -> stress.v1.UpdateAsset
+	41,  // 430: stress.v1.UpdateRecord.status:type_name -> stress.v1.UpdateStatus
+	434, // 431: stress.v1.UpdateRecord.at:type_name -> google.protobuf.Timestamp
+	396, // 432: stress.v1.ListUpdateRecordsResponse.records:type_name -> stress.v1.UpdateRecord
+	42,  // 433: stress.v1.UpdateDownloadStatus.phase:type_name -> stress.v1.UpdateDownloadPhase
+	434, // 434: stress.v1.UpdateDownloadStatus.started_at:type_name -> google.protobuf.Timestamp
+	434, // 435: stress.v1.UpdateDownloadStatus.finished_at:type_name -> google.protobuf.Timestamp
+	66,  // 436: stress.v1.CasePreview.ThresholdsEntry.value:type_name -> stress.v1.StringList
+	435, // 437: stress.v1.FlowEnvironmentConfig.VariablesEntry.value:type_name -> google.protobuf.Value
+	123, // 438: stress.v1.FlowSettings.EnvironmentsEntry.value:type_name -> stress.v1.FlowEnvironmentConfig
+	66,  // 439: stress.v1.FlowSettings.ThresholdsEntry.value:type_name -> stress.v1.StringList
+	126, // 440: stress.v1.FlowSettings.ConnectionsEntry.value:type_name -> stress.v1.FlowConnectionConfig
+	66,  // 441: stress.v1.PlanGoal.CriteriaEntry.value:type_name -> stress.v1.StringList
+	47,  // 442: stress.v1.RecordService.RecordStatus:input_type -> stress.v1.RecordStatusRequest
+	49,  // 443: stress.v1.RecordService.RecordStart:input_type -> stress.v1.RecordStartRequest
+	51,  // 444: stress.v1.RecordService.RecordStop:input_type -> stress.v1.RecordStopRequest
+	53,  // 445: stress.v1.RecordService.RecordClear:input_type -> stress.v1.RecordClearRequest
+	55,  // 446: stress.v1.RecordService.RecordEntry:input_type -> stress.v1.RecordEntryRequest
+	57,  // 447: stress.v1.RecordService.RecordEntryDelete:input_type -> stress.v1.RecordEntryDeleteRequest
+	59,  // 448: stress.v1.RecordService.RecordSnapshot:input_type -> stress.v1.RecordSnapshotRequest
+	61,  // 449: stress.v1.RecordService.RecordCA:input_type -> stress.v1.RecordCARequest
+	73,  // 450: stress.v1.CaseService.ListCases:input_type -> stress.v1.ListCasesRequest
+	75,  // 451: stress.v1.CaseService.CreateCase:input_type -> stress.v1.CreateCaseRequest
+	77,  // 452: stress.v1.CaseService.GetCase:input_type -> stress.v1.GetCaseRequest
+	79,  // 453: stress.v1.CaseService.UpdateCase:input_type -> stress.v1.UpdateCaseRequest
+	81,  // 454: stress.v1.CaseService.DeleteCase:input_type -> stress.v1.DeleteCaseRequest
+	83,  // 455: stress.v1.CaseService.ValidateCase:input_type -> stress.v1.ValidateCaseRequest
+	84,  // 456: stress.v1.CaseService.CommitCase:input_type -> stress.v1.CommitCaseRequest
+	86,  // 457: stress.v1.CaseService.ListCaseRevisions:input_type -> stress.v1.ListCaseRevisionsRequest
+	88,  // 458: stress.v1.CaseService.DiffCase:input_type -> stress.v1.DiffCaseRequest
+	90,  // 459: stress.v1.CaseService.RevertCase:input_type -> stress.v1.RevertCaseRequest
+	92,  // 460: stress.v1.CaseService.PreviewCase:input_type -> stress.v1.PreviewCaseRequest
+	93,  // 461: stress.v1.CaseService.BatchDeleteCases:input_type -> stress.v1.BatchDeleteCasesRequest
+	95,  // 462: stress.v1.CaseService.BatchMoveCases:input_type -> stress.v1.BatchMoveCasesRequest
+	97,  // 463: stress.v1.CaseService.SaveCaseScenario:input_type -> stress.v1.ScenarioSaveRequest
+	100, // 464: stress.v1.CaseService.AddCaseSteps:input_type -> stress.v1.AddCaseStepsRequest
+	102, // 465: stress.v1.CaseService.CreateCaseFromDefs:input_type -> stress.v1.CreateCaseFromDefsRequest
+	163, // 466: stress.v1.CaseService.ImportCasesGit:input_type -> stress.v1.ImportCasesGitRequest
+	73,  // 467: stress.v1.CaseService.ListCaseSnapshots:input_type -> stress.v1.ListCasesRequest
+	169, // 468: stress.v1.CaseService.DiffCaseSnapshot:input_type -> stress.v1.DiffCaseSnapshotRequest
+	171, // 469: stress.v1.CaseService.RestoreCaseSnapshot:input_type -> stress.v1.RestoreCaseSnapshotRequest
+	178, // 470: stress.v1.CaseService.CreateCaseFromRun:input_type -> stress.v1.CreateCaseFromRunRequest
+	77,  // 471: stress.v1.CaseService.ListCaseReferences:input_type -> stress.v1.GetCaseRequest
+	77,  // 472: stress.v1.CaseService.ListCaseRuns:input_type -> stress.v1.GetCaseRequest
+	180, // 473: stress.v1.CaseService.RunCase:input_type -> stress.v1.RunCaseRequest
+	182, // 474: stress.v1.CaseService.ImportCasesZip:input_type -> stress.v1.ImportCasesZipRequest
+	183, // 475: stress.v1.CaseService.ImportCasesSwagger:input_type -> stress.v1.ImportCasesSwaggerRequest
+	313, // 476: stress.v1.CaseService.ImportCasesPostman:input_type -> stress.v1.ImportCasesPostmanRequest
+	186, // 477: stress.v1.CaseService.ListSwaggerSchedules:input_type -> stress.v1.ListSwaggerSchedulesRequest
+	188, // 478: stress.v1.CaseService.CreateSwaggerSchedule:input_type -> stress.v1.CreateSwaggerScheduleRequest
+	190, // 479: stress.v1.CaseService.DeleteSwaggerSchedule:input_type -> stress.v1.DeleteSwaggerScheduleRequest
+	192, // 480: stress.v1.CaseService.SyncSwaggerSchedule:input_type -> stress.v1.SyncSwaggerScheduleRequest
+	194, // 481: stress.v1.CaseService.PreviewCaseSync:input_type -> stress.v1.PreviewCaseSyncRequest
+	196, // 482: stress.v1.CaseService.SyncCaseAPI:input_type -> stress.v1.SyncCaseAPIRequest
+	198, // 483: stress.v1.CaseService.DebugCase:input_type -> stress.v1.DebugCaseRequest
+	202, // 484: stress.v1.CaseService.SaveCaseFromDebug:input_type -> stress.v1.SaveCaseFromDebugRequest
+	348, // 485: stress.v1.CaseService.ListCaseAssets:input_type -> stress.v1.ListCaseAssetsRequest
+	350, // 486: stress.v1.CaseService.UpdateCaseAsset:input_type -> stress.v1.UpdateCaseAssetRequest
+	352, // 487: stress.v1.CaseService.ExportCaseAssets:input_type -> stress.v1.ExportCaseAssetsRequest
+	353, // 488: stress.v1.CaseService.ImportCaseAssets:input_type -> stress.v1.ImportCaseAssetsRequest
+	212, // 489: stress.v1.ApiDefService.ListApiDefs:input_type -> stress.v1.ListApiDefsRequest
+	210, // 490: stress.v1.ApiDefService.CreateApiDef:input_type -> stress.v1.CreateApiDefRequest
+	214, // 491: stress.v1.ApiDefService.GetApiDef:input_type -> stress.v1.GetApiDefRequest
+	216, // 492: stress.v1.ApiDefService.UpdateApiDef:input_type -> stress.v1.UpdateApiDefRequest
+	218, // 493: stress.v1.ApiDefService.DeleteApiDef:input_type -> stress.v1.DeleteApiDefRequest
+	221, // 494: stress.v1.ApiDefService.ListApiDefReferences:input_type -> stress.v1.ListApiDefReferencesRequest
+	223, // 495: stress.v1.ApiDefService.CreateCaseFromApiDef:input_type -> stress.v1.CreateCaseFromApiDefRequest
+	232, // 496: stress.v1.PlanService.ListPlans:input_type -> stress.v1.ListPlansRequest
+	234, // 497: stress.v1.PlanService.CreatePlan:input_type -> stress.v1.CreatePlanRequest
+	236, // 498: stress.v1.PlanService.GetPlan:input_type -> stress.v1.GetPlanRequest
+	238, // 499: stress.v1.PlanService.UpdatePlan:input_type -> stress.v1.UpdatePlanRequest
+	240, // 500: stress.v1.PlanService.DeletePlan:input_type -> stress.v1.DeletePlanRequest
+	242, // 501: stress.v1.PlanService.RunPlan:input_type -> stress.v1.RunPlanRequest
+	244, // 502: stress.v1.PlanService.StopPlan:input_type -> stress.v1.StopPlanRequest
+	357, // 503: stress.v1.PlanService.GetPlanTrend:input_type -> stress.v1.GetPlanTrendRequest
+	247, // 504: stress.v1.DataSourceService.ListDataSources:input_type -> stress.v1.ListDataSourcesRequest
+	246, // 505: stress.v1.DataSourceService.UpsertDataSource:input_type -> stress.v1.DataSource
+	246, // 506: stress.v1.DataSourceService.TestDataSource:input_type -> stress.v1.DataSource
+	249, // 507: stress.v1.DataSourceService.GetDataSource:input_type -> stress.v1.GetDataSourceRequest
+	250, // 508: stress.v1.DataSourceService.DeleteDataSource:input_type -> stress.v1.DeleteDataSourceRequest
+	254, // 509: stress.v1.DataSourceService.SqlQuery:input_type -> stress.v1.SqlQueryRequest
+	261, // 510: stress.v1.DataSourceService.GetSqlSchema:input_type -> stress.v1.SqlSchemaRequest
+	263, // 511: stress.v1.DataSourceService.SqlAssist:input_type -> stress.v1.SqlAssistRequest
+	262, // 512: stress.v1.DataSourceService.GetSqlTable:input_type -> stress.v1.SqlTableRequest
+	279, // 513: stress.v1.DataSourceService.SqlEr:input_type -> stress.v1.SqlErRequest
+	265, // 514: stress.v1.DataSourceService.SqlRowUpdate:input_type -> stress.v1.SqlRowUpdateRequest
+	266, // 515: stress.v1.DataSourceService.SqlRowsInsert:input_type -> stress.v1.SqlRowsInsertRequest
+	268, // 516: stress.v1.DataSourceService.RedisCommand:input_type -> stress.v1.RedisCommandRequest
+	249, // 517: stress.v1.DataSourceService.KafkaTopics:input_type -> stress.v1.GetDataSourceRequest
+	272, // 518: stress.v1.DataSourceService.KafkaMessages:input_type -> stress.v1.KafkaMessagesRequest
+	281, // 519: stress.v1.ImportService.GetFunctionCatalog:input_type -> stress.v1.GetFunctionCatalogRequest
+	286, // 520: stress.v1.ImportService.HarAnalyze:input_type -> stress.v1.HarAnalyzeRequest
+	290, // 521: stress.v1.ImportService.HarBuild:input_type -> stress.v1.HarBuildRequest
+	292, // 522: stress.v1.ImportService.JmeterImport:input_type -> stress.v1.JmeterImportRequest
+	295, // 523: stress.v1.ImportService.GrpcProbe:input_type -> stress.v1.GrpcProbeRequest
+	301, // 524: stress.v1.ImportService.SwaggerAnalyze:input_type -> stress.v1.SwaggerAnalyzeRequest
+	303, // 525: stress.v1.ImportService.SwaggerBuild:input_type -> stress.v1.SwaggerBuildRequest
+	305, // 526: stress.v1.ImportService.SwaggerImport:input_type -> stress.v1.SwaggerImportWizardRequest
+	308, // 527: stress.v1.ImportService.PostmanAnalyze:input_type -> stress.v1.PostmanAnalyzeRequest
+	310, // 528: stress.v1.ImportService.PostmanBuild:input_type -> stress.v1.PostmanBuildRequest
+	312, // 529: stress.v1.ImportService.PostmanImport:input_type -> stress.v1.PostmanImportWizardRequest
+	315, // 530: stress.v1.ImportService.ExportPostman:input_type -> stress.v1.ExportSpecRequest
+	315, // 531: stress.v1.ImportService.ExportOpenAPI:input_type -> stress.v1.ExportSpecRequest
+	152, // 532: stress.v1.FlowService.FlowGet:input_type -> stress.v1.FlowGetRequest
+	154, // 533: stress.v1.FlowService.FlowSave:input_type -> stress.v1.FlowSaveRequest
+	156, // 534: stress.v1.FlowService.FlowValidate:input_type -> stress.v1.FlowValidateRequest
+	160, // 535: stress.v1.FlowService.FlowDebugNode:input_type -> stress.v1.FlowDebugNodeRequest
+	158, // 536: stress.v1.FlowService.FlowCompile:input_type -> stress.v1.FlowCompileRequest
+	317, // 537: stress.v1.AuthService.AuthVerify:input_type -> stress.v1.AuthVerifyRequest
+	319, // 538: stress.v1.AuthService.AuthLogin:input_type -> stress.v1.AuthLoginRequest
+	321, // 539: stress.v1.AuthService.AuthLogout:input_type -> stress.v1.AuthLogoutRequest
+	323, // 540: stress.v1.ReportService.ExportReport:input_type -> stress.v1.ExportReportRequest
+	325, // 541: stress.v1.ReportService.CompareReports:input_type -> stress.v1.CompareReportsRequest
+	336, // 542: stress.v1.RequirementService.ListRequirements:input_type -> stress.v1.ListRequirementsRequest
+	338, // 543: stress.v1.RequirementService.CreateRequirement:input_type -> stress.v1.CreateRequirementRequest
+	340, // 544: stress.v1.RequirementService.GetRequirement:input_type -> stress.v1.GetRequirementRequest
+	342, // 545: stress.v1.RequirementService.DeleteRequirement:input_type -> stress.v1.DeleteRequirementRequest
+	344, // 546: stress.v1.RequirementService.ConvertRequirement:input_type -> stress.v1.ConvertRequirementRequest
+	362, // 547: stress.v1.RegressionService.ListRegressions:input_type -> stress.v1.ListRegressionsRequest
+	364, // 548: stress.v1.RegressionService.CreateRegressions:input_type -> stress.v1.CreateRegressionsRequest
+	366, // 549: stress.v1.RegressionService.DeleteRegression:input_type -> stress.v1.DeleteRegressionRequest
+	368, // 550: stress.v1.RegressionService.ReplayRegression:input_type -> stress.v1.ReplayRegressionRequest
+	373, // 551: stress.v1.EgressService.ListEgressReceipts:input_type -> stress.v1.ListEgressReceiptsRequest
+	371, // 552: stress.v1.EgressService.ValidateEgressPolicy:input_type -> stress.v1.EgressConfig
+	376, // 553: stress.v1.EgressService.TestEgressProxy:input_type -> stress.v1.TestEgressProxyRequest
+	380, // 554: stress.v1.GraphService.GetAssetGraph:input_type -> stress.v1.GetAssetGraphRequest
+	384, // 555: stress.v1.ResilienceService.ListResilienceCheckpoints:input_type -> stress.v1.ListResilienceCheckpointsRequest
+	383, // 556: stress.v1.ResilienceService.SaveResilienceCheckpoint:input_type -> stress.v1.ResilienceCheckpoint
+	387, // 557: stress.v1.ResilienceService.DeleteResilienceCheckpoint:input_type -> stress.v1.DeleteResilienceCheckpointRequest
+	382, // 558: stress.v1.ResilienceService.ValidateResiliencePolicy:input_type -> stress.v1.ResiliencePolicy
+	390, // 559: stress.v1.ResilienceService.DecideResilienceResume:input_type -> stress.v1.DecideResilienceResumeRequest
+	395, // 560: stress.v1.UpdateService.CheckUpdate:input_type -> stress.v1.CheckUpdateRequest
+	397, // 561: stress.v1.UpdateService.ListUpdateRecords:input_type -> stress.v1.ListUpdateRecordsRequest
+	399, // 562: stress.v1.UpdateService.ApplyUpdate:input_type -> stress.v1.ApplyUpdateRequest
+	401, // 563: stress.v1.UpdateService.StartUpdateDownload:input_type -> stress.v1.StartUpdateDownloadRequest
+	402, // 564: stress.v1.UpdateService.GetUpdateDownload:input_type -> stress.v1.GetUpdateDownloadRequest
+	403, // 565: stress.v1.UpdateService.CancelUpdateDownload:input_type -> stress.v1.CancelUpdateDownloadRequest
+	48,  // 566: stress.v1.RecordService.RecordStatus:output_type -> stress.v1.RecordStatusResponse
+	50,  // 567: stress.v1.RecordService.RecordStart:output_type -> stress.v1.RecordStartResponse
+	52,  // 568: stress.v1.RecordService.RecordStop:output_type -> stress.v1.RecordStopResponse
+	54,  // 569: stress.v1.RecordService.RecordClear:output_type -> stress.v1.RecordClearResponse
+	56,  // 570: stress.v1.RecordService.RecordEntry:output_type -> stress.v1.RecordEntryResponse
+	58,  // 571: stress.v1.RecordService.RecordEntryDelete:output_type -> stress.v1.RecordEntryDeleteResponse
+	60,  // 572: stress.v1.RecordService.RecordSnapshot:output_type -> stress.v1.RecordSnapshotResponse
+	62,  // 573: stress.v1.RecordService.RecordCA:output_type -> stress.v1.RecordCAResponse
+	74,  // 574: stress.v1.CaseService.ListCases:output_type -> stress.v1.ListCasesResponse
+	76,  // 575: stress.v1.CaseService.CreateCase:output_type -> stress.v1.CreateCaseResponse
+	78,  // 576: stress.v1.CaseService.GetCase:output_type -> stress.v1.GetCaseResponse
+	80,  // 577: stress.v1.CaseService.UpdateCase:output_type -> stress.v1.UpdateCaseResponse
+	82,  // 578: stress.v1.CaseService.DeleteCase:output_type -> stress.v1.DeleteCaseResponse
+	64,  // 579: stress.v1.CaseService.ValidateCase:output_type -> stress.v1.CaseValidation
+	85,  // 580: stress.v1.CaseService.CommitCase:output_type -> stress.v1.CommitCaseResponse
+	87,  // 581: stress.v1.CaseService.ListCaseRevisions:output_type -> stress.v1.ListCaseRevisionsResponse
+	89,  // 582: stress.v1.CaseService.DiffCase:output_type -> stress.v1.DiffCaseResponse
+	91,  // 583: stress.v1.CaseService.RevertCase:output_type -> stress.v1.RevertCaseResponse
+	72,  // 584: stress.v1.CaseService.PreviewCase:output_type -> stress.v1.CasePreview
+	94,  // 585: stress.v1.CaseService.BatchDeleteCases:output_type -> stress.v1.CaseBatchResult
+	94,  // 586: stress.v1.CaseService.BatchMoveCases:output_type -> stress.v1.CaseBatchResult
+	98,  // 587: stress.v1.CaseService.SaveCaseScenario:output_type -> stress.v1.ScenarioSaveResponse
+	101, // 588: stress.v1.CaseService.AddCaseSteps:output_type -> stress.v1.AddCaseStepsResponse
+	103, // 589: stress.v1.CaseService.CreateCaseFromDefs:output_type -> stress.v1.CreateCaseFromDefsResponse
+	164, // 590: stress.v1.CaseService.ImportCasesGit:output_type -> stress.v1.ImportCasesResult
+	167, // 591: stress.v1.CaseService.ListCaseSnapshots:output_type -> stress.v1.ListCaseSnapshotsResponse
+	170, // 592: stress.v1.CaseService.DiffCaseSnapshot:output_type -> stress.v1.DiffCaseSnapshotResponse
+	172, // 593: stress.v1.CaseService.RestoreCaseSnapshot:output_type -> stress.v1.RestoreCaseSnapshotResponse
+	179, // 594: stress.v1.CaseService.CreateCaseFromRun:output_type -> stress.v1.CreateCaseFromRunResponse
+	177, // 595: stress.v1.CaseService.ListCaseReferences:output_type -> stress.v1.ListCaseReferencesResponse
+	175, // 596: stress.v1.CaseService.ListCaseRuns:output_type -> stress.v1.ListCaseRunsResponse
+	181, // 597: stress.v1.CaseService.RunCase:output_type -> stress.v1.RunCaseResponse
+	164, // 598: stress.v1.CaseService.ImportCasesZip:output_type -> stress.v1.ImportCasesResult
+	185, // 599: stress.v1.CaseService.ImportCasesSwagger:output_type -> stress.v1.SwaggerImportResponse
+	314, // 600: stress.v1.CaseService.ImportCasesPostman:output_type -> stress.v1.PostmanImportResponse
+	187, // 601: stress.v1.CaseService.ListSwaggerSchedules:output_type -> stress.v1.ListSwaggerSchedulesResponse
+	189, // 602: stress.v1.CaseService.CreateSwaggerSchedule:output_type -> stress.v1.CreateSwaggerScheduleResponse
+	191, // 603: stress.v1.CaseService.DeleteSwaggerSchedule:output_type -> stress.v1.DeleteSwaggerScheduleResponse
+	193, // 604: stress.v1.CaseService.SyncSwaggerSchedule:output_type -> stress.v1.SyncSwaggerScheduleResponse
+	195, // 605: stress.v1.CaseService.PreviewCaseSync:output_type -> stress.v1.PreviewCaseSyncResponse
+	197, // 606: stress.v1.CaseService.SyncCaseAPI:output_type -> stress.v1.SyncCaseAPIResponse
+	201, // 607: stress.v1.CaseService.DebugCase:output_type -> stress.v1.CaseDebugResult
+	203, // 608: stress.v1.CaseService.SaveCaseFromDebug:output_type -> stress.v1.SaveCaseFromDebugResponse
+	349, // 609: stress.v1.CaseService.ListCaseAssets:output_type -> stress.v1.ListCaseAssetsResponse
+	351, // 610: stress.v1.CaseService.UpdateCaseAsset:output_type -> stress.v1.UpdateCaseAssetResponse
+	441, // 611: stress.v1.CaseService.ExportCaseAssets:output_type -> google.api.HttpBody
+	354, // 612: stress.v1.CaseService.ImportCaseAssets:output_type -> stress.v1.ImportCaseAssetsResponse
+	213, // 613: stress.v1.ApiDefService.ListApiDefs:output_type -> stress.v1.ListApiDefsResponse
+	211, // 614: stress.v1.ApiDefService.CreateApiDef:output_type -> stress.v1.CreateApiDefResponse
+	215, // 615: stress.v1.ApiDefService.GetApiDef:output_type -> stress.v1.GetApiDefResponse
+	217, // 616: stress.v1.ApiDefService.UpdateApiDef:output_type -> stress.v1.UpdateApiDefResponse
+	219, // 617: stress.v1.ApiDefService.DeleteApiDef:output_type -> stress.v1.DeleteApiDefResponse
+	222, // 618: stress.v1.ApiDefService.ListApiDefReferences:output_type -> stress.v1.ListApiDefReferencesResponse
+	224, // 619: stress.v1.ApiDefService.CreateCaseFromApiDef:output_type -> stress.v1.CreateCaseFromApiDefResponse
+	233, // 620: stress.v1.PlanService.ListPlans:output_type -> stress.v1.ListPlansResponse
+	235, // 621: stress.v1.PlanService.CreatePlan:output_type -> stress.v1.CreatePlanResponse
+	237, // 622: stress.v1.PlanService.GetPlan:output_type -> stress.v1.GetPlanResponse
+	239, // 623: stress.v1.PlanService.UpdatePlan:output_type -> stress.v1.UpdatePlanResponse
+	241, // 624: stress.v1.PlanService.DeletePlan:output_type -> stress.v1.DeletePlanResponse
+	243, // 625: stress.v1.PlanService.RunPlan:output_type -> stress.v1.RunPlanResponse
+	245, // 626: stress.v1.PlanService.StopPlan:output_type -> stress.v1.StopPlanResponse
+	358, // 627: stress.v1.PlanService.GetPlanTrend:output_type -> stress.v1.GetPlanTrendResponse
+	248, // 628: stress.v1.DataSourceService.ListDataSources:output_type -> stress.v1.ListDataSourcesResponse
+	246, // 629: stress.v1.DataSourceService.UpsertDataSource:output_type -> stress.v1.DataSource
+	252, // 630: stress.v1.DataSourceService.TestDataSource:output_type -> stress.v1.DataSourceTestResult
+	246, // 631: stress.v1.DataSourceService.GetDataSource:output_type -> stress.v1.DataSource
+	251, // 632: stress.v1.DataSourceService.DeleteDataSource:output_type -> stress.v1.DeleteDataSourceResponse
+	255, // 633: stress.v1.DataSourceService.SqlQuery:output_type -> stress.v1.SqlQueryResult
+	260, // 634: stress.v1.DataSourceService.GetSqlSchema:output_type -> stress.v1.SqlSchema
+	264, // 635: stress.v1.DataSourceService.SqlAssist:output_type -> stress.v1.SqlAssistResponse
+	259, // 636: stress.v1.DataSourceService.GetSqlTable:output_type -> stress.v1.SqlTableInfo
+	278, // 637: stress.v1.DataSourceService.SqlEr:output_type -> stress.v1.ErDiagram
+	267, // 638: stress.v1.DataSourceService.SqlRowUpdate:output_type -> stress.v1.SqlWriteResult
+	267, // 639: stress.v1.DataSourceService.SqlRowsInsert:output_type -> stress.v1.SqlWriteResult
+	269, // 640: stress.v1.DataSourceService.RedisCommand:output_type -> stress.v1.RedisResult
+	271, // 641: stress.v1.DataSourceService.KafkaTopics:output_type -> stress.v1.KafkaTopicsResponse
+	274, // 642: stress.v1.DataSourceService.KafkaMessages:output_type -> stress.v1.KafkaMessagesResponse
+	282, // 643: stress.v1.ImportService.GetFunctionCatalog:output_type -> stress.v1.FunctionCatalogResponse
+	287, // 644: stress.v1.ImportService.HarAnalyze:output_type -> stress.v1.HarAnalyzeResponse
+	291, // 645: stress.v1.ImportService.HarBuild:output_type -> stress.v1.HarBuildResponse
+	294, // 646: stress.v1.ImportService.JmeterImport:output_type -> stress.v1.JmeterImportResponse
+	298, // 647: stress.v1.ImportService.GrpcProbe:output_type -> stress.v1.GrpcProbeResponse
+	302, // 648: stress.v1.ImportService.SwaggerAnalyze:output_type -> stress.v1.SwaggerAnalysis
+	304, // 649: stress.v1.ImportService.SwaggerBuild:output_type -> stress.v1.SwaggerBuildResponse
+	304, // 650: stress.v1.ImportService.SwaggerImport:output_type -> stress.v1.SwaggerBuildResponse
+	309, // 651: stress.v1.ImportService.PostmanAnalyze:output_type -> stress.v1.PostmanAnalysis
+	311, // 652: stress.v1.ImportService.PostmanBuild:output_type -> stress.v1.PostmanBuildResponse
+	311, // 653: stress.v1.ImportService.PostmanImport:output_type -> stress.v1.PostmanBuildResponse
+	316, // 654: stress.v1.ImportService.ExportPostman:output_type -> stress.v1.ExportSpecResponse
+	316, // 655: stress.v1.ImportService.ExportOpenAPI:output_type -> stress.v1.ExportSpecResponse
+	153, // 656: stress.v1.FlowService.FlowGet:output_type -> stress.v1.FlowGetResponse
+	155, // 657: stress.v1.FlowService.FlowSave:output_type -> stress.v1.FlowSaveResponse
+	157, // 658: stress.v1.FlowService.FlowValidate:output_type -> stress.v1.FlowValidateResponse
+	161, // 659: stress.v1.FlowService.FlowDebugNode:output_type -> stress.v1.FlowDebugNodeResponse
+	159, // 660: stress.v1.FlowService.FlowCompile:output_type -> stress.v1.FlowCompileResponse
+	318, // 661: stress.v1.AuthService.AuthVerify:output_type -> stress.v1.AuthVerifyResponse
+	320, // 662: stress.v1.AuthService.AuthLogin:output_type -> stress.v1.AuthLoginResponse
+	322, // 663: stress.v1.AuthService.AuthLogout:output_type -> stress.v1.AuthLogoutResponse
+	441, // 664: stress.v1.ReportService.ExportReport:output_type -> google.api.HttpBody
+	330, // 665: stress.v1.ReportService.CompareReports:output_type -> stress.v1.CompareReportsResponse
+	337, // 666: stress.v1.RequirementService.ListRequirements:output_type -> stress.v1.ListRequirementsResponse
+	339, // 667: stress.v1.RequirementService.CreateRequirement:output_type -> stress.v1.CreateRequirementResponse
+	341, // 668: stress.v1.RequirementService.GetRequirement:output_type -> stress.v1.GetRequirementResponse
+	343, // 669: stress.v1.RequirementService.DeleteRequirement:output_type -> stress.v1.DeleteRequirementResponse
+	346, // 670: stress.v1.RequirementService.ConvertRequirement:output_type -> stress.v1.ConvertRequirementResponse
+	363, // 671: stress.v1.RegressionService.ListRegressions:output_type -> stress.v1.ListRegressionsResponse
+	365, // 672: stress.v1.RegressionService.CreateRegressions:output_type -> stress.v1.CreateRegressionsResponse
+	367, // 673: stress.v1.RegressionService.DeleteRegression:output_type -> stress.v1.DeleteRegressionResponse
+	369, // 674: stress.v1.RegressionService.ReplayRegression:output_type -> stress.v1.ReplayRegressionResponse
+	374, // 675: stress.v1.EgressService.ListEgressReceipts:output_type -> stress.v1.ListEgressReceiptsResponse
+	375, // 676: stress.v1.EgressService.ValidateEgressPolicy:output_type -> stress.v1.EgressValidationResponse
+	375, // 677: stress.v1.EgressService.TestEgressProxy:output_type -> stress.v1.EgressValidationResponse
+	381, // 678: stress.v1.GraphService.GetAssetGraph:output_type -> stress.v1.AssetGraph
+	385, // 679: stress.v1.ResilienceService.ListResilienceCheckpoints:output_type -> stress.v1.ListResilienceCheckpointsResponse
+	386, // 680: stress.v1.ResilienceService.SaveResilienceCheckpoint:output_type -> stress.v1.SaveResilienceCheckpointResponse
+	388, // 681: stress.v1.ResilienceService.DeleteResilienceCheckpoint:output_type -> stress.v1.DeleteResilienceCheckpointResponse
+	389, // 682: stress.v1.ResilienceService.ValidateResiliencePolicy:output_type -> stress.v1.ResilienceValidationResponse
+	391, // 683: stress.v1.ResilienceService.DecideResilienceResume:output_type -> stress.v1.DecideResilienceResumeResponse
+	394, // 684: stress.v1.UpdateService.CheckUpdate:output_type -> stress.v1.UpdateCheckResult
+	398, // 685: stress.v1.UpdateService.ListUpdateRecords:output_type -> stress.v1.ListUpdateRecordsResponse
+	400, // 686: stress.v1.UpdateService.ApplyUpdate:output_type -> stress.v1.ApplyUpdateResponse
+	404, // 687: stress.v1.UpdateService.StartUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	404, // 688: stress.v1.UpdateService.GetUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	404, // 689: stress.v1.UpdateService.CancelUpdateDownload:output_type -> stress.v1.UpdateDownloadStatus
+	566, // [566:690] is the sub-list for method output_type
+	442, // [442:566] is the sub-list for method input_type
+	442, // [442:442] is the sub-list for extension type_name
+	442, // [442:442] is the sub-list for extension extendee
+	0,   // [0:442] is the sub-list for field type_name
 }
 
 func init() { file_business_proto_init() }
@@ -33943,7 +34072,7 @@ func file_business_proto_init() {
 	file_business_proto_msgTypes[67].OneofWrappers = []any{}
 	file_business_proto_msgTypes[70].OneofWrappers = []any{}
 	file_business_proto_msgTypes[78].OneofWrappers = []any{}
-	file_business_proto_msgTypes[93].OneofWrappers = []any{
+	file_business_proto_msgTypes[94].OneofWrappers = []any{
 		(*FlowNode_Http)(nil),
 		(*FlowNode_Grpc)(nil),
 		(*FlowNode_Ws)(nil),
@@ -33961,17 +34090,17 @@ func file_business_proto_init() {
 		(*FlowNode_Kafka)(nil),
 		(*FlowNode_Redis)(nil),
 	}
-	file_business_proto_msgTypes[96].OneofWrappers = []any{}
-	file_business_proto_msgTypes[115].OneofWrappers = []any{}
-	file_business_proto_msgTypes[153].OneofWrappers = []any{}
-	file_business_proto_msgTypes[319].OneofWrappers = []any{}
+	file_business_proto_msgTypes[97].OneofWrappers = []any{}
+	file_business_proto_msgTypes[116].OneofWrappers = []any{}
+	file_business_proto_msgTypes[154].OneofWrappers = []any{}
+	file_business_proto_msgTypes[320].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_business_proto_rawDesc), len(file_business_proto_rawDesc)),
 			NumEnums:      44,
-			NumMessages:   389,
+			NumMessages:   390,
 			NumExtensions: 0,
 			NumServices:   15,
 		},

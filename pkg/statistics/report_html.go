@@ -183,6 +183,7 @@ const reportHTML = `<!DOCTYPE html>
                 <a href="#pacingSection" data-nav="pacingSection">定速发压</a>
                 <a href="#generatorSection" data-nav="generatorSection">压测机</a>
                 <a href="#codesSection" data-nav="codesSection">状态码与错误</a>
+                <a href="#scenarioSection" data-nav="scenarioSection">场景</a>
                 <a href="#apiSection" data-nav="apiSection">接口</a>
                 <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
                 <a href="#detailsSection" data-nav="detailsSection">请求明细</a>
@@ -469,6 +470,33 @@ const reportHTML = `<!DOCTYPE html>
                         </div>
                         <div id="errorList" class="error-list"></div>
                     </div>
+                </div>
+            </section>
+
+            <!-- 多场景：每个场景独立控速，按场景对照目标与实际（配置了 scenarios 才有） -->
+            <section class="section" id="scenarioSection" style="display: none;">
+                <div class="section-title">
+                    <span>场景</span>
+                    <span class="section-hint" id="scenario-hint"></span>
+                </div>
+                <div class="phase-verdict" id="scenario-verdict"></div>
+                <div class="table-wrap">
+                    <table class="target-table">
+                        <thead>
+                            <tr>
+                                <th>场景</th>
+                                <th>接口</th>
+                                <th>并发</th>
+                                <th title="起压后第几秒开始、实际施压多少秒">时段</th>
+                                <th title="固定速率；分阶段时为峰值">目标 QPS</th>
+                                <th title="场景请求数 ÷ 场景实际施压秒数">实际 QPS</th>
+                                <th>请求</th>
+                                <th>失败率</th>
+                                <th title="场景内 P95 最高的接口">最慢接口 P95</th>
+                            </tr>
+                        </thead>
+                        <tbody id="scenario-body"></tbody>
+                    </table>
                 </div>
             </section>
 

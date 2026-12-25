@@ -413,6 +413,10 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 		detail["drift"] = d
 		diagnosis, suggestions = diagnoseDrift(diagnosis, suggestions, d)
 	}
+	if scn, _ := report["scenarios"].([]any); len(scn) > 0 {
+		detail["scenarios"] = scn
+		diagnosis, suggestions = diagnoseScenarios(diagnosis, suggestions, scn)
+	}
 	if bp, _ := report["breakpoint"].(map[string]any); len(bp) > 0 {
 		detail["breakpoint"] = bp
 		diagnosis, suggestions = diagnoseBreakpoint(diagnosis, suggestions, bp)
@@ -744,6 +748,31 @@ func diagnoseDrift(diagnosis, suggestions []string, d map[string]any) ([]string,
 	}
 	diagnosis = append(diagnosis, "恒定负载下出现持续漂移（趋势检验 p<0.01）："+strings.Join(parts, "；"))
 	suggestions = append(suggestions, "负载不变而指标单调变差，常见于内存泄漏、连接或队列堆积、缓存膨胀：延长压测时间并对照服务端内存、GC、连接数与队列长度的走势")
+	return diagnosis, suggestions
+}
+
+// diagnoseScenarios 多场景：逐个场景报实际速率，固定速率没压到九成的点名并给出方向
+func diagnoseScenarios(diagnosis, suggestions []string, list []any) ([]string, []string) {
+	parts := make([]string, 0, len(list))
+	var short []string
+	for _, raw := range list {
+		sc, _ := raw.(map[string]any)
+		part := fmt.Sprintf("%s %.1f QPS、失败率 %.2f%%", asString(sc, "name"), asFloat(sc, "qps"), asFloat(sc, "err_pct"))
+		if a := asFloat(sc, "achieved"); a > 0 {
+			part += fmt.Sprintf("（目标 %.1f，达成 %.0f%%）", asFloat(sc, "target_qps"), a)
+			if a < 90 {
+				short = append(short, asString(sc, "name"))
+			}
+		}
+		if api := asString(sc, "slow_api"); api != "" {
+			part += fmt.Sprintf("，最慢接口 %s P95 %.0fms", api, asFloat(sc, "slow_p95_ms"))
+		}
+		parts = append(parts, part)
+	}
+	diagnosis = append(diagnosis, fmt.Sprintf("%d 个场景并行：%s", len(list), strings.Join(parts, "；")))
+	if len(short) > 0 {
+		suggestions = append(suggestions, fmt.Sprintf("场景 %s 没压到目标速率：调大该场景的 concurrency，或先看它的接口是不是变慢了（并发 = 目标速率 × 单次耗时）", strings.Join(short, "、")))
+	}
 	return diagnosis, suggestions
 }
 

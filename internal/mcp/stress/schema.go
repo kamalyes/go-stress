@@ -52,6 +52,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | verify | VerifyConfig | 单接口断言：单个对象（不是列表）；多接口/多条断言写在 apis[].verify 列表 |
 | thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
 | abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
+| scenarios | []ScenarioConfig | 多场景：几组接口同时跑、各自独立控速（name / apis 接口名 / concurrency / target_qps 或 stages / ramp_up / start_time / duration） |
 | breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
@@ -411,6 +412,36 @@ apdex_t: 300ms        # 可选：Apdex 满意阈值
 ~~~
 
 报告里会有 aborted（熔断原因、触发秒数、当时请求数），页面结论显示「已熔断」，进程退出码 99。
+
+### 多场景 scenarios
+
+一份配置里同时跑几种流量形态，各自独立控制并发、速率与起止时间（类似 k6 的 scenarios）。
+每个场景按接口名挑自己的接口，同一接口只能属于一个场景，依赖链必须在同一个场景里。
+顶层并发自动取各场景之和、时长取最晚结束的场景；速率与爬升只写在场景里，advanced 里不要再写。
+分布式按节点份额缩放每个场景的并发与速率。
+
+~~~yaml
+duration: 2m
+apis:
+  - {name: browse, path: /items}
+  - {name: search, path: /search}
+  - {name: order, path: /orders, method: POST}
+scenarios:
+  - name: 浏览
+    apis: [browse, search]
+    concurrency: 50
+    target_qps: 300          # 全程 300 QPS
+  - name: 下单
+    apis: [order]
+    concurrency: 20
+    start_time: 30s          # 第 30 秒才开始
+    stages:                  # 速率逐级爬升，时长取阶段之和
+      - {duration: 30s, target_qps: 20}
+      - {duration: 60s, target_qps: 100}
+~~~
+
+报告里有 scenarios：每个场景的实际 QPS（场景请求数 ÷ 场景实际施压秒数）、固定速率的达成率 achieved、
+请求数、失败率、最慢接口与其 P95；达成率低于 90% 说明该场景并发不够或接口变慢。
 
 ### 破坏点测试 breakpoint
 

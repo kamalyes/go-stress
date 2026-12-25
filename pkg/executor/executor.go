@@ -38,10 +38,10 @@ import (
 // 2. 编排整体压测流程
 // 3. 生成最终报告
 type Executor struct {
-	config         *config.Config
-	collector      *statistics.Collector
-	scheduler      *Scheduler
-	limiter        *RateLimiter // 定速/分阶段限流器，未定速时为 nil
+	config    *config.Config
+	collector *statistics.Collector
+	// lanes 发压通道：未配置场景时只有一条（顶层并发与速率），多场景时每个场景一条
+	lanes          []*lane
 	pool           *ClientPool
 	realtimeServer *statistics.RealtimeServer
 	logger         logger.ILogger
@@ -171,9 +171,6 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 	}
 	e.handler = handler
 
-	// 4. 创建API选择器（统一处理：CreateAPISelector 内部会判断单/多API）
-	apiSelector := CreateAPISelector(e.config)
-
 	apiCount := len(e.config.APIs)
 	if apiCount == 0 {
 		apiCount = 1 // 单API模式
@@ -201,33 +198,7 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 			"rotate_rows", csvSource.RotateRows())
 	}
 
-	// 6. 创建速率限流器（目标速率为 0 时返回 nil，热路径上零成本）
-	//
-	// 分阶段负载优先于固定速率：两者同时配置时以阶段为准，避免「写了 stages
-	// 却因为残留 target_qps 而只按固定速率跑」这种静默行为
-	var limiter *RateLimiter
-	if e.config.Advanced != nil && len(e.config.Advanced.Stages) > 0 {
-		limiter = NewStageRateLimiter(e.config.Advanced.Stages)
-		if limiter != nil {
-			e.logger.InfoKV("🚦 分阶段爬坡已启用",
-				"stages", len(limiter.stages),
-				"peak_qps", limiter.QPS(),
-				"duration", e.config.Duration)
-		}
-	} else if e.config.Advanced != nil && e.config.Advanced.TargetQPS > 0 {
-		limiter = NewRateLimiter(e.config.Advanced.TargetQPS)
-		e.logger.InfoKV("🚦 定速压测已启用", "target_qps", limiter.QPS())
-	}
-
-	e.limiter = limiter
-	e.bindPacing()
-
-	// 7. 创建调度器
-	var rampUp time.Duration
-	if e.config.Advanced != nil {
-		rampUp = e.config.Advanced.RampUp
-	}
-
+	// 6. 前后置处理器、脚本与共享变量（全部发压通道共用）
 	// 前后置处理器：连接按名懒建，全部 Worker 共享
 	e.processors = NewProcessorRunner(e.config, e.logger)
 	if e.processors.Enabled() {
@@ -258,32 +229,11 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 			"engine", e.config.Script.EngineName())
 	}
 
-	// 直接从 config 取变量解析器
-	e.scheduler = NewScheduler(SchedulerConfig{
-		WorkerCount:         e.config.Concurrency,
-		RequestPerWorker:    e.config.Requests,
-		RampUpDuration:      rampUp,
-		ClientPool:          e.pool,
-		Handler:             handler,
-		Collector:           e.collector,
-		APISelector:         apiSelector,
-		VarResolver:         e.config.VarResolver,
-		Controller:          nil, // 稍后设置
-		Logger:              e.logger,
-		InjectTraceHeader:   e.config.Advanced == nil || !e.config.Advanced.DisableTraceHeader,
-		RequestIDHeader:     requestIDHeader(e.config.Advanced),
-		TraceCaptureHeaders: traceCaptureHeaders(e.config.Advanced),
-
-		ThinkTime:  e.config.ThinkTime,
-		CSVSource:  csvSource,
-		Limiter:    limiter,
-		MaxWorkers: maxWorkers(e.config.Advanced),
-		Processors: e.processors,
-		Scripts:    e.scripts,
-		Token:      e.config.Token,
-		Shared:     e.shared,
-	})
-	e.collector.SetWorkersSource(e.scheduler.ActiveWorkers)
+	// 7. 发压通道：每条通道一个调度器与限流器，共用连接池、中间件链与收集器
+	if err := e.buildLanes(csvSource); err != nil {
+		return nil, err
+	}
+	e.bindPacing()
 	// 连接层收发字节：时序在压测开始时以当下读数为基线，同进程之前的流量不算进来
 	e.collector.SetNetSource(protocol.NetBytes)
 
@@ -449,8 +399,8 @@ func (e *Executor) Run(ctx context.Context) (report *statistics.Report, err erro
 	stopTicker := e.ticker.Start(ctx)
 	defer stopTicker()
 
-	// 运行调度器
-	err = e.scheduler.Run(ctx)
+	// 运行全部发压通道
+	err = e.runLanes(ctx)
 	// 先停保活任务：让共享变量表在停止的那一刻定稿，报告里的失败次数才是完整的
 	stopTicker()
 	close(stopWindows)
@@ -573,9 +523,9 @@ func (e *Executor) GetCollector() *statistics.Collector {
 // ReplaceCollector 替换 Collector（用于分布式模式重用 Collector）
 func (e *Executor) ReplaceCollector(collector *statistics.Collector) {
 	e.collector = collector
-	// 更新 Scheduler 的 Collector
-	if e.scheduler != nil {
-		e.scheduler.collector = collector
+	// 各通道的调度器跟着换
+	for _, l := range e.lanes {
+		l.scheduler.collector = collector
 	}
 	// 记账来源挂在收集器上：换了收集器要重新挂，否则 Slave 永远读不到限流器
 	e.bindPacing()
@@ -585,14 +535,9 @@ func (e *Executor) ReplaceCollector(collector *statistics.Collector) {
 //
 // Slave 的收集器跨任务复用：未定速的任务必须清掉上一个任务的记账来源
 func (e *Executor) bindPacing() {
-	if e.scheduler != nil {
-		e.collector.SetWorkersSource(e.scheduler.ActiveWorkers)
-	}
-	if e.limiter != nil {
-		e.collector.SetPacingSource(e.limiter.Pacing, e.limiter.QPS(), e.limiter.Staged())
-		return
-	}
-	e.collector.SetPacingSource(nil, 0, false)
+	e.collector.SetWorkersSource(e.activeWorkers)
+	read, qps, staged := e.pacing()
+	e.collector.SetPacingSource(read, qps, staged)
 }
 
 // GetRealtimeServer 获取实时报告服务器
@@ -624,8 +569,10 @@ func (e *Executor) startRealtimeServer() {
 	}
 
 	e.realtimeServer = server
-	// 将 RealtimeServer 设置为控制器
-	e.scheduler.controller = server
+	// 将 RealtimeServer 设置为各通道的控制器：页面上的暂停对全部场景生效
+	for _, l := range e.lanes {
+		l.scheduler.controller = server
+	}
 
 	realtimeURL := fmt.Sprintf("http://localhost:%d", port)
 	e.logger.Info("🌐 实时监控地址: %s", realtimeURL)

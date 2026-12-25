@@ -22,6 +22,7 @@ import type {
   V1Flow,
   V1FlowAdvancedConfig,
   V1FlowEnvironmentConfig,
+  V1FlowScenarioConfig,
   V1FlowSettings,
   V1FlowStage,
   V1FlowVariable,
@@ -209,6 +210,131 @@ function StagesEditor({
         onClick={() => onChange([...list, { duration: '30s', target_qps: 10 }])}
       >
         <IconPlus size={12} stroke={1.8} /> {t('cases.settings.stages.add')}
+      </button>
+    </div>
+  )
+}
+
+/** 流程里的请求节点名：场景按它挑接口 */
+function requestNodeNames(flow: V1Flow): string[] {
+  return (flow.nodes ?? [])
+    .filter(node => node.http || node.grpc || node.kafka || node.redis || node.ws)
+    .map(node => node.name ?? '')
+    .filter(Boolean)
+}
+
+/** 多场景：每个场景挑一组接口，独立控制并发、速率与起止时间 */
+function ScenariosEditor({
+  scenarios,
+  apiNames,
+  onChange,
+}: {
+  scenarios: V1FlowScenarioConfig[] | undefined
+  apiNames: string[]
+  onChange: (next: V1FlowScenarioConfig[] | undefined) => void
+}) {
+  const { t } = useI18n()
+  const list = scenarios ?? []
+  const commit = (next: V1FlowScenarioConfig[]) => onChange(next.length ? next : undefined)
+  const patch = (index: number, part: Partial<V1FlowScenarioConfig>) =>
+    commit(list.map((item, i) => (i === index ? { ...item, ...part } : item)))
+  // 同一接口只能属于一个场景：别的场景已选的不再出现在可选里
+  const takenBy = (index: number) => new Set(list.flatMap((item, i) => (i === index ? [] : (item.apis ?? []))))
+  const durationInput = (index: number, key: 'start_time' | 'duration' | 'ramp_up', placeholder: string) => (
+    <Field label={t(`cases.settings.scenarios.${key}`)}>
+      <input
+        className="input h-7 font-mono text-[11px]"
+        value={list[index]?.[key] ?? ''}
+        placeholder={placeholder}
+        onChange={event => patch(index, { [key]: event.target.value.trim() || undefined })}
+      />
+    </Field>
+  )
+  return (
+    <div className="flex flex-col gap-2">
+      {list.length === 0 ? (
+        <p className="rounded-[8px] border border-dashed border-border px-2.5 py-2 text-[11px] text-subtle">
+          {t('cases.settings.scenarios.empty')}
+        </p>
+      ) : null}
+      {list.map((scenario, index) => {
+        const taken = takenBy(index)
+        const chosen = new Set(scenario.apis ?? [])
+        return (
+          <div key={index} className="flex flex-col gap-2 rounded-[8px] border border-border p-2.5">
+            <div className="flex items-center gap-1.5">
+              <input
+                className="input h-7 min-w-0 flex-1 text-xs"
+                value={scenario.name ?? ''}
+                placeholder={t('cases.settings.scenarios.namePlaceholder')}
+                onChange={event => patch(index, { name: event.target.value })}
+              />
+              <button
+                type="button"
+                className="btn btn-xs btn-ghost"
+                title={t('cases.settings.scenarios.remove')}
+                onClick={() => commit(list.filter((_, i) => i !== index))}
+              >
+                <IconTrash size={12} stroke={1.8} />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {apiNames.map(name => (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={taken.has(name)}
+                  className={clsx('btn btn-xs', chosen.has(name) ? 'btn-primary' : 'btn-ghost', taken.has(name) && 'opacity-40')}
+                  onClick={() =>
+                    patch(index, {
+                      apis: chosen.has(name) ? [...chosen].filter(n => n !== name) : [...chosen, name],
+                    })
+                  }
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-5">
+              <Field label={t('cases.settings.scenarios.concurrency')}>
+                <input
+                  className="input h-7"
+                  type="number"
+                  min={1}
+                  value={Number(scenario.concurrency ?? 0) || ''}
+                  placeholder="10"
+                  onChange={event => {
+                    const n = Math.max(0, Math.floor(Number(event.target.value) || 0))
+                    patch(index, { concurrency: n ? String(n) : undefined })
+                  }}
+                />
+              </Field>
+              <Field label={t('cases.settings.scenarios.targetQps')}>
+                <input
+                  className="input h-7"
+                  type="number"
+                  min={0}
+                  value={scenario.target_qps || ''}
+                  placeholder={t('cases.settings.scenarios.unlimited')}
+                  onChange={event => patch(index, { target_qps: Math.max(0, Number(event.target.value) || 0) || undefined })}
+                />
+              </Field>
+              {durationInput(index, 'start_time', '0s')}
+              {durationInput(index, 'duration', t('cases.settings.scenarios.durationPlaceholder'))}
+              {durationInput(index, 'ramp_up', '0s')}
+            </div>
+            <Field label={t('cases.settings.stages')} hint={t('cases.settings.scenarios.stagesHint')}>
+              <StagesEditor stages={scenario.stages} onChange={stages => patch(index, { stages })} />
+            </Field>
+          </div>
+        )
+      })}
+      <button
+        type="button"
+        className="btn btn-xs w-fit"
+        onClick={() => commit([...list, { name: `scenario-${list.length + 1}`, concurrency: '10', apis: [] }])}
+      >
+        <IconPlus size={12} stroke={1.8} /> {t('cases.settings.scenarios.add')}
       </button>
     </div>
   )
@@ -699,14 +825,25 @@ export function FlowSettingsDialog({
                     ))}
                   </Select>
                 </Field>
-                <Field label={t('cases.settings.concurrency')}>
-                  <TemplateInput
-                    value={settings.concurrency ?? ''}
-                    onChange={next => patchSettings({ concurrency: next })}
-                    placeholder={t('cases.settings.concurrencyPlaceholder')}
-                    variables={variableNames}
-                    mono
-                  />
+                <Field
+                  label={t('cases.settings.concurrency')}
+                  hint={settings.scenarios?.length ? t('cases.settings.scenarios.concurrencyHint') : undefined}
+                >
+                  {settings.scenarios?.length ? (
+                    <input
+                      className="input h-8 font-mono text-[11px]"
+                      disabled
+                      value={settings.scenarios.reduce((sum, item) => sum + (Number(item.concurrency) || 0), 0)}
+                    />
+                  ) : (
+                    <TemplateInput
+                      value={settings.concurrency ?? ''}
+                      onChange={next => patchSettings({ concurrency: next })}
+                      placeholder={t('cases.settings.concurrencyPlaceholder')}
+                      variables={variableNames}
+                      mono
+                    />
+                  )}
                 </Field>
                 <Field label={t('cases.settings.requests')}>
                   <TemplateInput
@@ -1133,6 +1270,15 @@ export function FlowSettingsDialog({
             <div className="md:col-span-2">
               <Field label={t('cases.settings.stages')} hint={t('cases.settings.stagesHint')}>
                 <StagesEditor stages={advanced.stages} onChange={stages => patchAdvanced({ stages })} />
+              </Field>
+            </div>
+            <div className="md:col-span-2">
+              <Field label={t('cases.settings.scenarios')} hint={t('cases.settings.scenarios.hint')}>
+                <ScenariosEditor
+                  scenarios={settings.scenarios}
+                  apiNames={requestNodeNames(flow)}
+                  onChange={scenarios => patchSettings({ scenarios })}
+                />
               </Field>
             </div>
           </div>

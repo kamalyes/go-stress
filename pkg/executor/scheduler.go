@@ -92,6 +92,9 @@ type SchedulerConfig struct {
 
 	// Shared 跨 Worker 共享的变量表（可选，后台保活任务写入）
 	Shared *SharedVars
+
+	// Quiet 不打印进度：多场景时只由第一个场景打印，各场景的进度都读同一个收集器，打多份是重复的
+	Quiet bool
 }
 
 // NewScheduler 创建调度器
@@ -109,7 +112,7 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		handler:          cfg.Handler,
 		collector:        cfg.Collector,
 		apiSelector:      cfg.APISelector,
-		progress:         NewProgressTrackerWithCollector(totalRequests, cfg.Collector, cfg.WorkerCount, cfg.Logger),
+		progress:         progressOf(cfg, totalRequests),
 		varResolver:      cfg.VarResolver,
 		controller:       ctrl,
 		logger:           cfg.Logger,
@@ -129,6 +132,14 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		token:      cfg.Token,
 		shared:     cfg.Shared,
 	}
+}
+
+// progressOf 进度跟踪器；静默的调度器不跟踪
+func progressOf(cfg SchedulerConfig, totalRequests uint64) *ProgressTracker {
+	if cfg.Quiet {
+		return nil
+	}
+	return NewProgressTrackerWithCollector(totalRequests, cfg.Collector, cfg.WorkerCount, cfg.Logger)
 }
 
 // Run 运行调度器
@@ -153,7 +164,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	// 启动进度跟踪
 	progressCtx, cancelProgress := context.WithCancel(ctx)
 	defer cancelProgress()
-	go s.progress.Start(progressCtx)
+	if s.progress != nil {
+		go s.progress.Start(progressCtx)
+	}
 
 	// 启动workers
 	launchStart := time.Now()
@@ -191,7 +204,9 @@ launchLoop:
 
 	// 停止进度跟踪并关闭表格
 	cancelProgress()
-	s.progress.Complete()
+	if s.progress != nil {
+		s.progress.Complete()
+	}
 
 	if err := ctx.Err(); err != nil {
 		return err
@@ -250,6 +265,9 @@ func (s *Scheduler) runWorker(ctx context.Context, workerID uint64) error {
 
 // wrapHandlerWithProgress 包装处理器以跟踪进度
 func (s *Scheduler) wrapHandlerWithProgress(handler RequestHandler) RequestHandler {
+	if s.progress == nil {
+		return handler
+	}
 	return func(ctx context.Context, req *Request) (*Response, error) {
 		resp, err := handler(ctx, req)
 		s.progress.Increment()

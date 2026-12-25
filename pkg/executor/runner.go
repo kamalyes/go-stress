@@ -136,6 +136,11 @@ func RunTask(opts RunOptions) *RunResult {
 	}
 
 	// === 2. 验证配置 ===
+	// 多场景的并发与时长汇总到顶层：配置也可能不经加载器直接传进来（MCP、测试），这里再落一次，重复调用结果不变
+	if err := cfg.ApplyScenarios(); err != nil {
+		result.Error = fmt.Errorf("配置验证失败: %w", err)
+		return result
+	}
 	if err := validateConfig(cfg); err != nil {
 		result.Error = fmt.Errorf("配置验证失败: %w", err)
 		return result
@@ -275,6 +280,9 @@ func RunTask(opts RunOptions) *RunResult {
 	broke := breakInfo.Load()
 	if cfg.BreakpointActive() && report != nil && !opts.IsDistributed {
 		report.SetBreakpoint(cfg.Breakpoint.Spec(), broke)
+	}
+	if report != nil && !opts.IsDistributed {
+		report.Scenarios = statistics.BuildScenarioResults(cfg.ScenarioSpecs(), report.APIStats, report.TotalTime.Seconds())
 	}
 
 	if err != nil {

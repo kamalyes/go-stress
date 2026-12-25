@@ -2257,6 +2257,7 @@ function renderOverview(raw) {
   renderDistribution(data);
   renderPhases(data);
   renderSlow(data);
+  renderScenarios(data);
   renderPacing(data);
   renderKnee(data);
   renderGenerator(data);
@@ -2745,6 +2746,58 @@ function slowVerdictText(v) {
   if (v.api) parts.push(`${v.api_count}/${v.total} 条来自接口 ${v.api}`);
   if (v.failed) parts.push(`${v.failed} 条以失败告终（多为超时）`);
   return parts.length ? `最慢的 ${v.total} 条请求里，${parts.join("；")}` : "";
+}
+
+// scenarioShort 固定速率场景实际不到目标的九成算没压到
+const SCENARIO_SHORT_PCT = 90;
+
+// scenarioQps 场景速率：百以上取整，以下留一位小数
+function scenarioQps(v) {
+  const n = Number(v) || 0;
+  return n >= 100 ? fmtInt(Math.round(n)) : n.toFixed(1);
+}
+
+// renderScenarios 多场景：每个场景一行，固定速率的场景对照达成率，没压到目标的标红
+function renderScenarios(data) {
+  const section = document.getElementById("scenarioSection");
+  if (!section) return;
+  const list = (data && Array.isArray(data.scenarios)) ? data.scenarios : [];
+  const has = list.length > 0;
+  if (has !== (section.style.display !== "none")) {
+    section.style.display = has ? "" : "none";
+    syncNav();
+  }
+  if (!has) return;
+  setText("scenario-hint", `${list.length} 个场景并行，各自独立控速`);
+  const short = (s) => Number(s.achieved) > 0 && Number(s.achieved) < SCENARIO_SHORT_PCT;
+  const rows = list.map((s) => {
+    const start = Number(s.start_sec) || 0;
+    const target = Number(s.target_qps) > 0 ? `${scenarioQps(s.target_qps)}${s.staged ? "（分阶段峰值）" : ""}` : "不限速";
+    const actual = `${scenarioQps(s.qps)}${Number(s.achieved) > 0 ? `（${Number(s.achieved).toFixed(0)}%）` : ""}`;
+    const slow = s.slow_api ? `${fmtMs(s.slow_p95_ms)}${(s.apis || []).length > 1 ? ` · ${escapeHtml(s.slow_api)}` : ""}` : "-";
+    return `<tr>
+      <td>${escapeHtml(s.name)}</td>
+      <td>${escapeHtml((s.apis || []).join("、"))}</td>
+      <td>${fmtCount(Number(s.concurrency) || 0)}</td>
+      <td>第 ${start.toFixed(0)} 秒起 · ${(Number(s.active_sec) || 0).toFixed(0)} 秒</td>
+      <td>${target}</td>
+      <td>${short(s) ? `<span class="corr-high">${actual}</span>` : actual}</td>
+      <td>${fmtCount(Number(s.requests) || 0)}</td>
+      <td>${Number(s.err_pct) > 0 ? `<span class="corr-high">${Number(s.err_pct).toFixed(2)}%</span>` : "0%"}</td>
+      <td>${slow}</td>
+    </tr>`;
+  });
+  setHTML(document.getElementById("scenario-body"), rows.join(""));
+  const verdict = document.getElementById("scenario-verdict");
+  if (verdict) {
+    const missed = list.filter(short);
+    const fixed = list.filter((s) => Number(s.achieved) > 0);
+    verdict.style.display = fixed.length ? "" : "none";
+    verdict.className = "phase-verdict " + (missed.length ? "bad" : "good");
+    verdict.textContent = missed.length
+      ? `${missed.map((s) => `${s.name}（${Number(s.achieved).toFixed(0)}%）`).join("、")} 没压到目标速率：该场景并发不够或被测接口变慢，调大它的并发或看下方接口延迟`
+      : `固定速率的 ${fixed.length} 个场景都达到了目标速率`;
+  }
 }
 
 // renderSlow 整场最慢的几条请求：每条一行，分阶段长条与耗时拆解同一套配色，点开看报文与复现命令

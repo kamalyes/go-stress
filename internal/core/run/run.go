@@ -426,6 +426,7 @@ func (s *RunStore) Finalize(task *proto.Task, stats *proto.AggregatedStats) (*pr
 		}
 		report.SetBreakpoint(cfg.Breakpoint.Spec(), live)
 	}
+	report.Scenarios = statistics.BuildScenarioResults(cfg.ScenarioSpecs(), report.APIStats, report.TotalTime.Seconds())
 	// 被熔断、按破坏点停下的运行只跑了一部分，不拿去和完整运行比
 	if report.Aborted == nil && (report.Breakpoint == nil || !report.Breakpoint.Stopped) {
 		report.RunTrend = statistics.BuildRunTrend(s.trendHistory(rec), model.RunTrendPointOf(rec, summarize(report)))

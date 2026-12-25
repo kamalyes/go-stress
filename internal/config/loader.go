@@ -215,6 +215,11 @@ func (l *Loader) processConfig(config *Config) (*Config, error) {
 			"method", api.Method, "url", api.URL)
 	}
 
+	// 多场景：并发与时长落到顶层，后面的校验与分布式切分都按整轮口径
+	if err := config.ApplyScenarios(); err != nil {
+		return nil, fmt.Errorf("配置验证失败: %w", err)
+	}
+
 	// 验证配置
 	if err := normalizeAndValidateVerifies(config); err != nil {
 		return nil, fmt.Errorf("配置验证失败: %w", err)

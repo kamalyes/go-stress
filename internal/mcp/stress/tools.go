@@ -71,6 +71,7 @@ func registerTools(s *core.Registry) {
 				"threshold_example":          `"http_req_duration{api=login}": ["p(95)<300"]`,
 				"threshold_abort":            "abort_on_fail{enabled: true, delay, min_requests}",
 				"breakpoint":                 "breakpoint{enabled: true, p95, error_rate, sustain, delay} + advanced.ramp_up 或 stages",
+				"scenarios":                  "scenarios[{name, apis, concurrency, target_qps|stages, ramp_up, start_time, duration}]",
 				"server_metrics":             "monitor{prometheus, headers, metrics[{name, query, unit}]}",
 				"storage_modes":              []string{"memory", "sqlite", "badger"},
 				"template_functions":         len(config.FunctionNames()),

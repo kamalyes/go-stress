@@ -7121,6 +7121,42 @@ definitions:
         $ref: '#/definitions/v1Flow'
         title: 保存后的规范化流程 | [EN] normalized saved flow
     title: 保存用例流程响应
+  v1FlowScenarioConfig:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 场景名 | [EN] scenario name
+      apis:
+        type: array
+        items:
+          type: string
+        title: 包含的接口名 | [EN] API names
+      concurrency:
+        type: string
+        format: uint64
+        title: 并发 | [EN] concurrency
+      target_qps:
+        type: number
+        format: double
+        title: 固定到达率 | [EN] fixed arrival rate
+      stages:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1FlowStage'
+        title: 分阶段到达率 | [EN] staged arrival rate
+      ramp_up:
+        type: string
+        title: 并发爬升 | [EN] ramp-up
+      start_time:
+        type: string
+        title: 起压后多久开始 | [EN] start delay
+      duration:
+        type: string
+        title: 持续多久 | [EN] duration
+    description: '[EN] One scenario mirrored from config.ScenarioConfig.'
+    title: 多场景中的一个场景（与 config.ScenarioConfig 对应）
   v1FlowScriptConfig:
     type: object
     properties:
@@ -7317,6 +7353,12 @@ definitions:
       breakpoint:
         $ref: '#/definitions/v1FlowBreakpointConfig'
         title: 破坏点测试 | [EN] breakpoint test
+      scenarios:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1FlowScenarioConfig'
+        title: 多场景 | [EN] scenarios
     description: '[EN] Flow-level benchmark settings mirroring config.Config excluding
       APIs and variables.'
     title: 流程级压测设置（与 config.Config 除 APIs/Variables 外的字段对应）

@@ -117,6 +117,12 @@ type Config struct {
 	// 例：breakpoint: {enabled: true, p95: 800ms, error_rate: 0.05, sustain: 3s}
 	Breakpoint *BreakpointConfig `json:"breakpoint,omitempty" yaml:"breakpoint,omitempty"`
 
+	// Scenarios 多场景：一份配置里同时跑几种流量形态，各自独立控制并发、速率与起止时间
+	//
+	// 例：浏览接口固定 200 QPS 全程跑，下单接口第 30 秒起按阶段从 10 爬到 100 QPS；
+	// 配置后顶层并发取各场景之和、时长取最晚结束的场景，速率与爬升只写在各场景里
+	Scenarios []ScenarioConfig `json:"scenarios,omitempty" yaml:"scenarios,omitempty"`
+
 	// Outputs 结果投递：把窗口与明细写到 Kafka，避免海量压测只留在本机
 	//
 	// 本地报告负责聚合结论，Kafka 负责可追溯的明细；两者互补，不互相替代
