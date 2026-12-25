@@ -395,6 +395,7 @@ const (
 	ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_BOUNDARY    ApiDefExtractorType = 3 // 左右边界之间文本提取 | [EN] text between boundaries
 	ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_HEADER      ApiDefExtractorType = 4 // 响应头提取 | [EN] header extraction
 	ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_EXPRESSION  ApiDefExtractorType = 5 // 表达式提取 | [EN] expression extraction
+	ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_CSS         ApiDefExtractorType = 6 // HTML 的 CSS 选择器提取 | [EN] CSS selector over HTML
 )
 
 // Enum value maps for ApiDefExtractorType.
@@ -406,6 +407,7 @@ var (
 		3: "API_DEF_EXTRACTOR_TYPE_BOUNDARY",
 		4: "API_DEF_EXTRACTOR_TYPE_HEADER",
 		5: "API_DEF_EXTRACTOR_TYPE_EXPRESSION",
+		6: "API_DEF_EXTRACTOR_TYPE_CSS",
 	}
 	ApiDefExtractorType_value = map[string]int32{
 		"API_DEF_EXTRACTOR_TYPE_UNSPECIFIED": 0,
@@ -414,6 +416,7 @@ var (
 		"API_DEF_EXTRACTOR_TYPE_BOUNDARY":    3,
 		"API_DEF_EXTRACTOR_TYPE_HEADER":      4,
 		"API_DEF_EXTRACTOR_TYPE_EXPRESSION":  5,
+		"API_DEF_EXTRACTOR_TYPE_CSS":         6,
 	}
 )
 
@@ -7261,7 +7264,7 @@ type FlowExtractorConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`                                        // 提取变量名 | [EN] extracted variable name
 	Source        string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`                                    // response / request | [EN] extraction source
-	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`                                        // JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION | [EN] extractor type
+	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`                                        // JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION / CSS | [EN] extractor type
 	Jsonpath      string                 `protobuf:"bytes,4,opt,name=jsonpath,proto3" json:"jsonpath,omitempty"`                                // JSONPath 表达式 | [EN] JSONPath expression
 	Regex         string                 `protobuf:"bytes,5,opt,name=regex,proto3" json:"regex,omitempty"`                                      // 正则表达式 | [EN] regular expression
 	LeftBoundary  string                 `protobuf:"bytes,6,opt,name=left_boundary,json=leftBoundary,proto3" json:"left_boundary,omitempty"`    // 左边界 | [EN] left boundary
@@ -7271,6 +7274,8 @@ type FlowExtractorConfig struct {
 	Expression    string                 `protobuf:"bytes,10,opt,name=expression,proto3" json:"expression,omitempty"`                           // 表达式提取模板 | [EN] expression template
 	Transforms    []*FlowTransformConfig `protobuf:"bytes,11,rep,name=transforms,proto3" json:"transforms,omitempty"`                           // 数据转换管道 | [EN] transform pipeline
 	Default       string                 `protobuf:"bytes,12,opt,name=default,proto3" json:"default,omitempty"`                                 // 提取失败默认值 | [EN] default when extraction fails
+	Selector      string                 `protobuf:"bytes,13,opt,name=selector,proto3" json:"selector,omitempty"`                               // CSS 选择器 | [EN] CSS selector
+	Attribute     string                 `protobuf:"bytes,14,opt,name=attribute,proto3" json:"attribute,omitempty"`                             // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7385,6 +7390,20 @@ func (x *FlowExtractorConfig) GetTransforms() []*FlowTransformConfig {
 func (x *FlowExtractorConfig) GetDefault() string {
 	if x != nil {
 		return x.Default
+	}
+	return ""
+}
+
+func (x *FlowExtractorConfig) GetSelector() string {
+	if x != nil {
+		return x.Selector
+	}
+	return ""
+}
+
+func (x *FlowExtractorConfig) GetAttribute() string {
+	if x != nil {
+		return x.Attribute
 	}
 	return ""
 }
@@ -15793,6 +15812,8 @@ type ApiDefExtractor struct {
 	Expression    string                 `protobuf:"bytes,10,opt,name=expression,proto3" json:"expression,omitempty"`                              // 表达式（如 {{.first_name}}） | [EN] expression
 	Transforms    []*ApiDefTransform     `protobuf:"bytes,11,rep,name=transforms,proto3" json:"transforms,omitempty"`                              // 数据转换管道 | [EN] transform pipeline
 	Default       string                 `protobuf:"bytes,12,opt,name=default,proto3" json:"default,omitempty"`                                    // 提取失败时的默认值 | [EN] fallback value
+	Selector      string                 `protobuf:"bytes,13,opt,name=selector,proto3" json:"selector,omitempty"`                                  // CSS 选择器 | [EN] CSS selector
+	Attribute     string                 `protobuf:"bytes,14,opt,name=attribute,proto3" json:"attribute,omitempty"`                                // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -15907,6 +15928,20 @@ func (x *ApiDefExtractor) GetTransforms() []*ApiDefTransform {
 func (x *ApiDefExtractor) GetDefault() string {
 	if x != nil {
 		return x.Default
+	}
+	return ""
+}
+
+func (x *ApiDefExtractor) GetSelector() string {
+	if x != nil {
+		return x.Selector
+	}
+	return ""
+}
+
+func (x *ApiDefExtractor) GetAttribute() string {
+	if x != nil {
+		return x.Attribute
 	}
 	return ""
 }
@@ -30622,7 +30657,7 @@ const file_business_proto_rawDesc = "" +
 	"\x13FlowTransformConfig\x12\x1a\n" +
 	"\bfunction\x18\x01 \x01(\tR\bfunction\x12*\n" +
 	"\x04args\x18\x02 \x03(\v2\x16.google.protobuf.ValueR\x04args\x12\x1a\n" +
-	"\btemplate\x18\x03 \x01(\tR\btemplate\"\x88\x03\n" +
+	"\btemplate\x18\x03 \x01(\tR\btemplate\"\xc2\x03\n" +
 	"\x13FlowExtractorConfig\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
@@ -30640,7 +30675,9 @@ const file_business_proto_rawDesc = "" +
 	"\n" +
 	"transforms\x18\v \x03(\v2\x1e.stress.v1.FlowTransformConfigR\n" +
 	"transforms\x12\x18\n" +
-	"\adefault\x18\f \x01(\tR\adefault\"\xeb\x03\n" +
+	"\adefault\x18\f \x01(\tR\adefault\x12\x1a\n" +
+	"\bselector\x18\r \x01(\tR\bselector\x12\x1c\n" +
+	"\tattribute\x18\x0e \x01(\tR\tattribute\"\xeb\x03\n" +
 	"\x13FlowProcessorConfig\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1d\n" +
@@ -31466,7 +31503,7 @@ const file_business_proto_rawDesc = "" +
 	"\x0fApiDefTransform\x12\x1a\n" +
 	"\bfunction\x18\x01 \x01(\tR\bfunction\x12*\n" +
 	"\x04args\x18\x02 \x03(\v2\x16.google.protobuf.ValueR\x04args\x12\x1a\n" +
-	"\btemplate\x18\x03 \x01(\tR\btemplate\"\xc2\x03\n" +
+	"\btemplate\x18\x03 \x01(\tR\btemplate\"\xfc\x03\n" +
 	"\x0fApiDefExtractor\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x128\n" +
 	"\x06source\x18\x02 \x01(\x0e2 .stress.v1.ApiDefExtractorSourceR\x06source\x122\n" +
@@ -31484,7 +31521,9 @@ const file_business_proto_rawDesc = "" +
 	"\n" +
 	"transforms\x18\v \x03(\v2\x1a.stress.v1.ApiDefTransformR\n" +
 	"transforms\x12\x18\n" +
-	"\adefault\x18\f \x01(\tR\adefault\"\xc1\t\n" +
+	"\adefault\x18\f \x01(\tR\adefault\x12\x1a\n" +
+	"\bselector\x18\r \x01(\tR\bselector\x12\x1c\n" +
+	"\tattribute\x18\x0e \x01(\tR\tattribute\"\xc1\t\n" +
 	"\rApiDefinition\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -32695,14 +32734,15 @@ const file_business_proto_rawDesc = "" +
 	"\x15ApiDefExtractorSource\x12(\n" +
 	"$API_DEF_EXTRACTOR_SOURCE_UNSPECIFIED\x10\x00\x12%\n" +
 	"!API_DEF_EXTRACTOR_SOURCE_RESPONSE\x10\x01\x12$\n" +
-	" API_DEF_EXTRACTOR_SOURCE_REQUEST\x10\x02*\xf3\x01\n" +
+	" API_DEF_EXTRACTOR_SOURCE_REQUEST\x10\x02*\x93\x02\n" +
 	"\x13ApiDefExtractorType\x12&\n" +
 	"\"API_DEF_EXTRACTOR_TYPE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fAPI_DEF_EXTRACTOR_TYPE_JSONPATH\x10\x01\x12 \n" +
 	"\x1cAPI_DEF_EXTRACTOR_TYPE_REGEX\x10\x02\x12#\n" +
 	"\x1fAPI_DEF_EXTRACTOR_TYPE_BOUNDARY\x10\x03\x12!\n" +
 	"\x1dAPI_DEF_EXTRACTOR_TYPE_HEADER\x10\x04\x12%\n" +
-	"!API_DEF_EXTRACTOR_TYPE_EXPRESSION\x10\x05*\x83\x02\n" +
+	"!API_DEF_EXTRACTOR_TYPE_EXPRESSION\x10\x05\x12\x1e\n" +
+	"\x1aAPI_DEF_EXTRACTOR_TYPE_CSS\x10\x06*\x83\x02\n" +
 	"\x0fPlanTriggerMode\x12!\n" +
 	"\x1dPLAN_TRIGGER_MODE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18PLAN_TRIGGER_MODE_MANUAL\x10\x01\x12\x1e\n" +

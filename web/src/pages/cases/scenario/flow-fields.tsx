@@ -742,7 +742,7 @@ export function VerifyEditor({
 
 /* ---------- 提取器 ---------- */
 
-const EXTRACTOR_TYPES = ['jsonpath', 'regex', 'boundary', 'header', 'expression']
+const EXTRACTOR_TYPES = ['jsonpath', 'regex', 'boundary', 'css', 'header', 'expression']
 
 function TransformsEditor({
   transforms,
@@ -829,7 +829,7 @@ export function ExtractorFields({
           </Select>
         </Field>
         <Field label={t('cases.fields.extractorType')}>
-          <Select className="input h-8" value={type} onChange={event => patch({ type: event.target.value })}>
+          <Select className="input h-8" value={type} onChange={event => patch({ type: event.target.value.toUpperCase() })}>
             {EXTRACTOR_TYPES.map(item => (
               <option key={item} value={item}>
                 {item.toUpperCase()}
@@ -878,6 +878,26 @@ export function ExtractorFields({
           </Field>
         </div>
       ) : null}
+      {type === 'css' ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t('cases.fields.cssSelector')} hint={t('cases.fields.cssSelectorHint')}>
+            <input
+              className="input h-8 font-mono text-[11px]"
+              value={value.selector ?? ''}
+              placeholder="input[name=csrf_token]"
+              onChange={event => patch({ selector: event.target.value })}
+            />
+          </Field>
+          <Field label={t('cases.fields.cssAttribute')}>
+            <input
+              className="input h-8 font-mono text-[11px]"
+              value={value.attribute ?? ''}
+              placeholder={t('cases.fields.cssAttributePlaceholder')}
+              onChange={event => patch({ attribute: event.target.value })}
+            />
+          </Field>
+        </div>
+      ) : null}
       {type === 'header' ? (
         <Field label={t('cases.fields.headerName')}>
           <input
@@ -899,7 +919,7 @@ export function ExtractorFields({
         </Field>
       ) : null}
       <div className="grid grid-cols-2 gap-2">
-        {type === 'regex' || type === 'boundary' ? (
+        {type === 'regex' || type === 'boundary' || type === 'css' ? (
           <Field label={t('cases.fields.matchNumber')}>
             <input
               className="input h-8"

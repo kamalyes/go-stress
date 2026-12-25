@@ -129,11 +129,24 @@ CUSTOM 目前只有类型常量、没有注册验证器实现，配置加载时�
 | jsonpath（默认） | 从 JSON 响应取值 | jsonpath=$.data.token |
 | regex | 正则第 1 组 | regex="token=([^&]+)"、match_number |
 | boundary | 字面左右边界 | left_boundary、right_boundary、match_number |
+| css | HTML 里按 CSS 选择器取元素的属性或文本（表单 CSRF、meta 令牌、链接） | selector="input[name=csrf_token]"、attribute=value（留空取文本）、match_number |
 | header | 响应头 | header=X-Token |
 | expression | 模板表达式 | expression="{{.a}}-{{.b}}" |
 
 公共字段：name（变量名）、source（response 默认 / request）、default（提取失败兜底）、
 transforms（转换管道：function + args，或 template）
+
+css 的选择器支持标签、*、#id、.class、[attr] 与 [attr=v]（还有 ^= $= *= ~=，值可加引号）、
+空格（后代）与 >（子代）组合、逗号分组；不支持伪类与 + ~ 组合，取第几个用 match_number。
+命中按文档顺序编号，命中数不足或元素缺少该属性算提取失败，有 default 时用 default
+
+~~~yaml
+extractors:
+  - name: csrf
+    type: css
+    selector: form#login input[name=csrf_token]
+    attribute: value
+~~~
 
 ## 5. think_time 思考时间
 

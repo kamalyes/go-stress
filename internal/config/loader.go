@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/kamalyes/go-logger"
+	"github.com/kamalyes/go-stress/pkg/cssselect"
 	"github.com/kamalyes/go-toolbox/pkg/mathx"
 	"gopkg.in/yaml.v3"
 )
@@ -604,8 +605,12 @@ func validateExtractors(list []ExtractorConfig, field string) error {
 			if strings.TrimSpace(ex.Expression) == "" {
 				return fmt.Errorf("%s.expression 不能为空", label)
 			}
+		case "CSS":
+			if _, err := cssselect.Parse(ex.Selector); err != nil {
+				return fmt.Errorf("%s.selector：%w", label, err)
+			}
 		default:
-			return fmt.Errorf("%s.type 不支持 %q（可选 jsonpath | regex | boundary | header | expression）",
+			return fmt.Errorf("%s.type 不支持 %q（可选 jsonpath | regex | boundary | css | header | expression）",
 				label, ex.Type)
 		}
 	}

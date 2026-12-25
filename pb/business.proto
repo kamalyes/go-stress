@@ -111,6 +111,7 @@ enum ApiDefExtractorType {
   API_DEF_EXTRACTOR_TYPE_BOUNDARY = 3;     // 左右边界之间文本提取 | [EN] text between boundaries
   API_DEF_EXTRACTOR_TYPE_HEADER = 4;       // 响应头提取 | [EN] header extraction
   API_DEF_EXTRACTOR_TYPE_EXPRESSION = 5;   // 表达式提取 | [EN] expression extraction
+  API_DEF_EXTRACTOR_TYPE_CSS = 6;          // HTML 的 CSS 选择器提取 | [EN] CSS selector over HTML
 }
 
 // PlanTriggerMode 计划触发模式
@@ -1137,7 +1138,7 @@ message FlowTransformConfig {
 message FlowExtractorConfig {
   string name = 1;                               // 提取变量名 | [EN] extracted variable name
   string source = 2;                             // response / request | [EN] extraction source
-  string type = 3;                               // JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION | [EN] extractor type
+  string type = 3;                               // JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION / CSS | [EN] extractor type
   string jsonpath = 4;                           // JSONPath 表达式 | [EN] JSONPath expression
   string regex = 5;                              // 正则表达式 | [EN] regular expression
   string left_boundary = 6;                      // 左边界 | [EN] left boundary
@@ -1147,6 +1148,8 @@ message FlowExtractorConfig {
   string expression = 10;                        // 表达式提取模板 | [EN] expression template
   repeated FlowTransformConfig transforms = 11;  // 数据转换管道 | [EN] transform pipeline
   string default = 12;                           // 提取失败默认值 | [EN] default when extraction fails
+  string selector = 13;                          // CSS 选择器 | [EN] CSS selector
+  string attribute = 14;                         // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
 }
 
 // 前置/后置处理器（与 config.ProcessorConfig 对应）
@@ -2231,6 +2234,8 @@ message ApiDefExtractor {
   string expression = 10;                    // 表达式（如 {{.first_name}}） | [EN] expression
   repeated ApiDefTransform transforms = 11;  // 数据转换管道 | [EN] transform pipeline
   string default = 12;                       // 提取失败时的默认值 | [EN] fallback value
+  string selector = 13;                      // CSS 选择器 | [EN] CSS selector
+  string attribute = 14;                     // CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
 }
 
 // 接口定义

@@ -4006,6 +4006,12 @@ definitions:
       default:
         type: string
         title: 提取失败时的默认值 | [EN] fallback value
+      selector:
+        type: string
+        title: CSS 选择器 | [EN] CSS selector
+      attribute:
+        type: string
+        title: CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
     description: '[EN] Post-response extractor matching config.ExtractorConfig.'
     title: 后置提取器（与 config.ExtractorConfig 对应）
   v1ApiDefExtractorSource:
@@ -4031,6 +4037,7 @@ definitions:
       - API_DEF_EXTRACTOR_TYPE_BOUNDARY
       - API_DEF_EXTRACTOR_TYPE_HEADER
       - API_DEF_EXTRACTOR_TYPE_EXPRESSION
+      - API_DEF_EXTRACTOR_TYPE_CSS
     default: API_DEF_EXTRACTOR_TYPE_UNSPECIFIED
     description: |-
       [EN] How a post-response extractor extracts a value.
@@ -4041,6 +4048,7 @@ definitions:
        - API_DEF_EXTRACTOR_TYPE_BOUNDARY: 左右边界之间文本提取 | [EN] text between boundaries
        - API_DEF_EXTRACTOR_TYPE_HEADER: 响应头提取 | [EN] header extraction
        - API_DEF_EXTRACTOR_TYPE_EXPRESSION: 表达式提取 | [EN] expression extraction
+       - API_DEF_EXTRACTOR_TYPE_CSS: HTML 的 CSS 选择器提取 | [EN] CSS selector over HTML
     title: ApiDefExtractorType 后置提取器的提取方式
   v1ApiDefKV:
     type: object
@@ -6409,7 +6417,7 @@ definitions:
         title: response / request | [EN] extraction source
       type:
         type: string
-        title: JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION | [EN] extractor
+        title: JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION / CSS | [EN] extractor
           type
       jsonpath:
         type: string
@@ -6442,6 +6450,12 @@ definitions:
       default:
         type: string
         title: 提取失败默认值 | [EN] default when extraction fails
+      selector:
+        type: string
+        title: CSS 选择器 | [EN] CSS selector
+      attribute:
+        type: string
+        title: CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
     description: '[EN] Response extractor mirrored from config.ExtractorConfig.'
     title: 响应提取器（与 config.ExtractorConfig 对应）
   v1FlowGRPCConfig:

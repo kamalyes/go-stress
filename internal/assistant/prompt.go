@@ -136,7 +136,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"热点倾斜用 kafka.hot_key_ratio + kafka.hot_keys\n")
 	b.WriteString("- Redis 协议：protocol: redis + redis.addr + command/args，command 是整行命令（支持引号），" +
 		"args 逐项追加；响应体是结果文本，响应头 X-Redis-Command / X-Redis-Type；FLUSHALL 等管理命令会被拦截\n")
-	b.WriteString("- 多接口依赖链用 depends_on 指向前置步骤名；提取器产出变量在后续请求用 {{.name}} 引用；" +
+	b.WriteString("- 多接口依赖链用 depends_on 指向前置步骤名；提取器产出变量在后续请求用 {{.步骤名.变量名}} 引用（如 {{.login.token}}）；" +
 		"变量缺失会在校验或运行期报错，别硬猜名字\n")
 	b.WriteString("- 阈值/达标线写在 thresholds，表达式如 p(95)<300、rate<0.001；达标失败退出码 99 是门禁语义\n")
 	b.WriteString("- 关键接口单独定 KPI → 指标名加接口标签，如 \"http_req_duration{api=login}\": [\"p(95)<300\"]、" +
@@ -156,7 +156,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 
 	b.WriteString("## 常见场景配方\n")
 	b.WriteString("- 单接口试探：stress_quick_config（method/path/body + status_code/verify）→ stress_validate_config → stress_run(1 并发 1 请求)\n")
-	b.WriteString("- 登录→下单→查询依赖链：steps 里先登录步骤提取 token（extractors），后续步骤 headers 用 {{.token}} 并 depends_on 登录步骤\n")
+	b.WriteString("- 登录→下单→查询依赖链：steps 里先登录步骤提取 token（extractors），后续步骤 headers 用 {{.login.token}} 并 depends_on 登录步骤\n")
 	b.WriteString("- CSV 参数化：先 stress_csv_inspect 看表头，再以 csv.path/variables/sharing 配参数化；注意 recycle 与 rotate_rows\n")
 	b.WriteString("- 定速/阶梯负载：advanced.target_qps 或 advanced.stages[{duration,target_qps}]，配合 thresholds 看是否达标；不确定该给多少并发时同时给 advanced.max_concurrency，跟不上会自动加\n")
 	b.WriteString("- gRPC：stress_grpc_probe → protocol: grpc + grpc 段 → stress_validate_config → stress_run\n")
@@ -190,6 +190,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"先看 P50/P95 是否贴着超时值（TLS 握手 10s、请求 timeout），贴着就是「卡在建连」而不是接口慢；" +
 		"常见于压测端：并发远大于 目标QPS×预期延迟、ramp_up 为 0 瞬间建连、单机起多个 Slave 共用一个出口与 CPU；" +
 		"建议加 ramp_up、并发降到 QPS×延迟×2 左右复测，同时让服务端看网关建连与限流日志\n")
+	b.WriteString("- HTML 页面取值（表单 CSRF、meta 令牌、链接）用 type: css + selector + attribute，不要用正则硬抠 HTML\n")
 	b.WriteString("- 变量未定义：检查提取器是否命中（JSONPath/正则）、依赖步骤是否执行、变量名拼写；先小流量单跑定位\n")
 	b.WriteString("- 依赖步骤被跳过：检查 depends_on 名称是否与实际步骤名一致、前置断言是否失败导致短路\n")
 	b.WriteString("- 断言失败：先确认期望值与实际响应结构；JSONPATH 类型/数值比较注意字符串与数字差异；操作符不要自造\n")

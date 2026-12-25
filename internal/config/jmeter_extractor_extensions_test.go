@@ -107,3 +107,57 @@ func TestJMeterBoundaryExportLossReported(t *testing.T) {
 		assert.Contains(t, report.String(), "transforms")
 	})
 }
+
+func TestJMeterCSSExtractorRoundTrip(t *testing.T) {
+	for _, number := range []int{0, 2} {
+		t.Run(fmt.Sprint(number), func(t *testing.T) {
+			ex := ExtractorConfig{Name: "csrf", Type: types.ExtractorTypeCSS, MatchNumber: number,
+				Selector: `form#login input[name="csrf_token"]`, Attribute: "value", Default: "none"}
+			back, exported, imported := roundTrip(t, extractorExtensionConfig(ex))
+			require.Empty(t, exported.Drops)
+			require.Empty(t, imported.Drops)
+			require.Len(t, back.APIs[0].Extractors, 1)
+			got := back.APIs[0].Extractors[0]
+			assert.Equal(t, types.ExtractorTypeCSS, got.Type)
+			assert.Equal(t, ex.Selector, got.Selector)
+			assert.Equal(t, ex.Attribute, got.Attribute)
+			assert.Equal(t, ex.Default, got.Default)
+			assert.Equal(t, max(number, 1), got.MatchNumber)
+		})
+	}
+}
+
+func TestJMeterCSSExtractorUnsupportedReported(t *testing.T) {
+	cfg := extractorExtensionConfig(ExtractorConfig{Name: "csrf", Type: types.ExtractorTypeCSS,
+		Selector: "input[name=csrf]", Attribute: "value", MatchNumber: 1})
+	data, _, err := ExportJMeterPlan(cfg)
+	require.NoError(t, err)
+	for _, tc := range []struct{ name, from, to, reason string }{
+		{"pseudo class", `input[name=csrf]`, `input:first-child`, "伪类"},
+		{"dynamic selector", `input[name=csrf]`, `input[name=${field}]`, "动态选择器"},
+		{"random match", `HtmlExtractor.match_number">1<`, `HtmlExtractor.match_number">0<`, "match_number"},
+		{"missing name", `HtmlExtractor.refname">csrf<`, `HtmlExtractor.refname"><`, "缺少变量名"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.Replace(string(data), tc.from, tc.to, 1)
+			require.NotEqual(t, string(data), body)
+			path := filepath.Join(t.TempDir(), "css.jmx")
+			require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+			back, report, err := LoadJMeterPlan(path, false)
+			require.NoError(t, err)
+			normalizeAPIs(back)
+			assert.Empty(t, back.APIs[0].Extractors)
+			assert.Contains(t, report.String(), tc.reason)
+		})
+	}
+}
+
+func TestValidateCSSExtractor(t *testing.T) {
+	ok := []ExtractorConfig{{Name: "csrf", Type: "css", Selector: "input[name=csrf]", Attribute: "value"}}
+	require.NoError(t, validateExtractors(ok, "apis[1].extractors"))
+	for _, sel := range []string{"", "a:hover", "li + li"} {
+		err := validateExtractors([]ExtractorConfig{{Name: "csrf", Type: "CSS", Selector: sel}}, "apis[1].extractors")
+		require.Error(t, err, sel)
+		assert.Contains(t, err.Error(), "selector")
+	}
+}

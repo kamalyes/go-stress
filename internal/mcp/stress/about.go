@@ -66,7 +66,7 @@ func registerAboutTool(s *core.Registry) {
 				"config_sources": []string{"yaml", "json", "curl 命令", "JMeter .jmx", "浏览器 HAR", "流量录制代理"},
 				"verify_types":   verifyTypeNames(),
 				"extractor_types": []string{
-					"jsonpath", "regex", "boundary", "header", "expression",
+					"jsonpath", "regex", "boundary", "css", "header", "expression",
 				},
 				"extractor_source": []string{"response（默认）", "request"},
 				"transforms":       "提取后可用函数管道做二次加工：trim/upper/lower/md5/sha256/base64/date 等",

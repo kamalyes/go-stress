@@ -59,7 +59,7 @@ func registerTools(s *core.Registry) {
 				"protocols":       []string{"http", "grpc", "websocket", "kafka", "redis"},
 				"config_sources":  []string{"步骤化快速生成（stress_quick_config）", "yaml/json", "curl", "jmeter .jmx", "browser HAR", "swagger/openapi", "录制代理（stress_record）"},
 				"verify_types":    verifyTypes,
-				"extractor_types": []string{"jsonpath", "regex", "boundary", "header", "expression"},
+				"extractor_types": []string{"jsonpath", "regex", "boundary", "css", "header", "expression"},
 				"verify_operators": []string{"=", "!=", ">", "<", ">=", "<=",
 					"eq", "ne", "gt", "gte", "lt", "lte",
 					"contains", "not_contains", "has_prefix", "has_suffix", "empty", "not_empty", "regex"},
@@ -595,6 +595,12 @@ func summarizeConfig(cfg *config.Config) map[string]any {
 			}
 			if e.Header != "" {
 				item["header"] = e.Header
+			}
+			if e.Selector != "" {
+				item["selector"] = e.Selector
+			}
+			if e.Attribute != "" {
+				item["attribute"] = e.Attribute
 			}
 			extractors = append(extractors, item)
 		}

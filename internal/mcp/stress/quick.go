@@ -163,6 +163,8 @@ type quickExtractor struct {
 	MatchNumber   int              `json:"match_number"`
 	Header        string           `json:"header"`
 	Expression    string           `json:"expression"`
+	Selector      string           `json:"selector"`
+	Attribute     string           `json:"attribute"`
 	Default       string           `json:"default"`
 	Transforms    []map[string]any `json:"transforms"`
 }
@@ -540,6 +542,8 @@ func quickExtractorMap(item *quickExtractor, stepName string, position int) (map
 	}
 	setIfNotEmpty(out, "header", strings.TrimSpace(item.Header))
 	setIfNotEmpty(out, "expression", item.Expression)
+	setIfNotEmpty(out, "selector", strings.TrimSpace(item.Selector))
+	setIfNotEmpty(out, "attribute", strings.TrimSpace(item.Attribute))
 	setIfNotEmpty(out, "default", item.Default)
 	if len(item.Transforms) > 0 {
 		out["transforms"] = item.Transforms

@@ -19,4 +19,5 @@ const (
 	ExtractorTypeBoundary   ExtractorType = "BOUNDARY"   // 左右边界之间的文本提取
 	ExtractorTypeHeader     ExtractorType = "HEADER"     // 响应头提取
 	ExtractorTypeExpression ExtractorType = "EXPRESSION" // 表达式提取
+	ExtractorTypeCSS        ExtractorType = "CSS"        // CSS 选择器从 HTML 提取
 )

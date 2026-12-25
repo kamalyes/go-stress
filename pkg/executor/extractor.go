@@ -20,9 +20,11 @@ import (
 
 	"github.com/kamalyes/go-logger"
 	"github.com/kamalyes/go-stress/internal/config"
+	"github.com/kamalyes/go-stress/pkg/cssselect"
 	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/kamalyes/go-toolbox/pkg/convert"
 	"github.com/oliveagle/jsonpath"
+	"golang.org/x/net/html"
 )
 
 // ExtractorContext 提取器上下文
@@ -422,6 +424,9 @@ func createExtractor(cfg config.ExtractorConfig) (Extractor, error) {
 		}
 		return NewHeaderExtractor(cfg.Header, source), nil
 
+	case types.ExtractorTypeCSS:
+		return NewCSSExtractor(cfg.Selector, cfg.Attribute, source, cfg.MatchNumber)
+
 	case types.ExtractorTypeExpression:
 		if cfg.Expression == "" {
 			return nil, fmt.Errorf("表达式不能为空")
@@ -465,4 +470,61 @@ func (m *ExtractorManager) ExtractAll(ctx *ExtractorContext, defaultValues map[s
 	}
 
 	return results
+}
+
+// CSSExtractor 按 CSS 选择器从 HTML 里取值：配了属性取属性值，否则取元素文本
+//
+// 对应 k6 的 parseHTML、JMeter 的 CSS Selector Extractor、Gatling 的 css()，
+// 常用于从页面里取 CSRF token、表单隐藏字段
+type CSSExtractor struct {
+	selector    cssselect.Selector
+	attribute   string
+	source      config.ExtractorSource
+	matchNumber int
+}
+
+// NewCSSExtractor 创建 CSS 选择器提取器；选择器在这里解析，写错了建提取器时就报错
+func NewCSSExtractor(selector, attribute string, source config.ExtractorSource, matchNumber int) (*CSSExtractor, error) {
+	if matchNumber < 0 {
+		return nil, fmt.Errorf("match_number 必须是正整数，或 0 表示默认第 1 次")
+	}
+	if matchNumber == 0 {
+		matchNumber = 1
+	}
+	sel, err := cssselect.Parse(selector)
+	if err != nil {
+		return nil, err
+	}
+	source = normalizeSource(source)
+	if source != config.ExtractorSourceRequest && source != config.ExtractorSourceResponse {
+		return nil, fmt.Errorf("CSS 提取器不支持 source=%q", source)
+	}
+	return &CSSExtractor{selector: sel, attribute: strings.TrimSpace(attribute), source: source, matchNumber: matchNumber}, nil
+}
+
+func (e *CSSExtractor) Extract(ctx *ExtractorContext) (string, error) {
+	body, err := sourceBody(ctx, e.source)
+	if err != nil {
+		return "", err
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return "", fmt.Errorf("%s体为空", e.source)
+	}
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("解析 HTML 失败: %w", err)
+	}
+	nodes := e.selector.MatchAll(doc)
+	if len(nodes) < e.matchNumber {
+		return "", fmt.Errorf("CSS 选择器只命中 %d 个元素，取不到第 %d 个", len(nodes), e.matchNumber)
+	}
+	node := nodes[e.matchNumber-1]
+	if e.attribute == "" {
+		return cssselect.Text(node), nil
+	}
+	v, ok := cssselect.Attr(node, e.attribute)
+	if !ok {
+		return "", fmt.Errorf("第 %d 个命中的 <%s> 没有属性 %s", e.matchNumber, node.Data, e.attribute)
+	}
+	return v, nil
 }

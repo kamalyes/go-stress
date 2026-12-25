@@ -350,6 +350,8 @@ func extractorFromConfig(c config.ExtractorConfig) *consolepb.FlowExtractorConfi
 		MatchNumber:   int32(c.MatchNumber),
 		Header:        c.Header,
 		Expression:    c.Expression,
+		Selector:      c.Selector,
+		Attribute:     c.Attribute,
 		Transforms:    transformsFromConfig(c.Transforms),
 		Default:       c.Default,
 	}
@@ -370,6 +372,8 @@ func extractorToConfig(c *consolepb.FlowExtractorConfig) config.ExtractorConfig 
 		MatchNumber:   int(c.GetMatchNumber()),
 		Header:        c.GetHeader(),
 		Expression:    c.GetExpression(),
+		Selector:      c.GetSelector(),
+		Attribute:     c.GetAttribute(),
 		Transforms:    transformsToConfig(c.GetTransforms()),
 		Default:       c.GetDefault(),
 	}

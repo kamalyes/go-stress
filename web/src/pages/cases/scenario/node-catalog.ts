@@ -511,7 +511,9 @@ export function nodeSummary(node: V1FlowNode): string {
               ? ex.expression
               : kind === 'boundary'
                 ? `${ex.left_boundary ?? ''}…${ex.right_boundary ?? ''}`
-                : ex.jsonpath
+                : kind === 'css'
+                  ? `${ex.selector ?? ''}${ex.attribute ? ` @${ex.attribute}` : ''}`
+                  : ex.jsonpath
       return `${ex.name || translate('cases.node.summary.variable')} ← ${kind.toUpperCase()} ${expr || ''}`.trim()
     }
     case NODE_TYPE.ASSERT: {

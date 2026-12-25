@@ -88,6 +88,10 @@ export enum V1ApiDefBodyType {
  */
 export interface V1ApiDefExtractor {
   /**
+   * CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
+   */
+  attribute?: string;
+  /**
    * 提取失败时的默认值 | [EN] fallback value
    */
   default?: string;
@@ -124,6 +128,10 @@ export interface V1ApiDefExtractor {
    */
   right_boundary?: string;
   /**
+   * CSS 选择器 | [EN] CSS selector
+   */
+  selector?: string;
+  /**
    * 提取源 | [EN] extraction source
    */
   source?: V1ApiDefExtractorSource;
@@ -159,6 +167,7 @@ export enum V1ApiDefExtractorSource {
  * - API_DEF_EXTRACTOR_TYPE_BOUNDARY: 左右边界之间文本提取 | [EN] text between boundaries
  * - API_DEF_EXTRACTOR_TYPE_HEADER: 响应头提取 | [EN] header extraction
  * - API_DEF_EXTRACTOR_TYPE_EXPRESSION: 表达式提取 | [EN] expression extraction
+ * - API_DEF_EXTRACTOR_TYPE_CSS: HTML 的 CSS 选择器提取 | [EN] CSS selector over HTML
  */
 export enum V1ApiDefExtractorType {
   API_DEF_EXTRACTOR_TYPE_UNSPECIFIED = 'API_DEF_EXTRACTOR_TYPE_UNSPECIFIED',
@@ -167,6 +176,7 @@ export enum V1ApiDefExtractorType {
   API_DEF_EXTRACTOR_TYPE_BOUNDARY = 'API_DEF_EXTRACTOR_TYPE_BOUNDARY',
   API_DEF_EXTRACTOR_TYPE_HEADER = 'API_DEF_EXTRACTOR_TYPE_HEADER',
   API_DEF_EXTRACTOR_TYPE_EXPRESSION = 'API_DEF_EXTRACTOR_TYPE_EXPRESSION',
+  API_DEF_EXTRACTOR_TYPE_CSS = 'API_DEF_EXTRACTOR_TYPE_CSS',
 }
 
 /**
@@ -2470,6 +2480,10 @@ export interface V1FlowExecScriptConfig {
  */
 export interface V1FlowExtractorConfig {
   /**
+   * CSS 取的属性，留空取文本 | [EN] attribute to read, empty for text
+   */
+  attribute?: string;
+  /**
    * 提取失败默认值 | [EN] default when extraction fails
    */
   default?: string;
@@ -2506,6 +2520,10 @@ export interface V1FlowExtractorConfig {
    */
   right_boundary?: string;
   /**
+   * CSS 选择器 | [EN] CSS selector
+   */
+  selector?: string;
+  /**
    * response / request | [EN] extraction source
    */
   source?: string;
@@ -2514,7 +2532,7 @@ export interface V1FlowExtractorConfig {
    */
   transforms?: Array<V1FlowTransformConfig>;
   /**
-   * JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION | [EN] extractor type
+   * JSONPATH / REGEX / BOUNDARY / HEADER / EXPRESSION / CSS | [EN] extractor type
    */
   type?: string;
 }

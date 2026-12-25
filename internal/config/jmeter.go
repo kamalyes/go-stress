@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kamalyes/go-stress/pkg/cssselect"
 	"github.com/kamalyes/go-stress/pkg/types"
 )
 
@@ -804,6 +805,10 @@ func (c *jmxConverter) buildAPI(n, tree *jmxNode, groupHeaders map[string]string
 			if e := c.readBoundaryExtractor(child); e != nil {
 				api.Extractors = append(api.Extractors, *e)
 			}
+		case "HtmlExtractor":
+			if e := c.readHTMLExtractor(child); e != nil {
+				api.Extractors = append(api.Extractors, *e)
+			}
 
 		case "ConstantTimer", "UniformRandomTimer", "GaussianRandomTimer":
 			if tt := c.readTimer(child); tt != nil {
@@ -1352,6 +1357,34 @@ func (c *jmxConverter) readBoundaryExtractor(n *jmxNode) *ExtractorConfig {
 		Source: ExtractorSourceResponse, Default: defaultValue}
 }
 
+// readHTMLExtractor 导入 CSS 选择器提取器；选择器按运行期同一套规则校验，不支持的写法导入时就跳过
+func (c *jmxConverter) readHTMLExtractor(n *jmxNode) *ExtractorConfig {
+	name := n.propString("HtmlExtractor.refname", "")
+	if name == "" {
+		c.report.drop(JMXDropWarn, n.tag(), n.label(), "CSS 选择器提取器缺少变量名，已忽略")
+		return nil
+	}
+	match, ok := c.readBodyExtractorOptions(n, 0)
+	if !ok {
+		return nil
+	}
+	expr, _ := n.propRaw("HtmlExtractor.expr")
+	attribute, _ := n.propRaw("HtmlExtractor.attribute")
+	if jmxVarPattern.MatchString(expr+attribute) || hasJMeterFunc(expr+attribute) {
+		c.report.drop(JMXDropWarn, n.tag(), n.label(), "动态选择器不受支持，该提取器已跳过")
+		return nil
+	}
+	if _, err := cssselect.Parse(expr); err != nil {
+		c.report.drop(JMXDropWarn, n.tag(), n.label(), err.Error()+"，该提取器已跳过")
+		return nil
+	}
+	defaultValue, _ := n.propRaw("HtmlExtractor.default")
+	c.report.addMapped("CSS 选择器提取器「%s」→ CSS，第 %d 次匹配", name, match)
+	return &ExtractorConfig{Name: name, Type: types.ExtractorTypeCSS,
+		Selector: expr, Attribute: strings.TrimSpace(attribute), MatchNumber: match,
+		Source: ExtractorSourceResponse, Default: defaultValue}
+}
+
 // readTimeout 从元素上读超时并登记为候选，返回登记的时长（0 表示没有）
 //
 // go-stress 的 Timeout 是整个请求的截止时间，而 JMeter 把连接与等待响应
@@ -1454,7 +1487,6 @@ func (c *jmxConverter) dropUnknown(n *jmxNode) {
 		"CompareAssertion":      "比较断言不受支持",
 		"XPathExtractor":        "XPath 提取器不受支持",
 		"XPath2Extractor":       "XPath2 提取器不受支持",
-		"HtmlExtractor":         "CSS/jQuery 提取器不受支持",
 		"DebugPostProcessor":    "调试后置处理器只产出调试信息，无需转换",
 		"DebugSampler":          "调试采样器不发真实请求",
 		"UserParameters":        "用户参数（按线程轮换的变量）不受支持，可改用 CSV 数据源",

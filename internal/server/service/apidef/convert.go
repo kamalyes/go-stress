@@ -294,6 +294,8 @@ func extractorConfigsToPB(items []config.ExtractorConfig) []*consolepb.ApiDefExt
 			MatchNumber:   int32(item.MatchNumber),
 			Header:        item.Header,
 			Expression:    item.Expression,
+			Selector:      item.Selector,
+			Attribute:     item.Attribute,
 			Transforms:    transformsToPB(item.Transforms),
 			Default:       item.Default,
 		})
@@ -324,6 +326,8 @@ func extractorConfigsFromPB(items []*consolepb.ApiDefExtractor) []config.Extract
 			MatchNumber:   int(item.GetMatchNumber()),
 			Header:        item.GetHeader(),
 			Expression:    item.GetExpression(),
+			Selector:      item.GetSelector(),
+			Attribute:     item.GetAttribute(),
 			Transforms:    transformsFromPB(item.GetTransforms()),
 			Default:       item.GetDefault(),
 		})
@@ -657,6 +661,8 @@ func extractorTypeToPB(extractorType string) consolepb.ApiDefExtractorType {
 		return consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_HEADER
 	case "EXPRESSION":
 		return consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_EXPRESSION
+	case "CSS":
+		return consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_CSS
 	default:
 		return consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_UNSPECIFIED
 	}
@@ -677,6 +683,8 @@ func extractorTypeFromPB(extractorType consolepb.ApiDefExtractorType) string {
 		return "HEADER"
 	case consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_EXPRESSION:
 		return "EXPRESSION"
+	case consolepb.ApiDefExtractorType_API_DEF_EXTRACTOR_TYPE_CSS:
+		return "CSS"
 	default:
 		return ""
 	}

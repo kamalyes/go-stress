@@ -102,6 +102,7 @@ export const WIRE_API_DEF_EXTRACTOR_TYPE = makeWireEnum('API_DEF_EXTRACTOR_TYPE'
   ['BOUNDARY', 'BOUNDARY'],
   ['HEADER', 'HEADER'],
   ['EXPRESSION', 'EXPRESSION'],
+  ['CSS', 'CSS'],
 ])
 
 export const WIRE_PLAN_TRIGGER_MODE = makeWireEnum('PLAN_TRIGGER_MODE', [

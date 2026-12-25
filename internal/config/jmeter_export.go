@@ -231,7 +231,7 @@ func (e *jmxExporter) checkUnmappable(apis []APIConfig) {
 		api := &apis[i]
 		for _, ex := range api.Extractors {
 			switch ex.Type {
-			case types.ExtractorTypeJSONPath, types.ExtractorTypeRegex, types.ExtractorTypeBoundary, "":
+			case types.ExtractorTypeJSONPath, types.ExtractorTypeRegex, types.ExtractorTypeBoundary, types.ExtractorTypeCSS, "":
 				// 有对应元素
 			default:
 				e.report.drop(JMXDropWarn, "extractor", api.Name,
@@ -733,7 +733,7 @@ func (e *jmxExporter) emitExtractor(w *jmxWriter, ex ExtractorConfig, apiName st
 	if ex.Source != "" && ex.Source != ExtractorSourceResponse {
 		return
 	}
-	if (ex.Type == types.ExtractorTypeRegex || ex.Type == types.ExtractorTypeBoundary) && ex.MatchNumber < 0 {
+	if (ex.Type == types.ExtractorTypeRegex || ex.Type == types.ExtractorTypeBoundary || ex.Type == types.ExtractorTypeCSS) && ex.MatchNumber < 0 {
 		e.report.drop(JMXDropWarn, "extractor", apiName,
 			fmt.Sprintf("提取器 %q 的 match_number=%d 非法，未导出", ex.Name, ex.MatchNumber))
 		return
@@ -785,6 +785,20 @@ func (e *jmxExporter) emitExtractor(w *jmxWriter, ex ExtractorConfig, apiName st
 		w.prop("boolProp", "BoundaryExtractor.default_empty_value", "true")
 		w.prop("stringProp", "BoundaryExtractor.match_number", strconv.Itoa(max(ex.MatchNumber, 1)))
 		w.close("BoundaryExtractor")
+		w.emptyTree()
+
+	case types.ExtractorTypeCSS:
+		w.open("HtmlExtractor",
+			"guiclass", "HtmlExtractorGui", "testclass", "HtmlExtractor",
+			"testname", "CSS 选择器提取器 "+ex.Name, "enabled", "true")
+		w.prop("stringProp", "HtmlExtractor.refname", ex.Name)
+		w.prop("stringProp", "HtmlExtractor.expr", ex.Selector)
+		w.prop("stringProp", "HtmlExtractor.attribute", ex.Attribute)
+		w.prop("stringProp", "HtmlExtractor.default", ex.Default)
+		w.prop("boolProp", "HtmlExtractor.default_empty_value", "true")
+		w.prop("stringProp", "HtmlExtractor.match_number", strconv.Itoa(max(ex.MatchNumber, 1)))
+		w.prop("stringProp", "HtmlExtractor.extractor_impl", "JSOUP")
+		w.close("HtmlExtractor")
 		w.emptyTree()
 	}
 }

@@ -44,3 +44,10 @@ func TestNetworkRoundTrip(t *testing.T) {
 
 	assert.Nil(t, httpToConfig(httpFromConfig(&config.HTTPConfig{}, parsePresence{})).Network)
 }
+
+// TestExtractorRoundTrip CSS 选择器提取器的选择器与属性经流程往返不丢
+func TestExtractorRoundTrip(t *testing.T) {
+	in := config.ExtractorConfig{Name: "csrf", Type: "CSS", Selector: "input[name=csrf_token]",
+		Attribute: "value", MatchNumber: 2, Default: "x"}
+	assert.Equal(t, in, extractorToConfig(extractorFromConfig(in)))
+}
