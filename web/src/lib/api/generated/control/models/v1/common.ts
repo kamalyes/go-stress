@@ -985,6 +985,41 @@ export interface V1RealtimePayload {
 }
 
 /**
+ * RendezvousSums 一个接口集合点的放行记账，布局与 pkg/statistics.RendezvousSums 一致：计数相加、最大值取大
+ * [EN] Rendezvous ledger of one API; counts add up, the max takes the larger value
+ */
+export interface V1RendezvousSums {
+  /**
+   * 接口名 | EN API name
+   */
+  api?: string;
+  /**
+   * 经过集合点的人数 | EN VUs that passed the rendezvous
+   */
+  arrivals?: string;
+  /**
+   * 放行批数 | EN Batches released
+   */
+  batches?: string;
+  /**
+   * 到齐放行的批数 | EN Batches released when full
+   */
+  full?: string;
+  /**
+   * 最长集合时长（纳秒） | EN Longest gather time (ns)
+   */
+  gather_max_ns?: string;
+  /**
+   * 各批集合时长之和（纳秒） | EN Sum of batch gather time (ns)
+   */
+  gather_ns?: string;
+  /**
+   * 超时放行的批数 | EN Batches released on timeout
+   */
+  timed_out?: string;
+}
+
+/**
  * ResourceUsage 单节点资源采样 | EN Resource sample of one slave
  */
 export interface V1ResourceUsage {
@@ -1475,6 +1510,10 @@ export interface V1SlaveStats {
    * QPS | EN qps
    */
   qps?: number;
+  /**
+   * 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+   */
+  rendezvous?: Array<V1RendezvousSums>;
   /**
    * 窗口内连接层接收字节 | EN Bytes received on connections in the window
    */

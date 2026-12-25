@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDiagnoseLoad 发压不足排在结论最前；耗时拆解指出占比最大的阶段
@@ -77,4 +78,15 @@ func TestDiagnoseTargetMetrics(t *testing.T) {
 	diag, sugg = diagnoseTargetMetrics(nil, nil, map[string]any{"series": []any{map[string]any{"name": "CPU", "error": "x"}}})
 	assert.Contains(t, diag[0], "全部没有查到数据")
 	assert.Contains(t, sugg[0], "monitor.prometheus")
+}
+
+// TestDiagnoseRendezvous 集合点逐个报批次与到齐率，凑不齐的给出建议
+func TestDiagnoseRendezvous(t *testing.T) {
+	diag, sugg := diagnoseRendezvous(nil, nil, []any{
+		map[string]any{"api": "buy", "size": 200.0, "batches": 12.0, "full_rate": 100.0, "avg_gather_ms": 35.0},
+		map[string]any{"api": "pay", "size": 50.0, "batches": 10.0, "full_rate": 60.0, "weak": true},
+	})
+	assert.Contains(t, diag[0], "buy 每批 200 人、12 批、到齐率 100.0%")
+	require.Len(t, sugg, 1)
+	assert.Contains(t, sugg[0], "集合点 pay")
 }

@@ -93,6 +93,8 @@ type Worker struct {
 
 	// limiter 全局共享的速率限流器，未配置目标速率时为 nil
 	limiter *RateLimiter
+	// rendezvous 全局共享的集合点，未配置时为 nil
+	rendezvous *Rendezvous
 
 	// processors 前后置处理器执行器（全部 Worker 共享，未配置时为 nil）
 	processors *ProcessorRunner
@@ -165,6 +167,8 @@ type WorkerConfig struct {
 	ThinkTime *config.ThinkTimeConfig // 全局思考时间（可选）
 	CSVSource *CSVSource              // CSV 数据源（可选，全部 Worker 共享）
 	Limiter   *RateLimiter            // 速率限流器（可选，全部 Worker 共享）
+	// Rendezvous 集合点（可选，全部 Worker 共享）
+	Rendezvous *Rendezvous
 	// Processors 前后置处理器执行器（可选，全部 Worker 共享）
 	Processors *ProcessorRunner
 	// Scripts 脚本钩子执行器（可选，编译结果全部 Worker 共享）
@@ -222,10 +226,11 @@ func NewWorker(cfg WorkerConfig, varResolver *config.VariableResolver) *Worker {
 		requestIDHeader:   cfg.RequestIDHeader,
 		capture:           capture,
 
-		think:     newThinkTimer(),
-		thinkTime: cfg.ThinkTime.Normalize(),
-		csv:       newCSVCursor(cfg.CSVSource),
-		limiter:   cfg.Limiter,
+		think:      newThinkTimer(),
+		thinkTime:  cfg.ThinkTime.Normalize(),
+		csv:        newCSVCursor(cfg.CSVSource),
+		limiter:    cfg.Limiter,
+		rendezvous: cfg.Rendezvous,
 
 		bindRow:    bindRow,
 		rotateRows: rotateRows,
@@ -607,6 +612,11 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 			return
 		}
 		apiCfg = rendered
+
+		// 集合点：攒齐一批再同时放行；放在渲染之后，放行瞬间就能发出，令牌续期的重放不再集合
+		if attempt == 0 && !w.rendezvous.Arrive(ctx, apiCfg.Name) {
+			return
+		}
 
 		// 定速压测：等到本请求被允许发出为止
 		//

@@ -162,7 +162,7 @@ func (s *Store) ImportPostman(req *consolepb.ImportCasesPostmanRequest, defs *ap
 func describePostmanSource(source string, apiCount int) string {
 	origin := strings.TrimSpace(source)
 	switch {
-	case strings.Contains(origin, "://"):
+	case isSourceURL(origin):
 	case origin == "":
 		origin = "上传文件"
 	default:

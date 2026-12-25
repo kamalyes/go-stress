@@ -99,6 +99,8 @@ type RunStore struct {
 	phaseSource func(taskID string) *statistics.PhaseSums
 	// pacingSource 按任务取各节点累加的发压记账；未定速时返回 nil
 	pacingSource func(taskID string) *statistics.PacingSums
+	// rendezvousSource 按任务取各节点累加的集合点记账；没配集合点时返回 nil
+	rendezvousSource func(taskID string) []statistics.RendezvousSums
 	// txnSource 按任务取各节点累加的业务事务
 	txnSource func(taskID string) *statistics.TxnSums
 	// slowSource 按任务取全部节点里最慢的若干条请求
@@ -225,6 +227,11 @@ func (s *RunStore) SetGeneratorSource(fn func(taskID string) *statistics.Generat
 // SetPacingSource 注入发压记账来源
 func (s *RunStore) SetPacingSource(fn func(taskID string) *statistics.PacingSums) {
 	s.pacingSource = fn
+}
+
+// SetRendezvousSource 注入集合点记账来源
+func (s *RunStore) SetRendezvousSource(fn func(taskID string) []statistics.RendezvousSums) {
+	s.rendezvousSource = fn
 }
 
 // SetPhaseSource 注入 HTTP 分阶段耗时来源
@@ -799,6 +806,11 @@ func (s *RunStore) applyDistribution(report *statistics.Report, taskID string, c
 		if sums := s.pacingSource(taskID); sums != nil {
 			target, staged := cfg.PacingTarget()
 			report.Pacing = statistics.PacingReport(*sums, target, report.QPS, staged, report.P99Latency)
+		}
+	}
+	if s.rendezvousSource != nil && cfg != nil {
+		if sums := s.rendezvousSource(taskID); len(sums) > 0 {
+			report.Rendezvous = statistics.RendezvousReport(cfg.RendezvousSizes(sums))
 		}
 	}
 }

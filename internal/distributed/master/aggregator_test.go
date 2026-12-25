@@ -334,3 +334,16 @@ func TestGetPacingSumsIntendedHistogram(t *testing.T) {
 	}
 	assert.Equal(t, uint64(9), n, "每条请求恰好记一次")
 }
+
+// TestGetRendezvousSums 集合点记账跨窗口、跨节点按接口累加
+func TestGetRendezvousSums(t *testing.T) {
+	agg := NewDataAggregator()
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 10, Rendezvous: []*proto.RendezvousSums{{Api: "buy", Batches: 1, Full: 1, Arrivals: 10, GatherNs: 5, GatherMaxNs: 5}}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 6, Rendezvous: []*proto.RendezvousSums{{Api: "buy", Batches: 1, TimedOut: 1, Arrivals: 6, GatherNs: 9, GatherMaxNs: 9}}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 10, Rendezvous: []*proto.RendezvousSums{{Api: "buy", Batches: 1, Full: 1, Arrivals: 10, GatherNs: 3, GatherMaxNs: 3}}})
+
+	got := agg.GetRendezvousSums("t")
+	require.Len(t, got, 1)
+	assert.Equal(t, statistics.RendezvousSums{API: "buy", Batches: 3, Full: 2, TimedOut: 1, Arrivals: 26, GatherNs: 17, GatherMax: 9}, got[0])
+	assert.Nil(t, agg.GetRendezvousSums("none"))
+}

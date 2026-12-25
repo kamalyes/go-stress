@@ -149,6 +149,9 @@ type Report struct {
 	// Pacing 定速压测的发压达成情况：并发跟不上时请求被推迟发出，测得的延迟偏乐观 | [EN] pacing of rate-limited runs
 	Pacing *PacingResult `json:"pacing,omitempty"`
 
+	// Rendezvous 各接口集合点的放行情况：每批是否到齐、集合等了多久 | [EN] rendezvous batches per API
+	Rendezvous []RendezvousResult `json:"rendezvous,omitempty"`
+
 	// Aborted 阈值熔断记录：配置了 abort_on_fail 且运行中达标线未通过时写入
 	// | [EN] Abort-on-threshold record, set when the run was stopped by failing thresholds
 	Aborted *AbortInfo `json:"aborted,omitempty"`

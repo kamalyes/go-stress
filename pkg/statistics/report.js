@@ -2258,6 +2258,7 @@ function renderOverview(raw) {
   renderPhases(data);
   renderSlow(data);
   renderScenarios(data);
+  renderRendezvous(data);
   renderPacing(data);
   renderKnee(data);
   renderGenerator(data);
@@ -2800,6 +2801,51 @@ function renderScenarios(data) {
   }
 }
 
+// rendezvousVerdict 集合点结论：多数批次凑不满时尖峰没压到配置的人数
+function rendezvousVerdict(list) {
+  const weak = list.filter((r) => r.weak);
+  if (weak.length) {
+    return {
+      tone: "bad",
+      text: `${weak.map((r) => `${r.api}（到齐 ${Number(r.full_rate).toFixed(0)}%）`).join("、")} 多数批次没凑齐就超时放行：并发不够或前面的接口太慢，尖峰没压到配置的人数，调大并发或调小每批人数`,
+    };
+  }
+  return { tone: "good", text: `${list.length} 个集合点每批都按配置人数凑齐后同时放行` };
+}
+
+// renderRendezvous 各接口集合点：每批是否到齐、集合等了多久，旁边对照该接口尖峰下的 P95
+function renderRendezvous(data) {
+  const section = document.getElementById("rendezvousSection");
+  if (!section) return;
+  const list = (data && Array.isArray(data.rendezvous)) ? data.rendezvous : [];
+  const has = list.length > 0;
+  if (has !== (section.style.display !== "none")) {
+    section.style.display = has ? "" : "none";
+    syncNav();
+  }
+  if (!has) return;
+  const p95 = new Map((data.api_stats || []).map((s) => [s.name, Number(s.p95_ms) || 0]));
+  setText("rendezvous-hint", (data.run_mode || (data.execution && data.execution.mode)) === "master" ? "分布式下各节点按并发份额各自集合，节点之间不同步" : `${list.length} 个接口发出前集合`);
+  const rows = list.map((r) => `<tr>
+      <td>${escapeHtml(r.api)}</td>
+      <td>${fmtCount(Number(r.size) || 0)}</td>
+      <td>${fmtCount(Number(r.batches) || 0)}</td>
+      <td>${r.weak ? `<span class="corr-high">${Number(r.full_rate).toFixed(1)}%</span>` : `${Number(r.full_rate).toFixed(1)}%`}</td>
+      <td>${fmtCount(Number(r.timed_out) || 0)}</td>
+      <td>${+Number(r.avg_batch || 0).toFixed(1)}</td>
+      <td>${fmtEdgeMs(Number(r.avg_gather_ms) || 0)}</td>
+      <td>${fmtEdgeMs(Number(r.max_gather_ms) || 0)}</td>
+      <td>${p95.has(r.api) ? fmtMs(p95.get(r.api)) : "-"}</td>
+    </tr>`);
+  setHTML(document.getElementById("rendezvous-body"), rows.join(""));
+  const verdict = document.getElementById("rendezvous-verdict");
+  if (verdict) {
+    const v = rendezvousVerdict(list);
+    verdict.className = "phase-verdict " + v.tone;
+    verdict.textContent = v.text;
+  }
+}
+
 // renderSlow 整场最慢的几条请求：每条一行，分阶段长条与耗时拆解同一套配色，点开看报文与复现命令
 function renderSlow(data) {
   const section = document.getElementById("slowSection");
@@ -2994,6 +3040,8 @@ function summaryText(data) {
   if (data.pacing && data.pacing.insufficient && v.badge !== "发压不足") {
     lines.push(`⚠ ${pacingVerdict(data.pacing).text}`);
   }
+  const weakRv = (data.rendezvous || []).filter((r) => r.weak);
+  if (weakRv.length) lines.push(`⚠ ${rendezvousVerdict(weakRv).text}`);
   if (data.pacing && data.pacing.omission) {
     lines.push(`⚠ ${omissionVerdict(data.pacing, Number(data.p99_latency) || 0).text}`);
   }

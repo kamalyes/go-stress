@@ -30,10 +30,13 @@ export interface ImportMenuGroup {
 export function ImportMenu({
   groups,
   label,
+  icon: TriggerIcon = IconUpload,
   disabled,
 }: {
   groups: ImportMenuGroup[]
   label?: string
+  /** 触发按钮图标：导出菜单换成下载图标，其余沿用上传 */
+  icon?: typeof IconUpload
   disabled?: boolean
 }) {
   const { t } = useI18n()
@@ -155,7 +158,7 @@ export function ImportMenu({
         disabled={disabled}
         onClick={() => setOpen(previous => !previous)}
       >
-        <IconUpload size={15} stroke={1.8} />
+        <TriggerIcon size={15} stroke={1.8} />
         {label ?? t('components.importMenu.label')}
         <IconChevronDown size={13} stroke={2} className="import-menu-chevron" />
       </button>

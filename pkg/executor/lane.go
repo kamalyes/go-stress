@@ -107,6 +107,7 @@ func (e *Executor) buildLanes(csvSource *CSVSource) error {
 			ThinkTime:  e.config.ThinkTime,
 			CSVSource:  csvSource,
 			Limiter:    limiter,
+			Rendezvous: e.rendezvous,
 			MaxWorkers: maxW,
 			Processors: e.processors,
 			Scripts:    e.scripts,

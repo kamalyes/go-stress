@@ -582,6 +582,7 @@ func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
 		return
 	}
 	share := float64(workerCount) / float64(total)
+	cfg.APIs = scaleRendezvous(cfg.APIs, share)
 	if cfg.Advanced != nil {
 		cfg.Advanced.TargetQPS *= share
 		cfg.Advanced.Stages = scaleStages(cfg.Advanced.Stages, share)
@@ -601,6 +602,26 @@ func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
 		cfg.Scenarios = scenarios
 		cfg.Concurrency = sum
 	}
+}
+
+// scaleRendezvous 集合点每批人数按并发份额分到本节点（至少 1 人）
+//
+// 与并发用同一种取整：人数不超过并发的配置，缩放后在每个节点上依然不超过
+// 接口切片与集合点配置都拷贝一份再改，它们可能与调用方共享
+func scaleRendezvous(apis []config.APIConfig, share float64) []config.APIConfig {
+	out := apis
+	for i, api := range apis {
+		if api.Rendezvous == nil {
+			continue
+		}
+		if &out[0] == &apis[0] {
+			out = append([]config.APIConfig(nil), apis...)
+		}
+		r := *api.Rendezvous
+		r.Size = max(1, int(math.Round(float64(r.Size)*share)))
+		out[i].Rendezvous = &r
+	}
+	return out
 }
 
 // scaleStages 按份额缩放各阶段速率；拷贝一份再改，Stages 可能与调用方共享底层数组
@@ -690,6 +711,8 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	// 发压记账：先清掉上一个任务的限流器，执行器建好新的限流器后再接回来
 	s.collector.SetPacingSource(nil, 0, false)
 	s.statsBuffer.SetPacingSource(s.collector.PacingSums)
+	s.collector.SetRendezvousSource(nil)
+	s.statsBuffer.SetRendezvousSource(s.collector.RendezvousSums)
 	s.statsBuffer.SetWorkersSource(s.collector.ActiveWorkers)
 	s.statsBuffer.SetNetSource(protocol.NetBytes)
 	s.statsBuffer.SetTxnSource(s.collector.TxnSums)

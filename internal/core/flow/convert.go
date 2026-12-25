@@ -1120,7 +1120,22 @@ func requestFromAPI(api config.APIConfig) *consolepb.FlowRequestConfig {
 		Key:            api.Key,
 		Command:        api.Command,
 		Args:           append([]string(nil), api.Args...),
+		Rendezvous:     rendezvousFromConfig(api.Rendezvous),
 	}
+}
+
+func rendezvousFromConfig(r *config.RendezvousConfig) *consolepb.FlowRendezvousConfig {
+	if r == nil {
+		return nil
+	}
+	return &consolepb.FlowRendezvousConfig{Size: int32(r.Size), Timeout: durOrNil(r.Timeout)}
+}
+
+func rendezvousToConfig(r *consolepb.FlowRendezvousConfig) *config.RendezvousConfig {
+	if r == nil || r.GetSize() <= 0 {
+		return nil
+	}
+	return &config.RendezvousConfig{Size: int(r.GetSize()), Timeout: r.GetTimeout().AsDuration()}
 }
 
 func requestToAPI(name string, req *consolepb.FlowRequestConfig, condition string, thinkTime *consolepb.FlowThinkTimeConfig, deps []string) config.APIConfig {
@@ -1153,6 +1168,7 @@ func requestToAPI(name string, req *consolepb.FlowRequestConfig, condition strin
 	api.Key = req.GetKey()
 	api.Command = req.GetCommand()
 	api.Args = append([]string(nil), req.GetArgs()...)
+	api.Rendezvous = rendezvousToConfig(req.GetRendezvous())
 	return api
 }
 

@@ -350,6 +350,9 @@ type jmxConverter struct {
 	// 不认它的话，那些采样器会因为「没有 domain」而全部导不进来
 	httpDefaults *jmxNode
 
+	// groupSync 当前作用域里组级的集合点（SyncTimer），对作用域内每个采样器生效
+	groupSync *RendezvousConfig
+
 	// paramVars CounterConfig/RandomVariableConfig 定义的参数化变量名 →
 	// go-stress 动态变量函数，引用处直接替换
 	paramVars map[string]string
@@ -437,10 +440,10 @@ func (c *jmxConverter) convert(root *jmxNode) (*Config, error) {
 	// 变成交替发送，请求配比和依赖关系双双不成立
 	c.chainAPIs(cfg)
 
-	// 单个采样器且无验证/提取/思考时间时退化为单 API 写法，更贴近手写习惯
+	// 单个采样器且无验证/提取/思考时间/集合点时退化为单 API 写法，更贴近手写习惯
 	if len(cfg.APIs) == 1 {
 		only := cfg.APIs[0]
-		if len(only.Verify) == 0 && len(only.Extractors) == 0 && only.ThinkTime.IsZero() {
+		if len(only.Verify) == 0 && len(only.Extractors) == 0 && only.ThinkTime.IsZero() && only.Rendezvous == nil {
 			cfg.URL = only.URL
 			cfg.Method = only.Method
 			cfg.Body = only.Body
@@ -648,6 +651,8 @@ func (c *jmxConverter) walkGroupTree(tree *jmxNode, cfg *Config, inheritedHeader
 	}
 	ownHeaders := 0
 	groupThink := inherited
+	// 组级集合点只在本层及以下生效，退出时恢复上一层的
+	defer func(prev *RendezvousConfig) { c.groupSync = prev }(c.groupSync)
 	for _, p := range pairsOf(tree) {
 		n := p.Node
 		if !n.isEnabled() {
@@ -671,6 +676,9 @@ func (c *jmxConverter) walkGroupTree(tree *jmxNode, cfg *Config, inheritedHeader
 			c.applyThroughputTimer(n, cfg)
 		case "ConfigTestElement":
 			c.applyHTTPDefaults(n, cfg)
+		case "SyncTimer":
+			c.groupSync = c.readSyncTimer(n, cfg)
+			c.report.addMapped("组级集合点「%s」→ 作用域内每个请求发出前集合 %d 人", n.label(), c.groupSync.Size)
 		}
 	}
 	if ownHeaders > 0 {
@@ -704,7 +712,7 @@ func (c *jmxConverter) walkGroupTree(tree *jmxNode, cfg *Config, inheritedHeader
 		// 上面已统一处理过，这里不再重复报告
 		case "HeaderManager", "ConstantTimer", "UniformRandomTimer", "GaussianRandomTimer",
 			"CSVDataSet", "ConstantThroughputTimer", "PreciseThroughputTimer", "ConfigTestElement",
-			"CounterConfig", "RandomVariableConfig":
+			"CounterConfig", "RandomVariableConfig", "SyncTimer":
 
 		case "Arguments":
 			c.applyArguments(n, cfg)
@@ -750,6 +758,7 @@ func (c *jmxConverter) buildAPI(n, tree *jmxNode, groupHeaders map[string]string
 	}
 
 	think := groupThink
+	sync := c.groupSync
 	var detail []string
 
 	for _, p := range pairsOf(tree) {
@@ -801,6 +810,9 @@ func (c *jmxConverter) buildAPI(n, tree *jmxNode, groupHeaders map[string]string
 				think = tt
 			}
 
+		case "SyncTimer":
+			sync = c.readSyncTimer(child, nil)
+
 		case "CounterConfig", "RandomVariableConfig":
 			// 已在 buildAPI 开头提前注册，这里跳过即可
 
@@ -814,6 +826,11 @@ func (c *jmxConverter) buildAPI(n, tree *jmxNode, groupHeaders map[string]string
 	}
 	if !think.IsZero() {
 		api.ThinkTime = think
+	}
+	if sync != nil {
+		r := *sync
+		api.Rendezvous = &r
+		detail = append(detail, fmt.Sprintf("集合点 %d 人", r.Size))
 	}
 
 	if body, ok := c.samplerBody(n); ok {
@@ -959,6 +976,27 @@ func (c *jmxConverter) readArguments(n *jmxNode) map[string]string {
 }
 
 // readTimer 把 JMeter 的定时器转成思考时间
+// readSyncTimer 读 JMeter 的 Synchronizing Timer
+//
+// groupSize 为 0 表示线程组的全部线程，取已导入的并发；timeoutInMs 为 0 表示一直等，
+// 这里留给默认超时：按请求数压测时最后一批凑不满，一直等会让整轮卡死
+func (c *jmxConverter) readSyncTimer(n *jmxNode, cfg *Config) *RendezvousConfig {
+	size := int(n.propFloat("groupSize", 0))
+	if size <= 0 && cfg != nil {
+		size = int(cfg.Concurrency)
+	}
+	if size <= 0 {
+		size = 1
+	}
+	r := &RendezvousConfig{Size: size, Timeout: msToDuration(n.propFloat("timeoutInMs", 0))}
+	if r.Timeout == 0 {
+		r.Timeout = rendezvousDefaultTimeout
+		c.report.drop(JMXDropWarn, n.tag(), n.label(),
+			fmt.Sprintf("集合点没有设超时（JMeter 会一直等），已按默认 %s 超时放行，避免最后一批凑不满时卡住", rendezvousDefaultTimeout))
+	}
+	return r
+}
+
 func (c *jmxConverter) readTimer(n *jmxNode) *ThinkTimeConfig {
 	switch n.tag() {
 	case "ConstantTimer":
@@ -1377,7 +1415,6 @@ func (c *jmxConverter) dropUnknown(n *jmxNode) {
 	// 会改变施加的负载：静默忽略必然得出错误结论
 	fatal := map[string]string{
 		"PoissonRandomTimer":        "泊松分布定时器没有对应的思考时间类型",
-		"SyncTimer":                 "集合点会把请求攒成批次再齐发，忽略它会改变请求的时间分布",
 		"ThroughputController":      "吞吐量控制器按比例裁剪请求，忽略它会改变各请求的占比",
 		"IfController":              "条件控制器决定请求是否发出，忽略它会多发请求",
 		"WhileController":           "循环控制器决定请求发几次，忽略它会改变请求总数",

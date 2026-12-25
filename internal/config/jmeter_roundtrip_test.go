@@ -1131,3 +1131,41 @@ func loadJMeterAliases(t *testing.T) map[string]bool {
 	require.Greater(t, len(known), 200, "别名清单看起来不完整")
 	return known
 }
+
+// TestRoundTripRendezvous 集合点导出为 SyncTimer，导回人数与超时不变
+func TestRoundTripRendezvous(t *testing.T) {
+	cfg := baseCfg()
+	cfg.Advanced.TargetQPS = 0
+	cfg.APIs = []APIConfig{{Name: "buy", URL: "https://api.example.com/v1/buy", Method: "POST",
+		Rendezvous: &RendezvousConfig{Size: 16, Timeout: 3 * time.Second}}}
+	back, _, _ := roundTrip(t, cfg)
+	require.Len(t, back.APIs, 1)
+	require.NotNil(t, back.APIs[0].Rendezvous)
+	assert.Equal(t, RendezvousConfig{Size: 16, Timeout: 3 * time.Second}, *back.APIs[0].Rendezvous)
+}
+
+// TestImportGroupSyncTimer 组级 SyncTimer 对作用域内每个采样器生效；groupSize 为 0 取线程数，没超时给警告
+func TestImportGroupSyncTimer(t *testing.T) {
+	jmx := `<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2"><hashTree>
+<TestPlan testname="plan" enabled="true"/><hashTree>
+<ThreadGroup testname="g" enabled="true">
+  <stringProp name="ThreadGroup.num_threads">40</stringProp>
+  <elementProp name="ThreadGroup.main_controller" elementType="LoopController"><stringProp name="LoopController.loops">5</stringProp></elementProp>
+</ThreadGroup><hashTree>
+  <SyncTimer testname="sync" enabled="true"><intProp name="groupSize">0</intProp><longProp name="timeoutInMs">0</longProp></SyncTimer><hashTree/>
+  <HTTPSamplerProxy testname="buy" enabled="true"><stringProp name="HTTPSampler.domain">api.example.com</stringProp><stringProp name="HTTPSampler.path">/buy</stringProp><stringProp name="HTTPSampler.method">POST</stringProp></HTTPSamplerProxy><hashTree/>
+  <HTTPSamplerProxy testname="pay" enabled="true"><stringProp name="HTTPSampler.domain">api.example.com</stringProp><stringProp name="HTTPSampler.path">/pay</stringProp><stringProp name="HTTPSampler.method">POST</stringProp></HTTPSamplerProxy><hashTree>
+    <SyncTimer testname="pay-sync" enabled="true"><intProp name="groupSize">10</intProp><longProp name="timeoutInMs">2000</longProp></SyncTimer><hashTree/>
+  </hashTree>
+</hashTree></hashTree></hashTree></jmeterTestPlan>`
+	path := filepath.Join(t.TempDir(), "sync.jmx")
+	require.NoError(t, os.WriteFile(path, []byte(jmx), 0o644))
+	cfg, rep, err := LoadJMeterPlan(path, true)
+	require.NoError(t, err)
+	assert.False(t, rep.HasFatal(), rep.String())
+	require.Len(t, cfg.APIs, 2)
+	assert.Equal(t, RendezvousConfig{Size: 40, Timeout: 10 * time.Second}, *cfg.APIs[0].Rendezvous, "组级：取线程数，补默认超时")
+	assert.Equal(t, RendezvousConfig{Size: 10, Timeout: 2 * time.Second}, *cfg.APIs[1].Rendezvous, "采样器自己的覆盖组级")
+	assert.Contains(t, rep.String(), "没有设超时")
+}

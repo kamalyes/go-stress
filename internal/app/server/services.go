@@ -135,6 +135,7 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 	runStore.SetApdexSource(m.GetCollector().GetAggregator().GetApdexCounts)
 	runStore.SetPhaseSource(m.GetCollector().GetAggregator().GetPhaseSums)
 	runStore.SetPacingSource(m.GetCollector().GetAggregator().GetPacingSums)
+	runStore.SetRendezvousSource(m.GetCollector().GetAggregator().GetRendezvousSums)
 	runStore.SetGeneratorSource(m.GetCollector().GetAggregator().GetGeneratorSums)
 	runStore.SetTxnSource(m.GetCollector().GetAggregator().GetTxnSums)
 	runStore.SetSlowSource(m.GetCollector().GetAggregator().GetSlowSamples)

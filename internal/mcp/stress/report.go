@@ -417,6 +417,10 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 		detail["scenarios"] = scn
 		diagnosis, suggestions = diagnoseScenarios(diagnosis, suggestions, scn)
 	}
+	if rv, _ := report["rendezvous"].([]any); len(rv) > 0 {
+		detail["rendezvous"] = rv
+		diagnosis, suggestions = diagnoseRendezvous(diagnosis, suggestions, rv)
+	}
 	if bp, _ := report["breakpoint"].(map[string]any); len(bp) > 0 {
 		detail["breakpoint"] = bp
 		diagnosis, suggestions = diagnoseBreakpoint(diagnosis, suggestions, bp)
@@ -772,6 +776,26 @@ func diagnoseScenarios(diagnosis, suggestions []string, list []any) ([]string, [
 	diagnosis = append(diagnosis, fmt.Sprintf("%d 个场景并行：%s", len(list), strings.Join(parts, "；")))
 	if len(short) > 0 {
 		suggestions = append(suggestions, fmt.Sprintf("场景 %s 没压到目标速率：调大该场景的 concurrency，或先看它的接口是不是变慢了（并发 = 目标速率 × 单次耗时）", strings.Join(short, "、")))
+	}
+	return diagnosis, suggestions
+}
+
+// diagnoseRendezvous 集合点：每批多少人同时放行；多数批次凑不满的点名，尖峰没压到配置人数
+func diagnoseRendezvous(diagnosis, suggestions []string, list []any) ([]string, []string) {
+	parts := make([]string, 0, len(list))
+	var weak []string
+	for _, raw := range list {
+		r, _ := raw.(map[string]any)
+		api := asString(r, "api")
+		parts = append(parts, fmt.Sprintf("%s 每批 %.0f 人、%d 批、到齐率 %.1f%%、平均集合 %.0fms",
+			api, asFloat(r, "size"), asUint(r, "batches"), asFloat(r, "full_rate"), asFloat(r, "avg_gather_ms")))
+		if asBool(r, "weak") {
+			weak = append(weak, api)
+		}
+	}
+	diagnosis = append(diagnosis, "集合点："+strings.Join(parts, "；"))
+	if len(weak) > 0 {
+		suggestions = append(suggestions, fmt.Sprintf("集合点 %s 多数批次没凑齐就超时放行，尖峰没压到配置人数：调大并发、调小 rendezvous.size，或检查前面的接口是否太慢", strings.Join(weak, "、")))
 	}
 	return diagnosis, suggestions
 }

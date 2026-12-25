@@ -5,20 +5,15 @@
  * 用例库只消费定义；从这里也可以把定义一键生成用例。
  */
 import { useNavigate } from 'react-router'
-import { Panel, PanelHead } from '@/components/ui'
-import { useI18n } from '@/lib/i18n'
+import { Panel } from '@/components/ui'
 import { APIDefsView } from '@/pages/cases/api-defs'
 
 export function DefinitionsPage() {
   const navigate = useNavigate()
-  const { t } = useI18n()
 
+  // 页面标题与说明已在页头，这里不再重复一条面板标题
   return (
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
-      <PanelHead
-        title={t('definitions.title')}
-        subtitle={t('definitions.subtitle')}
-      />
       <APIDefsView onCaseCreated={caseId => navigate(`/cases?caseId=${encodeURIComponent(caseId)}`)} />
     </Panel>
   )

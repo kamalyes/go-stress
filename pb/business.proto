@@ -1399,6 +1399,15 @@ message FlowRequestConfig {
   string key = 18;                                    // Kafka 分区键模板 | [EN] Kafka partition key template
   string command = 19;                                // Redis 命令 | [EN] Redis command
   repeated string args = 20;                          // Redis 追加参数 | [EN] Redis extra args
+  FlowRendezvousConfig rendezvous = 21;               // 集合点 | [EN] rendezvous
+}
+
+// 集合点：攒齐一批虚拟用户再同时放行（与 config.RendezvousConfig 对应）
+//
+// [EN] Rendezvous: hold VUs until a batch is full, then release them together.
+message FlowRendezvousConfig {
+  int32 size = 1;                        // 每批人数 | [EN] VUs per batch
+  google.protobuf.Duration timeout = 2;  // 一批最多等多久，缺省 10s | [EN] max wait per batch, defaults to 10s
 }
 
 // 完整接口配置（钩子与准备阶段的 apis 使用，与 config.APIConfig 完整对应）

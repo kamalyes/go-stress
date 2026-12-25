@@ -141,6 +141,7 @@ func importSwaggerAPIs(
 			if mode == "skip" {
 				continue
 			}
+			input.Status = existing.Status // 状态是人工维护的，重新导入不覆盖
 			if _, err := defs.Update(existing.ID, input); err != nil {
 				return created, updated, err
 			}
@@ -189,7 +190,7 @@ func apiConfigToDefInput(api config.APIConfig, baseURL, module string) apidef.AP
 	return apidef.APIDefInput{
 		Name:     strings.TrimSpace(api.Name),
 		Module:   module,
-		Status:   apidef.DefStatusUnderway,
+		Status:   apidef.DefStatusCompleted, // 从现成文档导入的接口已在线上，直接记为已完成
 		Method:   api.Method,
 		Host:     strings.TrimRight(host, "/"),
 		Path:     path,

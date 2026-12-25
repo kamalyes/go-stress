@@ -3204,6 +3204,20 @@ export interface V1FlowRedisConfig {
 }
 
 /**
+ * [EN] Rendezvous: hold VUs until a batch is full, then release them together.
+ */
+export interface V1FlowRendezvousConfig {
+  /**
+   * 每批人数 | [EN] VUs per batch
+   */
+  size?: number;
+  /**
+   * 一批最多等多久，缺省 10s | [EN] max wait per batch, defaults to 10s
+   */
+  timeout?: string;
+}
+
+/**
  * [EN] Request settings mirrored from config.APIConfig fields other than name, deps, condition and think time.
  */
 export interface V1FlowRequestConfig {
@@ -3263,6 +3277,10 @@ export interface V1FlowRequestConfig {
    * 定义版本 | [EN] definition version
    */
   ref_version?: number;
+  /**
+   * 集合点 | [EN] rendezvous
+   */
+  rendezvous?: V1FlowRendezvousConfig;
   /**
    * 重复次数 | [EN] repeat count
    */

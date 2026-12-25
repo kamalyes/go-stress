@@ -197,3 +197,21 @@ func TestListenWithRetryNoRetryOnOtherErrors(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 1, calls, "权限不足等错误不应重试")
 }
+
+// TestApplyDistributedConcurrencyRendezvous 集合点人数按并发份额分到节点，至少 1 人，不改动调用方的配置
+func TestApplyDistributedConcurrencyRendezvous(t *testing.T) {
+	shared := &config.RendezvousConfig{Size: 50, Timeout: 5 * time.Second}
+	apis := []config.APIConfig{{Name: "buy", Rendezvous: shared}, {Name: "browse"}}
+
+	cfg := &config.Config{Concurrency: 50, APIs: apis}
+	applyDistributedConcurrency(cfg, 30)
+	assert.Equal(t, 30, cfg.APIs[0].Rendezvous.Size)
+	assert.Equal(t, 5*time.Second, cfg.APIs[0].Rendezvous.Timeout)
+	assert.Nil(t, cfg.APIs[1].Rendezvous)
+	assert.Equal(t, 50, shared.Size, "共享的集合点配置不能被改写")
+	assert.Same(t, shared, apis[0].Rendezvous, "调用方的接口切片不能被改写")
+
+	tiny := &config.Config{Concurrency: 1000, APIs: []config.APIConfig{{Name: "buy", Rendezvous: &config.RendezvousConfig{Size: 2}}}}
+	applyDistributedConcurrency(tiny, 10)
+	assert.Equal(t, 1, tiny.APIs[0].Rendezvous.Size)
+}

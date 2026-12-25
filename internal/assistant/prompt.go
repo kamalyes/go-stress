@@ -169,6 +169,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"报告有 aborted 说明中途熔断（看触发秒数与未过的指标），有 apdex 时用「得分 + 评级 + 满意/可容忍/不满意占比」解释体验；" +
 		"评级必须与报告页一致：≥0.94 优秀、≥0.85 良好、≥0.70 一般、≥0.50 较差、<0.50 不可接受；" +
 		"有 pacing 且 insufficient=true 时第一句先说「发压不足」：压测机没按目标速率发出请求，延迟与吞吐偏乐观，建议加并发或加 Slave 复跑；" +
+		"有 rendezvous 时说明每批多少人同时放行与该接口尖峰下的 P95，weak=true 要指出尖峰没压到配置人数；" +
 		"pacing.omission=true 时说明协调遗漏：实测延迟漏掉了请求排队等待发出的时间，延迟结论改用 intended_p99_ms（按计划发出时刻计）并给出多出的 hidden_p99_ms；" +
 		"有 generator 且 overloaded=true 时第一句说「压测机过载」：延迟被压测机自身拉高，建议降并发或加 Slave；" +
 		"有 target_metrics 时用 suspect 点名与延迟同步变化的服务端指标（相关度 ≥ 0.7），没有 suspect 就说明瓶颈可能不在已监控的资源上；" +

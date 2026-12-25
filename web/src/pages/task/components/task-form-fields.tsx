@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
-import { Field } from '@/components/ui'
+import { Field, Segmented } from '@/components/ui'
 import { CustomFunctionEditor } from '@/components/custom-function-editor'
 import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, CustomFunctionRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
 import type { CustomFunctionDoc } from '@/lib/template-functions'
@@ -665,23 +665,45 @@ export function TaskFormFields({
               onChange={event => updateForm('concurrency', Number(event.target.value))}
             />
           </Field>
-          <Field label={t('task.create.pressure.requests')} required hint={t('task.form.load.requestsHint')}>
-            <input
-              type="number"
-              min={1}
-              className="input"
-              value={form.requests}
-              onChange={event => updateForm('requests', Number(event.target.value))}
-            />
-          </Field>
-          <Field label={t('task.form.field.duration')} hint={t('task.form.load.durationHint')}>
-            <input
-              type="number"
-              min={0}
-              className="input"
-              value={form.duration}
-              onChange={event => updateForm('duration', Number(event.target.value))}
-            />
+          {/* 结束方式：跑完固定请求数，或到点停止；只露出当前方式需要填的那一项 */}
+          <Field
+            className="md:col-span-2"
+            label={t('task.form.load.stopBy')}
+            hint={
+              form.duration > 0
+                ? t('task.form.load.byDurationHint', { seconds: form.duration })
+                : t('task.form.load.byRequestsHint', { total: form.concurrency * form.requests })
+            }
+          >
+            <div className="flex items-center gap-2">
+              <Segmented
+                options={[
+                  { value: 'requests', label: t('task.form.load.byRequests') },
+                  { value: 'duration', label: t('task.form.load.byDuration') },
+                ]}
+                value={form.duration > 0 ? 'duration' : 'requests'}
+                onChange={mode => updateForm('duration', mode === 'duration' ? Math.max(form.duration, 60) : 0)}
+              />
+              {form.duration > 0 ? (
+                <input
+                  type="number"
+                  min={1}
+                  className="input min-w-0 flex-1"
+                  aria-label={t('task.form.field.duration')}
+                  value={form.duration}
+                  onChange={event => updateForm('duration', Math.max(1, Number(event.target.value)))}
+                />
+              ) : (
+                <input
+                  type="number"
+                  min={1}
+                  className="input min-w-0 flex-1"
+                  aria-label={t('task.create.pressure.requests')}
+                  value={form.requests}
+                  onChange={event => updateForm('requests', Number(event.target.value))}
+                />
+              )}
+            </div>
           </Field>
           <Field label={t('task.form.field.timeout')}>
             <input

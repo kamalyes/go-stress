@@ -76,7 +76,7 @@ export function FlowPalette({
                     disabled={disabled}
                     title={item.description}
                     className={clsx(
-                      'flow-palette-item group flex items-start gap-2 rounded-[8px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-border hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50',
+                      'flow-palette-item group flex items-center gap-2 rounded-[8px] border border-transparent px-2 py-1.5 text-left transition-colors hover:border-border hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50',
                       keyword.trim() && 'border-border bg-background',
                     )}
                     onClick={() => onAdd(item.type)}
@@ -85,12 +85,12 @@ export function FlowPalette({
                       event.dataTransfer.effectAllowed = 'copy'
                     }}
                   >
-                    <span className={clsx('flow-node-icon mt-0.5 shrink-0', textTone)}>
+                    <span className={clsx('flow-node-icon shrink-0', textTone)}>
                       <Icon size={14} stroke={1.9} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[12px] font-medium text-foreground">{item.label}</span>
-                      <span className="block whitespace-normal break-words text-[10px] leading-[1.4] text-subtle">
+                      <span className="block truncate text-[10px] leading-[1.4] text-subtle">
                         {item.description}
                       </span>
                     </span>

@@ -184,6 +184,7 @@ const reportHTML = `<!DOCTYPE html>
                 <a href="#generatorSection" data-nav="generatorSection">压测机</a>
                 <a href="#codesSection" data-nav="codesSection">状态码与错误</a>
                 <a href="#scenarioSection" data-nav="scenarioSection">场景</a>
+                <a href="#rendezvousSection" data-nav="rendezvousSection">集合点</a>
                 <a href="#apiSection" data-nav="apiSection">接口</a>
                 <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
                 <a href="#detailsSection" data-nav="detailsSection">请求明细</a>
@@ -496,6 +497,33 @@ const reportHTML = `<!DOCTYPE html>
                             </tr>
                         </thead>
                         <tbody id="scenario-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 集合点：攒齐一批再同时放行，看每批是否到齐、集合等了多久（配置了 rendezvous 才有） -->
+            <section class="section" id="rendezvousSection" style="display: none;">
+                <div class="section-title">
+                    <span>集合点</span>
+                    <span class="section-hint" id="rendezvous-hint"></span>
+                </div>
+                <div class="phase-verdict" id="rendezvous-verdict"></div>
+                <div class="table-wrap">
+                    <table class="target-table">
+                        <thead>
+                            <tr>
+                                <th>接口</th>
+                                <th title="配置的每批人数；分布式下按节点份额分到各节点">每批人数</th>
+                                <th>放行批数</th>
+                                <th title="凑齐人数放行的批次占比">到齐率</th>
+                                <th title="等到超时才放行的批数">超时批数</th>
+                                <th title="分布式下为单个节点的一批">每批平均</th>
+                                <th title="一批里第一个到达到放行的时长">平均集合</th>
+                                <th>最长集合</th>
+                                <th title="该接口整场的 P95，尖峰下的响应">接口 P95</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rendezvous-body"></tbody>
                     </table>
                 </div>
             </section>

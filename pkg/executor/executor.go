@@ -41,7 +41,9 @@ type Executor struct {
 	config    *config.Config
 	collector *statistics.Collector
 	// lanes 发压通道：未配置场景时只有一条（顶层并发与速率），多场景时每个场景一条
-	lanes          []*lane
+	lanes []*lane
+	// rendezvous 各接口的集合点，全部通道共用；没有配集合点时为 nil
+	rendezvous     *Rendezvous
 	pool           *ClientPool
 	realtimeServer *statistics.RealtimeServer
 	logger         logger.ILogger
@@ -230,10 +232,11 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 	}
 
 	// 7. 发压通道：每条通道一个调度器与限流器，共用连接池、中间件链与收集器
+	e.rendezvous = NewRendezvous(e.config.APIs)
 	if err := e.buildLanes(csvSource); err != nil {
 		return nil, err
 	}
-	e.bindPacing()
+	e.bindSources()
 	// 连接层收发字节：时序在压测开始时以当下读数为基线，同进程之前的流量不算进来
 	e.collector.SetNetSource(protocol.NetBytes)
 
@@ -528,14 +531,19 @@ func (e *Executor) ReplaceCollector(collector *statistics.Collector) {
 		l.scheduler.collector = collector
 	}
 	// 记账来源挂在收集器上：换了收集器要重新挂，否则 Slave 永远读不到限流器
-	e.bindPacing()
+	e.bindSources()
 }
 
-// bindPacing 把限流器的发压记账与活跃并发接到当前收集器
+// bindSources 把限流器的发压记账、集合点记账与活跃并发接到当前收集器
 //
 // Slave 的收集器跨任务复用：未定速的任务必须清掉上一个任务的记账来源
-func (e *Executor) bindPacing() {
+func (e *Executor) bindSources() {
 	e.collector.SetWorkersSource(e.activeWorkers)
+	if e.rendezvous != nil {
+		e.collector.SetRendezvousSource(e.rendezvous.Sums)
+	} else {
+		e.collector.SetRendezvousSource(nil)
+	}
 	read, qps, staged := e.pacing()
 	e.collector.SetPacingSource(read, qps, staged)
 }

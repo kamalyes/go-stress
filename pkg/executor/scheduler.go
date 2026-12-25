@@ -40,9 +40,10 @@ type Scheduler struct {
 	requestIDHeader   string        // 请求 ID 头名，空串表示不带
 	traceCapture      *traceCapture // 响应头追踪 ID 回捞器（全部 Worker 共享）
 
-	thinkTime *config.ThinkTimeConfig // 全局思考时间
-	csvSource *CSVSource              // CSV 数据源，全部 Worker 共享
-	limiter   *RateLimiter            // 速率限流器，全部 Worker 共享
+	thinkTime  *config.ThinkTimeConfig // 全局思考时间
+	csvSource  *CSVSource              // CSV 数据源，全部 Worker 共享
+	limiter    *RateLimiter            // 速率限流器，全部 Worker 共享
+	rendezvous *Rendezvous             // 集合点，全部 Worker 共享
 	// maxWorkers 定速时自动扩并发的上限；不大于 workerCount 时不扩
 	maxWorkers uint64
 
@@ -78,6 +79,8 @@ type SchedulerConfig struct {
 	ThinkTime *config.ThinkTimeConfig // 全局思考时间（可选）
 	CSVSource *CSVSource              // CSV 数据源（可选）
 	Limiter   *RateLimiter            // 速率限流器（可选）
+	// Rendezvous 集合点（可选，全部通道共用一份）
+	Rendezvous *Rendezvous
 	// MaxWorkers 定速时自动扩并发的上限（可选，需同时给 Limiter 且按时长压测）
 	MaxWorkers uint64
 
@@ -125,6 +128,7 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		thinkTime:  cfg.ThinkTime,
 		csvSource:  cfg.CSVSource,
 		limiter:    cfg.Limiter,
+		rendezvous: cfg.Rendezvous,
 		maxWorkers: cfg.MaxWorkers,
 
 		processors: cfg.Processors,
@@ -253,6 +257,7 @@ func (s *Scheduler) runWorker(ctx context.Context, workerID uint64) error {
 		ThinkTime:  s.thinkTime,
 		CSVSource:  s.csvSource,
 		Limiter:    s.limiter,
+		Rendezvous: s.rendezvous,
 		Processors: s.processors,
 		Scripts:    s.scripts,
 		Token:      s.token,

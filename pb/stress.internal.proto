@@ -277,6 +277,19 @@ message ReportStatsRequest {
   uint64 tx_bytes = 30;                  // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
   TxnWindow txn = 31;                    // 窗口内完成的业务事务 | EN Business transactions completed in the window
   repeated SlowSample slow_samples = 32; // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+  repeated RendezvousSums rendezvous = 33; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+}
+
+// RendezvousSums 一个接口集合点的放行记账，布局与 pkg/statistics.RendezvousSums 一致：计数相加、最大值取大
+// [EN] Rendezvous ledger of one API; counts add up, the max takes the larger value
+message RendezvousSums {
+  string api = 1;            // 接口名 | EN API name
+  uint64 batches = 2;        // 放行批数 | EN Batches released
+  uint64 full = 3;           // 到齐放行的批数 | EN Batches released when full
+  uint64 timed_out = 4;      // 超时放行的批数 | EN Batches released on timeout
+  uint64 arrivals = 5;       // 经过集合点的人数 | EN VUs that passed the rendezvous
+  uint64 gather_ns = 6;      // 各批集合时长之和（纳秒） | EN Sum of batch gather time (ns)
+  uint64 gather_max_ns = 7;  // 最长集合时长（纳秒） | EN Longest gather time (ns)
 }
 
 // PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
@@ -704,6 +717,7 @@ message SlaveStats {
   uint64 tx_bytes = 32;                    // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
   TxnWindow txn = 33;                      // 窗口内完成的业务事务 | EN Business transactions completed in the window
   repeated SlowSample slow_samples = 34;   // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+  repeated RendezvousSums rendezvous = 35; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves

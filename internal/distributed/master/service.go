@@ -205,6 +205,7 @@ func slaveStatsFromReport(stats *pb.ReportStatsRequest) *pb.SlaveStats {
 		TxBytes:         stats.TxBytes,
 		Txn:             stats.Txn,
 		SlowSamples:     stats.SlowSamples,
+		Rendezvous:      stats.Rendezvous,
 	}
 
 	// 计算成功率

@@ -6,6 +6,7 @@ import (
 
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestScenariosRoundTrip(t *testing.T) {
@@ -16,4 +17,15 @@ func TestScenariosRoundTrip(t *testing.T) {
 	}
 	assert.Equal(t, in, scenariosToConfig(scenariosFromConfig(in)))
 	assert.Nil(t, scenariosToConfig(scenariosFromConfig(nil)))
+}
+
+// TestRendezvousRoundTrip 集合点经流程协议往返不丢
+func TestRendezvousRoundTrip(t *testing.T) {
+	api := config.APIConfig{Name: "buy", URL: "http://x/buy", Rendezvous: &config.RendezvousConfig{Size: 30, Timeout: 3 * time.Second}}
+	back := apiConfigToConfig(apiConfigFromConfig(api))
+	require.NotNil(t, back.Rendezvous)
+	assert.Equal(t, *api.Rendezvous, *back.Rendezvous)
+
+	plain := apiConfigToConfig(apiConfigFromConfig(config.APIConfig{Name: "browse"}))
+	assert.Nil(t, plain.Rendezvous)
 }

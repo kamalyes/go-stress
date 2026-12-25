@@ -53,6 +53,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
 | abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
 | scenarios | []ScenarioConfig | 多场景：几组接口同时跑、各自独立控速（name / apis 接口名 / concurrency / target_qps 或 stages / ramp_up / start_time / duration） |
+| apis[].rendezvous | {size, timeout} | 集合点：每到齐 size 个虚拟用户同时放行一批（秒杀、整点抢购的瞬时尖峰），等 timeout（默认 10s）凑不齐就先放行；size 不能超过并发，不能与定速同用 |
 | breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
@@ -467,6 +468,24 @@ breakpoint:
 last_good（此前最后健康负载）、peak_good（全程最高健康吞吐）、stopped（是否提前停止）；
 页面结论显示「已到破坏点」，趋势图上画红线。容量规划以 last_good 为上限并留余量。
 破坏点测试本来就要压到崩，不要同时开 abort_on_fail，否则会被熔断抢先停下。
+
+### 集合点 rendezvous
+
+类似 LoadRunner 的 Rendezvous、JMeter 的 Synchronizing Timer：虚拟用户在接口前排队，到齐一批同时放行。
+集合等待不计入请求耗时；分布式下每批人数按并发份额分到各节点，各节点各自集合（节点之间不同步）。
+
+~~~yaml
+concurrency: 200
+duration: 2m
+apis:
+  - name: seckill
+    path: /api/seckill
+    method: POST
+    rendezvous: {size: 200, timeout: 5s}   # 每到齐 200 人同时抢
+~~~
+
+报告里有 rendezvous：每个接口的放行批数 batches、到齐率 full_rate、超时批数 timed_out、平均/最长集合时长；
+weak=true（到齐率 < 90%）说明多数批次没凑齐，尖峰没压到配置人数。尖峰下的延迟看该接口的 api_stats。
 
 ### 协调遗漏校正（定速时自动生效）
 

@@ -8,7 +8,7 @@
  */
 import { Select } from '@/components/select'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconChevronDown, IconPlus, IconTrash } from '@tabler/icons-react'
 import { Field } from '@/components/ui'
 import { KVTable, type KVRow } from '@/components/kv-table'
 import { VerifyRulesEditor } from '@/components/verify-rules'
@@ -32,13 +32,30 @@ export function EditorSection({
   title,
   hint,
   extra,
+  collapsible,
   children,
 }: {
   title: string
   hint?: string
   extra?: ReactNode
+  /** 折叠起来的说明类区块：默认收起，点标题展开 */
+  collapsible?: boolean
   children: ReactNode
 }) {
+  if (collapsible) {
+    return (
+      <details className="group border-b border-border px-3 py-3 last:border-b-0">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[12px] font-semibold text-foreground">
+          {title}
+          <IconChevronDown size={13} stroke={1.8} className="text-subtle transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-2.5 flex flex-col gap-2.5">
+          {hint ? <p className="text-[11px] leading-relaxed text-subtle">{hint}</p> : null}
+          {children}
+        </div>
+      </details>
+    )
+  }
   return (
     <section className="flex flex-col gap-2.5 border-b border-border px-3 py-3 last:border-b-0">
       <div className="flex items-center justify-between gap-2">

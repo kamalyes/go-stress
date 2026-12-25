@@ -1855,6 +1855,39 @@ definitions:
         title: 按节点拆分 | EN per-slave breakdown
     title: RealtimePayload 聚合视图（report.js 直接消费的裸字段） | EN Aggregated view whose bare
       fields report.js consumes
+  v1RendezvousSums:
+    type: object
+    properties:
+      api:
+        type: string
+        title: 接口名 | EN API name
+      batches:
+        type: string
+        format: uint64
+        title: 放行批数 | EN Batches released
+      full:
+        type: string
+        format: uint64
+        title: 到齐放行的批数 | EN Batches released when full
+      timed_out:
+        type: string
+        format: uint64
+        title: 超时放行的批数 | EN Batches released on timeout
+      arrivals:
+        type: string
+        format: uint64
+        title: 经过集合点的人数 | EN VUs that passed the rendezvous
+      gather_ns:
+        type: string
+        format: uint64
+        title: 各批集合时长之和（纳秒） | EN Sum of batch gather time (ns)
+      gather_max_ns:
+        type: string
+        format: uint64
+        title: 最长集合时长（纳秒） | EN Longest gather time (ns)
+    title: |-
+      RendezvousSums 一个接口集合点的放行记账，布局与 pkg/statistics.RendezvousSums 一致：计数相加、最大值取大
+      [EN] Rendezvous ledger of one API; counts add up, the max takes the larger value
   v1ResourceUsage:
     type: object
     properties:
@@ -2365,6 +2398,12 @@ definitions:
           $ref: '#/definitions/v1SlowSample'
         title: 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest
           list since the last report
+      rendezvous:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1RendezvousSums'
+        title: 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
     title: SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report
       window
   v1SlowSample:

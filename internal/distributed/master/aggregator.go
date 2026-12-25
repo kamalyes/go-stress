@@ -60,6 +60,8 @@ type TaskAggregation struct {
 	Txn statistics.TxnSums
 	// Slow 全部节点里最慢的若干条请求，由各节点的增量合并
 	Slow *statistics.SlowTop
+	// Rendezvous 各接口集合点，各节点各窗口累加
+	Rendezvous map[string]*statistics.RendezvousSums
 }
 
 // reportWindow Slave 的定时上报间隔
@@ -178,6 +180,17 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 		}
 		common.MergeAPIStats(agg.APIStats, common.APIStatsFromProto(stats.ApiStats))
 		agg.Txn.Add(common.TxnSumsFromProto(stats.Txn))
+		for _, s := range common.RendezvousSumsFromProto(stats.Rendezvous) {
+			if agg.Rendezvous == nil {
+				agg.Rendezvous = make(map[string]*statistics.RendezvousSums)
+			}
+			acc := agg.Rendezvous[s.API]
+			if acc == nil {
+				acc = &statistics.RendezvousSums{API: s.API}
+				agg.Rendezvous[s.API] = acc
+			}
+			acc.Add(s)
+		}
 		if len(stats.SlowSamples) > 0 {
 			if agg.Slow == nil {
 				agg.Slow = statistics.NewSlowTop(false)
@@ -288,6 +301,21 @@ func (da *DataAggregator) GetPacingSums(taskID string) *statistics.PacingSums {
 			return nil
 		}
 		return &sum
+	})
+}
+
+// GetRendezvousSums 任务全部节点累加的集合点记账；没有集合点时返回 nil
+func (da *DataAggregator) GetRendezvousSums(taskID string) []statistics.RendezvousSums {
+	return syncx.WithRLockReturnValue(da.mu, func() []statistics.RendezvousSums {
+		agg, exists := da.taskData[taskID]
+		if !exists || len(agg.Rendezvous) == 0 {
+			return nil
+		}
+		out := make([]statistics.RendezvousSums, 0, len(agg.Rendezvous))
+		for _, s := range agg.Rendezvous {
+			out = append(out, *s)
+		}
+		return out
 	})
 }
 

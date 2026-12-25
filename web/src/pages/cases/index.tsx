@@ -22,7 +22,7 @@ import {
 import clsx from 'clsx'
 import { useConfirm } from '@/components/confirm'
 import { ImportMenu } from '@/components/import-menu'
-import { Panel, PanelHead, SearchInput, StarterCards } from '@/components/ui'
+import { Panel, SearchInput, StarterCards } from '@/components/ui'
 import { api, errorText, type CaseItem, type Folder } from '@/lib/api'
 import { downloadTextFile } from '@/lib/download'
 import { toast } from 'sonner'
@@ -326,27 +326,8 @@ export function CaseLibraryPage() {
       : undefined
 
   return (
+    // 页头已有标题与说明，面板不再重复一条标题栏：计数、快照与刷新并进工具条
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
-      <PanelHead
-        title={t('cases.list.title')}
-        subtitle={
-          folderUnavailable
-            ? t('cases.list.subtitleUnavailable', { count: lib.cases.length })
-            : lib.cases.length > 0
-              ? t('cases.list.subtitleWithFolders', { count: lib.cases.length, folders: lib.folders.length })
-              : t('cases.list.subtitleEmpty')
-        }
-        actions={
-          <>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSnapshotOpen(true)}>
-              <IconClock size={15} stroke={1.8} /> {t('cases.list.snapshots')}
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" title={t('cases.common.refresh')} onClick={lib.refresh}>
-              <IconRefresh size={15} stroke={1.8} />
-            </button>
-          </>
-        }
-      />
 
       <div className="flex min-h-0 flex-1 max-lg:flex-col">
           {folderUnavailable ? null : (
@@ -496,8 +477,17 @@ export function CaseLibraryPage() {
                   {t('cases.list.clearFilter')}
                 </button>
               ) : null}
-              <div className="ml-auto w-64 max-sm:w-full">
-                <SearchInput value={caseKeyword} onChange={setCaseKeyword} placeholder={t('cases.list.searchPlaceholder')} />
+              <div className="ml-auto flex items-center gap-1.5 max-sm:w-full">
+                <span className="mr-1 text-xs text-subtle">{t('cases.list.count', { count: filtered.length })}</span>
+                <button type="button" className="btn btn-sm btn-ghost" title={t('cases.list.snapshots')} onClick={() => setSnapshotOpen(true)}>
+                  <IconClock size={15} stroke={1.8} />
+                </button>
+                <button type="button" className="btn btn-sm btn-ghost" title={t('cases.common.refresh')} onClick={lib.refresh}>
+                  <IconRefresh size={15} stroke={1.8} />
+                </button>
+                <div className="w-64 max-sm:flex-1">
+                  <SearchInput value={caseKeyword} onChange={setCaseKeyword} placeholder={t('cases.list.searchPlaceholder')} />
+                </div>
               </div>
             </div>
 

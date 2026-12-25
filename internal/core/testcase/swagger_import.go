@@ -158,13 +158,22 @@ func (s *Store) ImportSwagger(req *consolepb.ImportCasesSwaggerRequest, defs *ap
 	}, nil
 }
 
+// isSourceURL 导入来源是不是一个地址
+//
+// 只看「整段是一个 http(s) 地址」：粘贴的文档原文里本来就有 servers 地址，
+// 按「包含 ://」判断会把整份原文当成地址写进描述
+func isSourceURL(source string) bool {
+	return (strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://")) &&
+		!strings.ContainsAny(source, " \t\r\n")
+}
+
 // describeSwaggerSource 用例描述里写清来源，便于回溯是哪份文档
 //
 // [EN] Describes the document source in the case description.
 func describeSwaggerSource(source string, apiCount int) string {
 	origin := strings.TrimSpace(source)
 	switch {
-	case strings.Contains(origin, "://"):
+	case isSourceURL(origin):
 	case origin == "":
 		origin = "上传文件"
 	default:

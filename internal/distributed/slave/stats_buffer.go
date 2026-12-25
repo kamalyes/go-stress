@@ -80,6 +80,8 @@ type StatsBuffer struct {
 	netRead func() (rx, tx uint64)
 	// txnRead 业务事务累计量；txnPrev 上一个非空窗口时的快照
 	txnRead              func() statistics.TxnSums
+	rendezvousRead       func() []statistics.RendezvousSums
+	rendezvousPrev       map[string]statistics.RendezvousSums
 	txnPrev              statistics.TxnSums
 	netPrevRx, netPrevTx uint64
 	pacingPrev           statistics.PacingSums
@@ -137,6 +139,32 @@ func (sb *StatsBuffer) SetTxnSource(read func() statistics.TxnSums) {
 	if read != nil {
 		sb.txnPrev = read()
 	}
+}
+
+// SetRendezvousSource 接入集合点记账来源（Slave 的收集器）；执行器每个任务新建集合点，从零起算
+func (sb *StatsBuffer) SetRendezvousSource(read func() []statistics.RendezvousSums) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.rendezvousRead = read
+	sb.rendezvousPrev = nil
+}
+
+// rendezvousDelta 本窗口放行的集合点批次
+func (sb *StatsBuffer) rendezvousDelta() []statistics.RendezvousSums {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	if sb.rendezvousRead == nil {
+		return nil
+	}
+	cur := sb.rendezvousRead()
+	delta := statistics.RendezvousDelta(cur, sb.rendezvousPrev)
+	if len(delta) > 0 {
+		sb.rendezvousPrev = make(map[string]statistics.RendezvousSums, len(cur))
+		for _, s := range cur {
+			sb.rendezvousPrev[s.API] = s
+		}
+	}
+	return delta
 }
 
 // txnDelta 本窗口完成的业务事务
@@ -433,6 +461,7 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		TxBytes:         stats.TxBytes,
 		Txn:             stats.Txn,
 		SlowSamples:     stats.SlowSamples,
+		Rendezvous:      stats.Rendezvous,
 		TotalRequests:   stats.TotalRequests,
 		SuccessRequests: stats.SuccessRequests,
 		FailedRequests:  stats.FailedRequests,
@@ -630,6 +659,7 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	}
 	stats.RxBytes, stats.TxBytes = sb.netDelta()
 	stats.Txn = common.TxnSumsToProto(sb.txnDelta())
+	stats.Rendezvous = common.RendezvousSumsToProto(sb.rendezvousDelta())
 	stats.SlowSamples = common.SlowSamplesToProto(slow.Drain())
 	if stats.TotalRequests > 0 {
 		stats.MinLatency = float64(minNanos) / 1e6

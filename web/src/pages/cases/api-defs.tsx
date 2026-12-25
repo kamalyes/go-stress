@@ -28,7 +28,8 @@ import type {
   V1FlowScriptConfig,
   V1FlowThinkTimeConfig,
 } from '@/lib/api/business'
-import { EmptyState, Field, TableSkeleton } from '@/components/ui'
+import { EmptyState, Field, SearchInput, StarterCards, TableSkeleton } from '@/components/ui'
+import { ImportMenu } from '@/components/import-menu'
 import { ConfigEditor } from '@/components/code-editor'
 import { Drawer } from '@/components/drawer'
 import { useConfirm } from '@/components/confirm'
@@ -425,38 +426,65 @@ export function APIDefsView({
         <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
           <IconPlus size={15} stroke={1.8} /> {t('cases.apidefs.newApi')}
         </button>
-        <button type="button" className="btn btn-sm" onClick={() => setImportOpen(true)}>
-          <IconSend size={15} stroke={1.8} /> {t('cases.apidefs.importSwagger')}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={() => setPostmanOpen(true)}>
-          <IconSend size={15} stroke={1.8} /> {t('cases.apidefs.importPostman')}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={exporting}
-          title={
-            selected.length > 0
-              ? t('cases.apidefs.exportSelectedTitle', { count: selected.length })
-              : t('cases.apidefs.exportAllTitle')
-          }
-          onClick={() => void handleExport('postman')}
-        >
-          <IconDownload size={15} stroke={1.8} /> {t('cases.apidefs.exportPostman')}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={exporting}
-          title={
-            selected.length > 0
-              ? t('cases.apidefs.exportSelectedTitle', { count: selected.length })
-              : t('cases.apidefs.exportAllTitle')
-          }
-          onClick={() => void handleExport('openapi')}
-        >
-          <IconDownload size={15} stroke={1.8} /> {t('cases.apidefs.exportOpenapi')}
-        </button>
+        {/* 导入、导出各收进一个菜单：与用例库同一套入口，工具条一行放得下 */}
+        <ImportMenu
+          groups={[
+            {
+              label: t('cases.apidefs.importGroup'),
+              items: [
+                {
+                  key: 'swagger',
+                  label: t('cases.apidefs.importSwagger'),
+                  description: t('cases.apidefs.importSwaggerDesc'),
+                  icon: IconSend,
+                  badge: 'OpenAPI',
+                  tone: 'info',
+                  action: () => setImportOpen(true),
+                },
+                {
+                  key: 'postman',
+                  label: t('cases.apidefs.importPostman'),
+                  description: t('cases.apidefs.importPostmanDesc'),
+                  icon: IconSend,
+                  badge: 'Postman',
+                  tone: 'info',
+                  action: () => setPostmanOpen(true),
+                },
+              ],
+            },
+          ]}
+        />
+        <ImportMenu
+          icon={IconDownload}
+          label={t('cases.apidefs.export')}
+          disabled={exporting || defs.length === 0}
+          groups={[
+            {
+              label:
+                selected.length > 0
+                  ? t('cases.apidefs.exportSelectedTitle', { count: selected.length })
+                  : t('cases.apidefs.exportAllTitle'),
+              items: [
+                {
+                  key: 'openapi',
+                  label: t('cases.apidefs.exportOpenapi'),
+                  description: t('cases.apidefs.exportOpenapiDesc'),
+                  icon: IconDownload,
+                  badge: 'YAML',
+                  action: () => void handleExport('openapi'),
+                },
+                {
+                  key: 'postman',
+                  label: t('cases.apidefs.exportPostman'),
+                  description: t('cases.apidefs.exportPostmanDesc'),
+                  icon: IconDownload,
+                  badge: 'JSON',
+                  action: () => void handleExport('postman'),
+                },
+              ],
+            },
+          ]}
+        />
         {selected.length > 0 ? (
           <button
             type="button"
@@ -477,6 +505,7 @@ export function APIDefsView({
           <IconRefresh size={15} stroke={1.8} />
         </button>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full">
+          <span className="text-xs text-subtle">{t('cases.apidefs.count', { count: filtered.length })}</span>
           {methods.length > 1 ? (
             <div
               className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5"
@@ -500,12 +529,9 @@ export function APIDefsView({
               ))}
             </div>
           ) : null}
-          <input
-            className="input h-8 w-60 max-sm:w-full"
-            value={keyword}
-            onChange={event => setKeyword(event.target.value)}
-            placeholder={t('cases.apidefs.searchPlaceholder')}
-          />
+          <div className="w-56 max-sm:w-full">
+            <SearchInput value={keyword} onChange={setKeyword} placeholder={t('cases.apidefs.searchPlaceholder')} />
+          </div>
         </div>
       </div>
 
@@ -532,7 +558,34 @@ export function APIDefsView({
               : t('cases.apidefs.noMatchHint')
           }
           action={
-            defs.length > 0 && (keyword || methodFilter !== 'ALL' || folderSelection !== null) ? (
+            defs.length === 0 ? (
+              <StarterCards
+                items={[
+                  {
+                    key: 'new',
+                    primary: true,
+                    title: t('cases.apidefs.newApi'),
+                    description: t('cases.apidefs.starterNewDesc'),
+                    icon: <IconPlus size={16} stroke={1.8} />,
+                    onClick: openCreate,
+                  },
+                  {
+                    key: 'swagger',
+                    title: t('cases.apidefs.importSwagger'),
+                    description: t('cases.apidefs.importSwaggerDesc'),
+                    icon: <IconSend size={16} stroke={1.8} />,
+                    onClick: () => setImportOpen(true),
+                  },
+                  {
+                    key: 'postman',
+                    title: t('cases.apidefs.importPostman'),
+                    description: t('cases.apidefs.importPostmanDesc'),
+                    icon: <IconSend size={16} stroke={1.8} />,
+                    onClick: () => setPostmanOpen(true),
+                  },
+                ]}
+              />
+            ) : defs.length > 0 && (keyword || methodFilter !== 'ALL' || folderSelection !== null) ? (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -572,10 +625,8 @@ export function APIDefsView({
                 <th style={{ width: '22%' }}>{t('cases.apidefs.col.name')}</th>
                 <th style={{ width: '8%' }}>{t('cases.apidefs.col.method')}</th>
                 <th>{t('cases.apidefs.col.path')}</th>
-                <th style={{ width: '12%' }}>{t('cases.apidefs.col.module')}</th>
-                <th style={{ width: '8%' }}>{t('cases.apidefs.col.status')}</th>
-                <th style={{ width: '7%' }}>{t('cases.apidefs.col.version')}</th>
-                <th style={{ width: '12%' }}>{t('cases.apidefs.col.updatedAt')}</th>
+                <th style={{ width: '9%' }}>{t('cases.apidefs.col.module')}</th>
+                <th style={{ width: '10%' }}>{t('cases.apidefs.col.status')}</th>
                 <th style={{ width: '18%' }} className="cell-actions">
                   {t('cases.apidefs.col.actions')}
                 </th>
@@ -605,17 +656,19 @@ export function APIDefsView({
                   </td>
                   <td>
                     <span className="font-medium">{item.name}</span>
-                    {item.description ? (
-                      <span className="block max-w-[260px] truncate text-[11px] text-subtle" title={item.description}>
-                        {item.description}
-                      </span>
-                    ) : null}
+                    <span
+                      className="block max-w-[260px] truncate text-[11px] text-subtle"
+                      title={item.description || undefined}
+                    >
+                      v{item.version} · {formatDate(item.updated_at)}
+                      {item.description ? ` · ${item.description}` : ''}
+                    </span>
                   </td>
                   <td>
                     <span className="badge badge-muted">{item.method}</span>
                   </td>
                   <td className="cell-muted">
-                    <span className="block max-w-[360px] truncate font-mono" title={item.path}>
+                    <span className="block max-w-[220px] truncate font-mono" title={item.path}>
                       {item.path}
                     </span>
                   </td>
@@ -633,23 +686,23 @@ export function APIDefsView({
                       {DEF_STATUS[item.status] ? t(DEF_STATUS[item.status]) : item.status}
                     </span>
                   </td>
-                  <td className="cell-num">v{item.version}</td>
-                  <td className="cell-muted">{formatDate(item.updated_at)}</td>
                   <td className="cell-actions" onClick={event => event.stopPropagation()}>
                     <span className="cell-actions-inner">
-                      <button type="button" className="btn btn-xs" onClick={() => setEditDef(item)}>
-                        {t('cases.apidefs.edit')}
-                      </button>
-                      <button type="button" className="btn btn-xs" onClick={() => setRefsDef(item)}>
-                        {t('cases.apidefs.refs')}
-                      </button>
                       <button
                         type="button"
-                        className="btn btn-xs btn-primary"
+                        className="btn btn-xs"
                         title={t('cases.apidefs.generateCaseTitle')}
                         onClick={() => setCaseDef(item)}
                       >
-                        {t('cases.apidefs.generateCase')}
+                        <IconPlus size={12} stroke={1.8} /> {t('cases.apidefs.generateCase')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost"
+                        title={t('cases.apidefs.refs')}
+                        onClick={() => setRefsDef(item)}
+                      >
+                        <IconLink size={12} stroke={1.8} />
                       </button>
                       <button
                         type="button"

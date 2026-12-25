@@ -32,6 +32,7 @@ import type {
   V1FlowWSSessionConfig,
 } from '@/lib/api/business'
 import { NODE_TYPE, metaOf } from './node-catalog'
+import { RendezvousEditor } from './rendezvous-editor'
 import { buildCurlCommand } from './curl-import'
 import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
@@ -396,6 +397,7 @@ function NodeInspector({
                   </label>
                 </Field>
               </div>
+              <RendezvousEditor value={http.rendezvous} onChange={next => patchHttp({ rendezvous: next })} />
               <div className="grid grid-cols-[1fr_96px] gap-2">
                 <Field label={t('cases.inspector.ref')} hint={t('cases.inspector.refHint')}>
                   <TemplateInput
@@ -759,6 +761,7 @@ function NodeInspector({
                   </label>
                 </Field>
               </div>
+              <RendezvousEditor value={kafka.rendezvous} onChange={next => patchKafka({ rendezvous: next })} />
             </EditorSection>
             <EditorSection title={t('cases.inspector.verifyExtractSection')}>
               <ExtractorsEditor
@@ -826,6 +829,7 @@ function NodeInspector({
                   </label>
                 </Field>
               </div>
+              <RendezvousEditor value={redis.rendezvous} onChange={next => patchRedis({ rendezvous: next })} />
             </EditorSection>
             <EditorSection title={t('cases.inspector.verifyExtractSection')}>
               <ExtractorsEditor
@@ -1240,7 +1244,7 @@ function EmptyInspector({
             <IssuesList issues={issues} onSelectNode={onSelectNode} />
           </EditorSection>
         ) : null}
-        <EditorSection title={t('cases.inspector.howTo')}>
+        <EditorSection title={t('cases.inspector.howTo')} collapsible>
           <ol className="flex list-decimal flex-col gap-1.5 pl-4 text-[11px] leading-relaxed text-muted-fg">
             <li>{t('cases.inspector.howTo1')}</li>
             <li>{t('cases.inspector.howTo2')}</li>

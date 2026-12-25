@@ -17,6 +17,8 @@ export const NODE_WIDTH = 236
 export const NODE_HEIGHT = 104
 const GAP_X = 76
 const GAP_Y = 30
+/** 独立节点网格最多几列，再多就往下排 */
+const ISOLATED_MAX_COLUMNS = 4
 
 export function cloneFlow<T>(value: T): T {
   return JSON.parse(JSON.stringify(value ?? null)) as T
@@ -127,9 +129,15 @@ export function autoLayout(flow: V1Flow): Record<string, Point> {
     }
   }
 
+  // 没有任何连线的独立节点排成网格，避免几十个接口竖成一长列
+  const isolated: string[] = []
   const layers = new Map<number, string[]>()
   for (const node of nodes) {
     if (!node?.id) continue
+    if ((incoming.get(node.id)?.length ?? 0) === 0 && (outgoing.get(node.id)?.length ?? 0) === 0) {
+      isolated.push(node.id)
+      continue
+    }
     const layer = rank.get(node.id) ?? 0
     const list = layers.get(layer) ?? []
     list.push(node.id)
@@ -144,6 +152,14 @@ export function autoLayout(flow: V1Flow): Record<string, Point> {
       }
     })
   }
+  const gridX = layers.size === 0 ? 0 : (Math.max(...layers.keys()) + 1) * (NODE_WIDTH + GAP_X)
+  const columns = Math.min(ISOLATED_MAX_COLUMNS, Math.max(1, Math.ceil(Math.sqrt(isolated.length))))
+  isolated.forEach((id, index) => {
+    positions[id] = {
+      x: gridX + (index % columns) * (NODE_WIDTH + GAP_X),
+      y: Math.floor(index / columns) * (NODE_HEIGHT + GAP_Y),
+    }
+  })
   return positions
 }
 

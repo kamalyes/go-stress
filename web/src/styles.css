@@ -526,6 +526,26 @@
     text-align: right;
 }
 
+/* 操作列吸附在右侧：列多、屏窄时也不会被挤出可视区；底色叠在卡片色上，悬停与选中态照常显示 */
+.gs-table thead th.cell-actions {
+    right: 0;
+    z-index: 2;
+}
+
+.gs-table tbody td.cell-actions {
+    position: sticky;
+    right: 0;
+    background: var(--card);
+}
+
+.gs-table tbody tr:hover td.cell-actions {
+    background: linear-gradient(var(--table-row-hover), var(--table-row-hover)), var(--card);
+}
+
+.gs-table tbody tr.bg-muted td.cell-actions {
+    background: linear-gradient(var(--muted), var(--muted)), var(--card);
+}
+
 .gs-table .cell-actions-inner {
     display: inline-flex;
     align-items: center;
@@ -1623,6 +1643,10 @@
 
 .dark .gs-table tbody tr:hover td {
     background: color-mix(in oklab, white 4%, transparent);
+}
+
+.dark .gs-table tbody tr:hover td.cell-actions {
+    background: linear-gradient(color-mix(in oklab, white 4%, transparent), color-mix(in oklab, white 4%, transparent)), var(--card);
 }
 
 .dark .btn {

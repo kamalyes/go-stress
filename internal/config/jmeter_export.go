@@ -572,6 +572,15 @@ func (e *jmxExporter) emitSampler(w *jmxWriter, api *APIConfig) {
 	if !api.ThinkTime.IsZero() && !sameThinkTime(api.ThinkTime, e.sharedThink) {
 		e.emitTimer(w, api.ThinkTime, name+" 的思考时间")
 	}
+	if r := api.Rendezvous; r != nil {
+		w.open("SyncTimer", "guiclass", "TestBeanGUI", "testclass", "SyncTimer",
+			"testname", name+" 的集合点", "enabled", "true")
+		w.prop("intProp", "groupSize", strconv.Itoa(r.Size))
+		w.prop("longProp", "timeoutInMs", strconv.FormatInt(r.Timeout.Milliseconds(), 10))
+		w.close("SyncTimer")
+		w.emptyTree()
+		e.report.addMapped("api「%s」的集合点 → SyncTimer（%d 人）", name, r.Size)
+	}
 	w.close("hashTree")
 
 	e.report.addMapped("api「%s」→ HTTPSamplerProxy（%s %s）", name, method, api.URL)

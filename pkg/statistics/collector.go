@@ -66,6 +66,8 @@ type Collector struct {
 	pacing atomic.Pointer[pacingSource]
 	// intended 按计划发出时刻计的延迟直方图：只在接了发压来源时记，第一条记录时才分配
 	intended atomic.Pointer[LatencyHistogram]
+	// rendezvous 集合点记账来源：配了集合点时由执行器接进来
+	rendezvous atomic.Pointer[func() []RendezvousSums]
 	// workers 活跃并发的读取函数（执行器的调度器提供），趋势图每秒采样一次
 	workers atomic.Pointer[func() int64]
 	// net 连接层累计收发字节的读取函数（进程级计数），趋势图每秒差分一次

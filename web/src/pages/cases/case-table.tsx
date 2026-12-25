@@ -31,6 +31,20 @@ function loadDensity(): Density {
 }
 
 /** 最近执行结果配色 */
+/** 后端以中文枚举存执行结论，展示时按当前语言翻译 */
+function execLabel(result: string | undefined, t: (key: string) => string): string {
+  switch (result) {
+    case '通过':
+      return t('cases.table.exec.pass')
+    case '失败':
+      return t('cases.table.exec.fail')
+    case '阻塞':
+      return t('cases.table.exec.blocked')
+    default:
+      return t('cases.table.notExecuted')
+  }
+}
+
 function execClass(result?: string): string {
   switch (result) {
     case '通过':
@@ -240,10 +254,9 @@ export function CaseTable({
 
   return (
     <>
-      {/* 批量操作与列设置：不选中时只留列设置，避免工具条被禁用按钮占满 */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1.5 text-xs">
-        {checked.size > 0 ? (
-          <>
+      {/* 批量操作：只在勾选后出现 */}
+      {checked.size > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-primary-soft/40 px-4 py-1.5 text-xs">
             <span className="text-muted-fg">{t('cases.table.selectedCount', { count: checked.size })}</span>
             <Select
               className="input h-7 w-40"
@@ -274,66 +287,8 @@ export function CaseTable({
             <button type="button" className="btn btn-xs btn-ghost" onClick={() => setChecked(new Set())}>
               {t('cases.table.clearSelection')}
             </button>
-          </>
-        ) : (
-          <span className="text-subtle">{t('cases.table.rowHint')}</span>
-        )}
-
-        <button
-          ref={columnTriggerRef}
-          type="button"
-          className={clsx('btn btn-xs ml-auto', columnOpen && 'btn-primary')}
-          aria-haspopup="menu"
-          aria-expanded={columnOpen}
-          onClick={() => setColumnOpen(previous => !previous)}
-        >
-          <IconSettings size={12} stroke={1.8} /> {t('cases.table.columnSettings', { visible: visibleColumnCount, total: COLUMN_LABELS.length })}
-        </button>
-        <FloatingPanel
-          anchorRef={columnTriggerRef}
-          open={columnOpen}
-          onClose={() => setColumnOpen(false)}
-          align="end"
-          width={252}
-        >
-          <div className="column-menu-head">
-            <span>{t('cases.table.showColumns')}</span>
-            <button type="button" onClick={() => setColumns(DEFAULT_COLUMNS)}>
-              {t('cases.table.restoreDefaults')}
-            </button>
-          </div>
-          <div className="column-menu-grid">
-            {COLUMN_LABELS.map(item => (
-              <label key={item.key} className="column-menu-check">
-                <input
-                  type="checkbox"
-                  checked={columns[item.key]}
-                  onChange={event =>
-                    setColumns(previous => ({ ...previous, [item.key]: event.target.checked }))
-                  }
-                />
-                {t(item.labelKey)}
-              </label>
-            ))}
-          </div>
-          <div className="column-menu-divider" />
-          <div className="column-menu-row">
-            <span>{t('cases.table.density')}</span>
-            <div className="segmented">
-              {(['comfortable', 'compact'] as Density[]).map(value => (
-                <button
-                  key={value}
-                  type="button"
-                  className={clsx(density === value && 'is-active')}
-                  onClick={() => setDensity(value)}
-                >
-                  {value === 'comfortable' ? t('cases.table.densityComfortable') : t('cases.table.densityCompact')}
-                </button>
-              ))}
-            </div>
-          </div>
-        </FloatingPanel>
-      </div>
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-auto">
         <table className={clsx('gs-table', density === 'compact' && 'is-compact')}>
@@ -362,8 +317,65 @@ export function CaseTable({
                   </button>
                 </th>
               ) : null}
-              <th style={{ width: '6%' }} className="cell-actions">
-                {t('cases.table.col.actions')}
+              <th style={{ width: '9%' }} className="cell-actions">
+                <span className="inline-flex items-center gap-1">
+                  {t('cases.table.col.actions')}
+                  <button
+                    ref={columnTriggerRef}
+                    type="button"
+                    className={clsx('btn btn-xs btn-ghost px-1', columnOpen && 'btn-primary')}
+                    aria-haspopup="menu"
+                    aria-expanded={columnOpen}
+                    title={t('cases.table.columnSettings', { visible: visibleColumnCount, total: COLUMN_LABELS.length })}
+                    onClick={() => setColumnOpen(previous => !previous)}
+                  >
+                    <IconSettings size={12} stroke={1.8} />
+                  </button>
+                </span>
+                <FloatingPanel
+                  anchorRef={columnTriggerRef}
+                  open={columnOpen}
+                  onClose={() => setColumnOpen(false)}
+                  align="end"
+                  width={252}
+                >
+                  <div className="column-menu-head">
+                    <span>{t('cases.table.showColumns')}</span>
+                    <button type="button" onClick={() => setColumns(DEFAULT_COLUMNS)}>
+                      {t('cases.table.restoreDefaults')}
+                    </button>
+                  </div>
+                  <div className="column-menu-grid">
+                    {COLUMN_LABELS.map(item => (
+                      <label key={item.key} className="column-menu-check">
+                        <input
+                          type="checkbox"
+                          checked={columns[item.key]}
+                          onChange={event =>
+                            setColumns(previous => ({ ...previous, [item.key]: event.target.checked }))
+                          }
+                        />
+                        {t(item.labelKey)}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="column-menu-divider" />
+                  <div className="column-menu-row">
+                    <span>{t('cases.table.density')}</span>
+                    <div className="segmented">
+                      {(['comfortable', 'compact'] as Density[]).map(value => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={clsx(density === value && 'is-active')}
+                          onClick={() => setDensity(value)}
+                        >
+                          {value === 'comfortable' ? t('cases.table.densityComfortable') : t('cases.table.densityCompact')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </FloatingPanel>
               </th>
             </tr>
           </thead>
@@ -409,6 +421,11 @@ export function CaseTable({
                 {columns.path ? (
                   <td className="max-w-[220px] truncate font-mono text-[11px] text-muted-fg" title={item.path}>
                     {item.path || '—'}
+                    {(item.api_count ?? 0) > 1 ? (
+                      <span className="ml-1 text-subtle" title={t('cases.table.moreApis')}>
+                        +{(item.api_count ?? 0) - 1}
+                      </span>
+                    ) : null}
                   </td>
                 ) : null}
                 {columns.apiCount ? (
@@ -437,7 +454,7 @@ export function CaseTable({
                 {columns.lastRun ? (
                   <td>
                     <span className={execClass(item.last_execute_result)}>
-                      {item.last_execute_result || t('cases.table.notExecuted')}
+                      {execLabel(item.last_execute_result, t)}
                     </span>
                   </td>
                 ) : null}

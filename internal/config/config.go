@@ -221,6 +221,9 @@ type APIConfig struct {
 	DependsOn  []string          `json:"depends_on,omitempty" yaml:"depends_on,omitempty"` // 依赖的API名称列表
 	Extractors []ExtractorConfig `json:"extractors,omitempty" yaml:"extractors,omitempty"` // 响应数据提取器
 
+	// Rendezvous 发出本接口前的集合点：攒齐一批虚拟用户再同时放行
+	Rendezvous *RendezvousConfig `json:"rendezvous,omitempty" yaml:"rendezvous,omitempty"`
+
 	// ThinkTime 本 API 执行后的思考时间，覆盖全局配置
 	// JMeter 的 Timer 既可挂在测试计划下也可挂在单个采样器下，故两级都要有
 	ThinkTime *ThinkTimeConfig `json:"think_time,omitempty" yaml:"think_time,omitempty"`

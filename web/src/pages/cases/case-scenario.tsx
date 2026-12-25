@@ -1297,13 +1297,14 @@ export function CaseScenarioView({
           </>
         ) : null}
 
-        <span className="ml-auto flex items-center gap-1 text-[11px] text-subtle">
-          {view === 'canvas'
-            ? dirty
-              ? t('cases.scenario.statusUnsaved')
-              : t('cases.scenario.statusCanvasHint')
-            : t('cases.scenario.statusYamlHint')}
-        </span>
+        {/* 未保存提示一直显示；操作说明只在宽屏露出，避免把工具条挤成两行 */}
+        {view === 'canvas' && dirty ? (
+          <span className="badge badge-warn ml-auto">{t('cases.scenario.statusUnsaved')}</span>
+        ) : (
+          <span className="ml-auto hidden items-center gap-1 text-[11px] text-subtle 2xl:flex">
+            {view === 'canvas' ? t('cases.scenario.statusCanvasHint') : t('cases.scenario.statusYamlHint')}
+          </span>
+        )}
       </div>
 
       {view === 'yaml' ? (

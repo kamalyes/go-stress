@@ -7023,6 +7023,19 @@ definitions:
         title: 只校验不执行 | [EN] dry run
     description: '[EN] Redis protocol settings mirrored from config.RedisConfig.'
     title: Redis 协议配置（命令压测）
+  v1FlowRendezvousConfig:
+    type: object
+    properties:
+      size:
+        type: integer
+        format: int32
+        title: 每批人数 | [EN] VUs per batch
+      timeout:
+        type: string
+        title: 一批最多等多久，缺省 10s | [EN] max wait per batch, defaults to 10s
+    description: '[EN] Rendezvous: hold VUs until a batch is full, then release them
+      together.'
+    title: 集合点：攒齐一批虚拟用户再同时放行（与 config.RendezvousConfig 对应）
   v1FlowRequestConfig:
     type: object
     properties:
@@ -7105,6 +7118,9 @@ definitions:
         items:
           type: string
         title: Redis 追加参数 | [EN] Redis extra args
+      rendezvous:
+        $ref: '#/definitions/v1FlowRendezvousConfig'
+        title: 集合点 | [EN] rendezvous
     description: '[EN] Request settings mirrored from config.APIConfig fields other
       than name, deps, condition and think time.'
     title: 请求配置（与 config.APIConfig 中除名字、依赖、条件、思考时间外的字段对应）

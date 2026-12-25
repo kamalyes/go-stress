@@ -121,3 +121,29 @@ func mergeGeneratorSums(dst **pb.GeneratorSums, src *pb.GeneratorSums) {
 	sum.Add(GeneratorSumsFromProto(src))
 	*dst = GeneratorSumsToProto(sum)
 }
+
+// RendezvousSumsToProto 集合点记账转线格式
+func RendezvousSumsToProto(list []statistics.RendezvousSums) []*pb.RendezvousSums {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]*pb.RendezvousSums, 0, len(list))
+	for _, s := range list {
+		out = append(out, &pb.RendezvousSums{Api: s.API, Batches: s.Batches, Full: s.Full, TimedOut: s.TimedOut,
+			Arrivals: s.Arrivals, GatherNs: s.GatherNs, GatherMaxNs: s.GatherMax})
+	}
+	return out
+}
+
+// RendezvousSumsFromProto 线格式转集合点记账
+func RendezvousSumsFromProto(list []*pb.RendezvousSums) []statistics.RendezvousSums {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]statistics.RendezvousSums, 0, len(list))
+	for _, p := range list {
+		out = append(out, statistics.RendezvousSums{API: p.Api, Batches: p.Batches, Full: p.Full, TimedOut: p.TimedOut,
+			Arrivals: p.Arrivals, GatherNs: p.GatherNs, GatherMax: p.GatherMaxNs})
+	}
+	return out
+}
