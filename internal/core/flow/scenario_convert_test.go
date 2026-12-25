@@ -35,9 +35,12 @@ func TestNetworkRoundTrip(t *testing.T) {
 	in := &config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{
 		SourceIPs: []string{"10.0.0.11", "10.0.0.12"}, Profile: "3g", DownloadKbps: 1600, UploadKbps: 768, Latency: 300 * time.Millisecond,
 	}}
+	in.TLS = &config.TLSConfig{CAFile: "/etc/ca.pem", CertFile: "/etc/c.pem", KeyFile: "/etc/c.key", InsecureSkipVerify: true}
 	back := httpToConfig(httpFromConfig(in, parsePresence{httpKeepAlive: true}))
 	require.NotNil(t, back.Network)
 	assert.Equal(t, *in.Network, *back.Network)
+	require.NotNil(t, back.TLS, "HTTPS 证书配置经流程往返不丢")
+	assert.Equal(t, *in.TLS, *back.TLS)
 
 	assert.Nil(t, httpToConfig(httpFromConfig(&config.HTTPConfig{}, parsePresence{})).Network)
 }

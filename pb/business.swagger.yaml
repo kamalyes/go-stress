@@ -6554,6 +6554,9 @@ definitions:
       network:
         $ref: '#/definitions/v1FlowNetworkConfig'
         title: 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
+      tls:
+        $ref: '#/definitions/v1FlowTLSConfig'
+        title: HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
     description: '[EN] HTTP client settings mirrored from config.HTTPConfig.'
     title: HTTP 客户端配置（与 config.HTTPConfig 对应）
   v1FlowHookConfig:

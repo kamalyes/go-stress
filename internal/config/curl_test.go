@@ -16,6 +16,7 @@ import (
 
 	"github.com/kamalyes/go-stress/pkg/logger"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewCurlParser(t *testing.T) {
@@ -203,4 +204,19 @@ func TestCurlURLDetectionVariants(t *testing.T) {
 			assert.Equal(t, c.want, cfg.URL)
 		})
 	}
+}
+
+// TestCurlTLSOptions 证书参数转成 http.tls，其余 HTTP 设置保持默认（长连接不被关掉）
+func TestCurlTLSOptions(t *testing.T) {
+	cfg, err := NewCurlParser(`curl -k --cacert /etc/ca.pem --cert=/etc/client.pem --key /etc/client.key https://api.example.com/v1/ping`, logger.New())
+	require.NoError(t, err)
+	require.NotNil(t, cfg.HTTP)
+	require.NotNil(t, cfg.HTTP.TLS)
+	assert.Equal(t, TLSConfig{InsecureSkipVerify: true, CAFile: "/etc/ca.pem", CertFile: "/etc/client.pem", KeyFile: "/etc/client.key"}, *cfg.HTTP.TLS)
+	assert.True(t, cfg.HTTP.KeepAlive)
+	assert.Equal(t, "https://api.example.com/v1/ping", cfg.URL)
+
+	plain, err := NewCurlParser(`curl https://api.example.com/v1/ping`, logger.New())
+	require.NoError(t, err)
+	assert.True(t, plain.HTTP == nil || plain.HTTP.TLS == nil, "没有证书参数时不生成 http.tls")
 }

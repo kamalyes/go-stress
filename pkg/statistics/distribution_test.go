@@ -169,3 +169,15 @@ func TestCollectorApdexExact(t *testing.T) {
 	c.Collect(&RequestResult{Skipped: true})
 	assert.Equal(t, ApdexCounts{Satisfied: 1, Tolerating: 1, Frustrated: 1}, c.ApdexCounts())
 }
+
+// TestBuildSummaryZeroDuration 量出 0 时长（Windows 上极短的试跑）时 QPS 记 0，报告仍能序列化
+func TestBuildSummaryZeroDuration(t *testing.T) {
+	c := NewCollector(storage.NewMemoryStorage("test-node", logger.NewEmptyLogger()), logger.NewEmptyLogger())
+	c.Collect(&RequestResult{Success: true, Duration: time.Millisecond})
+	c.Collect(&RequestResult{Success: true, Duration: time.Millisecond})
+
+	report := NewReportBuilder(c).BuildSummary(0)
+	assert.Zero(t, report.QPS)
+	_, err := json.Marshal(report)
+	require.NoError(t, err)
+}

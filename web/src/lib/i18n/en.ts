@@ -5492,6 +5492,8 @@ const en: Record<string, string> = {
   'cases.settings.globalThinkTime': 'Global Think Time',
   'cases.settings.headerKeyPlaceholder': 'Header name',
   'cases.settings.headerValuePlaceholder': 'Value, supports {{.var}}',
+  'cases.settings.httpsHint': 'Skip verification for self-signed environments; set a CA for a private CA; add a client certificate and key when the server requires mutual TLS. Paths are read on each execution node',
+  'cases.settings.httpsTitle': 'HTTPS certificates',
   'cases.settings.importEnv': 'Import Environment Variables',
   'cases.settings.importEnvTitle': 'Import variables from .env, Postman / Insomnia / Hoppscotch environment JSON or Bruno environment .bru',
   'cases.settings.jsonParseFailed': 'JSON parse failed',

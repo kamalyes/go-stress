@@ -5492,6 +5492,8 @@ const zhCN: Record<string, string> = {
   'cases.settings.globalThinkTime': '全局思考时间',
   'cases.settings.headerKeyPlaceholder': 'Header 名',
   'cases.settings.headerValuePlaceholder': '值，支持 {{.变量}}',
+  'cases.settings.httpsHint': '压自签证书环境勾选跳过校验；私有 CA 填 CA 证书；服务端要求双向认证时填客户端证书与私钥。路径在各执行节点本机上读取',
+  'cases.settings.httpsTitle': 'HTTPS 证书',
   'cases.settings.importEnv': '导入环境变量',
   'cases.settings.importEnvTitle': '从 .env、Postman / Insomnia / Hoppscotch 环境 JSON 或 Bruno 环境 .bru 导入变量',
   'cases.settings.jsonParseFailed': 'JSON 解析失败',

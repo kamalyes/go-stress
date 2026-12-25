@@ -34,7 +34,7 @@ func TestShapedDownload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{DownloadKbps: 2048}}, nil)
+	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{DownloadKbps: 2048}}, nil, nil)
 	start := time.Now()
 	resp, err := client.Get(srv.URL)
 	require.NoError(t, err)
@@ -54,7 +54,7 @@ func TestShapedUpload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{UploadKbps: 1024}}, nil)
+	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{UploadKbps: 1024}}, nil, nil)
 	start := time.Now()
 	resp, err := client.Post(srv.URL, "application/octet-stream", bytes.NewReader(make([]byte, 64*1024)))
 	require.NoError(t, err)
@@ -71,7 +71,7 @@ func TestShapedLatency(t *testing.T) {
 	defer srv.Close()
 
 	const rtt = 80 * time.Millisecond
-	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{Latency: rtt}}, nil)
+	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{Latency: rtt}}, nil, nil)
 	get := func() time.Duration {
 		start := time.Now()
 		resp, err := client.Get(srv.URL)
@@ -114,7 +114,7 @@ func TestSourceIPRotation(t *testing.T) {
 	defer srv.Close()
 
 	// 只用 127.0.0.1 也能验证绑定生效；关掉长连接让每个请求各建一条连接
-	client := buildHTTPClient(&config.HTTPConfig{}, []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("127.0.0.1")})
+	client := buildHTTPClient(&config.HTTPConfig{}, []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("127.0.0.1")}, nil)
 	for i := 0; i < 4; i++ {
 		resp, err := client.Get(srv.URL)
 		require.NoError(t, err)
@@ -132,7 +132,7 @@ func TestShapedLatencyWithUpload(t *testing.T) {
 	defer srv.Close()
 
 	const rtt = 60 * time.Millisecond
-	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{UploadKbps: 768, DownloadKbps: 1600, Latency: rtt}}, nil)
+	client := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{UploadKbps: 768, DownloadKbps: 1600, Latency: rtt}}, nil, nil)
 	for i := 0; i < 6; i++ {
 		start := time.Now()
 		resp, err := client.Get(srv.URL)

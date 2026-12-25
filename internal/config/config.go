@@ -315,6 +315,11 @@ type HTTPConfig struct {
 
 	// Network 出口 IP 轮转与网络环境模拟，见 NetworkConfig
 	Network *NetworkConfig `json:"network,omitempty" yaml:"network,omitempty"`
+
+	// TLS HTTPS 的证书校验与客户端证书：跳过校验（自签证书环境）、信任私有 CA、双向认证
+	//
+	// 是否走 HTTPS 由地址的 https:// 决定，enabled 对 HTTP 不起作用；证书路径在各节点本机上读取
+	TLS *TLSConfig `json:"tls,omitempty" yaml:"tls,omitempty"`
 }
 
 // GRPCConfig gRPC协议配置

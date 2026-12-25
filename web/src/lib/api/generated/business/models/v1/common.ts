@@ -2669,6 +2669,10 @@ export interface V1FlowHTTPConfig {
    * 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
    */
   network?: V1FlowNetworkConfig;
+  /**
+   * HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
+   */
+  tls?: V1FlowTLSConfig;
 }
 
 /**

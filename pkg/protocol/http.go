@@ -12,6 +12,7 @@ package protocol
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -72,7 +73,15 @@ func NewHTTPClient(cfg *config.Config) (*HTTPClient, error) {
 		}
 		sourceIPs = ips
 	}
-	client := buildHTTPClient(cfg.HTTP, sourceIPs)
+	var tlsCfg *tls.Config
+	if cfg.HTTP.TLS != nil {
+		built, err := buildTLSConfig(cfg.HTTP.TLS)
+		if err != nil {
+			return nil, err
+		}
+		tlsCfg = built
+	}
+	client := buildHTTPClient(cfg.HTTP, sourceIPs, tlsCfg)
 	// 出口治理：配置了出口策略时接管 Transport 的代理选择并记录出口回执
 	//
 	// [EN] Egress policy takes over proxy selection and records receipts.
@@ -105,8 +114,9 @@ func NewHTTPClient(cfg *config.Config) (*HTTPClient, error) {
 // 实测 100 个请求在 keepalive=false 下仍只用了 15 条 TCP 连接——真关掉应是 100 条，
 // 于是「测量建连开销」这个用途被静默破坏
 //
-// sourceIPs 非空时每条新连接轮流从其中一个本机地址发出；cfg.Network 限速或加时延时连接按网络环境节流
-func buildHTTPClient(cfg *config.HTTPConfig, sourceIPs []net.IP) *http.Client {
+// sourceIPs 非空时每条新连接轮流从其中一个本机地址发出；cfg.Network 限速或加时延时连接按网络环境节流；
+// tlsCfg 非空时用于 HTTPS 握手（证书校验与客户端证书）
+func buildHTTPClient(cfg *config.HTTPConfig, sourceIPs []net.IP, tlsCfg *tls.Config) *http.Client {
 	maxConns := cfg.MaxConnsPerHost
 	if maxConns <= 0 {
 		maxConns = config.DefaultMaxConnsPerHost
@@ -139,8 +149,8 @@ func buildHTTPClient(cfg *config.HTTPConfig, sourceIPs []net.IP) *http.Client {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 		DisableKeepAlives:     !cfg.KeepAlive,
-		// 不设 TLSClientConfig：一旦设置，ForceAttemptHTTP2 会被标准库忽略，
-		// HTTP/2 协商便无从发生
+		// 设了 TLSClientConfig 时标准库默认不再协商 HTTP/2，ForceAttemptHTTP2 正是用来把它找回来的
+		TLSClientConfig:   tlsCfg,
 		ForceAttemptHTTP2: cfg.HTTP2,
 	}
 

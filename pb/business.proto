@@ -1207,6 +1207,7 @@ message FlowHTTPConfig {
   int32 max_idle_conns = 5;                        // 每 host 空闲连接数 | [EN] idle connections per host
   google.protobuf.Duration idle_conn_timeout = 6;  // 空闲连接超时 | [EN] idle connection timeout
   FlowNetworkConfig network = 7;                   // 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
+  FlowTLSConfig tls = 8;                           // HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
 }
 
 // 出口 IP 轮转与网络环境模拟（与 config.NetworkConfig 对应）

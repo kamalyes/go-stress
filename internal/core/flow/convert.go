@@ -524,6 +524,7 @@ func httpFromConfig(c *config.HTTPConfig, presence parsePresence) *consolepb.Flo
 		MaxIdleConns:    int32(c.MaxIdleConns),
 		IdleConnTimeout: durOrNil(c.IdleConnTimeout),
 		Network:         networkFromConfig(c.Network),
+		Tls:             tlsFromConfig(c.TLS),
 	}
 	if presence.httpKeepAlive {
 		v := c.KeepAlive
@@ -548,6 +549,7 @@ func httpToConfig(c *consolepb.FlowHTTPConfig) *config.HTTPConfig {
 		MaxIdleConns:    int(c.GetMaxIdleConns()),
 		IdleConnTimeout: durOf(c.GetIdleConnTimeout()),
 		Network:         networkToConfig(c.GetNetwork()),
+		TLS:             tlsToConfig(c.GetTls()),
 	}
 }
 

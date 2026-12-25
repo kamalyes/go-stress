@@ -102,7 +102,10 @@ func (rb *ReportBuilder) calculateStats(report *Report, totalReqs uint64, totalT
 	// 计算基础统计
 	report.SuccessRate = mathx.Percentage(report.SuccessRequests, totalReqs)
 	report.AvgLatency = time.Duration(rb.collector.totalDurationNanos.Load() / int64(totalReqs))
-	report.QPS = float64(totalReqs) / totalTime.Seconds()
+	// 极短的运行（Windows 计时精度粗）可能量出 0 时长：除出 +Inf 会让 JSON 序列化直接失败
+	if secs := totalTime.Seconds(); secs > 0 {
+		report.QPS = float64(totalReqs) / secs
+	}
 
 	// 计算百分位
 	//

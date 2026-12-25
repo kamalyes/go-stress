@@ -33,6 +33,7 @@ import type {
 } from '@/lib/api/business'
 import { NODE_TYPE, metaOf } from './node-catalog'
 import { RendezvousEditor } from './rendezvous-editor'
+import { TlsFields } from './tls-fields'
 import { buildCurlCommand } from './curl-import'
 import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
@@ -586,42 +587,7 @@ function NodeInspector({
                 />
                 {t('cases.inspector.tlsEnable')}
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label={t('cases.inspector.clientCert')}>
-                  <input
-                    className="input h-8 font-mono text-[11px]"
-                    value={tls.cert_file ?? ''}
-                    onChange={event => patchGrpc({ tls: { ...tls, cert_file: event.target.value } })}
-                  />
-                </Field>
-                <Field label={t('cases.inspector.clientKey')}>
-                  <input
-                    className="input h-8 font-mono text-[11px]"
-                    value={tls.key_file ?? ''}
-                    onChange={event => patchGrpc({ tls: { ...tls, key_file: event.target.value } })}
-                  />
-                </Field>
-                <Field label={t('cases.inspector.caCert')}>
-                  <input
-                    className="input h-8 font-mono text-[11px]"
-                    value={tls.ca_file ?? ''}
-                    onChange={event => patchGrpc({ tls: { ...tls, ca_file: event.target.value } })}
-                  />
-                </Field>
-                <Field label={t('cases.inspector.skipVerify')}>
-                  <label className="flex h-8 items-center gap-2 text-xs text-muted-fg">
-                    <input
-                      type="checkbox"
-                      className="size-3.5 accent-[var(--primary)]"
-                      checked={tls.insecure_skip_verify ?? false}
-                      onChange={event =>
-                        patchGrpc({ tls: { ...tls, insecure_skip_verify: event.target.checked } })
-                      }
-                    />
-                    {t('cases.inspector.skipVerifyLabel')}
-                  </label>
-                </Field>
-              </div>
+              <TlsFields value={tls} onChange={next => patchGrpc({ tls: next })} />
             </EditorSection>
             <EditorSection title={t('cases.inspector.verifyExtractSection')}>
               <ExtractorsEditor

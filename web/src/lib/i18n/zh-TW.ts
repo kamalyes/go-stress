@@ -5492,6 +5492,8 @@ const zhTW: Record<string, string> = {
   'cases.settings.globalThinkTime': '全域思考時間',
   'cases.settings.headerKeyPlaceholder': 'Header 名',
   'cases.settings.headerValuePlaceholder': '值，支援 {{var}}',
+  'cases.settings.httpsHint': '壓自簽憑證環境勾選略過驗證；私有 CA 填 CA 憑證；服務端要求雙向認證時填用戶端憑證與私鑰。路徑在各執行節點本機上讀取',
+  'cases.settings.httpsTitle': 'HTTPS 憑證',
   'cases.settings.importEnv': '匯入環境變數',
   'cases.settings.importEnvTitle': '從 .env、Postman / Insomnia / Hoppscotch 環境 JSON 或 Bruno 環境 .bru 匯入變數',
   'cases.settings.jsonParseFailed': 'JSON 解析失敗',

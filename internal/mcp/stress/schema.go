@@ -55,6 +55,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | scenarios | []ScenarioConfig | 多场景：几组接口同时跑、各自独立控速（name / apis 接口名 / concurrency / target_qps 或 stages / ramp_up / start_time / duration） |
 | apis[].rendezvous | {size, timeout} | 集合点：每到齐 size 个虚拟用户同时放行一批（秒杀、整点抢购的瞬时尖峰），等 timeout（默认 10s）凑不齐就先放行；size 不能超过并发，不能与定速同用 |
 | http.network | {source_ips, profile, download_kbps, upload_kbps, latency} | 出口 IP 轮转与弱网模拟（仅 HTTP）：source_ips 每条新建连接轮流绑定一个本机地址；profile 取 2g / 3g-slow / 3g / 4g / lte，或直接填每条连接的上下行带宽（kbps）与附加往返时延 |
+| http.tls | {insecure_skip_verify, ca_file, cert_file, key_file} | HTTPS 证书：自签证书环境开 insecure_skip_verify；私有 CA 填 ca_file；服务端要求双向认证（mTLS）时填 cert_file / key_file。路径在各执行节点本机读取；curl 导入会把 -k / --cacert / --cert / --key 转成这里的配置 |
 | breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
@@ -511,6 +512,23 @@ http:
 
 报告 execution.network 记下了档位、带宽、时延与出口 IP 数，页面执行环境里显示「网络」「出口 IP」，
 结论注明「延迟含网络模拟」。开了限速或时延时延迟代表弱网用户体验，判断服务端能力要另跑一次不开的对照。
+
+### HTTPS 证书 http.tls
+
+是否走 HTTPS 由地址的 https:// 决定（enabled 对 HTTP 不起作用）。压测环境用自签证书时开 insecure_skip_verify；
+内部服务用私有 CA 时填 ca_file 做正常校验；网关要求双向认证时再填客户端证书与私钥。证书在建客户端时加载，
+文件读不到会直接报错，不会带着错误配置跑起来；开 http2 也照常协商 HTTP/2。
+
+~~~yaml
+protocol: http
+url: https://gateway.internal/api/orders
+http:
+  http2: true
+  tls:
+    ca_file: /etc/stress/ca.pem
+    cert_file: /etc/stress/client.pem
+    key_file: /etc/stress/client.key
+~~~
 
 ### 协调遗漏校正（定速时自动生效）
 

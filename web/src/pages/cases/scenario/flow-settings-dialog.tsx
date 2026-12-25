@@ -41,6 +41,7 @@ import { cloneFlow } from './flow-utils'
 import { EnvImportDrawer } from './env-import-drawer'
 import { AbortEditor, BreakpointEditor, MonitorEditor } from './monitor-editor'
 import { NetworkEditor } from './network-editor'
+import { TlsFields } from './tls-fields'
 
 export type SettingsTab = 'variables' | 'load' | 'advanced' | 'chaos' | 'data' | 'extra'
 
@@ -1269,6 +1270,7 @@ export function FlowSettingsDialog({
               </Field>
             </div>
             {protocol === 'http' ? (
+              <>
               <div className="md:col-span-2">
                 <Field label={t('cases.settings.network.title')} hint={t('cases.settings.network.hint')}>
                   <NetworkEditor
@@ -1277,6 +1279,12 @@ export function FlowSettingsDialog({
                   />
                 </Field>
               </div>
+              <div className="md:col-span-2">
+                <Field label={t('cases.settings.httpsTitle')} hint={t('cases.settings.httpsHint')}>
+                  <TlsFields value={settings.http?.tls} onChange={tls => patchSettings({ http: { ...settings.http, tls } })} />
+                </Field>
+              </div>
+              </>
             ) : null}
             <div className="md:col-span-2">
               <Field label={t('cases.settings.stages')} hint={t('cases.settings.stagesHint')}>

@@ -150,6 +150,9 @@ func (p *CurlParser) parse() (*Config, error) {
 	// 解析请求体
 	p.parseBody(normalized, config)
 
+	// 解析证书参数：-k / --cacert / --cert / --key
+	p.parseTLSOptions(normalized, config)
+
 	// 解析其他参数
 	p.parseOtherOptions(config)
 
@@ -477,10 +480,50 @@ func truncateString(s string, maxLen int) string {
 	return s[:maxLen]
 }
 
+// parseTLSOptions 把 curl 的证书参数转成 http.tls：-k 跳过校验、--cacert 私有 CA、--cert / --key 客户端证书
+//
+// 只在出现这些参数时才设置 HTTP 配置，其余字段沿用默认值，免得导入后长连接被意外关掉
+func (p *CurlParser) parseTLSOptions(cmd string, config *Config) {
+	var tlsCfg TLSConfig
+	found := false
+	tokens := splitCurlTokens(cmd)
+	value := func(i int, tok, long string) (string, int) {
+		if v, ok := strings.CutPrefix(tok, long+"="); ok {
+			return v, i
+		}
+		if i+1 < len(tokens) {
+			return tokens[i+1], i + 1
+		}
+		return "", i
+	}
+	for i := 0; i < len(tokens); i++ {
+		tok := tokens[i]
+		switch {
+		case tok == "-k" || tok == "--insecure":
+			tlsCfg.InsecureSkipVerify, found = true, true
+		case tok == "--cacert" || strings.HasPrefix(tok, "--cacert="):
+			tlsCfg.CAFile, i = value(i, tok, "--cacert")
+			found = true
+		case tok == "--cert" || tok == "-E" || strings.HasPrefix(tok, "--cert="):
+			tlsCfg.CertFile, i = value(i, tok, "--cert")
+			found = true
+		case tok == "--key" || strings.HasPrefix(tok, "--key="):
+			tlsCfg.KeyFile, i = value(i, tok, "--key")
+			found = true
+		}
+	}
+	if !found {
+		return
+	}
+	if config.HTTP == nil {
+		config.HTTP = DefaultConfig().HTTP
+	}
+	config.HTTP.TLS = &tlsCfg
+}
+
 // parseOtherOptions 解析其他选项
 //
-// 只保留会改变配置的解析：--insecure 与 --compressed 由客户端/传输层决定，
-// 在 curl 解析阶段没有对应字段，此前留着两个空分支只会让读者以为它们生效了
+// --compressed 由传输层决定，在 curl 解析阶段没有对应字段
 func (p *CurlParser) parseOtherOptions(config *Config) {
 	// 解析URL中的协议类型
 	if config.URL != "" &&
