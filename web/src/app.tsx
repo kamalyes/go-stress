@@ -111,6 +111,7 @@ export default function App() {
                   <Route path="/environments" element={<EnvironmentsPage />} />
                   <Route path="/notify" element={<NotifyPage />} />
                   <Route path="/runs" element={<RunsPage />} />
+                  <Route path="/tasks" element={<TaskListPage />} />
                   <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
                   <Route path="/slaves/:slaveId" element={<NodeDetailPage />} />
                   <Route path="*" element={<NotFoundPage />} />

@@ -66,6 +66,7 @@ const PAGE_META: Array<{ test: RegExp; key: string }> = [
   { test: /^\/agents$/, key: 'agents' },
   { test: /^\/nodes$/, key: 'nodes' },
   { test: /^\/plans$/, key: 'plans' },
+  { test: /^\/tasks$/, key: 'tasks' },
   { test: /^\/plans\/[^/]+$/, key: 'planDetail' },
   { test: /^\/create$/, key: 'create' },
   { test: /^\/definitions$/, key: 'definitions' },

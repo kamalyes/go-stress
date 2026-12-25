@@ -224,7 +224,7 @@ export function TaskDetailPage() {
         title={t('task.detail.loadFailed')}
         hint={errorText(taskQuery.error)}
         action={
-          <Link className="btn btn-sm" to="/plans?tab=tasks">
+          <Link className="btn btn-sm" to="/tasks">
             {t('task.detail.backToList')}
           </Link>
         }
@@ -246,7 +246,7 @@ export function TaskDetailPage() {
     <>
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2 text-xs text-subtle">
-          <Link to="/plans?tab=tasks">{t('task.detail.breadcrumb')}</Link>
+          <Link to="/tasks">{t('task.detail.breadcrumb')}</Link>
           <span>/</span>
           <span className="mono">{task.id}</span>
         </div>
@@ -294,7 +294,7 @@ export function TaskDetailPage() {
                 {retryMutation.isPending ? t('task.detail.starting') : t('task.detail.rerun')}
               </button>
             ) : null}
-            <Link className="btn btn-sm" to="/plans?tab=tasks">
+            <Link className="btn btn-sm" to="/tasks">
               <IconArrowLeft size={14} stroke={1.7} />
               {t('task.detail.backToList')}
             </Link>

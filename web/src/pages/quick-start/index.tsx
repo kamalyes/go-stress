@@ -1118,7 +1118,7 @@ export function QuickStartPage() {
                 : t('quickStart.recent.latest')
             }
             actions={
-              <Link to="/plans?tab=tasks" className="text-xs text-primary hover:underline">
+              <Link to="/tasks" className="text-xs text-primary hover:underline">
                 {t('quickStart.recent.allTasks')}
               </Link>
             }

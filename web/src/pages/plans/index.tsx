@@ -6,7 +6,7 @@
  * 运行中的计划显示到阶段与用例级别，有任务在跑时缩短轮询间隔，不用手动刷新
  */
 import { Select } from '@/components/select'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconCopy,
@@ -29,7 +29,6 @@ import { formatDateTime, formatTimeAgo, shortId, truncate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
-import { TaskListPage } from '@/pages/task'
 import { PlanDialog } from './plan-dialog'
 import { draftFromPlan, planSummary, toPlanInput, triggerLabel } from './plan-shared'
 import { PlanTree, type FolderSelection } from './plan-tree'
@@ -55,14 +54,12 @@ export function PlansPage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('tab') === 'tasks' ? 'tasks' : 'plans'
-  const setTab = (next: string) => {
-    const params = new URLSearchParams(searchParams)
-    if (next === 'tasks') params.set('tab', 'tasks')
-    else params.delete('tab')
-    setSearchParams(params, { replace: true })
-  }
+  const [searchParams] = useSearchParams()
+  // 旧入口 /plans?tab=tasks 兼容：压测任务已改为独立分区标签页，自动跳过去
+  const legacyTasksTab = searchParams.get('tab') === 'tasks'
+  useEffect(() => {
+    if (legacyTasksTab) navigate('/tasks', { replace: true })
+  }, [legacyTasksTab, navigate])
 
   const [filter, setFilter] = useState<Filter>('all')
   const [keyword, setKeyword] = useState('')
@@ -372,24 +369,10 @@ export function PlansPage() {
     if (ok) remove.mutate(plan.id)
   }
 
+  if (legacyTasksTab) return null
+
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          options={[
-            { value: 'plans', label: t('plans.list.title') },
-            { value: 'tasks', label: t('plans.tab.tasks') },
-          ]}
-          value={tab}
-          onChange={value => setTab(String(value))}
-        />
-        <span className="text-xs text-subtle">{t('plans.tabsHint')}</span>
-      </div>
-
-      {tab === 'tasks' ? (
-        <TaskListPage />
-      ) : (
-        <>
       <div className="kpi-grid">
         <Kpi label={t('plans.kpi.total')} value={plans.length} foot={t('plans.kpi.totalFoot')} />
         <Kpi
@@ -856,8 +839,6 @@ export function PlansPage() {
         }}
         onSubmit={(input, runAfter) => save.mutate({ plan: input, runAfter })}
       />
-        </>
-      )}
     </>
   )
 }
