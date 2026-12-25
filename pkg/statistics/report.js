@@ -2095,6 +2095,7 @@ function verdictDetail(data) {
   }
   const slow = slowestAPI(data);
   if (slow) parts.push(`最慢接口 ${slow.name}（P95 ${fmtMsExact(slow.p95_ms)}）`);
+  if (networkLabel((data.execution || {}).network)) parts.push("延迟含网络模拟");
   return parts.join(" · ");
 }
 
@@ -2117,9 +2118,21 @@ function runMetaItems(data) {
   if (ex.started_at) items.push(["开始", fmtTime(ex.started_at)]);
   const dur = durationSecOf(data);
   if (dur) items.push([isRealtime ? "已运行" : "时长", fmtSec(dur)]);
+  const net = networkLabel(ex.network);
+  if (net) items.push(["网络", net]);
+  if (ex.network && ex.network.source_ips) items.push(["出口 IP", `配置 ${ex.network.source_ips} 个，按连接轮流`]);
   if (ex.binary_version) items.push(["版本", String(ex.binary_version).replace(/-0\.\d{14}-/, " ").slice(0, 32)]);
   if (data.run_id) items.push(["任务", data.run_id]);
   return items;
+}
+
+// networkLabel 网络环境模拟的一句话描述：档位、每连接上下行带宽与附加往返时延；未限速时为空
+function networkLabel(n) {
+  if (!n || !(n.download_kbps || n.upload_kbps || n.latency_ms)) return "";
+  const kbps = (v) => (v ? (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)} Mbps` : `${v} kbps`) : "不限");
+  const parts = [`下行 ${kbps(n.download_kbps)} / 上行 ${kbps(n.upload_kbps)}`];
+  if (n.latency_ms) parts.push(`往返 +${fmtEdgeMs(n.latency_ms)}`);
+  return `${n.profile ? n.profile.toUpperCase() + " · " : ""}${parts.join(" · ")}`;
 }
 
 // fmtTime 本地时间 yyyy-mm-dd hh:mm:ss
@@ -3040,6 +3053,8 @@ function summaryText(data) {
   if (data.pacing && data.pacing.insufficient && v.badge !== "发压不足") {
     lines.push(`⚠ ${pacingVerdict(data.pacing).text}`);
   }
+  const net = networkLabel((data.execution || {}).network);
+  if (net) lines.push(`ℹ 延迟含网络模拟（${net}，每条连接单独限速），不代表服务端本身的处理耗时`);
   const weakRv = (data.rendezvous || []).filter((r) => r.weak);
   if (weakRv.length) lines.push(`⚠ ${rendezvousVerdict(weakRv).text}`);
   if (data.pacing && data.pacing.omission) {

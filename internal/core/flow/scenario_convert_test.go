@@ -29,3 +29,15 @@ func TestRendezvousRoundTrip(t *testing.T) {
 	plain := apiConfigToConfig(apiConfigFromConfig(config.APIConfig{Name: "browse"}))
 	assert.Nil(t, plain.Rendezvous)
 }
+
+// TestNetworkRoundTrip 出口 IP 与网络环境经流程往返不丢
+func TestNetworkRoundTrip(t *testing.T) {
+	in := &config.HTTPConfig{KeepAlive: true, Network: &config.NetworkConfig{
+		SourceIPs: []string{"10.0.0.11", "10.0.0.12"}, Profile: "3g", DownloadKbps: 1600, UploadKbps: 768, Latency: 300 * time.Millisecond,
+	}}
+	back := httpToConfig(httpFromConfig(in, parsePresence{httpKeepAlive: true}))
+	require.NotNil(t, back.Network)
+	assert.Equal(t, *in.Network, *back.Network)
+
+	assert.Nil(t, httpToConfig(httpFromConfig(&config.HTTPConfig{}, parsePresence{})).Network)
+}

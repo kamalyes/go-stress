@@ -208,6 +208,18 @@ type ExecutionInfo struct {
 	Timeout     time.Duration `json:"timeout,omitempty"`
 	StartedAt   time.Time     `json:"started_at,omitempty"`
 	CompletedAt time.Time     `json:"completed_at,omitempty"`
+
+	// Network 网络环境模拟与源 IP：延迟里含有刻意加上的时延和限速，读报告的人必须知道
+	Network *NetworkInfo `json:"network,omitempty"`
+}
+
+// NetworkInfo 压测时启用的网络环境
+type NetworkInfo struct {
+	Profile      string  `json:"profile,omitempty"`       // 预设档位名，自定义时为空
+	DownloadKbps int     `json:"download_kbps,omitempty"` // 每条连接下行带宽，0 为不限
+	UploadKbps   int     `json:"upload_kbps,omitempty"`   // 每条连接上行带宽，0 为不限
+	LatencyMs    float64 `json:"latency_ms,omitempty"`    // 附加往返时延
+	SourceIPs    int     `json:"source_ips,omitempty"`    // 配置的出口 IP 数（各节点只用本机网卡上有的）
 }
 
 // Print 打印报告（使用单个多列表格）

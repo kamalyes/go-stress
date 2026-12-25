@@ -502,6 +502,7 @@ func (e *Executor) buildExecutionInfo(start time.Time, total time.Duration) *sta
 	if cfg.Advanced != nil {
 		info.RampUp = cfg.Advanced.RampUp
 	}
+	info.Network = cfg.NetworkInfo()
 	return info
 }
 

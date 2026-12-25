@@ -2665,6 +2665,10 @@ export interface V1FlowHTTPConfig {
    * 每 host 空闲连接数 | [EN] idle connections per host
    */
   max_idle_conns?: number;
+  /**
+   * 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
+   */
+  network?: V1FlowNetworkConfig;
 }
 
 /**
@@ -2827,6 +2831,32 @@ export interface V1FlowMonitorMetric {
    * 单位 | [EN] unit
    */
   unit?: string;
+}
+
+/**
+ * [EN] Source IP rotation and network emulation mirrored from config.NetworkConfig.
+ */
+export interface V1FlowNetworkConfig {
+  /**
+   * 每条连接下行带宽 | [EN] per-connection download bandwidth
+   */
+  download_kbps?: number;
+  /**
+   * 附加往返时延 | [EN] added round-trip latency
+   */
+  latency?: string;
+  /**
+   * 预设档位 2g / 3g-slow / 3g / 4g / lte | [EN] preset profile
+   */
+  profile?: string;
+  /**
+   * 出口 IP，每条新建连接轮流绑定一个 | [EN] source IPs, rotated per new connection
+   */
+  source_ips?: Array<string>;
+  /**
+   * 每条连接上行带宽 | [EN] per-connection upload bandwidth
+   */
+  upload_kbps?: number;
 }
 
 /**

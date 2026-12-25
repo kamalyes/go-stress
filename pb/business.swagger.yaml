@@ -6551,6 +6551,9 @@ definitions:
       idle_conn_timeout:
         type: string
         title: 空闲连接超时 | [EN] idle connection timeout
+      network:
+        $ref: '#/definitions/v1FlowNetworkConfig'
+        title: 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
     description: '[EN] HTTP client settings mirrored from config.HTTPConfig.'
     title: HTTP 客户端配置（与 config.HTTPConfig 对应）
   v1FlowHookConfig:
@@ -6709,6 +6712,30 @@ definitions:
         title: 单位 | [EN] unit
     description: '[EN] One target-service metric.'
     title: 一条被测服务指标
+  v1FlowNetworkConfig:
+    type: object
+    properties:
+      source_ips:
+        type: array
+        items:
+          type: string
+        title: 出口 IP，每条新建连接轮流绑定一个 | [EN] source IPs, rotated per new connection
+      profile:
+        type: string
+        title: 预设档位 2g / 3g-slow / 3g / 4g / lte | [EN] preset profile
+      download_kbps:
+        type: integer
+        format: int32
+        title: 每条连接下行带宽 | [EN] per-connection download bandwidth
+      upload_kbps:
+        type: integer
+        format: int32
+        title: 每条连接上行带宽 | [EN] per-connection upload bandwidth
+      latency:
+        type: string
+        title: 附加往返时延 | [EN] added round-trip latency
+    description: '[EN] Source IP rotation and network emulation mirrored from config.NetworkConfig.'
+    title: 出口 IP 轮转与网络环境模拟（与 config.NetworkConfig 对应）
   v1FlowNode:
     type: object
     properties:

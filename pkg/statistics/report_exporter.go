@@ -79,6 +79,9 @@ func (e *ReportExporter) exportHTML(totalTime time.Duration, filename string, de
 		report.Breakpoint = overlay.Breakpoint
 		report.Scenarios = overlay.Scenarios
 		report.TargetMetrics = overlay.TargetMetrics
+		// 执行环境（模式、版本、网络模拟）只在运行结束时由执行器填好，导出时一并带上
+		report.Execution = overlay.Execution
+		report.RunID = overlay.RunID
 	}
 
 	// 第二步：生成报告目录和文件名

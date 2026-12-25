@@ -1206,6 +1206,18 @@ message FlowHTTPConfig {
   int32 max_conns_per_host = 4;                    // 每 host 最大连接数 | [EN] max connections per host
   int32 max_idle_conns = 5;                        // 每 host 空闲连接数 | [EN] idle connections per host
   google.protobuf.Duration idle_conn_timeout = 6;  // 空闲连接超时 | [EN] idle connection timeout
+  FlowNetworkConfig network = 7;                   // 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
+}
+
+// 出口 IP 轮转与网络环境模拟（与 config.NetworkConfig 对应）
+//
+// [EN] Source IP rotation and network emulation mirrored from config.NetworkConfig.
+message FlowNetworkConfig {
+  repeated string source_ips = 1;          // 出口 IP，每条新建连接轮流绑定一个 | [EN] source IPs, rotated per new connection
+  string profile = 2;                      // 预设档位 2g / 3g-slow / 3g / 4g / lte | [EN] preset profile
+  int32 download_kbps = 3;                 // 每条连接下行带宽 | [EN] per-connection download bandwidth
+  int32 upload_kbps = 4;                   // 每条连接上行带宽 | [EN] per-connection upload bandwidth
+  google.protobuf.Duration latency = 5;    // 附加往返时延 | [EN] added round-trip latency
 }
 
 // TLS 配置（与 config.TLSConfig 对应）

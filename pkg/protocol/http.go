@@ -62,7 +62,17 @@ func NewHTTPClient(cfg *config.Config) (*HTTPClient, error) {
 		}
 	}
 
-	client := buildHTTPClient(cfg.HTTP)
+	// 出口 IP 按新建连接轮流取：请求统一经中间件链上的同一个客户端发出，
+	// 按客户端分配会让整场只剩一个出口
+	var sourceIPs []net.IP
+	if cfg.HTTP.Network != nil && len(cfg.HTTP.Network.SourceIPs) > 0 {
+		ips, err := localSourceIPs(cfg.HTTP.Network.SourceIPs)
+		if err != nil {
+			return nil, err
+		}
+		sourceIPs = ips
+	}
+	client := buildHTTPClient(cfg.HTTP, sourceIPs)
 	// 出口治理：配置了出口策略时接管 Transport 的代理选择并记录出口回执
 	//
 	// [EN] Egress policy takes over proxy selection and records receipts.
@@ -94,7 +104,9 @@ func NewHTTPClient(cfg *config.Config) (*HTTPClient, error) {
 // 也没起到它名字所说的作用：两个预设客户端都复用连接，差别只在空闲连接池大小
 // 实测 100 个请求在 keepalive=false 下仍只用了 15 条 TCP 连接——真关掉应是 100 条，
 // 于是「测量建连开销」这个用途被静默破坏
-func buildHTTPClient(cfg *config.HTTPConfig) *http.Client {
+//
+// sourceIPs 非空时每条新连接轮流从其中一个本机地址发出；cfg.Network 限速或加时延时连接按网络环境节流
+func buildHTTPClient(cfg *config.HTTPConfig, sourceIPs []net.IP) *http.Client {
 	maxConns := cfg.MaxConnsPerHost
 	if maxConns <= 0 {
 		maxConns = config.DefaultMaxConnsPerHost
@@ -111,12 +123,13 @@ func buildHTTPClient(cfg *config.HTTPConfig) *http.Client {
 		idleTimeout = config.DefaultIdleConnTimeout
 	}
 
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 60 * time.Second,
+	}
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: countingDial((&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 60 * time.Second,
-		}).DialContext),
+		Proxy:           http.ProxyFromEnvironment,
+		DialContext:     countingDial(shapeDial(rotateSourceDial(dialer, sourceIPs), cfg.Network)),
 		MaxConnsPerHost: maxConns,
 		// 空闲连接池必须与并发上限同量级：标准库默认每 host 只留 2 条空闲连接，
 		// 压测时绝大多数连接刚归还就被关掉，退化成频繁重建

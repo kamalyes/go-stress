@@ -523,6 +523,7 @@ func httpFromConfig(c *config.HTTPConfig, presence parsePresence) *consolepb.Flo
 		MaxConnsPerHost: int32(c.MaxConnsPerHost),
 		MaxIdleConns:    int32(c.MaxIdleConns),
 		IdleConnTimeout: durOrNil(c.IdleConnTimeout),
+		Network:         networkFromConfig(c.Network),
 	}
 	if presence.httpKeepAlive {
 		v := c.KeepAlive
@@ -546,6 +547,33 @@ func httpToConfig(c *consolepb.FlowHTTPConfig) *config.HTTPConfig {
 		MaxConnsPerHost: int(c.GetMaxConnsPerHost()),
 		MaxIdleConns:    int(c.GetMaxIdleConns()),
 		IdleConnTimeout: durOf(c.GetIdleConnTimeout()),
+		Network:         networkToConfig(c.GetNetwork()),
+	}
+}
+
+func networkFromConfig(n *config.NetworkConfig) *consolepb.FlowNetworkConfig {
+	if n == nil {
+		return nil
+	}
+	return &consolepb.FlowNetworkConfig{
+		SourceIps:    append([]string(nil), n.SourceIPs...),
+		Profile:      n.Profile,
+		DownloadKbps: int32(n.DownloadKbps),
+		UploadKbps:   int32(n.UploadKbps),
+		Latency:      durOrNil(n.Latency),
+	}
+}
+
+func networkToConfig(n *consolepb.FlowNetworkConfig) *config.NetworkConfig {
+	if n == nil {
+		return nil
+	}
+	return &config.NetworkConfig{
+		SourceIPs:    append([]string(nil), n.GetSourceIps()...),
+		Profile:      n.GetProfile(),
+		DownloadKbps: int(n.GetDownloadKbps()),
+		UploadKbps:   int(n.GetUploadKbps()),
+		Latency:      durOf(n.GetLatency()),
 	}
 }
 

@@ -40,6 +40,7 @@ import {
 import { cloneFlow } from './flow-utils'
 import { EnvImportDrawer } from './env-import-drawer'
 import { AbortEditor, BreakpointEditor, MonitorEditor } from './monitor-editor'
+import { NetworkEditor } from './network-editor'
 
 export type SettingsTab = 'variables' | 'load' | 'advanced' | 'chaos' | 'data' | 'extra'
 
@@ -1267,6 +1268,16 @@ export function FlowSettingsDialog({
                 </Field>
               </Field>
             </div>
+            {protocol === 'http' ? (
+              <div className="md:col-span-2">
+                <Field label={t('cases.settings.network.title')} hint={t('cases.settings.network.hint')}>
+                  <NetworkEditor
+                    value={settings.http?.network}
+                    onChange={network => patchSettings({ http: { ...settings.http, network } })}
+                  />
+                </Field>
+              </div>
+            ) : null}
             <div className="md:col-span-2">
               <Field label={t('cases.settings.stages')} hint={t('cases.settings.stagesHint')}>
                 <StagesEditor stages={advanced.stages} onChange={stages => patchAdvanced({ stages })} />

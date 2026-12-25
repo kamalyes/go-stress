@@ -312,6 +312,9 @@ type HTTPConfig struct {
 
 	// IdleConnTimeout 空闲连接的存活时间，留空取 DefaultIdleConnTimeout
 	IdleConnTimeout time.Duration `json:"idle_conn_timeout,omitempty" yaml:"idle_conn_timeout,omitempty"`
+
+	// Network 出口 IP 轮转与网络环境模拟，见 NetworkConfig
+	Network *NetworkConfig `json:"network,omitempty" yaml:"network,omitempty"`
 }
 
 // GRPCConfig gRPC协议配置

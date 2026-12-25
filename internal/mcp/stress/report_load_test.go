@@ -90,3 +90,16 @@ func TestDiagnoseRendezvous(t *testing.T) {
 	require.Len(t, sugg, 1)
 	assert.Contains(t, sugg[0], "集合点 pay")
 }
+
+// TestDiagnoseNetwork 开了网络模拟要提醒延迟含模拟部分；只配出口 IP 时不给对照建议
+func TestDiagnoseNetwork(t *testing.T) {
+	diag, sugg := diagnoseNetwork(nil, nil, map[string]any{"profile": "3g", "download_kbps": 1600.0, "upload_kbps": 768.0, "latency_ms": 300.0, "source_ips": 2.0})
+	require.Len(t, diag, 2)
+	assert.Contains(t, diag[0], "3G 档，每条连接下行 1600 kbps / 上行 768 kbps，往返另加 300ms")
+	assert.Contains(t, diag[1], "配置 2 个，按新建连接轮流")
+	require.Len(t, sugg, 1)
+
+	diag, sugg = diagnoseNetwork(nil, nil, map[string]any{"source_ips": 3.0})
+	assert.Len(t, diag, 1)
+	assert.Empty(t, sugg)
+}

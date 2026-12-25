@@ -733,6 +733,7 @@ func buildTaskExecutionInfo(task *proto.Task, start, end time.Time) *statistics.
 				info.APICount = n
 			}
 			info.Timeout = cfg.Timeout
+			info.Network = cfg.NetworkInfo()
 			if cfg.Advanced != nil && cfg.Advanced.RampUp > 0 {
 				info.RampUp = cfg.Advanced.RampUp
 			}

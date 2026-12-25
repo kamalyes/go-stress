@@ -421,6 +421,12 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 		detail["rendezvous"] = rv
 		diagnosis, suggestions = diagnoseRendezvous(diagnosis, suggestions, rv)
 	}
+	if ex, _ := report["execution"].(map[string]any); len(ex) > 0 {
+		if n, _ := ex["network"].(map[string]any); len(n) > 0 {
+			detail["network"] = n
+			diagnosis, suggestions = diagnoseNetwork(diagnosis, suggestions, n)
+		}
+	}
 	if bp, _ := report["breakpoint"].(map[string]any); len(bp) > 0 {
 		detail["breakpoint"] = bp
 		diagnosis, suggestions = diagnoseBreakpoint(diagnosis, suggestions, bp)
@@ -796,6 +802,29 @@ func diagnoseRendezvous(diagnosis, suggestions []string, list []any) ([]string, 
 	diagnosis = append(diagnosis, "集合点："+strings.Join(parts, "；"))
 	if len(weak) > 0 {
 		suggestions = append(suggestions, fmt.Sprintf("集合点 %s 多数批次没凑齐就超时放行，尖峰没压到配置人数：调大并发、调小 rendezvous.size，或检查前面的接口是否太慢", strings.Join(weak, "、")))
+	}
+	return diagnosis, suggestions
+}
+
+// diagnoseNetwork 网络环境模拟：延迟里有刻意加上的时延和限速，不能直接当服务端性能下结论
+func diagnoseNetwork(diagnosis, suggestions []string, n map[string]any) ([]string, []string) {
+	down, up, rtt := asFloat(n, "download_kbps"), asFloat(n, "upload_kbps"), asFloat(n, "latency_ms")
+	if down > 0 || up > 0 || rtt > 0 {
+		kbps := func(v float64) string {
+			if v <= 0 {
+				return "不限"
+			}
+			return fmt.Sprintf("%.0f kbps", v)
+		}
+		profile := asString(n, "profile")
+		if profile != "" {
+			profile = strings.ToUpper(profile) + " 档，"
+		}
+		diagnosis = append(diagnosis, fmt.Sprintf("网络环境模拟：%s每条连接下行 %s / 上行 %s，往返另加 %.0fms", profile, kbps(down), kbps(up), rtt))
+		suggestions = append(suggestions, "这次延迟里含模拟的网络时延与限速，代表弱网用户的体验；判断服务端本身的处理能力要另跑一次不开 http.network 的对照")
+	}
+	if ips := asFloat(n, "source_ips"); ips > 0 {
+		diagnosis = append(diagnosis, fmt.Sprintf("出口 IP：配置 %.0f 个，按新建连接轮流绑定（各节点只用本机网卡上有的），被测服务按 IP 限流或做负载均衡时按这些来源计", ips))
 	}
 	return diagnosis, suggestions
 }

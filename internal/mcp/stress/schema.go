@@ -54,6 +54,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
 | scenarios | []ScenarioConfig | 多场景：几组接口同时跑、各自独立控速（name / apis 接口名 / concurrency / target_qps 或 stages / ramp_up / start_time / duration） |
 | apis[].rendezvous | {size, timeout} | 集合点：每到齐 size 个虚拟用户同时放行一批（秒杀、整点抢购的瞬时尖峰），等 timeout（默认 10s）凑不齐就先放行；size 不能超过并发，不能与定速同用 |
+| http.network | {source_ips, profile, download_kbps, upload_kbps, latency} | 出口 IP 轮转与弱网模拟（仅 HTTP）：source_ips 每条新建连接轮流绑定一个本机地址；profile 取 2g / 3g-slow / 3g / 4g / lte，或直接填每条连接的上下行带宽（kbps）与附加往返时延 |
 | breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
@@ -486,6 +487,30 @@ apis:
 
 报告里有 rendezvous：每个接口的放行批数 batches、到齐率 full_rate、超时批数 timed_out、平均/最长集合时长；
 weak=true（到齐率 < 90%）说明多数批次没凑齐，尖峰没压到配置人数。尖峰下的延迟看该接口的 api_stats。
+
+### 出口 IP 与网络环境 http.network
+
+源 IP 类似 LoadRunner 的 IP Spoofing、JMeter 的 Source address：被测服务按客户端 IP 限流或做负载均衡时，
+单个出口测不出真实分布。每条新建连接按顺序轮流绑定一个地址，长连接下约等于每个虚拟用户一个出口；
+分布式下各节点只用自己网卡上有的地址，一份列表可以覆盖多台机器，一个都没有时任务直接报错。
+
+带宽与时延类似 LoadRunner 的网速模拟、JMeter 的 cps，用来看弱网用户的真实体验。限速按每条连接算；
+附加时延是往返时延：建连多等一个往返，每次发完请求到读到响应至少隔这么久。
+预设档位取自 WebPageTest：2g 280/256kbps 800ms、3g-slow 400/400kbps 400ms、3g 1600/768kbps 300ms、
+4g 9000/9000kbps 170ms、lte 12000/12000kbps 70ms；手填的项优先于档位。
+
+~~~yaml
+protocol: http
+concurrency: 50
+duration: 2m
+http:
+  network:
+    source_ips: [10.0.0.11, 10.0.0.12, 10.0.0.13]   # 新建连接轮流用一个
+    profile: 3g                                      # 或 download_kbps / upload_kbps / latency 自填
+~~~
+
+报告 execution.network 记下了档位、带宽、时延与出口 IP 数，页面执行环境里显示「网络」「出口 IP」，
+结论注明「延迟含网络模拟」。开了限速或时延时延迟代表弱网用户体验，判断服务端能力要另跑一次不开的对照。
 
 ### 协调遗漏校正（定速时自动生效）
 

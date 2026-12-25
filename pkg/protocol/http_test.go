@@ -36,7 +36,7 @@ import (
 // HTTP2 / FollowRedirects / MaxConnsPerHost 三个字段根本没人读
 func TestBuildHTTPClientHonorsConfig(t *testing.T) {
 	t.Run("MaxConnsPerHost 同时约束连接上限与空闲池", func(t *testing.T) {
-		c := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, MaxConnsPerHost: 256})
+		c := buildHTTPClient(&config.HTTPConfig{KeepAlive: true, MaxConnsPerHost: 256}, nil)
 		tr := c.Transport.(*http.Transport)
 		assert.Equal(t, 256, tr.MaxConnsPerHost)
 		// 空闲池若停留在标准库默认的 2，连接刚归还就被关掉，长连接等于白设
@@ -45,32 +45,32 @@ func TestBuildHTTPClientHonorsConfig(t *testing.T) {
 
 	t.Run("未配置或非法值回落到默认", func(t *testing.T) {
 		for _, v := range []int{0, -1} {
-			tr := buildHTTPClient(&config.HTTPConfig{MaxConnsPerHost: v}).Transport.(*http.Transport)
+			tr := buildHTTPClient(&config.HTTPConfig{MaxConnsPerHost: v}, nil).Transport.(*http.Transport)
 			assert.Equal(t, config.DefaultMaxConnsPerHost, tr.MaxConnsPerHost, "输入 %d", v)
 		}
 	})
 
 	t.Run("KeepAlive 映射到 DisableKeepAlives", func(t *testing.T) {
-		on := buildHTTPClient(&config.HTTPConfig{KeepAlive: true}).Transport.(*http.Transport)
+		on := buildHTTPClient(&config.HTTPConfig{KeepAlive: true}, nil).Transport.(*http.Transport)
 		assert.False(t, on.DisableKeepAlives)
-		off := buildHTTPClient(&config.HTTPConfig{KeepAlive: false}).Transport.(*http.Transport)
+		off := buildHTTPClient(&config.HTTPConfig{KeepAlive: false}, nil).Transport.(*http.Transport)
 		assert.True(t, off.DisableKeepAlives)
 	})
 
 	t.Run("HTTP2 映射到 ForceAttemptHTTP2 且不设 TLSClientConfig", func(t *testing.T) {
-		tr := buildHTTPClient(&config.HTTPConfig{HTTP2: true}).Transport.(*http.Transport)
+		tr := buildHTTPClient(&config.HTTPConfig{HTTP2: true}, nil).Transport.(*http.Transport)
 		assert.True(t, tr.ForceAttemptHTTP2)
 		// 一旦设了 TLSClientConfig，标准库会忽略 ForceAttemptHTTP2
 		assert.Nil(t, tr.TLSClientConfig, "设置 TLSClientConfig 会使 HTTP/2 协商失效")
 	})
 
 	t.Run("FollowRedirects 控制是否跟随", func(t *testing.T) {
-		assert.Nil(t, buildHTTPClient(&config.HTTPConfig{FollowRedirects: true}).CheckRedirect)
-		assert.NotNil(t, buildHTTPClient(&config.HTTPConfig{FollowRedirects: false}).CheckRedirect)
+		assert.Nil(t, buildHTTPClient(&config.HTTPConfig{FollowRedirects: true}, nil).CheckRedirect)
+		assert.NotNil(t, buildHTTPClient(&config.HTTPConfig{FollowRedirects: false}, nil).CheckRedirect)
 	})
 
 	t.Run("不设 client.Timeout，超时交由每请求的 ctx 承载", func(t *testing.T) {
-		assert.Zero(t, buildHTTPClient(&config.HTTPConfig{}).Timeout,
+		assert.Zero(t, buildHTTPClient(&config.HTTPConfig{}, nil).Timeout,
 			"两套 deadline 并存会让超时错误难以分辨来源")
 	})
 }

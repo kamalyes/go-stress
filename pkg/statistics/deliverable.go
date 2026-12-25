@@ -145,6 +145,10 @@ type reportStrings struct {
 	RendezvousOK     string // 格式：接口、每批人数、批数、平均集合毫秒
 	RendezvousWeak   string // 格式：接口、到齐率、超时批数
 	RendezvousSep    string
+	NetworkLabel     string
+	NetworkShaped    string // 格式：下行、上行、往返附加毫秒
+	NetworkIPs       string // 格式：出口 IP 数
+	NetworkUnlimited string
 	VerdictGenerator string
 	GeneratorDetail  string // 格式：平均 CPU、CPU 峰值、过热占比、内存峰值
 	ServerMetrics    string
@@ -257,6 +261,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s released %d VUs together in %d batches (avg gather %.0fms)",
 			RendezvousWeak:   "%s filled only %.0f%% of batches (%d timed out): concurrency too low or upstream APIs too slow, the spike stayed below the configured size",
 			RendezvousSep:    "; ",
+			NetworkLabel:     "Network emulation",
+			NetworkShaped:    "down %s / up %s per connection, +%.0fms round trip; latency includes the emulated part, not just server time",
+			NetworkIPs:       "%d source IPs configured, rotated per connection",
+			NetworkUnlimited: "unlimited",
 			VerdictGenerator: "GENERATOR OVERLOADED", GeneratorDetail: "CPU avg %.1f%%, peak %.1f%%, above 85%% for %.1f%% of the time, memory peak %.1f%%; queueing on the load generator inflates latency",
 			ServerMetrics: "Server-side metrics", TargetSuspect: "%s moves with latency (correlation %.2f); investigate it first", TargetNone: "no metric moves with latency (all correlations below 0.7)",
 			KneeLabel:      "Performance knee",
@@ -371,6 +379,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s 每批 %d 人同時放行，共 %d 批（平均集合 %.0fms）",
 			RendezvousWeak:   "%s 只有 %.0f%% 的批次湊齊（%d 批超時放行）：併發不夠或前面的介面太慢，尖峰沒壓到配置人數",
 			RendezvousSep:    "；",
+			NetworkLabel:     "網路環境",
+			NetworkShaped:    "每條連線下行 %s / 上行 %s，往返另加 %.0fms；延遲含模擬部分，不只是服務端耗時",
+			NetworkIPs:       "設定出口 IP %d 個，按連線輪流",
+			NetworkUnlimited: "不限",
 			VerdictGenerator: "壓測機過載", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的時間高於 85%%，記憶體峰值 %.1f%%；請求在壓測機上排隊，測得的延遲偏高",
 			ServerMetrics: "服務端指標", TargetSuspect: "「%s」與延遲同漲同落（相關度 %.2f），優先排查", TargetNone: "沒有指標與延遲明顯同步變化（相關度均低於 0.7）",
 			KneeLabel:      "效能拐點",
@@ -485,6 +497,10 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s 每批 %d 人同时放行，共 %d 批（平均集合 %.0fms）",
 			RendezvousWeak:   "%s 只有 %.0f%% 的批次凑齐（%d 批超时放行）：并发不够或前面的接口太慢，尖峰没压到配置人数",
 			RendezvousSep:    "；",
+			NetworkLabel:     "网络环境",
+			NetworkShaped:    "每条连接下行 %s / 上行 %s，往返另加 %.0fms；延迟含模拟部分，不只是服务端耗时",
+			NetworkIPs:       "配置出口 IP %d 个，按连接轮流",
+			NetworkUnlimited: "不限",
 			VerdictGenerator: "压测机过载", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的时间高于 85%%，内存峰值 %.1f%%；请求在压测机上排队，测得的延迟偏高",
 			ServerMetrics: "服务端指标", TargetSuspect: "「%s」与延迟同涨同落（相关度 %.2f），优先排查", TargetNone: "没有指标与延迟明显同步变化（相关度均低于 0.7）",
 			KneeLabel:      "性能拐点",
@@ -652,6 +668,37 @@ func rendezvousLine(s reportStrings, list []RendezvousResult) string {
 		} else {
 			parts = append(parts, fmt.Sprintf(s.RendezvousOK, r.API, r.Size, r.Batches, r.AvgGatherMs))
 		}
+	}
+	return strings.Join(parts, s.RendezvousSep)
+}
+
+// networkLine 网络环境的一行说明：限速与附加时延、出口 IP 数；都没配时为空
+func networkLine(s reportStrings, n *NetworkInfo) string {
+	if n == nil {
+		return ""
+	}
+	kbps := func(v int) string {
+		switch {
+		case v <= 0:
+			return s.NetworkUnlimited
+		case v >= 1000 && v%1000 == 0:
+			return fmt.Sprintf("%d Mbps", v/1000)
+		case v >= 1000:
+			return fmt.Sprintf("%.1f Mbps", float64(v)/1000)
+		default:
+			return fmt.Sprintf("%d kbps", v)
+		}
+	}
+	parts := make([]string, 0, 2)
+	if n.DownloadKbps > 0 || n.UploadKbps > 0 || n.LatencyMs > 0 {
+		line := fmt.Sprintf(s.NetworkShaped, kbps(n.DownloadKbps), kbps(n.UploadKbps), n.LatencyMs)
+		if n.Profile != "" {
+			line = strings.ToUpper(n.Profile) + " · " + line
+		}
+		parts = append(parts, line)
+	}
+	if n.SourceIPs > 0 {
+		parts = append(parts, fmt.Sprintf(s.NetworkIPs, n.SourceIPs))
 	}
 	return strings.Join(parts, s.RendezvousSep)
 }
@@ -867,6 +914,11 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 	}
 	if line := rendezvousLine(s, report.Rendezvous); line != "" {
 		fmt.Fprintf(&b, "- %s：%s\n", s.RendezvousLabel, line)
+	}
+	if report.Execution != nil {
+		if line := networkLine(s, report.Execution.Network); line != "" {
+			fmt.Fprintf(&b, "- %s：%s\n", s.NetworkLabel, line)
+		}
 	}
 	if p := report.Pacing; p != nil && p.Omission {
 		fmt.Fprintf(&b, "- %s：%s\n", s.OmissionLabel,
