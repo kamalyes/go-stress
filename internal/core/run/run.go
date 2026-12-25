@@ -798,7 +798,7 @@ func (s *RunStore) applyDistribution(report *statistics.Report, taskID string, c
 	if s.pacingSource != nil && cfg != nil {
 		if sums := s.pacingSource(taskID); sums != nil {
 			target, staged := cfg.PacingTarget()
-			report.Pacing = statistics.PacingReport(*sums, target, report.QPS, staged)
+			report.Pacing = statistics.PacingReport(*sums, target, report.QPS, staged, report.P99Latency)
 		}
 	}
 }

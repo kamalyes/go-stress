@@ -19,6 +19,7 @@ import (
 
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/pkg/statistics"
+	"github.com/kamalyes/go-stress/pkg/types"
 )
 
 // RateLimiter 把全部 Worker 的发压速率约束到目标 QPS
@@ -111,22 +112,26 @@ func (r *RateLimiter) QPS() float64 {
 
 // Wait 阻塞到允许发出下一个请求为止
 //
-// 返回 false 表示等待期间 ctx 已取消nil 接收者直接放行，
+// late 是本请求晚于计划发出时刻的情况：协调遗漏校正把它加回延迟，
+// 口径同 wrk2 与 Gatling 的「按计划时刻计延迟」
+// ok 为 false 表示等待期间 ctx 已取消nil 接收者直接放行，
 // 使调用方无需在热路径上判空
-func (r *RateLimiter) Wait(ctx context.Context) bool {
+func (r *RateLimiter) Wait(ctx context.Context) (late types.Lateness, ok bool) {
 	if r == nil {
-		return ctx.Err() == nil
+		return late, ctx.Err() == nil
 	}
 
 	r.mu.Lock()
-	waitFor := r.scheduleLocked(time.Now())
+	waitFor, late := r.scheduleLocked(time.Now())
 	r.mu.Unlock()
 
-	return waitCtx(ctx, waitFor)
+	return late, waitCtx(ctx, waitFor)
 }
 
-// scheduleLocked 领取本次请求的发出时刻，返回还需等待的时长；调用方须持锁
-func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
+// scheduleLocked 领取本次请求的发出时刻，返回还需等待的时长与晚于计划时刻的情况；调用方须持锁
+//
+// 重新对齐时游标前移，但晚到时长仍按原计划时刻算：那段时间请求确实被耽搁了
+func (r *RateLimiter) scheduleLocked(now time.Time) (wait time.Duration, late types.Lateness) {
 	if len(r.stages) == 0 {
 		// 固定速率：以当下为起点，逐格推进
 		if r.next.IsZero() {
@@ -138,12 +143,15 @@ func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
 		r.next = r.next.Add(r.interval)
 		// 落后太多时重新对齐，否则一次长时间卡顿后会拼命补发造成尖刺；
 		// 跳过的这些计划时刻就是少发的请求
+		late.Step = r.interval
 		if gap := now.Sub(r.next); gap > r.interval*10 {
-			r.pace.Dropped += uint64(gap / r.interval)
+			late.Missed = uint64(gap / r.interval)
+			r.pace.Dropped += late.Missed
 			r.next = now
 		}
+		late.Delay = max(now.Sub(slot), 0)
 		r.recordLagLocked(now.Sub(slot), r.interval)
-		return slot.Sub(now)
+		return slot.Sub(now), late
 	}
 
 	// 分阶段：第 n 个请求的时刻由速率曲线积分反解得到
@@ -162,7 +170,8 @@ func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
 	if lag > rateLimiterMaxLag {
 		// 重新对齐：把曲线起点前移到「此刻正好该发第 n 个请求」，
 		// 随后按原曲线继续推进；曲线前移掉的这段时间里本该发的请求就是少发的
-		r.pace.Dropped += uint64(lag.Seconds() * rate)
+		late.Missed = uint64(lag.Seconds() * rate)
+		r.pace.Dropped += late.Missed
 		r.start = now.Add(-time.Duration(at * float64(time.Second)))
 		slot = now
 	}
@@ -171,7 +180,8 @@ func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
 		interval = time.Duration(float64(time.Second) / rate)
 	}
 	r.recordLagLocked(lag, interval)
-	return slot.Sub(now)
+	late.Delay, late.Step = max(lag, 0), interval
+	return slot.Sub(now), late
 }
 
 // pacingJitter 晚于计划时刻但不超过它的放行算调度抖动，不计迟发

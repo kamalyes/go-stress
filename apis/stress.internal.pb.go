@@ -1644,16 +1644,17 @@ func (x *ReportStatsRequest) GetSlowSamples() []*SlowSample {
 // PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
 // [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value
 type PacingSums struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Issued        uint64                 `protobuf:"varint,1,opt,name=issued,proto3" json:"issued,omitempty"`                              // 按计划放行的请求数 | EN Requests released on schedule
-	Late          uint64                 `protobuf:"varint,2,opt,name=late,proto3" json:"late,omitempty"`                                  // 晚于计划时刻放行的请求数 | EN Requests released later than planned
-	Dropped       uint64                 `protobuf:"varint,3,opt,name=dropped,proto3" json:"dropped,omitempty"`                            // 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
-	LagSumNs      uint64                 `protobuf:"varint,4,opt,name=lag_sum_ns,json=lagSumNs,proto3" json:"lag_sum_ns,omitempty"`        // 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
-	LagMaxNs      uint64                 `protobuf:"varint,5,opt,name=lag_max_ns,json=lagMaxNs,proto3" json:"lag_max_ns,omitempty"`        // 最大晚到时长（纳秒） | EN Maximum lateness (ns)
-	Scaled        uint64                 `protobuf:"varint,6,opt,name=scaled,proto3" json:"scaled,omitempty"`                              // 自动追加的 worker 数 | EN Workers added by auto-scaling
-	WarmIssued    uint64                 `protobuf:"varint,7,opt,name=warm_issued,json=warmIssued,proto3" json:"warm_issued,omitempty"`    // 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
-	WarmLate      uint64                 `protobuf:"varint,8,opt,name=warm_late,json=warmLate,proto3" json:"warm_late,omitempty"`          // 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
-	WarmDropped   uint64                 `protobuf:"varint,9,opt,name=warm_dropped,json=warmDropped,proto3" json:"warm_dropped,omitempty"` // 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Issued        uint64                  `protobuf:"varint,1,opt,name=issued,proto3" json:"issued,omitempty"`                              // 按计划放行的请求数 | EN Requests released on schedule
+	Late          uint64                  `protobuf:"varint,2,opt,name=late,proto3" json:"late,omitempty"`                                  // 晚于计划时刻放行的请求数 | EN Requests released later than planned
+	Dropped       uint64                  `protobuf:"varint,3,opt,name=dropped,proto3" json:"dropped,omitempty"`                            // 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
+	LagSumNs      uint64                  `protobuf:"varint,4,opt,name=lag_sum_ns,json=lagSumNs,proto3" json:"lag_sum_ns,omitempty"`        // 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
+	LagMaxNs      uint64                  `protobuf:"varint,5,opt,name=lag_max_ns,json=lagMaxNs,proto3" json:"lag_max_ns,omitempty"`        // 最大晚到时长（纳秒） | EN Maximum lateness (ns)
+	Scaled        uint64                  `protobuf:"varint,6,opt,name=scaled,proto3" json:"scaled,omitempty"`                              // 自动追加的 worker 数 | EN Workers added by auto-scaling
+	WarmIssued    uint64                  `protobuf:"varint,7,opt,name=warm_issued,json=warmIssued,proto3" json:"warm_issued,omitempty"`    // 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
+	WarmLate      uint64                  `protobuf:"varint,8,opt,name=warm_late,json=warmLate,proto3" json:"warm_late,omitempty"`          // 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
+	WarmDropped   uint64                  `protobuf:"varint,9,opt,name=warm_dropped,json=warmDropped,proto3" json:"warm_dropped,omitempty"` // 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+	Intended      *SparseLatencyHistogram `protobuf:"bytes,10,opt,name=intended,proto3" json:"intended,omitempty"`                          // 按计划发出时刻计的延迟直方图（协调遗漏校正） | EN Latency histogram measured from the intended send time (coordinated-omission corrected)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1749,6 +1750,13 @@ func (x *PacingSums) GetWarmDropped() uint64 {
 		return x.WarmDropped
 	}
 	return 0
+}
+
+func (x *PacingSums) GetIntended() *SparseLatencyHistogram {
+	if x != nil {
+		return x.Intended
+	}
+	return nil
 }
 
 // GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums 一致
@@ -5581,7 +5589,7 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +
 	"\x0fErrorTypesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\x87\x02\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xc6\x02\n" +
 	"\n" +
 	"PacingSums\x12\x16\n" +
 	"\x06issued\x18\x01 \x01(\x04R\x06issued\x12\x12\n" +
@@ -5595,7 +5603,9 @@ const file_stress_internal_proto_rawDesc = "" +
 	"\vwarm_issued\x18\a \x01(\x04R\n" +
 	"warmIssued\x12\x1b\n" +
 	"\twarm_late\x18\b \x01(\x04R\bwarmLate\x12!\n" +
-	"\fwarm_dropped\x18\t \x01(\x04R\vwarmDropped\"\x86\x01\n" +
+	"\fwarm_dropped\x18\t \x01(\x04R\vwarmDropped\x12=\n" +
+	"\bintended\x18\n" +
+	" \x01(\v2!.stress.v1.SparseLatencyHistogramR\bintended\"\x86\x01\n" +
 	"\rGeneratorSums\x12\x18\n" +
 	"\asamples\x18\x01 \x01(\x04R\asamples\x12\x10\n" +
 	"\x03hot\x18\x02 \x01(\x04R\x03hot\x12\x17\n" +
@@ -6210,90 +6220,91 @@ var file_stress_internal_proto_depIdxs = []int32{
 	19, // 14: stress.v1.ReportStatsRequest.generator:type_name -> stress.v1.GeneratorSums
 	45, // 15: stress.v1.ReportStatsRequest.txn:type_name -> stress.v1.TxnWindow
 	20, // 16: stress.v1.ReportStatsRequest.slow_samples:type_name -> stress.v1.SlowSample
-	56, // 17: stress.v1.UpdateConfigRequest.config:type_name -> stress.v1.UpdateConfigRequest.ConfigEntry
-	57, // 18: stress.v1.RequestDetail.headers:type_name -> stress.v1.RequestDetail.HeadersEntry
-	58, // 19: stress.v1.RequestDetail.response_headers:type_name -> stress.v1.RequestDetail.ResponseHeadersEntry
-	59, // 20: stress.v1.RequestDetail.extracted_vars:type_name -> stress.v1.RequestDetail.ExtractedVarsEntry
-	31, // 21: stress.v1.RequestDetail.verifications:type_name -> stress.v1.VerificationData
-	30, // 22: stress.v1.GetRequestDetailsResponse.details:type_name -> stress.v1.RequestDetail
-	74, // 23: stress.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
-	74, // 24: stress.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
-	74, // 25: stress.v1.ResourceUsage.timestamp:type_name -> google.protobuf.Timestamp
-	60, // 26: stress.v1.SlaveInfo.labels:type_name -> stress.v1.SlaveInfo.LabelsEntry
-	0,  // 27: stress.v1.SlaveInfo.state:type_name -> stress.v1.AgentState
-	74, // 28: stress.v1.SlaveInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
-	74, // 29: stress.v1.SlaveInfo.registered_at:type_name -> google.protobuf.Timestamp
-	34, // 30: stress.v1.SlaveInfo.resource_usage:type_name -> stress.v1.ResourceUsage
-	1,  // 31: stress.v1.SlaveInfo.role:type_name -> stress.v1.NodeRole
-	74, // 32: stress.v1.SlaveInfo.draining_at:type_name -> google.protobuf.Timestamp
-	74, // 33: stress.v1.BlockedSlave.blocked_at:type_name -> google.protobuf.Timestamp
-	2,  // 34: stress.v1.Task.state:type_name -> stress.v1.TaskState
-	74, // 35: stress.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	74, // 36: stress.v1.Task.started_at:type_name -> google.protobuf.Timestamp
-	74, // 37: stress.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
-	61, // 38: stress.v1.Task.metadata:type_name -> stress.v1.Task.MetadataEntry
-	62, // 39: stress.v1.TaskConfig.metadata:type_name -> stress.v1.TaskConfig.MetadataEntry
-	2,  // 40: stress.v1.TaskEvent.state:type_name -> stress.v1.TaskState
-	2,  // 41: stress.v1.TaskEvent.previous_state:type_name -> stress.v1.TaskState
-	74, // 42: stress.v1.TaskEvent.at:type_name -> google.protobuf.Timestamp
-	41, // 43: stress.v1.RunSummary.thresholds:type_name -> stress.v1.ThresholdResult
-	2,  // 44: stress.v1.RunRecord.state:type_name -> stress.v1.TaskState
-	74, // 45: stress.v1.RunRecord.created_at:type_name -> google.protobuf.Timestamp
-	74, // 46: stress.v1.RunRecord.started_at:type_name -> google.protobuf.Timestamp
-	74, // 47: stress.v1.RunRecord.completed_at:type_name -> google.protobuf.Timestamp
-	74, // 48: stress.v1.RunRecord.generated_at:type_name -> google.protobuf.Timestamp
-	42, // 49: stress.v1.RunRecord.summary:type_name -> stress.v1.RunSummary
-	46, // 50: stress.v1.TimeSeriesPoint.api:type_name -> stress.v1.TimeSeriesApiPoint
-	63, // 51: stress.v1.TimeSeriesPoint.codes:type_name -> stress.v1.TimeSeriesPoint.CodesEntry
-	64, // 52: stress.v1.TimeSeriesPoint.heat:type_name -> stress.v1.TimeSeriesPoint.HeatEntry
-	65, // 53: stress.v1.TimeSeriesPoint.errs:type_name -> stress.v1.TimeSeriesPoint.ErrsEntry
-	16, // 54: stress.v1.TxnWindow.histogram:type_name -> stress.v1.SparseLatencyHistogram
-	44, // 55: stress.v1.TimeSeriesData.points:type_name -> stress.v1.TimeSeriesPoint
-	66, // 56: stress.v1.SlaveStats.status_codes:type_name -> stress.v1.SlaveStats.StatusCodesEntry
-	67, // 57: stress.v1.SlaveStats.error_types:type_name -> stress.v1.SlaveStats.ErrorTypesEntry
-	14, // 58: stress.v1.SlaveStats.api_stats:type_name -> stress.v1.APIStatsData
-	21, // 59: stress.v1.SlaveStats.phase_sums:type_name -> stress.v1.HTTPPhaseSums
-	18, // 60: stress.v1.SlaveStats.pacing:type_name -> stress.v1.PacingSums
-	19, // 61: stress.v1.SlaveStats.generator:type_name -> stress.v1.GeneratorSums
-	45, // 62: stress.v1.SlaveStats.txn:type_name -> stress.v1.TxnWindow
-	20, // 63: stress.v1.SlaveStats.slow_samples:type_name -> stress.v1.SlowSample
-	33, // 64: stress.v1.AggregatedStats.time_range:type_name -> stress.v1.TimeRange
-	68, // 65: stress.v1.AggregatedStats.by_slave:type_name -> stress.v1.AggregatedStats.BySlaveEntry
-	69, // 66: stress.v1.AggregatedStats.status_codes:type_name -> stress.v1.AggregatedStats.StatusCodesEntry
-	70, // 67: stress.v1.AggregatedStats.error_types:type_name -> stress.v1.AggregatedStats.ErrorTypesEntry
-	14, // 68: stress.v1.AggregatedStats.api_stats:type_name -> stress.v1.APIStatsData
-	71, // 69: stress.v1.RealtimePayload.status_codes:type_name -> stress.v1.RealtimePayload.StatusCodesEntry
-	72, // 70: stress.v1.RealtimePayload.errors:type_name -> stress.v1.RealtimePayload.ErrorsEntry
-	14, // 71: stress.v1.RealtimePayload.api_stats:type_name -> stress.v1.APIStatsData
-	47, // 72: stress.v1.RealtimePayload.timeseries:type_name -> stress.v1.TimeSeriesData
-	73, // 73: stress.v1.RealtimePayload.by_slave:type_name -> stress.v1.RealtimePayload.BySlaveEntry
-	48, // 74: stress.v1.AggregatedStats.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
-	48, // 75: stress.v1.RealtimePayload.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
-	4,  // 76: stress.v1.MasterService.RegisterSlave:input_type -> stress.v1.RegisterSlaveRequest
-	6,  // 77: stress.v1.MasterService.Heartbeat:input_type -> stress.v1.HeartbeatRequest
-	17, // 78: stress.v1.MasterService.ReportStats:input_type -> stress.v1.ReportStatsRequest
-	23, // 79: stress.v1.MasterService.ReportTaskCompletion:input_type -> stress.v1.ReportTaskCompletionRequest
-	25, // 80: stress.v1.MasterService.UnregisterSlave:input_type -> stress.v1.UnregisterSlaveRequest
-	8,  // 81: stress.v1.SlaveService.ExecuteTask:input_type -> stress.v1.ExecuteTaskRequest
-	10, // 82: stress.v1.SlaveService.StopTask:input_type -> stress.v1.SlaveServiceStopTaskRequest
-	12, // 83: stress.v1.SlaveService.GetStatus:input_type -> stress.v1.GetStatusRequest
-	27, // 84: stress.v1.SlaveService.UpdateConfig:input_type -> stress.v1.UpdateConfigRequest
-	29, // 85: stress.v1.SlaveService.GetRequestDetails:input_type -> stress.v1.GetRequestDetailsRequest
-	5,  // 86: stress.v1.MasterService.RegisterSlave:output_type -> stress.v1.RegisterSlaveResponse
-	7,  // 87: stress.v1.MasterService.Heartbeat:output_type -> stress.v1.HeartbeatResponse
-	22, // 88: stress.v1.MasterService.ReportStats:output_type -> stress.v1.ReportStatsResponse
-	24, // 89: stress.v1.MasterService.ReportTaskCompletion:output_type -> stress.v1.ReportTaskCompletionResponse
-	26, // 90: stress.v1.MasterService.UnregisterSlave:output_type -> stress.v1.UnregisterSlaveResponse
-	9,  // 91: stress.v1.SlaveService.ExecuteTask:output_type -> stress.v1.ExecuteTaskResponse
-	11, // 92: stress.v1.SlaveService.StopTask:output_type -> stress.v1.SlaveServiceStopTaskResponse
-	13, // 93: stress.v1.SlaveService.GetStatus:output_type -> stress.v1.GetStatusResponse
-	28, // 94: stress.v1.SlaveService.UpdateConfig:output_type -> stress.v1.UpdateConfigResponse
-	32, // 95: stress.v1.SlaveService.GetRequestDetails:output_type -> stress.v1.GetRequestDetailsResponse
-	86, // [86:96] is the sub-list for method output_type
-	76, // [76:86] is the sub-list for method input_type
-	76, // [76:76] is the sub-list for extension type_name
-	76, // [76:76] is the sub-list for extension extendee
-	0,  // [0:76] is the sub-list for field type_name
+	16, // 17: stress.v1.PacingSums.intended:type_name -> stress.v1.SparseLatencyHistogram
+	56, // 18: stress.v1.UpdateConfigRequest.config:type_name -> stress.v1.UpdateConfigRequest.ConfigEntry
+	57, // 19: stress.v1.RequestDetail.headers:type_name -> stress.v1.RequestDetail.HeadersEntry
+	58, // 20: stress.v1.RequestDetail.response_headers:type_name -> stress.v1.RequestDetail.ResponseHeadersEntry
+	59, // 21: stress.v1.RequestDetail.extracted_vars:type_name -> stress.v1.RequestDetail.ExtractedVarsEntry
+	31, // 22: stress.v1.RequestDetail.verifications:type_name -> stress.v1.VerificationData
+	30, // 23: stress.v1.GetRequestDetailsResponse.details:type_name -> stress.v1.RequestDetail
+	74, // 24: stress.v1.TimeRange.start:type_name -> google.protobuf.Timestamp
+	74, // 25: stress.v1.TimeRange.end:type_name -> google.protobuf.Timestamp
+	74, // 26: stress.v1.ResourceUsage.timestamp:type_name -> google.protobuf.Timestamp
+	60, // 27: stress.v1.SlaveInfo.labels:type_name -> stress.v1.SlaveInfo.LabelsEntry
+	0,  // 28: stress.v1.SlaveInfo.state:type_name -> stress.v1.AgentState
+	74, // 29: stress.v1.SlaveInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
+	74, // 30: stress.v1.SlaveInfo.registered_at:type_name -> google.protobuf.Timestamp
+	34, // 31: stress.v1.SlaveInfo.resource_usage:type_name -> stress.v1.ResourceUsage
+	1,  // 32: stress.v1.SlaveInfo.role:type_name -> stress.v1.NodeRole
+	74, // 33: stress.v1.SlaveInfo.draining_at:type_name -> google.protobuf.Timestamp
+	74, // 34: stress.v1.BlockedSlave.blocked_at:type_name -> google.protobuf.Timestamp
+	2,  // 35: stress.v1.Task.state:type_name -> stress.v1.TaskState
+	74, // 36: stress.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	74, // 37: stress.v1.Task.started_at:type_name -> google.protobuf.Timestamp
+	74, // 38: stress.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
+	61, // 39: stress.v1.Task.metadata:type_name -> stress.v1.Task.MetadataEntry
+	62, // 40: stress.v1.TaskConfig.metadata:type_name -> stress.v1.TaskConfig.MetadataEntry
+	2,  // 41: stress.v1.TaskEvent.state:type_name -> stress.v1.TaskState
+	2,  // 42: stress.v1.TaskEvent.previous_state:type_name -> stress.v1.TaskState
+	74, // 43: stress.v1.TaskEvent.at:type_name -> google.protobuf.Timestamp
+	41, // 44: stress.v1.RunSummary.thresholds:type_name -> stress.v1.ThresholdResult
+	2,  // 45: stress.v1.RunRecord.state:type_name -> stress.v1.TaskState
+	74, // 46: stress.v1.RunRecord.created_at:type_name -> google.protobuf.Timestamp
+	74, // 47: stress.v1.RunRecord.started_at:type_name -> google.protobuf.Timestamp
+	74, // 48: stress.v1.RunRecord.completed_at:type_name -> google.protobuf.Timestamp
+	74, // 49: stress.v1.RunRecord.generated_at:type_name -> google.protobuf.Timestamp
+	42, // 50: stress.v1.RunRecord.summary:type_name -> stress.v1.RunSummary
+	46, // 51: stress.v1.TimeSeriesPoint.api:type_name -> stress.v1.TimeSeriesApiPoint
+	63, // 52: stress.v1.TimeSeriesPoint.codes:type_name -> stress.v1.TimeSeriesPoint.CodesEntry
+	64, // 53: stress.v1.TimeSeriesPoint.heat:type_name -> stress.v1.TimeSeriesPoint.HeatEntry
+	65, // 54: stress.v1.TimeSeriesPoint.errs:type_name -> stress.v1.TimeSeriesPoint.ErrsEntry
+	16, // 55: stress.v1.TxnWindow.histogram:type_name -> stress.v1.SparseLatencyHistogram
+	44, // 56: stress.v1.TimeSeriesData.points:type_name -> stress.v1.TimeSeriesPoint
+	66, // 57: stress.v1.SlaveStats.status_codes:type_name -> stress.v1.SlaveStats.StatusCodesEntry
+	67, // 58: stress.v1.SlaveStats.error_types:type_name -> stress.v1.SlaveStats.ErrorTypesEntry
+	14, // 59: stress.v1.SlaveStats.api_stats:type_name -> stress.v1.APIStatsData
+	21, // 60: stress.v1.SlaveStats.phase_sums:type_name -> stress.v1.HTTPPhaseSums
+	18, // 61: stress.v1.SlaveStats.pacing:type_name -> stress.v1.PacingSums
+	19, // 62: stress.v1.SlaveStats.generator:type_name -> stress.v1.GeneratorSums
+	45, // 63: stress.v1.SlaveStats.txn:type_name -> stress.v1.TxnWindow
+	20, // 64: stress.v1.SlaveStats.slow_samples:type_name -> stress.v1.SlowSample
+	33, // 65: stress.v1.AggregatedStats.time_range:type_name -> stress.v1.TimeRange
+	68, // 66: stress.v1.AggregatedStats.by_slave:type_name -> stress.v1.AggregatedStats.BySlaveEntry
+	69, // 67: stress.v1.AggregatedStats.status_codes:type_name -> stress.v1.AggregatedStats.StatusCodesEntry
+	70, // 68: stress.v1.AggregatedStats.error_types:type_name -> stress.v1.AggregatedStats.ErrorTypesEntry
+	14, // 69: stress.v1.AggregatedStats.api_stats:type_name -> stress.v1.APIStatsData
+	71, // 70: stress.v1.RealtimePayload.status_codes:type_name -> stress.v1.RealtimePayload.StatusCodesEntry
+	72, // 71: stress.v1.RealtimePayload.errors:type_name -> stress.v1.RealtimePayload.ErrorsEntry
+	14, // 72: stress.v1.RealtimePayload.api_stats:type_name -> stress.v1.APIStatsData
+	47, // 73: stress.v1.RealtimePayload.timeseries:type_name -> stress.v1.TimeSeriesData
+	73, // 74: stress.v1.RealtimePayload.by_slave:type_name -> stress.v1.RealtimePayload.BySlaveEntry
+	48, // 75: stress.v1.AggregatedStats.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
+	48, // 76: stress.v1.RealtimePayload.BySlaveEntry.value:type_name -> stress.v1.SlaveStats
+	4,  // 77: stress.v1.MasterService.RegisterSlave:input_type -> stress.v1.RegisterSlaveRequest
+	6,  // 78: stress.v1.MasterService.Heartbeat:input_type -> stress.v1.HeartbeatRequest
+	17, // 79: stress.v1.MasterService.ReportStats:input_type -> stress.v1.ReportStatsRequest
+	23, // 80: stress.v1.MasterService.ReportTaskCompletion:input_type -> stress.v1.ReportTaskCompletionRequest
+	25, // 81: stress.v1.MasterService.UnregisterSlave:input_type -> stress.v1.UnregisterSlaveRequest
+	8,  // 82: stress.v1.SlaveService.ExecuteTask:input_type -> stress.v1.ExecuteTaskRequest
+	10, // 83: stress.v1.SlaveService.StopTask:input_type -> stress.v1.SlaveServiceStopTaskRequest
+	12, // 84: stress.v1.SlaveService.GetStatus:input_type -> stress.v1.GetStatusRequest
+	27, // 85: stress.v1.SlaveService.UpdateConfig:input_type -> stress.v1.UpdateConfigRequest
+	29, // 86: stress.v1.SlaveService.GetRequestDetails:input_type -> stress.v1.GetRequestDetailsRequest
+	5,  // 87: stress.v1.MasterService.RegisterSlave:output_type -> stress.v1.RegisterSlaveResponse
+	7,  // 88: stress.v1.MasterService.Heartbeat:output_type -> stress.v1.HeartbeatResponse
+	22, // 89: stress.v1.MasterService.ReportStats:output_type -> stress.v1.ReportStatsResponse
+	24, // 90: stress.v1.MasterService.ReportTaskCompletion:output_type -> stress.v1.ReportTaskCompletionResponse
+	26, // 91: stress.v1.MasterService.UnregisterSlave:output_type -> stress.v1.UnregisterSlaveResponse
+	9,  // 92: stress.v1.SlaveService.ExecuteTask:output_type -> stress.v1.ExecuteTaskResponse
+	11, // 93: stress.v1.SlaveService.StopTask:output_type -> stress.v1.SlaveServiceStopTaskResponse
+	13, // 94: stress.v1.SlaveService.GetStatus:output_type -> stress.v1.GetStatusResponse
+	28, // 95: stress.v1.SlaveService.UpdateConfig:output_type -> stress.v1.UpdateConfigResponse
+	32, // 96: stress.v1.SlaveService.GetRequestDetails:output_type -> stress.v1.GetRequestDetailsResponse
+	87, // [87:97] is the sub-list for method output_type
+	77, // [77:87] is the sub-list for method input_type
+	77, // [77:77] is the sub-list for extension type_name
+	77, // [77:77] is the sub-list for extension extendee
+	0,  // [0:77] is the sub-list for field type_name
 }
 
 func init() { file_stress_internal_proto_init() }

@@ -26,19 +26,19 @@ type txnCounters struct {
 	hist    atomic.Pointer[LatencyHistogram]
 }
 
-// histogram 取直方图，没有就建一份；并发首建时只有先到者的被保留
-func (t *txnCounters) histogram() *LatencyHistogram {
-	if h := t.hist.Load(); h != nil {
+// lazyHistogram 取直方图，没有就建一份；并发首建时只有先到者的被保留
+func lazyHistogram(p *atomic.Pointer[LatencyHistogram]) *LatencyHistogram {
+	if h := p.Load(); h != nil {
 		return h
 	}
-	t.hist.CompareAndSwap(nil, NewLatencyHistogram())
-	return t.hist.Load()
+	p.CompareAndSwap(nil, NewLatencyHistogram())
+	return p.Load()
 }
 
 // RecordTransaction 记一笔业务事务：d 为扣掉思考时间后的耗时，ok 表示每一步都成功，steps 为链路步数
 func (c *Collector) RecordTransaction(d time.Duration, ok bool, steps int) {
 	t := &c.txn
-	t.histogram().Record(d)
+	lazyHistogram(&t.hist).Record(d)
 	t.nanos.Add(d.Nanoseconds())
 	if ok {
 		t.success.Add(1)
@@ -73,15 +73,21 @@ func (s TxnSums) Sub(prev TxnSums) TxnSums {
 	if s.Total < prev.Total || s.Success < prev.Success {
 		return TxnSums{Steps: s.Steps}
 	}
-	d := TxnSums{Total: s.Total - prev.Total, Success: s.Success - prev.Success, Nanos: s.Nanos - prev.Nanos, Steps: s.Steps}
-	if len(s.Hist) > 0 {
-		d.Hist = make([]uint64, len(s.Hist))
-		for i, n := range s.Hist {
-			if i < len(prev.Hist) && n >= prev.Hist[i] {
-				d.Hist[i] = n - prev.Hist[i]
-			} else if i >= len(prev.Hist) {
-				d.Hist[i] = n
-			}
+	return TxnSums{Total: s.Total - prev.Total, Success: s.Success - prev.Success, Nanos: s.Nanos - prev.Nanos, Steps: s.Steps,
+		Hist: subHistogram(s.Hist, prev.Hist)}
+}
+
+// subHistogram 两份直方图快照的差；某桶回退时按 0 处理，cur 为空时返回 nil
+func subHistogram(cur, prev []uint64) []uint64 {
+	if len(cur) == 0 {
+		return nil
+	}
+	d := make([]uint64, len(cur))
+	for i, n := range cur {
+		if i >= len(prev) {
+			d[i] = n
+		} else if n >= prev[i] {
+			d[i] = n - prev[i]
 		}
 	}
 	return d

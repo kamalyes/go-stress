@@ -56,12 +56,23 @@ func PacingSumsToProto(s statistics.PacingSums) *pb.PacingSums {
 	if s.Issued == 0 && s.Dropped == 0 {
 		return nil
 	}
-	return &pb.PacingSums{Issued: s.Issued, Late: s.Late, Dropped: s.Dropped, LagSumNs: s.LagSumNs, LagMaxNs: s.LagMaxNs, Scaled: s.Scaled,
+	p := &pb.PacingSums{Issued: s.Issued, Late: s.Late, Dropped: s.Dropped, LagSumNs: s.LagSumNs, LagMaxNs: s.LagMaxNs, Scaled: s.Scaled,
 		WarmIssued: s.WarmIssued, WarmLate: s.WarmLate, WarmDropped: s.WarmDropped}
+	if idx, counts := encodeSparseHistogram(s.Hist); len(idx) > 0 {
+		p.Intended = &pb.SparseLatencyHistogram{Indices: idx, Counts: counts}
+	}
+	return p
 }
 
 // PacingSumsFromProto 线格式转发压记账，nil 视为零值
 func PacingSumsFromProto(p *pb.PacingSums) statistics.PacingSums {
+	s := pacingCounters(p)
+	s.Hist = decodeSparseHistogram(p.GetIntended())
+	return s
+}
+
+// pacingCounters 只取计数部分，不展开直方图
+func pacingCounters(p *pb.PacingSums) statistics.PacingSums {
 	if p == nil {
 		return statistics.PacingSums{}
 	}
@@ -69,14 +80,20 @@ func PacingSumsFromProto(p *pb.PacingSums) statistics.PacingSums {
 		WarmIssued: p.WarmIssued, WarmLate: p.WarmLate, WarmDropped: p.WarmDropped}
 }
 
-// mergePacingSums 把 src 累加进 dst
-func mergePacingSums(dst **pb.PacingSums, src *pb.PacingSums) {
+// MergePacingSums 把 src 累加进 dst
+//
+// 直方图按稀疏形式直接合并：每个窗口都要并一次，展开成完整桶再压回去太费
+func MergePacingSums(dst **pb.PacingSums, src *pb.PacingSums) {
 	if src == nil {
 		return
 	}
-	sum := PacingSumsFromProto(*dst)
-	sum.Add(PacingSumsFromProto(src))
+	hist := MergeSparseHistogram((*dst).GetIntended(), src.Intended)
+	sum := pacingCounters(*dst)
+	sum.Add(pacingCounters(src))
 	*dst = PacingSumsToProto(sum)
+	if *dst != nil {
+		(*dst).Intended = hist
+	}
 }
 
 // GeneratorSumsToProto 压测机资源采样转线格式，没有采样时返回 nil

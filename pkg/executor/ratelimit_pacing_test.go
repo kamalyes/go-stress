@@ -20,7 +20,7 @@ func TestPacingSufficient(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for lim.Wait(ctx) {
+			for released(lim, ctx) {
 			}
 		}()
 	}
@@ -37,7 +37,7 @@ func TestPacingInsufficient(t *testing.T) {
 	lim := NewRateLimiter(500)
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
-	for lim.Wait(ctx) {
+	for released(lim, ctx) {
 		time.Sleep(20 * time.Millisecond)
 	}
 

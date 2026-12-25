@@ -482,3 +482,16 @@ func TestVerificationsProtoRoundTrip(t *testing.T) {
 	assert.Nil(t, VerificationsToProto(nil))
 	assert.Nil(t, VerificationsFromProto(nil))
 }
+
+// TestMergeSparseHistogram 稀疏直方图按下标归并，不改动入参
+func TestMergeSparseHistogram(t *testing.T) {
+	a := &pb.SparseLatencyHistogram{Indices: []uint32{1, 4, 7}, Counts: []uint64{1, 2, 3}}
+	b := &pb.SparseLatencyHistogram{Indices: []uint32{0, 4, 9}, Counts: []uint64{5, 5, 5}}
+	got := MergeSparseHistogram(a, b)
+	assert.Equal(t, []uint32{0, 1, 4, 7, 9}, got.Indices)
+	assert.Equal(t, []uint64{5, 1, 7, 3, 5}, got.Counts)
+	assert.Equal(t, []uint64{1, 2, 3}, a.Counts, "入参不变")
+
+	assert.Equal(t, a.Indices, MergeSparseHistogram(nil, a).Indices)
+	assert.Nil(t, MergeSparseHistogram(nil, nil))
+}

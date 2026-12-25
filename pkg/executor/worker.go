@@ -22,6 +22,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/pkg/scripting"
 	"github.com/kamalyes/go-stress/pkg/statistics"
+	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/kamalyes/go-stress/pkg/verify"
 	"github.com/kamalyes/go-toolbox/pkg/mathx"
 )
@@ -596,6 +597,8 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 	rawAPI := apiCfg
 	var resp *Response
 	var err error
+	// lateness 最后一次发出比计划时刻晚了多少，随结果交给收集器做协调遗漏校正
+	var lateness types.Lateness
 	for attempt := 0; ; attempt++ {
 		rendered, renderErr := w.renderRequest(ctx, rawAPI, hooks, traceID, traceparent)
 		if renderErr != nil {
@@ -608,8 +611,9 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 		// 定速压测：等到本请求被允许发出为止
 		//
 		// 放在真正调用 handler 之前、变量替换之后：等待期间不占用任何连接，
-		// 且被限流推迟的时间不会被计入请求耗时
-		if !w.limiter.Wait(ctx) {
+		// 且被限流推迟的时间不会被计入请求耗时；晚于计划时刻的部分单独记在 lateness 里
+		var ok bool
+		if lateness, ok = w.limiter.Wait(ctx); !ok {
 			return
 		}
 
@@ -691,6 +695,7 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 	result.APIName = apiCfg.Name
 	result.GroupID = groupID
 	result.TraceID = traceID
+	result.Lateness = lateness
 	// 回捞服务端自己的追踪 ID：对端没接 W3C 链路、只回带自建 ID 时，
 	// 这是唯一能把一次失败请求定位到对方日志的线索
 	if resp != nil && w.capture.enabled() {

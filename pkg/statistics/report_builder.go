@@ -117,7 +117,7 @@ func (rb *ReportBuilder) calculateStats(report *Report, totalReqs uint64, totalT
 	counts := rb.collector.ApdexCounts()
 	report.ApplyDistribution(rb.collector.latency.Snapshot(), time.Duration(rb.collector.apdexT.Load()), &counts)
 	report.Phases = rb.collector.PhaseSums().Result()
-	report.Pacing = rb.collector.pacingReport(report.QPS)
+	report.Pacing = rb.collector.pacingReport(report.QPS, report.P99Latency)
 	report.Generator = rb.collector.GeneratorSums().Result()
 }
 

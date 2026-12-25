@@ -1746,6 +1746,10 @@ definitions:
         type: string
         format: uint64
         title: 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+      intended:
+        $ref: '#/definitions/v1SparseLatencyHistogram'
+        title: 按计划发出时刻计的延迟直方图（协调遗漏校正） | EN Latency histogram measured from the intended
+          send time (coordinated-omission corrected)
     title: |-
       PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
       [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value

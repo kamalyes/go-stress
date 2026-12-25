@@ -83,7 +83,7 @@ func TestStageRateLimiterRampThroughput(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for limiter.Wait(ctx) {
+			for released(limiter, ctx) {
 				granted.Add(1)
 			}
 		}()

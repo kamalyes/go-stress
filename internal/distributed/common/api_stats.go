@@ -386,6 +386,33 @@ func decodeSparseHistogram(hist *pb.SparseLatencyHistogram) []uint64 {
 	return snapshot
 }
 
+// MergeSparseHistogram 合并两份稀疏直方图（下标升序），结果是新对象，不改动入参；两份都空时返回 nil
+func MergeSparseHistogram(a, b *pb.SparseLatencyHistogram) *pb.SparseLatencyHistogram {
+	ai, ac := a.GetIndices(), a.GetCounts()
+	bi, bc := b.GetIndices(), b.GetCounts()
+	na, nb := min(len(ai), len(ac)), min(len(bi), len(bc))
+	if na+nb == 0 {
+		return nil
+	}
+	out := &pb.SparseLatencyHistogram{Indices: make([]uint32, 0, na+nb), Counts: make([]uint64, 0, na+nb)}
+	i, j := 0, 0
+	for i < na || j < nb {
+		switch {
+		case j >= nb || (i < na && ai[i] < bi[j]):
+			out.Indices, out.Counts = append(out.Indices, ai[i]), append(out.Counts, ac[i])
+			i++
+		case i >= na || bi[j] < ai[i]:
+			out.Indices, out.Counts = append(out.Indices, bi[j]), append(out.Counts, bc[j])
+			j++
+		default:
+			out.Indices, out.Counts = append(out.Indices, ai[i]), append(out.Counts, ac[i]+bc[j])
+			i++
+			j++
+		}
+	}
+	return out
+}
+
 // applyAPIHistogramPercentiles 从累计直方图重算接口级 P50/P95/P99（毫秒）
 // [EN] applyAPIHistogramPercentiles recomputes per-API P50/P95/P99 in ms from its histogram
 func applyAPIHistogramPercentiles(api *statistics.APIStat) {
@@ -625,7 +652,7 @@ func MergeSlaveStats(dst, src *pb.SlaveStats) {
 	dst.ApdexTolerating += src.ApdexTolerating
 	dst.ApdexFrustrated += src.ApdexFrustrated
 	mergePhaseSums(&dst.PhaseSums, src.PhaseSums)
-	mergePacingSums(&dst.Pacing, src.Pacing)
+	MergePacingSums(&dst.Pacing, src.Pacing)
 	mergeGeneratorSums(&dst.Generator, src.Generator)
 	MergeRequestSpan(&dst.FirstRequestMs, &dst.LastRequestMs, src.FirstRequestMs, src.LastRequestMs)
 

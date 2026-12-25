@@ -845,6 +845,10 @@ export interface V1PacingSums {
    */
   dropped?: string;
   /**
+   * 按计划发出时刻计的延迟直方图（协调遗漏校正） | EN Latency histogram measured from the intended send time (coordinated-omission corrected)
+   */
+  intended?: V1SparseLatencyHistogram;
+  /**
    * 按计划放行的请求数 | EN Requests released on schedule
    */
   issued?: string;

@@ -291,6 +291,7 @@ message PacingSums {
   uint64 warm_issued = 7;   // 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
   uint64 warm_late = 8;     // 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
   uint64 warm_dropped = 9;  // 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+  SparseLatencyHistogram intended = 10;  // 按计划发出时刻计的延迟直方图（协调遗漏校正） | EN Latency histogram measured from the intended send time (coordinated-omission corrected)
 }
 
 // GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums 一致

@@ -468,6 +468,14 @@ last_good（此前最后健康负载）、peak_good（全程最高健康吞吐�
 页面结论显示「已到破坏点」，趋势图上画红线。容量规划以 last_good 为上限并留余量。
 破坏点测试本来就要压到崩，不要同时开 abort_on_fail，否则会被熔断抢先停下。
 
+### 协调遗漏校正（定速时自动生效）
+
+配了 target_qps / stages 时，前面的请求慢了，后面的请求会被推迟发出；实测延迟从实际发出时刻算，
+漏掉了这段排队（coordinated omission）。报告的 pacing 里另给按计划发出时刻计的
+intended_p50_ms / intended_p90_ms / intended_p95_ms / intended_p99_ms（口径同 wrk2、Gatling），
+hidden_p99_ms 是校正后 P99 比实测多出的部分；omission=true（多出 ≥10% 且 ≥5ms）时应以校正后的延迟下结论，
+并按 insufficient 的建议加并发或加节点复跑。
+
 ### Apdex
 
 满意 = 成功且耗时 ≤ T；可容忍 = 成功且 T < 耗时 ≤ 4T；不满意 = 失败或更慢。

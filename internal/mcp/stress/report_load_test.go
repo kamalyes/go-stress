@@ -23,6 +23,11 @@ func TestDiagnoseLoad(t *testing.T) {
 	assert.Contains(t, diag[len(diag)-1], "等待首字节")
 	assert.Contains(t, sugg[len(sugg)-1], "被测服务")
 
+	diag, _ = diagnoseLoad(nil, nil, nil, map[string]any{"omission": true, "intended_p99_ms": 230.0, "hidden_p99_ms": 180.0})
+	assert.Contains(t, diag[0], "协调遗漏")
+	assert.Contains(t, diag[0], "230.00ms")
+	assert.Contains(t, diag[0], "180.00ms")
+
 	diag, sugg = diagnoseLoad([]string{"ok"}, nil, nil, map[string]any{"insufficient": false})
 	assert.Equal(t, []string{"ok"}, diag)
 	assert.Empty(t, sugg)

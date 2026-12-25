@@ -31,6 +31,17 @@ func SuccessRatePercent[T ~int64 | ~uint64](success, total T) float64 {
 	return float64(success) / float64(total) * 100
 }
 
+// Lateness 定速时一个请求晚于计划发出时刻的情况
+//
+// 限流器落后太多时会跳过一批计划请求不再补发（Missed 个，间隔 Step），
+// 它们本该在这段时间里发出、也同样要等到现在；协调遗漏校正按 Delay - k×Step 逐个推算回来，
+// 做法同 HdrHistogram 的 recordValueWithExpectedInterval
+type Lateness struct {
+	Delay  time.Duration // 本请求晚于计划时刻的时长，没晚为 0
+	Missed uint64        // 本次领取时跳过的计划请求数
+	Step   time.Duration // 被跳过的计划请求之间的间隔
+}
+
 // RequestResult 请求结果（用于统计和存储）
 type RequestResult struct {
 	ID         string        `json:"id"`                    // 唯一ID（Snowflake生成）
@@ -40,6 +51,7 @@ type RequestResult struct {
 	StatusCode int           `json:"status_code"`           // HTTP 状态码
 	Duration   time.Duration `json:"duration"`              // 请求耗时
 	Timing     HTTPTiming    `json:"-"`                     // HTTP 分阶段耗时（只用于聚合，不进明细存储）
+	Lateness   Lateness      `json:"-"`                     // 定速时晚于计划发出时刻的情况（协调遗漏校正用，不进明细存储）
 	Size       float64       `json:"size"`                  // 响应大小
 	Error      error         `json:"-"`                     // 错误信息（不序列化）
 	ErrorMsg   string        `json:"error,omitempty"`       // 错误消息（用于存储和序列化）

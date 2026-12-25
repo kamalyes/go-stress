@@ -139,6 +139,8 @@ type reportStrings struct {
 	VerdictPacing    string
 	PacingDetail     string // 格式：少发数、迟发占比
 	PacingScaled     string // 格式：自动追加的 worker 数
+	OmissionLabel    string
+	OmissionDetail   string // 格式：校正后 P99、实测 P99、多出的部分（毫秒）
 	VerdictGenerator string
 	GeneratorDetail  string // 格式：平均 CPU、CPU 峰值、过热占比、内存峰值
 	ServerMetrics    string
@@ -245,6 +247,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			VerdictPass: "PASSED", VerdictFail: "FAILED", VerdictSkipped: "NO GATE", VerdictAborted: "ABORTED",
 			VerdictPacing: "UNDER-PACED", PacingDetail: "%d planned requests dropped, %.1f%% released late; client-side queueing makes the measured latency optimistic",
 			PacingScaled:     "; still behind after auto-adding %d workers, raise advanced.max_concurrency",
+			OmissionLabel:    "Coordinated omission",
+			OmissionDetail:   "measured from the intended send time P99 is %.2fms vs %.2fms measured (+%.2fms); time requests spent queued before sending is missing from the measured latency, use the corrected figure",
 			VerdictGenerator: "GENERATOR OVERLOADED", GeneratorDetail: "CPU avg %.1f%%, peak %.1f%%, above 85%% for %.1f%% of the time, memory peak %.1f%%; queueing on the load generator inflates latency",
 			ServerMetrics: "Server-side metrics", TargetSuspect: "%s moves with latency (correlation %.2f); investigate it first", TargetNone: "no metric moves with latency (all correlations below 0.7)",
 			KneeLabel:      "Performance knee",
@@ -353,6 +357,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			VerdictPass: "已通過", VerdictFail: "未通過", VerdictSkipped: "未設定閘門", VerdictAborted: "已熔斷",
 			VerdictPacing: "發壓不足", PacingDetail: "少發 %d 個請求，%.1f%% 的請求晚於計畫發出；請求在客戶端排隊，測得的延遲偏低",
 			PacingScaled:     "；已自動加併發 %d 個仍未追上，請調高 advanced.max_concurrency",
+			OmissionLabel:    "協調遺漏",
+			OmissionDetail:   "按計畫發出時刻計 P99 為 %.2fms，實測 %.2fms（多 %.2fms）；請求排隊等待發出的時間沒算進實測延遲，應以校正後為準",
 			VerdictGenerator: "壓測機過載", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的時間高於 85%%，記憶體峰值 %.1f%%；請求在壓測機上排隊，測得的延遲偏高",
 			ServerMetrics: "服務端指標", TargetSuspect: "「%s」與延遲同漲同落（相關度 %.2f），優先排查", TargetNone: "沒有指標與延遲明顯同步變化（相關度均低於 0.7）",
 			KneeLabel:      "效能拐點",
@@ -461,6 +467,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			VerdictPass: "已通过", VerdictFail: "未通过", VerdictSkipped: "未配置闸门", VerdictAborted: "已熔断",
 			VerdictPacing: "发压不足", PacingDetail: "少发 %d 个请求，%.1f%% 的请求晚于计划发出；请求在客户端排队，测得的延迟偏低",
 			PacingScaled:     "；已自动加并发 %d 个仍未追上，请调高 advanced.max_concurrency",
+			OmissionLabel:    "协调遗漏",
+			OmissionDetail:   "按计划发出时刻计 P99 为 %.2fms，实测 %.2fms（多 %.2fms）；请求排队等待发出的时间没算进实测延迟，应以校正后为准",
 			VerdictGenerator: "压测机过载", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的时间高于 85%%，内存峰值 %.1f%%；请求在压测机上排队，测得的延迟偏高",
 			ServerMetrics: "服务端指标", TargetSuspect: "「%s」与延迟同涨同落（相关度 %.2f），优先排查", TargetNone: "没有指标与延迟明显同步变化（相关度均低于 0.7）",
 			KneeLabel:      "性能拐点",
@@ -827,6 +835,10 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 			detail += fmt.Sprintf(s.PacingScaled, p.Scaled)
 		}
 		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictPacing, detail)
+	}
+	if p := report.Pacing; p != nil && p.Omission {
+		fmt.Fprintf(&b, "- %s：%s\n", s.OmissionLabel,
+			fmt.Sprintf(s.OmissionDetail, p.IntendedP99Ms, DurationMillis(report.P99Latency), p.HiddenP99Ms))
 	}
 	if g := report.Generator; g != nil && g.Overloaded {
 		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictGenerator, fmt.Sprintf(s.GeneratorDetail, g.CPUAvg, g.CPUMax, g.HotRate, g.MemMax))

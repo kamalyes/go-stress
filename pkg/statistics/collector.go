@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kamalyes/go-logger"
+	"github.com/kamalyes/go-stress/pkg/types"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
 )
 
@@ -63,6 +64,8 @@ type Collector struct {
 	phases phaseCounters
 	// pacing 定速压测的发压记账来源（限流器）；未定速时为 nil
 	pacing atomic.Pointer[pacingSource]
+	// intended 按计划发出时刻计的延迟直方图：只在接了发压来源时记，第一条记录时才分配
+	intended atomic.Pointer[LatencyHistogram]
 	// workers 活跃并发的读取函数（执行器的调度器提供），趋势图每秒采样一次
 	workers atomic.Pointer[func() int64]
 	// net 连接层累计收发字节的读取函数（进程级计数），趋势图每秒差分一次
@@ -190,6 +193,10 @@ func (c *Collector) Collect(result *RequestResult) {
 	nanos := result.Duration.Nanoseconds()
 	c.totalDurationNanos.Add(nanos)
 	c.latency.Record(result.Duration)
+	// 协调遗漏校正：与实测直方图记同一批请求，加上晚于计划时刻的那段，再补回被跳过的计划请求
+	if c.pacing.Load() != nil {
+		recordIntended(lazyHistogram(&c.intended), result.Duration, result.Lateness)
+	}
 	c.recent.record(result.Duration)
 	if !result.Skipped {
 		c.recordApdex(result.Success, result.Duration)
@@ -585,7 +592,10 @@ type pacingSource struct {
 }
 
 // SetPacingSource 注入发压记账来源：定速或分阶段爬坡时由执行器把限流器接进来
+//
+// 每次接入都是新一轮定速（新的限流器），校正直方图跟着从零记
 func (c *Collector) SetPacingSource(read func() PacingSums, targetQPS float64, staged bool) {
+	c.intended.Store(nil)
 	if read == nil {
 		c.pacing.Store(nil)
 		return
@@ -635,16 +645,40 @@ func (c *Collector) PacingSums() (PacingSums, bool) {
 	if src == nil {
 		return PacingSums{}, false
 	}
-	return src.read(), true
+	return c.pacingSums(src), true
+}
+
+// recordIntended 按计划发出时刻记一条请求：耗时 + 晚到时长
+//
+// 本次领取时被跳过的 Missed 个计划请求同样要等到现在才可能发出，
+// 第 k 个比本请求晚计划 k×Step，于是按 Delay - k×Step 推算它们的等待；做法同 HdrHistogram
+func recordIntended(h *LatencyHistogram, d time.Duration, l types.Lateness) {
+	h.Record(d + l.Delay)
+	for k := uint64(1); k <= l.Missed; k++ {
+		back := l.Delay - time.Duration(k)*l.Step
+		if back <= 0 {
+			return
+		}
+		h.Record(d + back)
+	}
+}
+
+// pacingSums 限流器的记账附上校正直方图
+func (c *Collector) pacingSums(src *pacingSource) PacingSums {
+	s := src.read()
+	if h := c.intended.Load(); h != nil {
+		s.Hist = h.Snapshot()
+	}
+	return s
 }
 
 // pacingReport 报告里的发压达成情况
-func (c *Collector) pacingReport(achievedQPS float64) *PacingResult {
+func (c *Collector) pacingReport(achievedQPS float64, measuredP99 time.Duration) *PacingResult {
 	src := c.pacing.Load()
 	if src == nil {
 		return nil
 	}
-	return PacingReport(src.read(), src.targetQPS, achievedQPS, src.staged)
+	return PacingReport(c.pacingSums(src), src.targetQPS, achievedQPS, src.staged, measuredP99)
 }
 
 // PhaseSums 当前的 HTTP 分阶段耗时累加量

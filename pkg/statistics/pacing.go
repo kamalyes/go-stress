@@ -22,6 +22,12 @@ type PacingSums struct {
 	WarmIssued  uint64
 	WarmLate    uint64
 	WarmDropped uint64
+
+	// Hist 按计划发出时刻计的延迟直方图（耗时 + 晚于计划的时长），与请求延迟同布局
+	//
+	// 定速压测里前面的请求慢了，后面的就会被推迟发出；从实际发出时刻计时漏掉了这段等待，
+	// 即协调遗漏这份直方图把它加回来，口径同 wrk2 与 Gatling
+	Hist []uint64
 }
 
 // Add 合并另一份记账
@@ -36,6 +42,12 @@ func (s *PacingSums) Add(o PacingSums) {
 	s.WarmDropped += o.WarmDropped
 	if o.LagMaxNs > s.LagMaxNs {
 		s.LagMaxNs = o.LagMaxNs
+	}
+	if len(o.Hist) > 0 {
+		if s.Hist == nil {
+			s.Hist = make([]uint64, len(o.Hist))
+		}
+		MergeHistogramSnapshots(s.Hist, o.Hist)
 	}
 }
 
@@ -52,6 +64,8 @@ func (s PacingSums) Sub(prev PacingSums) PacingSums {
 		WarmIssued:  s.WarmIssued - prev.WarmIssued,
 		WarmLate:    s.WarmLate - prev.WarmLate,
 		WarmDropped: s.WarmDropped - prev.WarmDropped,
+
+		Hist: subHistogram(s.Hist, prev.Hist),
 	}
 }
 
@@ -74,13 +88,29 @@ type PacingResult struct {
 	WarmDropped    uint64  `json:"warm_dropped"`     // 其中发生在追赶期的少发
 	SteadyLateRate float64 `json:"steady_late_rate"` // 追赶期之后的迟发占比（百分比）；未自动加并发时等于 late_rate
 	Insufficient   bool    `json:"insufficient"`     // 发压不足：延迟被低估，结论需谨慎
+
+	// 协调遗漏校正：按计划发出时刻计的百分位（毫秒）
+	IntendedP50Ms float64 `json:"intended_p50_ms"`
+	IntendedP90Ms float64 `json:"intended_p90_ms"`
+	IntendedP95Ms float64 `json:"intended_p95_ms"`
+	IntendedP99Ms float64 `json:"intended_p99_ms"`
+	HiddenP99Ms   float64 `json:"hidden_p99_ms"` // 校正后 P99 比实测 P99 多出的部分（毫秒）
+	Omission      bool    `json:"omission"`      // 协调遗漏明显：实测延迟偏乐观，应以校正后的为准
 }
+
+// 校正后 P99 比实测多出 omissionRatio 且至少 omissionMinMs 毫秒，判协调遗漏明显
+const (
+	omissionRatio = 0.1
+	omissionMinMs = 5.0
+)
 
 // pacingLateTolerance 迟发占比超过它即判发压不足
 const pacingLateTolerance = 1.0
 
 // PacingReport 由记账与速率生成报告视图；没有放行记录时返回 nil
-func PacingReport(s PacingSums, targetQPS, achievedQPS float64, staged bool) *PacingResult {
+//
+// measuredP99 是整场实测 P99，与校正直方图来自同一批请求，两者之差就是被藏起来的等待
+func PacingReport(s PacingSums, targetQPS, achievedQPS float64, staged bool, measuredP99 time.Duration) *PacingResult {
 	if s.Issued == 0 || targetQPS <= 0 {
 		return nil
 	}
@@ -115,5 +145,19 @@ func PacingReport(s PacingSums, targetQPS, achievedQPS float64, staged bool) *Pa
 		r.SteadyLateRate = roundPct(float64(steadyLate) / float64(steadyIssued) * 100)
 	}
 	r.Insufficient = steadyDropped > 0 || r.SteadyLateRate > pacingLateTolerance
+	r.applyIntended(s.Hist, measuredP99)
 	return r
+}
+
+// applyIntended 填协调遗漏校正后的百分位，并与实测 P99 比较
+func (r *PacingResult) applyIntended(hist []uint64, measuredP99 time.Duration) {
+	if len(hist) == 0 {
+		return
+	}
+	ps := HistogramPercentiles(hist, 50, 90, 95, 99)
+	r.IntendedP50Ms, r.IntendedP90Ms = roundMs(DurationMillis(ps[0])), roundMs(DurationMillis(ps[1]))
+	r.IntendedP95Ms, r.IntendedP99Ms = roundMs(DurationMillis(ps[2])), roundMs(DurationMillis(ps[3]))
+	measured := DurationMillis(measuredP99)
+	r.HiddenP99Ms = roundMs(max(r.IntendedP99Ms-measured, 0))
+	r.Omission = r.HiddenP99Ms >= omissionMinMs && r.HiddenP99Ms >= measured*omissionRatio
 }

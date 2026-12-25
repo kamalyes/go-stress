@@ -29,7 +29,7 @@ func TestNewRateLimiter(t *testing.T) {
 	t.Run("nil 接收者直接放行", func(t *testing.T) {
 		var r *RateLimiter
 		assert.Zero(t, r.QPS())
-		assert.True(t, r.Wait(context.Background()), "未配置限速时不应阻塞")
+		assert.True(t, released(r, context.Background()), "未配置限速时不应阻塞")
 	})
 
 	t.Run("QPS 可还原", func(t *testing.T) {
@@ -59,7 +59,7 @@ func TestRateLimiterPacesAcrossWorkers(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < each; j++ {
-				require.True(t, limiter.Wait(ctx))
+				require.True(t, released(limiter, ctx))
 			}
 		}()
 	}
@@ -84,7 +84,7 @@ func TestRateLimiterSmoothNotBursty(t *testing.T) {
 
 	start := time.Now()
 	for i := 0; i < 10; i++ {
-		require.True(t, limiter.Wait(ctx))
+		require.True(t, released(limiter, ctx))
 	}
 	elapsed := time.Since(start)
 
@@ -98,7 +98,7 @@ func TestRateLimiterRespectsContext(t *testing.T) {
 	limiter := NewRateLimiter(0.2) // 每 5 秒一个
 	ctx, cancel := context.WithCancel(context.Background())
 
-	require.True(t, limiter.Wait(ctx), "首个请求应立即放行")
+	require.True(t, released(limiter, ctx), "首个请求应立即放行")
 
 	go func() {
 		time.Sleep(30 * time.Millisecond)
@@ -106,7 +106,7 @@ func TestRateLimiterRespectsContext(t *testing.T) {
 	}()
 
 	start := time.Now()
-	ok := limiter.Wait(ctx)
+	ok := released(limiter, ctx)
 	elapsed := time.Since(start)
 
 	assert.False(t, ok, "ctx 取消后应返回 false")
@@ -118,7 +118,7 @@ func TestRateLimiterRealignsAfterStall(t *testing.T) {
 	limiter := NewRateLimiter(1000) // 每 1ms 一个
 	ctx := context.Background()
 
-	require.True(t, limiter.Wait(ctx))
+	require.True(t, released(limiter, ctx))
 	// 模拟一次长卡顿：此时游标已落后约 200 格
 	time.Sleep(200 * time.Millisecond)
 
@@ -126,10 +126,48 @@ func TestRateLimiterRealignsAfterStall(t *testing.T) {
 	// 而不是先无延迟地补发 200 个
 	start := time.Now()
 	for i := 0; i < 50; i++ {
-		require.True(t, limiter.Wait(ctx))
+		require.True(t, released(limiter, ctx))
 	}
 	elapsed := time.Since(start)
 
 	assert.Greater(t, elapsed, 20*time.Millisecond,
 		"卡顿后应重新对齐并维持间隔，而非无延迟补发，实际 %s", elapsed)
+}
+
+// released 只关心是否放行的测试用
+func released(l *RateLimiter, ctx context.Context) bool {
+	_, ok := l.Wait(ctx)
+	return ok
+}
+
+// TestRateLimiterWaitReportsLateness 晚于计划时刻领取时，返回晚到时长；落后太多时报出跳过的计划请求
+func TestRateLimiterWaitReportsLateness(t *testing.T) {
+	limiter := NewRateLimiter(100) // 每 10ms 一个
+	ctx := context.Background()
+
+	late, ok := limiter.Wait(ctx)
+	require.True(t, ok)
+	assert.Zero(t, late.Delay, "首个请求就是计划时刻本身")
+	assert.Zero(t, late.Missed)
+
+	// 第二个计划时刻在 10ms 后，睡 60ms 再领：至少晚 50ms，还没落后到要跳过
+	time.Sleep(60 * time.Millisecond)
+	late, ok = limiter.Wait(ctx)
+	require.True(t, ok)
+	assert.GreaterOrEqual(t, late.Delay, 50*time.Millisecond)
+	assert.Zero(t, late.Missed)
+
+	// 再睡 300ms：落后超过 10 个间隔，跳过的计划请求随本次领取报出
+	time.Sleep(300 * time.Millisecond)
+	late, ok = limiter.Wait(ctx)
+	require.True(t, ok)
+	assert.GreaterOrEqual(t, late.Delay, 300*time.Millisecond)
+	assert.GreaterOrEqual(t, late.Missed, uint64(25))
+	assert.Equal(t, 10*time.Millisecond, late.Step)
+	assert.Equal(t, late.Missed, limiter.Pacing().Dropped, "与少发记账同一个数")
+
+	var none *RateLimiter
+	late, ok = none.Wait(ctx)
+	assert.True(t, ok)
+	assert.Zero(t, late, "不限速没有计划时刻")
 }

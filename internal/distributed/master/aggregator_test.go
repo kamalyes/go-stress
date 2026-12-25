@@ -17,6 +17,7 @@ import (
 	proto "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDataAggregatorCleanup 过期任务聚合被回收，近期任务保留
@@ -310,4 +311,26 @@ func TestGetPacingSums(t *testing.T) {
 
 	agg.Add(&proto.SlaveStats{TaskId: "free", SlaveId: "s1", TotalRequests: 3})
 	assert.Nil(t, agg.GetPacingSums("free"), "未定速的任务没有记账")
+}
+
+// TestGetPacingSumsIntendedHistogram 校正直方图跨窗口、跨节点按桶相加
+func TestGetPacingSumsIntendedHistogram(t *testing.T) {
+	agg := NewDataAggregator()
+	hist := func(idx []uint32, counts []uint64) *proto.SparseLatencyHistogram {
+		return &proto.SparseLatencyHistogram{Indices: idx, Counts: counts}
+	}
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 3, Pacing: &proto.PacingSums{Issued: 3, Intended: hist([]uint32{1, 5}, []uint64{2, 1})}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 2, Pacing: &proto.PacingSums{Issued: 2, Intended: hist([]uint32{5, 9}, []uint64{1, 1})}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 4, Pacing: &proto.PacingSums{Issued: 4, Intended: hist([]uint32{0, 9}, []uint64{3, 1})}})
+
+	sum := agg.GetPacingSums("t")
+	require.NotNil(t, sum)
+	assert.Equal(t, uint64(9), sum.Issued)
+	require.Len(t, sum.Hist, statistics.HistogramBucketCount)
+	assert.Equal(t, []uint64{3, 2, 0, 0, 0, 2, 0, 0, 0, 2}, sum.Hist[:10])
+	var n uint64
+	for _, v := range sum.Hist {
+		n += v
+	}
+	assert.Equal(t, uint64(9), n, "每条请求恰好记一次")
 }

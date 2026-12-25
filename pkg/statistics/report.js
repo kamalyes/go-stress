@@ -2894,6 +2894,18 @@ function pacingVerdict(p) {
   };
 }
 
+// omissionVerdict 协调遗漏校正的结论：按计划发出时刻计延迟，与实测比较
+function omissionVerdict(p, measuredP99) {
+  const intended = Number(p.intended_p99_ms) || 0;
+  if (p.omission) {
+    return {
+      tone: "bad",
+      text: `按计划发出时刻计，P99 是 ${fmtEdgeMs(intended)}，比实测的 ${fmtEdgeMs(measuredP99)} 高 ${fmtEdgeMs(Number(p.hidden_p99_ms) || 0)}：请求排队等着发出的时间没算进实测延迟，应以校正后的为准`,
+    };
+  }
+  return { tone: "good", text: `按计划发出时刻计，P99 是 ${fmtEdgeMs(intended)}，与实测基本一致，实测延迟可信` };
+}
+
 function renderPacing(data) {
   const section = document.getElementById("pacingSection");
   if (!section) return;
@@ -2930,11 +2942,22 @@ function renderPacing(data) {
       row("稳定期迟发占比", `${(Number(p.steady_late_rate) || 0).toFixed(2)}%`, "最后一次加并发之后的迟发占比，超过 1% 判发压不足"),
     );
   }
+  // 协调遗漏校正：校正后的百分位与实测并排，差多少一眼可见
+  let omission = "";
+  if (Number(p.intended_p99_ms) > 0) {
+    const measured = { 50: data.p50_latency, 90: data.p90_latency, 95: data.p95_latency, 99: data.p99_latency };
+    for (const q of [50, 90, 95, 99]) {
+      rows.push(row(`校正后 P${q}`, `${fmtEdgeMs(Number(p[`intended_p${q}_ms`]) || 0)}（实测 ${fmtEdgeMs(Number(measured[q]) || 0)}）`,
+        "从计划发出时刻算起的耗时：实测耗时加上请求晚于计划时刻的那段"));
+    }
+    const o = omissionVerdict(p, Number(data.p99_latency) || 0);
+    omission = `<div class="phase-verdict ${o.tone}">${escapeHtml(o.text)}</div>`;
+  }
   setHTML(
     document.getElementById("pacingCard"),
-    `<div class="phase-verdict ${v.tone}">${escapeHtml(v.text)}</div>
+    `<div class="phase-verdict ${v.tone}">${escapeHtml(v.text)}</div>${omission}
     <div class="kv-rows">${rows.join("")}</div>
-    <div class="apdex-note">定速压测按计划时刻逐个放行请求。并发不够时，请求要等前一个返回才能发出，排队的时间不算进响应时间，于是测出来的延迟比真实用户感受到的低（即 coordinated omission）。</div>`,
+    <div class="apdex-note">定速压测按计划时刻逐个放行请求。并发不够时，请求要等前一个返回才能发出，排队的时间不算进实测响应时间，测出来的延迟比真实用户感受到的低（即 coordinated omission）。「校正后」从计划发出时刻开始计时，把这段排队加回来，口径同 wrk2 与 Gatling。</div>`,
   );
 }
 
@@ -2970,6 +2993,9 @@ function summaryText(data) {
   }
   if (data.pacing && data.pacing.insufficient && v.badge !== "发压不足") {
     lines.push(`⚠ ${pacingVerdict(data.pacing).text}`);
+  }
+  if (data.pacing && data.pacing.omission) {
+    lines.push(`⚠ ${omissionVerdict(data.pacing, Number(data.p99_latency) || 0).text}`);
   }
   if (data.generator && data.generator.overloaded && v.badge !== "压测机过载") {
     lines.push(`⚠ ${generatorVerdict(data.generator).text}`);

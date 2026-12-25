@@ -278,10 +278,12 @@ func (da *DataAggregator) GetPacingSums(taskID string) *statistics.PacingSums {
 		if !exists {
 			return nil
 		}
-		var sum statistics.PacingSums
+		// 先按稀疏形式并好各节点，最后只展开一次
+		var merged *proto.PacingSums
 		for _, st := range agg.SlaveStats {
-			sum.Add(common.PacingSumsFromProto(st.Pacing))
+			common.MergePacingSums(&merged, st.Pacing)
 		}
+		sum := common.PacingSumsFromProto(merged)
 		if sum.Issued == 0 {
 			return nil
 		}

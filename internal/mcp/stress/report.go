@@ -1190,6 +1190,10 @@ func diagnoseLoad(diagnosis, suggestions []string, phases, pacing map[string]any
 		diagnosis = append(diagnosis, fmt.Sprintf("定速压测自动加并发 %d 个后追上了目标速率；追赶期迟发 %d 个，已排除在判定之外",
 			scaled, asUint(pacing, "warm_late")))
 	}
+	if asBool(pacing, "omission") {
+		diagnosis = append(diagnosis, fmt.Sprintf("协调遗漏：按计划发出时刻计 P99 为 %.2fms，比实测多 %.2fms；请求排队等待发出的时间没算进实测延迟，判断延迟应以 pacing.intended_p99_ms 为准",
+			asFloat(pacing, "intended_p99_ms"), asFloat(pacing, "hidden_p99_ms")))
+	}
 	if asUint(phases, "samples") == 0 {
 		return diagnosis, suggestions
 	}
