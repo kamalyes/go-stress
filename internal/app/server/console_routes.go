@@ -183,6 +183,14 @@ func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 	// 工具路由统计与权重：按意图裁剪工具子集后仍可查看每个工具的调用表现
 	mux.HandleFunc("/api/v1/assistant/tool-router", hs.assistant.HandleToolRouter)
 	mux.HandleFunc("/api/v1/assistant/memory", hs.assistant.HandleMemory)
+	// 记忆体检清理：标记过期、合并重复
+	mux.HandleFunc("/api/v1/assistant/memory/cleanup", hs.assistant.HandleMemoryCleanup)
+	// 内置压测门禁清单：默认生效的通用压测纪律
+	mux.HandleFunc("/api/v1/assistant/gates", hs.assistant.HandleGates)
+	// 压测 Runbook/SOP：内置闭环 + 经验自动草稿
+	mux.HandleFunc("/api/v1/assistant/runbooks", hs.assistant.HandleRunbooks)
+	// 压测任务检查点：跨会话续接
+	mux.HandleFunc("/api/v1/assistant/checkpoints", hs.assistant.HandleCheckpoints)
 	mux.HandleFunc("/api/v1/assistant/approvals/", hs.assistant.HandleApproval)
 	mux.HandleFunc("/api/v1/assistant/approval-mode", hs.assistant.HandleApprovalMode)
 	// 规则化审批策略：按工具、命令、路径、域名与风险级别决定 allow / deny / ask

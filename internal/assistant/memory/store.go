@@ -73,13 +73,50 @@ const (
 	KindReflection Kind = "reflection"
 )
 
+// Scope 记忆作用域：全局 / 项目 / 环境 / 会话
+type Scope string
+
+const (
+	// ScopeGlobal 跨项目通用约定
+	ScopeGlobal Scope = "global"
+	// ScopeProject 只对当前项目/仓库有效
+	ScopeProject Scope = "project"
+	// ScopeEnv 只对某个环境有效（local-100 / 预发 / 生产）
+	ScopeEnv Scope = "env"
+	// ScopeSession 只在某个会话里有效
+	ScopeSession Scope = "session"
+)
+
+// Status 记忆状态：生效 / 待确认 / 已替代 / 已过期
+type Status string
+
+const (
+	StatusActive     Status = "active"
+	StatusPending    Status = "pending"
+	StatusSuperseded Status = "superseded"
+	StatusExpired    Status = "expired"
+)
+
 // Memory 一条长期记忆
 type Memory struct {
 	ID     string `json:"id"`
 	Kind   Kind   `json:"kind"`
 	Text   string `json:"text"`
+	Scope  Scope  `json:"scope,omitempty"`
 	Source string `json:"source,omitempty"`
 	Hits   int    `json:"hits"`
+	// Trigger 召回触发条件：用户提到的场景/关键词，命中时优先注入
+	Trigger string `json:"trigger,omitempty"`
+	// Rule 可执行规则：一句话告诉助手「该怎么做 / 不该怎么做」
+	Rule string `json:"rule,omitempty"`
+	// Evidence 验证证据：命令、结果或链接，证明这条规则真的被验证过
+	Evidence string `json:"evidence,omitempty"`
+	// Verified 是否经过真实验证：未验证的规则不作为硬约束
+	Verified bool `json:"verified,omitempty"`
+	// ExpiresAt 过期时间：nil 表示长期有效
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// Status 状态：active 参与召回，其它状态只做审计展示
+	Status Status `json:"status,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -89,6 +126,71 @@ type Memory struct {
 	Vector []float32 `json:"-"`
 	// tokens 分词缓存：避免每次召回重复分词，不落盘也不下发
 	tokens map[string]struct{}
+}
+
+// Filter 列表与召回的过滤条件；空字段表示不过滤
+type Filter struct {
+	Kind   Kind
+	Scope  Scope
+	Status Status
+}
+
+// match 判断一条记忆是否满足过滤条件
+func (f Filter) match(item *Memory) bool {
+	if f.Kind != "" && item.Kind != f.Kind {
+		return false
+	}
+	if f.Scope != "" && item.Scope != f.Scope {
+		return false
+	}
+	if f.Status != "" && item.Status != f.Status {
+		return false
+	}
+	return true
+}
+
+// normalizeScope 未知作用域一律按全局处理
+func normalizeScope(scope Scope) Scope {
+	switch Scope(strings.ToLower(strings.TrimSpace(string(scope)))) {
+	case ScopeProject:
+		return ScopeProject
+	case ScopeEnv:
+		return ScopeEnv
+	case ScopeSession:
+		return ScopeSession
+	default:
+		return ScopeGlobal
+	}
+}
+
+// normalizeStatus 未知状态一律按生效处理
+func normalizeStatus(status Status) Status {
+	switch Status(strings.ToLower(strings.TrimSpace(string(status)))) {
+	case StatusPending:
+		return StatusPending
+	case StatusSuperseded:
+		return StatusSuperseded
+	case StatusExpired:
+		return StatusExpired
+	default:
+		return StatusActive
+	}
+}
+
+// expired 是否已过期：显式标 expired 或到期时间早于当前
+func (m *Memory) expired(now time.Time) bool {
+	if m.Status == StatusExpired {
+		return true
+	}
+	return m.ExpiresAt != nil && !m.ExpiresAt.IsZero() && m.ExpiresAt.Before(now)
+}
+
+// recallable 是否参与召回：只有生效且未过期的记忆才会注入提示词
+func (m *Memory) recallable(now time.Time) bool {
+	if normalizeStatus(m.Status) != StatusActive {
+		return false
+	}
+	return !m.expired(now)
 }
 
 // Hit 召回结果
@@ -101,13 +203,20 @@ type Hit struct {
 // persistedMemory 落盘结构：向量单独存 vectors.json，命中计数刷新时只重写文本
 // persistedMemory is the on-disk shape without vectors, keeping hit flushes small
 type persistedMemory struct {
-	ID        string    `json:"id"`
-	Kind      Kind      `json:"kind"`
-	Text      string    `json:"text"`
-	Source    string    `json:"source,omitempty"`
-	Hits      int       `json:"hits"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID        string     `json:"id"`
+	Kind      Kind       `json:"kind"`
+	Text      string     `json:"text"`
+	Scope     Scope      `json:"scope,omitempty"`
+	Source    string     `json:"source,omitempty"`
+	Hits      int        `json:"hits"`
+	Trigger   string     `json:"trigger,omitempty"`
+	Rule      string     `json:"rule,omitempty"`
+	Evidence  string     `json:"evidence,omitempty"`
+	Verified  bool       `json:"verified,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Status    Status     `json:"status,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 	// Vector 仅用于兼容老文件：旧版本把向量内联在 memories.json 里，读到后迁移到 vectors.json
 	Vector []float32 `json:"vector,omitempty"`
 }
@@ -143,6 +252,11 @@ type Store struct {
 	maxItems int
 	// loadErr 加载失败的原始原因，供 /memory 指标展示
 	loadErr string
+
+	// scopeProjects / scopeEnvs 自我学习到的作用域词：项目名与环境名，落盘在 scope_hints.json
+	scopeProjects map[string]bool
+	scopeEnvs     map[string]bool
+	scopeDirty    bool
 
 	searches    atomic.Int64
 	hitSearches atomic.Int64
@@ -200,7 +314,7 @@ func (s *Store) Stats() Stats {
 // Add 写入一条记忆
 //
 // 完全相同或分词高度重合的文本只保留一条：自动提炼很容易产出同义变体，
-// 不去重会很快把上限槽位占满
+// 不去重会很快把上限槽位占满；结构化字段（作用域/规则/证据/状态）按「非空覆盖」合并
 func (s *Store) Add(item Memory) (Memory, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -213,6 +327,12 @@ func (s *Store) Add(item Memory) (Memory, error) {
 	if item.Kind == "" {
 		item.Kind = KindFact
 	}
+	item.Status = normalizeStatus(item.Status)
+	item.Trigger = clipText(strings.TrimSpace(item.Trigger))
+	item.Rule = clipText(strings.TrimSpace(item.Rule))
+	item.Evidence = clipText(strings.TrimSpace(item.Evidence))
+	// 作用域自我学习：不传或传 auto 时按文案 + 已学项目/环境词自动归类
+	item.Scope = s.resolveScopeLocked(item.Scope, item.Text+" "+item.Trigger+" "+item.Rule)
 	item.tokens = nil
 
 	now := time.Now()
@@ -220,16 +340,13 @@ func (s *Store) Add(item Memory) (Memory, error) {
 		s.vectorsDirty = true
 	}
 
-	// 完全相同的文本：只刷新向量与时间
+	// 完全相同的文本：只刷新向量、结构化字段与时间
 	for i := range s.items {
 		existing := &s.items[i]
 		if existing.Text != item.Text {
 			continue
 		}
-		if len(item.Vector) > 0 {
-			existing.Vector = item.Vector
-		}
-		existing.Kind = item.Kind
+		mergeMemoryFields(existing, item)
 		existing.UpdatedAt = now
 		existing.tokens = nil
 		if err := s.saveLocked(); err != nil {
@@ -251,9 +368,7 @@ func (s *Store) Add(item Memory) (Memory, error) {
 			existing.Text = item.Text
 			existing.tokens = nil
 		}
-		if len(item.Vector) > 0 {
-			existing.Vector = item.Vector
-		}
+		mergeMemoryFields(existing, item)
 		existing.UpdatedAt = now
 		if err := s.saveLocked(); err != nil {
 			return Memory{}, err
@@ -273,16 +388,60 @@ func (s *Store) Add(item Memory) (Memory, error) {
 	return item, nil
 }
 
+// mergeMemoryFields 合并结构化字段：新值非空就覆盖，避免重写一条记忆时把触发条件/证据清掉
+func mergeMemoryFields(existing *Memory, incoming Memory) {
+	if incoming.Kind != "" {
+		existing.Kind = incoming.Kind
+	}
+	if incoming.Scope != "" {
+		existing.Scope = incoming.Scope
+	}
+	if incoming.Source != "" {
+		existing.Source = incoming.Source
+	}
+	if incoming.Trigger != "" {
+		existing.Trigger = incoming.Trigger
+	}
+	if incoming.Rule != "" {
+		existing.Rule = incoming.Rule
+	}
+	if incoming.Evidence != "" {
+		existing.Evidence = incoming.Evidence
+	}
+	if incoming.Verified {
+		existing.Verified = true
+	}
+	if incoming.ExpiresAt != nil {
+		existing.ExpiresAt = incoming.ExpiresAt
+	}
+	if incoming.Status != "" {
+		existing.Status = incoming.Status
+	}
+	if len(incoming.Vector) > 0 {
+		existing.Vector = incoming.Vector
+	}
+}
+
 // List 全量列出，最近更新的在前
 //
 // 向量只服务召回，这里清空后再返回，避免接口把几十 MB 的浮点数组发给前端
 func (s *Store) List() []Memory {
+	return s.ListFiltered(Filter{})
+}
+
+// ListFiltered 按类别/作用域/状态筛选，最近更新的在前
+func (s *Store) ListFiltered(filter Filter) []Memory {
 	out := s.snapshot()
+	items := make([]Memory, 0, len(out))
 	for i := range out {
 		out[i].Vector = nil
+		if !filter.match(&out[i]) {
+			continue
+		}
+		items = append(items, out[i])
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
-	return out
+	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
+	return items
 }
 
 // Delete 删除一条记忆
@@ -323,6 +482,11 @@ func (s *Store) Flush() {
 //
 // 查询向量为空（embedding 未配置或调用失败）时不影响使用，只是精度下降
 func (s *Store) Search(queryVec []float32, queryText string, topK int) []Hit {
+	return s.Query(queryVec, queryText, topK, Filter{})
+}
+
+// Query 带过滤条件的召回：已过期/非生效状态不参与，作用域与类别可按需收窄
+func (s *Store) Query(queryVec []float32, queryText string, topK int, filter Filter) []Hit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
@@ -337,18 +501,29 @@ func (s *Store) Search(queryVec []float32, queryText string, topK int) []Hit {
 		s.keywordOnly.Add(1)
 	}
 
-	// 文档频率：越少见的词越能区分记忆，避免「的」「是」这类字把噪音顶上来
-	docs := make([]map[string]struct{}, len(s.items))
-	df := make(map[string]int, len(queryTokens))
+	now := time.Now()
+	candidates := make([]int, 0, len(s.items))
 	for i := range s.items {
-		docs[i] = s.items[i].tokenSet()
+		item := &s.items[i]
+		if !item.recallable(now) || !filter.match(item) {
+			continue
+		}
+		candidates = append(candidates, i)
+	}
+
+	// 文档频率：越少见的词越能区分记忆，避免「的」「是」这类字把噪音顶上来
+	docs := make(map[int]map[string]struct{}, len(candidates))
+	df := make(map[string]int, len(queryTokens))
+	for _, index := range candidates {
+		doc := s.items[index].tokenSet()
+		docs[index] = doc
 		for _, token := range queryTokens {
-			if _, ok := docs[i][token]; ok {
+			if _, ok := doc[token]; ok {
 				df[token]++
 			}
 		}
 	}
-	docCount := float64(len(s.items))
+	docCount := float64(len(candidates))
 	weights := make(map[string]float64, len(queryTokens))
 	weightSum := 0.0
 	for _, token := range queryTokens {
@@ -357,9 +532,9 @@ func (s *Store) Search(queryVec []float32, queryText string, topK int) []Hit {
 		weightSum += weight
 	}
 
-	hits := make([]Hit, 0, len(s.items))
-	for i := range s.items {
-		item := &s.items[i]
+	hits := make([]Hit, 0, len(candidates))
+	for _, index := range candidates {
+		item := &s.items[index]
 
 		vectorScore := 0.0
 		if len(queryVec) > 0 && len(item.Vector) == len(queryVec) {
@@ -368,7 +543,7 @@ func (s *Store) Search(queryVec []float32, queryText string, topK int) []Hit {
 		keywordScore := 0.0
 		if weightSum > 0 {
 			matched := 0.0
-			for token := range docs[i] {
+			for token := range docs[index] {
 				if weight, ok := weights[token]; ok {
 					matched += weight
 				}
@@ -439,6 +614,7 @@ func (s *Store) loadLocked() {
 		return
 	}
 	s.loaded = true
+	s.loadScopeHintsLocked()
 
 	path := filepath.Join(s.dir, fileName)
 	data, err := os.ReadFile(path)
@@ -463,8 +639,15 @@ func (s *Store) loadLocked() {
 			ID:        record.ID,
 			Kind:      record.Kind,
 			Text:      record.Text,
+			Scope:     normalizeScope(record.Scope),
 			Source:    record.Source,
 			Hits:      record.Hits,
+			Trigger:   record.Trigger,
+			Rule:      record.Rule,
+			Evidence:  record.Evidence,
+			Verified:  record.Verified,
+			ExpiresAt: record.ExpiresAt,
+			Status:    normalizeStatus(record.Status),
 			CreatedAt: record.CreatedAt,
 			UpdatedAt: record.UpdatedAt,
 			Vector:    record.Vector,
@@ -529,8 +712,15 @@ func (s *Store) saveMetaLocked() error {
 			ID:        item.ID,
 			Kind:      item.Kind,
 			Text:      item.Text,
+			Scope:     item.Scope,
 			Source:    item.Source,
 			Hits:      item.Hits,
+			Trigger:   item.Trigger,
+			Rule:      item.Rule,
+			Evidence:  item.Evidence,
+			Verified:  item.Verified,
+			ExpiresAt: item.ExpiresAt,
+			Status:    item.Status,
 			CreatedAt: item.CreatedAt,
 			UpdatedAt: item.UpdatedAt,
 		})

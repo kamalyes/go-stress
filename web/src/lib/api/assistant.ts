@@ -29,18 +29,59 @@ export const assistantApi = {
       body: JSON.stringify({ model, channel_id: channelId ?? '' }),
     }),
 
-  listAssistantMemories: (): Promise<{
-    memories: AssistantMemory[] | null
-    dir: string
-    embed: string
-    stats?: AssistantMemoryStats
-  }> => request('/api/v1/assistant/memory'),
+  listAssistantMemories: (): Promise<AssistantMemoryList> =>
+    request('/api/v1/assistant/memory'),
 
   addAssistantMemory: (text: string, kind = 'fact'): Promise<AssistantMemory> =>
     request('/api/v1/assistant/memory', { method: 'POST', body: JSON.stringify({ text, kind }) }),
 
   deleteAssistantMemory: (id: string): Promise<{ ok: boolean }> =>
     request(`/api/v1/assistant/memory?id=${id}`, { method: 'DELETE' }),
+
+  /** 记忆体检清理：标记过期、合并重复，返回清理结果与最新体检 */
+  cleanupAssistantMemories: (): Promise<{
+    result: { expired_marked: number; duplicates_removed: number; remaining: number; details?: string[] | null }
+    health: AssistantMemoryHealth
+  }> => request('/api/v1/assistant/memory/cleanup', { method: 'POST' }),
+
+  /** 内置压测门禁清单：默认生效的通用压测纪律 */
+  listAssistantGates: (): Promise<{ gates: AssistantGate[] }> => request('/api/v1/assistant/gates'),
+
+  /** 压测 Runbook/SOP：内置闭环 + 经验自动草稿 */
+  listAssistantRunbooks: (): Promise<{
+    runbooks: AssistantRunbook[] | null
+    drafts: AssistantRunbook[] | null
+    path: string
+  }> => request('/api/v1/assistant/runbooks'),
+
+  generateAssistantRunbookDrafts: (): Promise<{
+    ok: boolean
+    count: number
+    drafts: AssistantRunbook[] | null
+    message?: string
+  }> => request('/api/v1/assistant/runbooks', { method: 'POST', body: JSON.stringify({ action: 'generate' }) }),
+
+  approveAssistantRunbook: (id: string): Promise<{ ok: boolean; runbook: AssistantRunbook }> =>
+    request('/api/v1/assistant/runbooks', { method: 'POST', body: JSON.stringify({ action: 'approve', id }) }),
+
+  deleteAssistantRunbook: (id: string): Promise<{ ok: boolean }> =>
+    request('/api/v1/assistant/runbooks', { method: 'POST', body: JSON.stringify({ action: 'delete', id }) }),
+
+  /** 压测任务检查点：跨会话续接 */
+  listAssistantCheckpoints: (): Promise<{ cards: AssistantCheckpoint[] | null; path: string }> =>
+    request('/api/v1/assistant/checkpoints'),
+
+  saveAssistantCheckpoint: (card: Partial<AssistantCheckpoint>): Promise<AssistantCheckpoint> =>
+    request('/api/v1/assistant/checkpoints', { method: 'POST', body: JSON.stringify(card) }),
+
+  closeAssistantCheckpoint: (id: string): Promise<AssistantCheckpoint> =>
+    request('/api/v1/assistant/checkpoints', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'close', id }),
+    }),
+
+  deleteAssistantCheckpoint: (id: string): Promise<{ ok: boolean }> =>
+    request(`/api/v1/assistant/checkpoints?id=${id}`, { method: 'DELETE' }),
 
   /** 裁决一次挂起的授权：scope=always 时写入本地永久白名单 */
   resolveAssistantApproval: (
@@ -860,8 +901,138 @@ export interface AssistantMemory {
   id: string
   kind: string
   text: string
+  /** 作用域由系统自我学习归类：global / project / env / session */
+  scope?: string
   source?: string
   hits: number
+  /** 可选结构化字段：触发条件、可执行规则、验证证据 */
+  trigger?: string
+  rule?: string
+  evidence?: string
+  verified?: boolean
+  expires_at?: string | null
+  status?: string
+  created_at: string
+  updated_at: string
+}
+
+export interface AssistantMemoryHealthIssue {
+  type: string
+  memory_ids?: string[] | null
+  detail: string
+}
+
+/** 记忆质量体检：过期 / 重复 / 冲突 / 未验证 */
+export interface AssistantMemoryHealth {
+  checked_at: string
+  total: number
+  active: number
+  pending: number
+  expired: number
+  superseded: number
+  unverified: number
+  duplicates: number
+  conflicts: number
+  stale: number
+  by_scope: Record<string, number>
+  by_kind: Record<string, number>
+  by_status: Record<string, number>
+  issues?: AssistantMemoryHealthIssue[] | null
+  healthy: boolean
+}
+
+/** 内置通用作用域（不需要手选，系统自动归类） */
+export interface AssistantScopeInfo {
+  name: string
+  title: string
+  description: string
+  builtin: boolean
+}
+
+export interface AssistantMemoryList {
+  memories: AssistantMemory[] | null
+  dir: string
+  embed: string
+  stats?: AssistantMemoryStats
+  health?: AssistantMemoryHealth
+  scopes?: AssistantScopeInfo[] | null
+  learned?: { projects?: string[] | null; envs?: string[] | null }
+}
+
+export interface AssistantGate {
+  id: string
+  title: string
+  trigger: string
+  rule: string
+  evidence: string
+  builtin: boolean
+}
+
+export interface AssistantRunbookParam {
+  name: string
+  label: string
+  description?: string
+  required?: boolean
+  default?: string
+}
+
+export interface AssistantRunbookStep {
+  index: number
+  title: string
+  goal: string
+  tools?: string[] | null
+  params?: string
+  verify?: string
+  evidence?: string
+  approval?: boolean
+  optional?: boolean
+}
+
+/** 压测 Runbook/SOP：内置闭环或由经验自动草拟 */
+export interface AssistantRunbook {
+  id: string
+  title: string
+  category?: string
+  scenario?: string
+  goal?: string
+  keywords?: string[] | null
+  aliases?: string[] | null
+  params?: AssistantRunbookParam[] | null
+  preconditions?: string[] | null
+  steps: AssistantRunbookStep[]
+  guardrails?: string[] | null
+  done_criteria?: string[] | null
+  status: string
+  source?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AssistantCheckpointStep {
+  title: string
+  status: string
+  evidence?: string
+}
+
+/** 压测任务检查点：跨会话续接 */
+export interface AssistantCheckpoint {
+  id: string
+  title: string
+  goal?: string
+  project?: string
+  session_id?: string
+  status: string
+  source?: string
+  target?: string
+  run_id?: string
+  task_id?: string
+  criteria?: string[] | null
+  steps?: AssistantCheckpointStep[] | null
+  evidence?: string[] | null
+  decisions?: string[] | null
+  blockers?: string[] | null
+  next?: string[] | null
+  danger?: string
   created_at: string
   updated_at: string
 }

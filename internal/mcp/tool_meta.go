@@ -1,8 +1,8 @@
 /*
  * @Author: kamalyes 501893067@qq.com
- * @Date: 2026-12-25 10:00:00
+ * @Date: 2026-12-25 05:00:00
  * @LastEditors: kamalyes 501893067@qq.com
- * @LastEditTime: 2026-12-25 10:00:00
+ * @LastEditTime: 2026-12-25 05:00:00
  * @FilePath: \go-stress\internal\mcp\tool_meta.go
  * @Description: 工具元数据规范化：短标题与 MCP ToolAnnotations（只读/破坏性/幂等/外部网络）
  *

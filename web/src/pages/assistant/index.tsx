@@ -11,11 +11,13 @@ import {
   IconChevronDown,
   IconCircleStop,
   IconClock,
+  IconDownload,
   IconFileDiff,
   IconGitBranch,
   IconListCheck,
   IconLoader2,
   IconMinimize,
+  IconNotebook,
   IconPaperclip,
   IconPlayerPlay,
   IconPlus,
@@ -54,9 +56,11 @@ import {
 } from './slash'
 import { AssistantSettingsDrawer } from './settings-drawer'
 import { AssistantUsageDrawer } from './usage-drawer'
+import { buildSessionMarkdown, downloadSessionMarkdown } from './export'
 import { TimelinePanel } from './timeline-panel'
 import { ChangesPanel } from './changes-panel'
 import { AssistantMemoryDrawer } from './memory-drawer'
+import { AssistantStressWorkspaceDrawer } from './stress-workspace-drawer'
 import { AssistantAutomationsDrawer } from './automations-drawer'
 import { ToolCard } from './tool-card'
 import { parseTaskPlan, TaskPlanCard } from './task-plan'
@@ -218,6 +222,7 @@ export function AssistantPage() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [automationsOpen, setAutomationsOpen] = useState(false)
   const [sessions, setSessions] = useState<AssistantSessionMeta[]>([])
   const [activeId, setActiveId] = useState('')
@@ -257,10 +262,50 @@ export function AssistantPage() {
   })
   // 当前会话 ID 的实时引用：后台会话的流要据此判断要不要提示「别处要授权」
   const activeIdRef = useRef(activeId)
+  // 后台会话收到新回复但用户还没点开：侧边栏亮个小圆点，别让回答悄悄跑完没人知道
+  const [unreadIds, setUnreadIds] = useState<string[]>([])
   useEffect(() => {
     activeIdRef.current = activeId
     setRuntimeTick(tick => tick + 1)
     setShowJumpBottom(false)
+    // 点开会话即视为已读
+    setUnreadIds(ids => (ids.includes(activeId) ? ids.filter(id => id !== activeId) : ids))
+  }, [activeId])
+
+  // 每个会话各存一份输入草稿与待发图片：切会话不串内容，切回来还能接着写
+  const composerKeyRef = useRef(activeId)
+  const composerStoreRef = useRef<Record<string, { draft: string; attachments: Attachment[] }>>({})
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const attachmentsRef = useRef(attachments)
+  attachmentsRef.current = attachments
+  useEffect(() => {
+    const prevKey = composerKeyRef.current
+    const nextKey = activeId
+    if (prevKey === nextKey) return
+    if (prevKey) {
+      composerStoreRef.current[prevKey] = {
+        draft: draftRef.current,
+        attachments: attachmentsRef.current,
+      }
+    }
+    if (!nextKey) {
+      // 回到新对话：从空白开始，不把上一个会话的草稿带过来
+      setDraft('')
+      setAttachments([])
+    } else {
+      const saved = composerStoreRef.current[nextKey]
+      if (saved) {
+        setDraft(saved.draft)
+        setAttachments(saved.attachments)
+      } else if (prevKey) {
+        // 切到另一个有内容的会话：不带上一个会话的输入
+        setDraft('')
+        setAttachments([])
+      }
+      // prevKey 为空且没有存档：空会话刚拿到正式 ID（首条消息/带 ask 参数进入），沿用当前输入
+    }
+    composerKeyRef.current = nextKey
   }, [activeId])
 
   // runtimeOf 取会话运行态；没有就建一份空的
@@ -740,6 +785,10 @@ export function AssistantPage() {
       if (event.type === 'done' || event.type === 'stopped') {
         // 本轮可能新建了提醒，刷新状态让前端立刻拿到
         void queryClient.invalidateQueries({ queryKey: ['assistant-status'] })
+        // 后台会话跑完：侧边栏标未读，等用户点开再清掉
+        if (target.id && target.id !== activeIdRef.current) {
+          setUnreadIds(ids => (ids.includes(target.id) ? ids : [...ids, target.id]))
+        }
       }
       // 浏览器工具一动就把实时画面打开；用户手动关过就不再自动弹
       if (event.type === 'tool_start' && event.name?.startsWith('browser_') && liveViewPreferred()) {
@@ -1608,6 +1657,7 @@ export function AssistantPage() {
           sessions={sessions}
           activeId={activeId}
           runningIds={runningIds}
+          unreadIds={unreadIds}
           collapsed={collapsed}
           onToggleCollapse={() => setCollapsed(value => !value)}
           onSelect={id => void openSession(id)}
@@ -1686,11 +1736,33 @@ export function AssistantPage() {
             </button>
             <button
               type="button"
+              className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-40"
+              title={t('assistant.page.action.export')}
+              disabled={messages.length === 0}
+              onClick={() => {
+                const title = sessions.find(item => item.id === activeId)?.title ?? ''
+                const markdown = buildSessionMarkdown(messages, title)
+                downloadSessionMarkdown(title || t('assistant.sidebar.newChat'), markdown)
+                toast.success(t('assistant.page.toast.exported'))
+              }}
+            >
+              <IconDownload size={14} stroke={1.8} />
+            </button>
+            <button
+              type="button"
               className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
               title={t('assistant.page.title.memory')}
               onClick={() => setMemoryOpen(true)}
             >
               <IconBrain size={14} stroke={1.8} />
+            </button>
+            <button
+              type="button"
+              className="rounded p-1.5 text-subtle transition hover:bg-muted hover:text-foreground"
+              title={t('assistant.workspace.title')}
+              onClick={() => setWorkspaceOpen(true)}
+            >
+              <IconNotebook size={14} stroke={1.8} />
             </button>
             <button
               type="button"
@@ -2336,6 +2408,11 @@ export function AssistantPage() {
       />
 
       <AssistantMemoryDrawer open={memoryOpen} onClose={() => setMemoryOpen(false)} />
+
+      <AssistantStressWorkspaceDrawer
+        open={workspaceOpen}
+        onClose={() => setWorkspaceOpen(false)}
+      />
 
       <AssistantAutomationsDrawer
         open={automationsOpen}

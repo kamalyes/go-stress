@@ -122,8 +122,16 @@ func (s *Service) EnableApprovals() {
 	s.tools.SetApprover(s.approveTool)
 }
 
-// approveTool 实现 mcp.Approver：先按规则化策略裁决，未命中再按审批模式兜底
+// approveTool 实现 mcp.Approver：先过可执行门禁，再按规则化策略与审批模式裁决
 func (s *Service) approveTool(ctx context.Context, request mcp.ApprovalRequest) mcp.ApprovalDecision {
+	// 可执行门禁优先于策略与审批模式：用户没明确要求的 push / 强推 / 删 CI 一律拦截
+	if blocked := evaluateGate(ctx, request); blocked != nil {
+		s.log.WarnKV("内置门禁拦截", "gate", blocked.Gate, "tool", request.Tool, "command", request.Command)
+		s.auditApproval(request, false, blocked.Message)
+		metrics.DefaultRegistry().RecordApproval("auto_deny")
+		return mcp.ApprovalDecision{Allowed: false, Message: blocked.Message}
+	}
+
 	// 规则化策略优先于审批模式：命中的策略就是最终结论，不再弹卡片
 	if s.policies != nil {
 		action, matched := s.policies.Evaluate(request)

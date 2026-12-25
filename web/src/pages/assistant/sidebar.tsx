@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   IconArchive,
   IconArrowBackUp,
@@ -25,6 +25,7 @@ export function SessionSidebar({
   sessions,
   activeId,
   runningIds,
+  unreadIds = [],
   collapsed,
   onToggleCollapse,
   onSelect,
@@ -38,6 +39,8 @@ export function SessionSidebar({
   activeId: string
   /** 正在后台跑的会话：条目标运行中，删除前要先停 */
   runningIds: string[]
+  /** 后台跑完但还没点开的会话：标未读小圆点 */
+  unreadIds?: string[]
   collapsed: boolean
   onToggleCollapse: () => void
   onSelect: (id: string) => void
@@ -184,11 +187,18 @@ export function SessionSidebar({
                       title={session.title}
                     >
                       <IconMessage size={13} stroke={1.7} className="shrink-0 opacity-60" />
-                      <span className="truncate">{session.title}</span>
+                      <span className="truncate">
+                        <SearchHit text={session.title} query={keyword} />
+                      </span>
                       {runningIds.includes(session.id) ? (
                         <span
                           className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary"
                           title={t('assistant.sidebar.running')}
+                        />
+                      ) : unreadIds.includes(session.id) ? (
+                        <span
+                          className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                          title={t('assistant.sidebar.unread')}
                         />
                       ) : null}
                     </button>
@@ -252,7 +262,9 @@ export function SessionSidebar({
                           title={session.title}
                         >
                           <IconMessage size={13} stroke={1.7} className="shrink-0 opacity-60" />
-                          <span className="truncate">{session.title}</span>
+                          <span className="truncate">
+                            <SearchHit text={session.title} query={keyword} />
+                          </span>
                         </button>
                         <span className="assistant-session-actions">
                           <button
@@ -290,6 +302,29 @@ export function SessionSidebar({
       </div>
     </aside>
   )
+}
+
+/** 搜索命中高亮：把标题里匹配关键词的片段标出来，和 Open WebUI / LobeChat 一样好定位 */
+function SearchHit({ text, query }: { text: string; query: string }) {
+  const keyword = query.trim()
+  if (!keyword) return <>{text}</>
+  const lower = text.toLowerCase()
+  const needle = keyword.toLowerCase()
+  const parts: ReactNode[] = []
+  let cursor = 0
+  let index = lower.indexOf(needle)
+  while (index >= 0) {
+    if (index > cursor) parts.push(text.slice(cursor, index))
+    parts.push(
+      <mark key={`${index}-${parts.length}`} className="assistant-search-hit">
+        {text.slice(index, index + keyword.length)}
+      </mark>,
+    )
+    cursor = index + keyword.length
+    index = lower.indexOf(needle, cursor)
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return <>{parts}</>
 }
 
 /** 每次续加载的会话条数 */

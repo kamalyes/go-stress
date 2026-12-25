@@ -1,8 +1,8 @@
 /*
  * @Author: kamalyes 501893067@qq.com
- * @Date: 2026-12-25 10:00:00
+ * @Date: 2026-12-25 05:00:00
  * @LastEditors: kamalyes 501893067@qq.com
- * @LastEditTime: 2026-12-25 10:00:00
+ * @LastEditTime: 2026-12-25 05:00:00
  * @FilePath: \go-stress\internal\mcp\stress\workflow.go
  * @Description: Agent 工作流（playbook）：背景 → 前置条件 → 编号步骤 → 通过条件 → 交付物
  *

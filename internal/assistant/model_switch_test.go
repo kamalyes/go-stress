@@ -1,6 +1,6 @@
 /*
  * @Author: kamalyes 501893067@qq.com
- * @Date: 2026-12-25 10:00:00
+ * @Date: 2026-12-25 05:00:00
  * @FilePath: \go-stress\assistant\model_switch_test.go
  * @Description: 厂商通道切换测试：当前通道提权、模型切换落盘与失效清空
  *

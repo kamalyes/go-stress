@@ -32,4 +32,8 @@ func Register(s *core.Registry) {
 	registerRequirementTools(s)
 	registerWorkflowTools(s)
 	registerWorkflowMatchTool(s)
+	// 压测 Runbook、任务检查点与跨工具记忆桥
+	registerRunbookTools(s)
+	registerCheckpointTool(s)
+	registerMemoryBridgeTools(s)
 }

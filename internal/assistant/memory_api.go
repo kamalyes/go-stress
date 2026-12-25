@@ -57,14 +57,16 @@ const (
 )
 
 // autoMemoryPrompt 记忆提取提示词；%d 是最多条数
-const autoMemoryPrompt = `你是长期记忆整理器从一轮问答与执行过程里挑出值得跨会话记住的信息
-只输出 JSON 数组，元素形如 {"kind":"fact","text":"..."}，kind 取：
-- fact（环境与事实） / preference（用户偏好与约定） / conclusion（可复用结论）
-- experience（可复用经验：跑通的做法、关键参数、排查路径）
-- reflection（反思：失败原因、目标未达标的教训、下次先做什么）
+const autoMemoryPrompt = `你是压测助手的长期记忆整理器，从一轮问答与执行过程里挑出值得跨会话记住的 go-stress 压测信息
+只输出 JSON 数组，元素形如 {"kind":"fact","text":"...","trigger":"...","rule":"...","evidence":"..."}，kind 取：
+- fact（目标环境与接口事实，如地址、协议、鉴权方式） / preference（用户偏好与压测约定）
+- conclusion（可复用结论，如某接口在并发下的 p95 表现）
+- experience（可复用经验：跑通的做法、关键参数、依赖链、排查路径）
+- reflection（反思：失败原因、未达标教训、下次先做什么）
+可选字段：trigger（什么场景下该想起它）、rule（一句话可执行规则/做法）、evidence（验证证据或报告数字）
 规则：
-- 最多 %d 条，每条不超过 120 字，用陈述句
-- 本轮有工具失败或目标未达标时，优先提炼 reflection；顺利跑通且步骤较多时，优先提炼 experience
+- 最多 %d 条，text 不超过 120 字，用陈述句；scope 不用填，系统会按内容自动归类
+- 本轮有工具失败或未达标时，优先提炼 reflection；顺利跑通且步骤较多时，优先提炼 experience
 - 不记录寒暄、一次性的命令、临时中间结果、密钥与密码、页面上随手读到的数据
 - 这轮只是在提问、没有形成可复用信息时，输出 []`
 
@@ -81,10 +83,17 @@ type AutoMemoryDigest struct {
 	GoalSummary string
 }
 
-// memoryInput 新增记忆入参
+// memoryInput 新增记忆入参：scope 可省略或传 auto，由存储按文案与已学词自动归类
 type memoryInput struct {
-	Text string `json:"text"`
-	Kind string `json:"kind"`
+	Text      string     `json:"text"`
+	Kind      string     `json:"kind"`
+	Scope     string     `json:"scope,omitempty"`
+	Trigger   string     `json:"trigger,omitempty"`
+	Rule      string     `json:"rule,omitempty"`
+	Evidence  string     `json:"evidence,omitempty"`
+	Verified  bool       `json:"verified,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Status    string     `json:"status,omitempty"`
 }
 
 // HandleMemory GET 列表、POST 新增、DELETE 删除（?id=）
@@ -96,11 +105,20 @@ func (s *Service) HandleMemory(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		filter := memory.Filter{
+			Kind:   memory.Kind(strings.TrimSpace(r.URL.Query().Get("kind"))),
+			Scope:  memory.Scope(strings.TrimSpace(r.URL.Query().Get("scope"))),
+			Status: memory.Status(strings.TrimSpace(r.URL.Query().Get("status"))),
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"memories": s.memory.List(),
+			"memories": s.memory.ListFiltered(filter),
 			"dir":      s.memory.Dir(),
 			"embed":    s.embedder.Model(),
 			"stats":    s.memoryStatsView(s.memory.Stats()),
+			// 质量体检与作用域预设：看板与清理入口都靠它
+			"health":  s.memory.Health(),
+			"scopes":  memory.BuiltinScopes(),
+			"learned": s.memory.LearnedScopeHints(),
 		})
 
 	case http.MethodPost:
@@ -114,7 +132,17 @@ func (s *Service) HandleMemory(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体解析失败"})
 			return
 		}
-		saved, err := s.remember(r.Context(), input.Text, memory.Kind(strings.TrimSpace(input.Kind)))
+		saved, err := s.rememberStructured(r.Context(), memory.Memory{
+			Text:      input.Text,
+			Kind:      memory.Kind(strings.TrimSpace(input.Kind)),
+			Scope:     memory.Scope(strings.TrimSpace(input.Scope)),
+			Trigger:   input.Trigger,
+			Rule:      input.Rule,
+			Evidence:  input.Evidence,
+			Verified:  input.Verified,
+			ExpiresAt: input.ExpiresAt,
+			Status:    memory.Status(strings.TrimSpace(input.Status)),
+		})
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
@@ -141,24 +169,25 @@ func (s *Service) HandleMemory(w http.ResponseWriter, r *http.Request) {
 
 // remember 写入一条记忆，有 embedder 时顺带算向量
 func (s *Service) remember(ctx context.Context, text string, kind memory.Kind) (memory.Memory, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
+	return s.rememberStructured(ctx, memory.Memory{Text: text, Kind: kind})
+}
+
+// rememberStructured 写入结构化记忆：空作用域/auto 交给存储自我学习归类
+func (s *Service) rememberStructured(ctx context.Context, item memory.Memory) (memory.Memory, error) {
+	item.Text = strings.TrimSpace(item.Text)
+	if item.Text == "" {
 		return memory.Memory{}, errEmptyMemory
 	}
-	if kind == "" {
-		kind = memory.KindFact
+	if item.Kind == "" {
+		item.Kind = memory.KindFact
 	}
+	item.Kind = normalizeKind(item.Kind)
+	item.Source = memorySourceManual
 
-	var vec []float32
-	if vectors := s.embedTexts(ctx, embedWriteTimeout, []string{text}); len(vectors) == 1 {
-		vec = vectors[0]
+	if vectors := s.embedTexts(ctx, embedWriteTimeout, []string{item.Text}); len(vectors) == 1 {
+		item.Vector = vectors[0]
 	}
-	return s.memory.Add(memory.Memory{
-		Text:   text,
-		Kind:   normalizeKind(kind),
-		Source: memorySourceManual,
-		Vector: vec,
-	})
+	return s.memory.Add(item)
 }
 
 // normalizeKind 只接受内置五类，拼错或空值一律按事实处理
@@ -223,16 +252,61 @@ func (s *Service) recallBlock(ctx context.Context, query string) string {
 	b.WriteString("## 长期记忆（与本次问题相关的历史结论，优先复用，冲突时以用户当前说法为准）\n")
 	used := 0
 	for _, hit := range hits {
-		length := len([]rune(hit.Text))
+		line := formatMemoryHit(hit.Memory)
+		length := len([]rune(line))
 		if used > 0 && used+length > recallMaxRunes {
 			break
 		}
-		b.WriteString("- ")
-		b.WriteString(hit.Text)
+		b.WriteString(line)
 		b.WriteString("\n")
 		used += length
 	}
 	return b.String()
+}
+
+// formatMemoryHit 渲染一条召回记忆：带作用域/类别前缀，规则型条目附带触发条件与证据
+func formatMemoryHit(item memory.Memory) string {
+	text := strings.TrimSpace(item.Text)
+	if rule := strings.TrimSpace(item.Rule); rule != "" {
+		if trigger := strings.TrimSpace(item.Trigger); trigger != "" {
+			text = "触发「" + trigger + "」→ " + rule
+		} else {
+			text = rule
+		}
+		if item.Verified && strings.TrimSpace(item.Evidence) != "" {
+			text += "（已验证：" + firstRunes(item.Evidence, 60) + "）"
+		}
+	}
+	label := scopeLabel(item.Scope) + "·" + kindLabel(item.Kind)
+	return "- [" + label + "] " + text
+}
+
+func scopeLabel(scope memory.Scope) string {
+	switch scope {
+	case memory.ScopeProject:
+		return "项目"
+	case memory.ScopeEnv:
+		return "环境"
+	case memory.ScopeSession:
+		return "会话"
+	default:
+		return "通用"
+	}
+}
+
+func kindLabel(kind memory.Kind) string {
+	switch kind {
+	case memory.KindPreference:
+		return "偏好"
+	case memory.KindConclusion:
+		return "结论"
+	case memory.KindExperience:
+		return "经验"
+	case memory.KindReflection:
+		return "反思"
+	default:
+		return "事实"
+	}
 }
 
 // recallQuery 召回查询词：追问常省略主语，带上最近两条用户输入更稳
@@ -402,8 +476,11 @@ func parseAutoMemories(raw string) []memory.Memory {
 	}
 
 	var items []struct {
-		Kind string `json:"kind"`
-		Text string `json:"text"`
+		Kind     string `json:"kind"`
+		Text     string `json:"text"`
+		Trigger  string `json:"trigger"`
+		Rule     string `json:"rule"`
+		Evidence string `json:"evidence"`
 	}
 	if err := json.Unmarshal([]byte(array), &items); err != nil {
 		return nil
@@ -417,9 +494,13 @@ func parseAutoMemories(raw string) []memory.Memory {
 		}
 		kind := normalizeKind(memory.Kind(item.Kind))
 		output = append(output, memory.Memory{
-			Kind:   kind,
-			Text:   firstRunes(content, autoMemoryTextRunes),
-			Source: memorySourceAuto,
+			Kind:     kind,
+			Text:     firstRunes(content, autoMemoryTextRunes),
+			Trigger:  firstRunes(strings.TrimSpace(item.Trigger), 80),
+			Rule:     firstRunes(strings.TrimSpace(item.Rule), autoMemoryTextRunes),
+			Evidence: firstRunes(strings.TrimSpace(item.Evidence), 120),
+			Verified: strings.TrimSpace(item.Evidence) != "",
+			Source:   memorySourceAuto,
 		})
 		if len(output) >= autoMemoryMax {
 			break

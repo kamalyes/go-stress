@@ -15413,6 +15413,14 @@ body.is-resizing-col {
     color: var(--foreground);
 }
 
+/* 侧边栏搜索命中高亮 */
+.assistant-search-hit {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--primary) 24%, transparent);
+    color: inherit;
+}
+
 /* 分支切换器：LobeChat 风格 < 1 / 2 >，旧回答保留随时回看 */
 .assistant-branch-nav {
     display: inline-flex;

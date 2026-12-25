@@ -80,7 +80,10 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 用户说「提醒我 12 点吃饭」→ 直接 pet_remind 新增提醒，不要自己写定时任务\n")
 	b.WriteString("- 多步任务 / 导入 / 排障前 → 先把用户原话交给 workflow_match 识别最匹配的标准流程（看 recommended.confidence 与 matched_keywords），" +
 		"再用 workflow_get 取背景、前置条件、步骤与通过条件，返回的 plan_template 可直接交给 task_plan；" +
-		"confidence 低或候选接近时用 workflow_list 对比，仍拿不准就按 write_case 默认闭环；不要只手写一份空泛待办\n\n")
+		"confidence 低或候选接近时用 workflow_list 对比，仍拿不准就按 write_case 默认闭环；不要只手写一份空泛待办\n")
+	b.WriteString("- 需要带参数/审批/证据清单的压测闭环 → runbook_list 匹配 Runbook，runbook_get 传 params 并先用 dry_run=true 出计划；" +
+		"长任务用 task_checkpoint 保存目标、达标线、run_id/task_id、步骤证据与下一步，跨会话可续接；" +
+		"查写压测经验可调用 memory_search / memory_upsert（与助手长期记忆共用同一份）\n\n")
 
 	b.WriteString("## Agent 工作流（背景 → 前置条件 → 编号步骤 → 每步验证）\n")
 	b.WriteString("- 你是任务型 Agent，不是只答一句的问答机：多步任务开工前先把三件事讲清楚并落到计划里——\n")

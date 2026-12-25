@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,10 +35,12 @@ import (
 	"github.com/kamalyes/go-stress/internal/assistant/resource"
 	"github.com/kamalyes/go-stress/internal/assistant/session"
 	"github.com/kamalyes/go-stress/internal/assistant/skill"
+	"github.com/kamalyes/go-stress/internal/checkpoint"
 	"github.com/kamalyes/go-stress/internal/infra/metrics"
 	"github.com/kamalyes/go-stress/internal/mcp"
 	"github.com/kamalyes/go-stress/internal/model"
 	"github.com/kamalyes/go-stress/internal/repository"
+	"github.com/kamalyes/go-stress/internal/runbook"
 )
 
 const (
@@ -184,6 +187,10 @@ type Service struct {
 	// memory 长期记忆与向量化客户端；GO_STRESS_MEMORY=false 时两者均为 nil
 	memory   *memory.Store
 	embedder *memory.Embedder
+	// checkpoints 任务检查点：上下文压缩前落盘，新会话注入续接提示
+	checkpoints *checkpoint.Store
+	// runbooks Runbook 存储：内置 SOP + 经验自动草稿，与 MCP 工具共享同一份
+	runbooks *runbook.Store
 	// knowledge 文档级知识库：团队文档与压测规范，与长期记忆分离
 	// | [EN] document knowledge base separated from session memory
 	knowledge *knowledge.Store
@@ -321,8 +328,17 @@ func New(settings Settings, tools *mcp.Server, log logger.ILogger) *Service {
 		automationPath = defaultAutomationPath()
 	}
 	service.automations = newAutomationStore(automationPath)
+	service.checkpoints = checkpoint.SharedStore()
+	service.runbooks = runbook.SharedStore()
 	if memoryEnabled() {
-		service.memory = memory.NewStore("")
+		// 与 MCP memory_search / memory_upsert 共用同一份共享存储，读写不会互相覆盖
+		service.memory = memory.SharedStore("")
+		// 学习当前项目名：后续记忆按文案自动归到 project 作用域
+		if tools != nil {
+			if workDir := strings.TrimSpace(tools.WorkDir()); workDir != "" {
+				service.memory.LearnProject(filepath.Base(workDir))
+			}
+		}
 		// embedding 端点/密钥可独立配置：不少中转站对话与 embedding 分开计费
 		service.embedder = memory.NewEmbedder(
 			envOr("GO_STRESS_EMBED_BASE_URL", settings.BaseURL),
@@ -724,8 +740,12 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 	}
 	// 工具执行时可能需要人工授权，把本轮 emit 带进 context
 	ctx = withEmit(ctx, emit)
+	// 用户原话进 context：审批前的可执行门禁据此判断「用户是否明确要求 push / 强推 / 删 CI」
+	ctx = withUserRequest(ctx, lastUserInput(turns))
 
 	prompt := buildSystemPromptForLanguage(s.toolNames(), s.tools.RunsDir(), s.now(), s.clusterContext(ctx), settings.Language)
+	// 内置门禁默认生效：把通用约束固化进每轮提示词
+	prompt += "\n\n" + gateBlock() + "\n"
 	// 用户没指定技能时按提问自动选一个：省掉「先 /技能 再提问」这一步
 	if strings.TrimSpace(skillName) == "" {
 		if matched, ok := s.skills.Match(lastUserInput(turns)); ok {
@@ -753,6 +773,10 @@ func (s *Service) runSession(ctx context.Context, turns []Turn, skillName string
 	}
 	// 资源库按相关性召回：模板、样例与排查清单直接可用，引用时标注 [资源:路径]
 	if block := s.resourceBlock(recallQuery(turns)); block != "" {
+		prompt += "\n\n" + block + "\n"
+	}
+	// 未完成任务检查点：新会话自动续接上次进度
+	if block := s.checkpointBlock(ctx); block != "" {
 		prompt += "\n\n" + block + "\n"
 	}
 
@@ -1070,6 +1094,8 @@ func (s *Service) buildMessages(ctx context.Context, settings Settings, model ll
 	start := 0
 	if len(turns) > keepRecentTurns {
 		start = len(turns) - keepRecentTurns
+		// 上下文即将压缩：先把当前进度落成检查点，后续会话或断线后可续接
+		s.saveCompactionCheckpoint(ctx, turns[:start])
 		summary := s.summarize(ctx, settings, model, turns[:start])
 		if summary == "" {
 			summary = s.persistedSummary(ctx, turns[:start])
