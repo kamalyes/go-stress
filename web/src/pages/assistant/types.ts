@@ -92,4 +92,21 @@ export interface ChatMessage {
   context?: AssistantContextInfo
   /** 试跑失败自愈：诊断、补丁与确认状态 */
   heal?: AssistantHeal
+  /** 分支组 ID：同一轮提问多次重试或编辑重发时共用，用于保留并切换历史变体 */
+  branchGroup?: string
+  /** 该消息所属变体在分支组里的下标（从 0 开始） */
+  branchVariant?: number
+}
+
+/** 一轮问答的一个分支变体：编辑重发会换提问，重试沿用原提问 */
+export interface MessageBranchVariant {
+  question: ChatMessage
+  answer: ChatMessage
+}
+
+/** 同一轮提问的多个回答分支：LobeChat 风格保留旧分支，可左右切换 */
+export interface MessageBranchGroup {
+  id: string
+  variants: MessageBranchVariant[]
+  active: number
 }

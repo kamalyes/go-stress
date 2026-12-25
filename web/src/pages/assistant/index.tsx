@@ -101,7 +101,7 @@ const APPROVAL_LABELS: Record<ApprovalMode, string> = {
 function reminderMood(mood?: string | null): PetMood {
   return mood && REMINDER_MOODS.includes(mood) ? (mood as PetMood) : 'happy'
 }
-import type { AgentTrace, ChatMessage, TaskPlanItem, ToolRun } from './types'
+import type { AgentTrace, ChatMessage, MessageBranchGroup, TaskPlanItem, ToolRun } from './types'
 import { TeamBoard } from './team-board'
 
 /** 待发送的图片附件 */
@@ -135,6 +135,8 @@ interface SessionRuntime {
   seq: number
   /** 历史是否已从服务端加载过，避免切回来时覆盖掉实时消息 */
   loaded: boolean
+  /** 分支组：最后一条问答历次重试/编辑重发的回答都留在这里，供左右切换 */
+  branches: Record<string, MessageBranchGroup>
 }
 
 /** 还没建过运行态时的占位，避免每次渲染都新建对象 */
@@ -147,6 +149,23 @@ const EMPTY_RUNTIME: SessionRuntime = {
   resume: null,
   seq: 0,
   loaded: false,
+  branches: {},
+}
+
+/** 取最后一条提问与其后助手回复的下标：分支归档与切换都以这一组问答为单位 */
+function lastExchangeIndexes(messages: ChatMessage[]): { userIndex: number; answerIndex: number } | null {
+  let userIndex = -1
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user' && !messages[i].steering) {
+      userIndex = i
+      break
+    }
+  }
+  if (userIndex < 0) return null
+  for (let i = messages.length - 1; i > userIndex; i -= 1) {
+    if (messages[i].role === 'assistant') return { userIndex, answerIndex: i }
+  }
+  return null
 }
 
 /** 运行目标：新会话在服务端落盘后会换成正式 ID，事件要跟着改投 */
@@ -387,6 +406,8 @@ export function AssistantPage() {
   const historyStashRef = useRef('')
   // 编辑重发：下一次发送带上 edit 模式，服务端据此回退落盘的旧问答
   const rewindModeRef = useRef<'' | 'retry' | 'edit'>('')
+  // 下一次发送要落到哪个分支组：重试/编辑重发前写入，send 落消息时消费
+  const branchIntentRef = useRef<{ groupID: string; variant: number } | null>(null)
   // 输入法状态：部分输入法（macOS 微信/搜狗）确认候选词时先触发 compositionend 再触发回车，
   // 此时 isComposing 已经是 false，只靠事件字段会把上屏当成发送
   const composingRef = useRef(false)
@@ -1147,12 +1168,17 @@ export function AssistantPage() {
         return
       }
 
+      // 分支意图：重试 / 编辑重发前写入，标记这一轮问答属于哪个分支组
+      const branch = branchIntentRef.current
+      branchIntentRef.current = null
+
       // 本端要发新消息：先收掉这个会话挂起的重连，避免同一轮被自己的 watcher 再渲染一份
       const state = runtimeOf(sessionID)
       state.resume?.controller.abort()
       patchRuntime(sessionID, () => ({ resume: null }))
 
-      const history: AssistantTurn[] = messages
+      // 用运行态里的最新消息（重试 / 编辑重发已在归档时切掉旧问答，不能用渲染闭包里的旧列表）
+      const history: AssistantTurn[] = state.messages
         .filter(message => message.text.trim().length > 0 || (message.images?.length ?? 0) > 0)
         .map(message => ({ role: message.role, content: message.text, images: message.images }))
       history.push({ role: 'user', content: text, ...(images.length > 0 ? { images } : {}) })
@@ -1162,18 +1188,48 @@ export function AssistantPage() {
       const userID = `user-${seq}`
       // 空会话在服务端落盘后会换成正式 ID，事件要跟着改投
       const target: RunTarget = { id: sessionID }
+      const branchTag = branch ? { branchGroup: branch.groupID, branchVariant: branch.variant } : {}
+      const pendingQuestion: ChatMessage = {
+        id: userID,
+        role: 'user',
+        text,
+        images: images.length > 0 ? images : undefined,
+        tools: [],
+        state: 'done',
+        ...branchTag,
+      }
+      const pendingAnswer: ChatMessage = {
+        id: replyID,
+        role: 'assistant',
+        text: '',
+        tools: [],
+        state: 'streaming',
+        startedAt: Date.now(),
+        ...branchTag,
+      }
 
       patchRuntime(sessionID, current => ({
         seq,
         busy: true,
         stopping: false,
         approvals: [],
-        messages: [
-          ...current.messages,
-          { id: userID, role: 'user', text, images: images.length > 0 ? images : undefined, tools: [], state: 'done' },
-          { id: replyID, role: 'assistant', text: '', tools: [], state: 'streaming', startedAt: Date.now() },
-        ],
+        messages: [...current.messages, pendingQuestion, pendingAnswer],
       }))
+      if (branch) {
+        // 占位进分支组：流式期间不展示切换器，结束后再把完整回答同步回快照
+        patchRuntime(sessionID, current => {
+          const group = current.branches[branch.groupID]
+          if (!group) return {}
+          const variants = [...group.variants]
+          variants[branch.variant] = { question: pendingQuestion, answer: pendingAnswer }
+          return {
+            branches: {
+              ...current.branches,
+              [branch.groupID]: { ...group, variants, active: branch.variant },
+            },
+          }
+        })
+      }
       setDraft('')
       setAttachments([])
       // 新提问一定回到最新一条
@@ -1240,40 +1296,119 @@ export function AssistantPage() {
     [activeAgent, activeId, activeSkill, booting, busy, configured, handleStreamEvent, messages, patchRuntime, refreshSessions, runtimeOf],
   )
 
-  // 最后一条用户提问：重试与编辑重发都以它为基准
-  const lastQuestion = useCallback(() => {
-    const list = runtimeOf(activeId).messages
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].role === 'user') return { index: i, message: list[i] }
-    }
-    return null
-  }, [activeId, runtimeOf])
+  // 归档最后一条问答：旧分支留在分支组里，下一次发送作为新分支追加（LobeChat 风格）
+  const archiveLastExchange = useCallback(
+    (mode: 'retry' | 'edit') => {
+      if (busy) return null
+      if (mode === 'retry' && !configured) return null
+      const state = runtimeOf(activeId)
+      const indexes = lastExchangeIndexes(state.messages)
+      if (!indexes) return null
+      const userMsg = state.messages[indexes.userIndex]
+      const answerMsg = state.messages[indexes.answerIndex]
+      const groupID = answerMsg.branchGroup ?? userMsg.branchGroup ?? userMsg.id
+      const existing = state.branches[groupID]
+      const activeIndex = existing?.active ?? 0
+      // 当前展示的分支先用最新内容刷新快照，再在其后追加新分支
+      const base = existing
+        ? existing.variants.map((item, index) =>
+            index === activeIndex
+              ? {
+                  question: { ...userMsg, branchGroup: groupID, branchVariant: activeIndex },
+                  answer: { ...answerMsg, branchGroup: groupID, branchVariant: activeIndex },
+                }
+              : item,
+          )
+        : [
+            {
+              question: { ...userMsg, branchGroup: groupID, branchVariant: 0 },
+              answer: { ...answerMsg, branchGroup: groupID, branchVariant: 0 },
+            },
+          ]
+      const variantIndex = base.length
+      patchRuntime(activeId, current => ({
+        messages: current.messages.slice(0, indexes.userIndex),
+        branches: {
+          ...current.branches,
+          [groupID]: { id: groupID, variants: base, active: variantIndex },
+        },
+      }))
+      branchIntentRef.current = { groupID, variant: variantIndex }
+      return { userMsg, groupID, variantIndex }
+    },
+    [activeId, busy, configured, patchRuntime, runtimeOf],
+  )
 
-  // 重试上一条：本地先撤掉助手回复，再按原提问重跑（服务端会回退落盘的同一条回复）
+  // 重试上一条：旧回答归档进分支组，再按原提问重跑（服务端会回退落盘的同一条回复）
   const retryLast = useCallback(() => {
-    if (busy || !configured) return
-    const found = lastQuestion()
-    if (!found) return
-    patchRuntime(activeId, current => ({ messages: current.messages.slice(0, found.index) }))
-    void send(found.message.text, found.message.images ?? [], 'retry')
-  }, [activeId, busy, configured, lastQuestion, patchRuntime, send])
+    const archived = archiveLastExchange('retry')
+    if (!archived) return
+    void send(archived.userMsg.text, archived.userMsg.images ?? [], 'retry')
+  }, [archiveLastExchange, send])
 
-  // 编辑上一条提问：问题与图片一起放回输入框，发送时带上 edit 模式
+  // 编辑上一条提问：旧问答归档进分支组，问题与图片放回输入框，发送时带上 edit 模式
   const editLast = useCallback(() => {
     if (busy) return
-    const found = lastQuestion()
-    if (!found) return
-    patchRuntime(activeId, current => ({ messages: current.messages.slice(0, found.index) }))
-    setDraft(found.message.text)
+    const archived = archiveLastExchange('edit')
+    if (!archived) return
+    setDraft(archived.userMsg.text)
     setAttachments(
-      (found.message.images ?? []).map((dataUrl, index) => ({
+      (archived.userMsg.images ?? []).map((dataUrl, index) => ({
         id: `edit-${index}`,
         name: t('assistant.page.attachment.defaultName', { index: index + 1 }),
         dataUrl,
       })),
     )
     rewindModeRef.current = 'edit'
-  }, [activeId, busy, patchRuntime, lastQuestion, t])
+  }, [archiveLastExchange, busy, t])
+
+  // 最后一个问答的分支状态：只有存在多个变体时展示切换器
+  const lastBranch = useMemo(() => {
+    const indexes = lastExchangeIndexes(messages)
+    if (!indexes) return null
+    const answer = messages[indexes.answerIndex]
+    if (!answer.branchGroup) return null
+    const group = runtime.branches[answer.branchGroup]
+    if (!group || group.variants.length < 2) return null
+    if (group.active < 0 || group.active >= group.variants.length) return null
+    return { groupID: answer.branchGroup, total: group.variants.length, active: group.active }
+  }, [messages, runtime.branches])
+
+  // 切换分支：先同步当前分支最新内容，再用目标分支的问答替换界面上的最后一轮
+  const switchBranch = useCallback(
+    (groupID: string, index: number) => {
+      if (busy) return
+      patchRuntime(activeId, current => {
+        const group = current.branches[groupID]
+        if (!group || index < 0 || index >= group.variants.length || index === group.active) return {}
+        const indexes = lastExchangeIndexes(current.messages)
+        if (!indexes) return {}
+        // 把当前展示分支的最新内容（含刚流式结束的回答）同步回快照，切走时不丢
+        const synced = group.variants.map((item, i) =>
+          i === group.active
+            ? {
+                question: current.messages[indexes.userIndex],
+                answer: current.messages[indexes.answerIndex],
+              }
+            : item,
+        )
+        const target = synced[index]
+        if (!target) return {}
+        return {
+          messages: [
+            ...current.messages.slice(0, indexes.userIndex),
+            target.question,
+            target.answer,
+          ],
+          branches: {
+            ...current.branches,
+            [groupID]: { ...group, variants: synced, active: index },
+          },
+        }
+      })
+    },
+    [activeId, busy, patchRuntime],
+  )
 
   // 点回复里的工具名时，替用户问一句用法，省得自己组织语言
   const askTool = useCallback(
@@ -1617,6 +1752,15 @@ export function AssistantPage() {
                 busy={busy}
                 onRetry={retryLast}
                 onEdit={editLast}
+                branch={
+                  lastBranch && !busy
+                    ? {
+                        total: lastBranch.total,
+                        active: lastBranch.active,
+                        onSwitch: index => switchBranch(lastBranch.groupID, index),
+                      }
+                    : null
+                }
               />
             </div>
           </div>

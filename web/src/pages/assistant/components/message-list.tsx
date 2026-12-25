@@ -1,4 +1,4 @@
-import { IconBolt, IconClock, IconLoader2, IconPlayerPlay, IconSparkles } from '@tabler/icons-react'
+import { IconBolt, IconChevronLeft, IconChevronRight, IconClock, IconLoader2, IconPlayerPlay, IconSparkles } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useI18n } from '@/lib/i18n'
 import type { ChatMessage } from '../types'
@@ -22,6 +22,8 @@ interface MessageListProps {
   busy: boolean
   onRetry: () => void
   onEdit: () => void
+  /** 最后一轮问答的分支切换器：total 超过 1 时展示，旧分支保留可回看 */
+  branch?: { total: number; active: number; onSwitch: (index: number) => void } | null
 }
 
 export function MessageList({
@@ -37,6 +39,7 @@ export function MessageList({
   busy,
   onRetry: retryLast,
   onEdit: editLast,
+  branch,
 }: MessageListProps) {
   const { t } = useI18n()
   return (
@@ -210,6 +213,31 @@ export function MessageList({
                         // 最后一条常驻操作条；更早的消息悬停或聚焦时可复制，避免一屏全是按钮
                         return (
                           <div className={`assistant-msg-actions${isLast ? ' is-active' : ''}`}>
+                            {isLast && branch && branch.total > 1 ? (
+                              <div className="assistant-branch-nav">
+                                <button
+                                  type="button"
+                                  disabled={branch.active <= 0}
+                                  title={t('assistant.chat.branch.prev')}
+                                  aria-label={t('assistant.chat.branch.prev')}
+                                  onClick={() => branch.onSwitch(branch.active - 1)}
+                                >
+                                  <IconChevronLeft size={13} stroke={2} />
+                                </button>
+                                <span className="assistant-branch-nav__count">
+                                  {branch.active + 1} / {branch.total}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={branch.active >= branch.total - 1}
+                                  title={t('assistant.chat.branch.next')}
+                                  aria-label={t('assistant.chat.branch.next')}
+                                  onClick={() => branch.onSwitch(branch.active + 1)}
+                                >
+                                  <IconChevronRight size={13} stroke={2} />
+                                </button>
+                              </div>
+                            ) : null}
                             {text ? (
                               <button
                                 type="button"

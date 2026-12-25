@@ -2413,6 +2413,8 @@ const zhTW: Record<string, string> = {
   'assistant.channel.usage.unpricedTip': '未在模型目錄中設定單價的模型按 0 估算',
   'assistant.chat.action.editResend': '編輯提問重送',
   'assistant.chat.action.jumpBottom': '回到最底',
+  'assistant.chat.branch.prev': '上一個分支',
+  'assistant.chat.branch.next': '下一個分支',
   'assistant.chat.attachmentAlt': '附件 {index}',
   'assistant.chat.directLabel': '內建回答 · 未消耗 token',
   'assistant.chat.directTitle': '這條回答由內建工具直接產出，沒有呼叫模型',

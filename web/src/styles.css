@@ -15413,6 +15413,44 @@ body.is-resizing-col {
     color: var(--foreground);
 }
 
+/* 分支切换器：LobeChat 风格 < 1 / 2 >，旧回答保留随时回看 */
+.assistant-branch-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--subtle-foreground);
+}
+
+.assistant-branch-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+}
+
+.assistant-branch-nav button:hover:not(:disabled) {
+    background: var(--muted);
+    color: var(--foreground);
+}
+
+.assistant-branch-nav button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.assistant-branch-nav__count {
+    min-width: 30px;
+    text-align: center;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
 @media (hover: none) {
     .assistant-msg-actions {
         opacity: 1;
