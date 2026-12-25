@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import {
-  IconAdjustmentsHorizontal,  IconArrowUp,
+  IconAdjustmentsHorizontal,
+  IconArrowDown,
+  IconArrowUp,
   IconBolt,
   IconBrain,
   IconChevronDown,
@@ -239,6 +241,7 @@ export function AssistantPage() {
   useEffect(() => {
     activeIdRef.current = activeId
     setRuntimeTick(tick => tick + 1)
+    setShowJumpBottom(false)
   }, [activeId])
 
   // runtimeOf 取会话运行态；没有就建一份空的
@@ -361,6 +364,22 @@ export function AssistantPage() {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   // 是否贴着底部：用户往上翻历史时不要被流式内容拽回底部，否则一直在跳
   const stickToBottomRef = useRef(true)
+  // 上翻超过一屏时浮出「回到底部」按钮，流式输出期间也能一键跟上最新进度
+  const [showJumpBottom, setShowJumpBottom] = useState(false)
+  // 平滑滚动动画期间的回调保护：动画经过半途的 onScroll 不能当成用户主动上翻
+  const scrollAnimUntilRef = useRef(0)
+  const scrollToBottom = useCallback((smooth = true) => {
+    stickToBottomRef.current = true
+    setShowJumpBottom(false)
+    const node = scrollRef.current
+    if (!node) return
+    if (!smooth) {
+      node.scrollTop = node.scrollHeight
+      return
+    }
+    scrollAnimUntilRef.current = Date.now() + 600
+    node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
+  }, [])
   // 输入历史：↑/↓ 召回，最多 50 条，刷新后仍在
   const [historyItems, setHistoryItems] = useState<string[]>(() => loadInputHistory())
   const historyRef = useRef<string[]>(historyItems)
@@ -1570,31 +1589,48 @@ export function AssistantPage() {
 
         <TeamBoard members={teamMembers} />
 
-        <div
-          ref={scrollRef}
-          className="assistant-messages min-h-0 flex-1 overflow-y-auto px-4 py-5 text-[14px] leading-relaxed"
-          onScroll={event => {
-            const node = event.currentTarget
-            // 距底 48px 内算「贴着底部」，流式输出继续跟随
-            stickToBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48
-          }}
-        >
-          <div className="assistant-stream mx-auto w-full max-w-[820px]">
-            <MessageList
-              booting={booting}
-              configured={configured}
-              messages={messages}
-              tools={tools}
-              onSend={send}
-              onUseConfig={useConfig}
-              onCancelTool={cancelTool}
-              onAskTool={askTool}
-              lastAssistantId={lastAssistantId}
-              busy={busy}
-              onRetry={retryLast}
-              onEdit={editLast}
-            />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={scrollRef}
+            className="assistant-messages min-h-0 flex-1 overflow-y-auto px-4 py-5 text-[14px] leading-relaxed"
+            onScroll={event => {
+              const node = event.currentTarget
+              const distance = node.scrollHeight - node.scrollTop - node.clientHeight
+              // 距底 48px 内算「贴着底部」，流式输出继续跟随
+              stickToBottomRef.current = distance < 48
+              // 平滑回滚动画中的中间位置不算用户上翻，避免按钮闪一下又消失
+              if (Date.now() < scrollAnimUntilRef.current) return
+              setShowJumpBottom(distance > 160)
+            }}
+          >
+            <div className="assistant-stream mx-auto w-full max-w-[820px]">
+              <MessageList
+                booting={booting}
+                configured={configured}
+                messages={messages}
+                tools={tools}
+                onSend={send}
+                onUseConfig={useConfig}
+                onCancelTool={cancelTool}
+                onAskTool={askTool}
+                lastAssistantId={lastAssistantId}
+                busy={busy}
+                onRetry={retryLast}
+                onEdit={editLast}
+              />
+            </div>
           </div>
+          {showJumpBottom ? (
+            <button
+              type="button"
+              className="assistant-jump-bottom"
+              title={t('assistant.chat.action.jumpBottom')}
+              onClick={() => scrollToBottom(true)}
+            >
+              <IconArrowDown size={13} stroke={2} />
+              {t('assistant.chat.action.jumpBottom')}
+            </button>
+          ) : null}
         </div>
 
         {approvals.length > 0 ? (
@@ -1947,6 +1983,12 @@ export function AssistantPage() {
                     setDraft('')
                     return
                   }
+                }
+                // 生成中按 Esc 停止本轮（与 ChatGPT / LobeChat 习惯一致）；有弹层时先关弹层，这里不会误触
+                if (event.key === 'Escape' && busy) {
+                  event.preventDefault()
+                  stop()
+                  return
                 }
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault()

@@ -2412,6 +2412,7 @@ const en: Record<string, string> = {
   'assistant.channel.usage.unpricedShare': 'Unpriced share {share}%',
   'assistant.channel.usage.unpricedTip': 'Models without a unit price in the model catalog are estimated at 0',
   'assistant.chat.action.editResend': 'Edit & Resend',
+  'assistant.chat.action.jumpBottom': 'Jump to latest',
   'assistant.chat.attachmentAlt': 'Attachment {index}',
   'assistant.chat.directLabel': 'Built-in answer · no tokens used',
   'assistant.chat.directTitle': 'This answer came directly from a built-in tool without calling the model',

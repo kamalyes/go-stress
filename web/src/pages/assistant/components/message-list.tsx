@@ -1,7 +1,7 @@
 import { IconBolt, IconClock, IconLoader2, IconPlayerPlay, IconSparkles } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useI18n } from '@/lib/i18n'
-import type { ChatMessage, ToolRun } from '../types'
+import type { ChatMessage } from '../types'
 import { EXAMPLES } from '../examples'
 import { RichText } from '../rich-text'
 import { ReasoningPanel } from '../reasoning'
@@ -117,7 +117,7 @@ export function MessageList({
                     </div>
                   </div>
                 ) : (
-                  <div key={message.id} className="flex gap-2">
+                  <div key={message.id} className="assistant-turn flex gap-2">
                     <span
                       className="mt-0.5 grid h-6 w-6 shrink-0 select-none place-items-center rounded-[8px] border border-border bg-surface text-[11px] font-bold leading-none tracking-[-0.1em] text-foreground"
                       title="go-stress AI"
@@ -201,36 +201,41 @@ export function MessageList({
                         </div>
                       ) : null}
 
-                      {message.id === lastAssistantId && message.state === 'done' && !busy ? (
-                        <div className="flex items-center gap-3 text-[11px] text-subtle">
-                          <button
-                            type="button"
-                            className="transition hover:text-foreground"
-                            onClick={() => {
-                              void navigator.clipboard
-                                ?.writeText(message.text)
-                                .then(() => toast.success(t('assistant.chat.toast.copied')))
-                                .catch(() => toast.error(t('assistant.chat.toast.copyFailed')))
-                            }}
-                          >
-                            {t('components.common.copy')}
-                          </button>
-                          <button
-                            type="button"
-                            className="transition hover:text-foreground"
-                            onClick={retryLast}
-                          >
-                            {t('components.common.retry')}
-                          </button>
-                          <button
-                            type="button"
-                            className="transition hover:text-foreground"
-                            onClick={editLast}
-                          >
-                            {t('assistant.chat.action.editResend')}
-                          </button>
-                        </div>
-                      ) : null}
+                      {(() => {
+                        const isLast = message.id === lastAssistantId
+                        const finished = message.state === 'done' || message.state === 'error'
+                        const text = (message.text ?? '').trim()
+                        if (busy || !finished) return null
+                        if (!text && !isLast) return null
+                        // 最后一条常驻操作条；更早的消息悬停或聚焦时可复制，避免一屏全是按钮
+                        return (
+                          <div className={`assistant-msg-actions${isLast ? ' is-active' : ''}`}>
+                            {text ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void navigator.clipboard
+                                    ?.writeText(message.text)
+                                    .then(() => toast.success(t('assistant.chat.toast.copied')))
+                                    .catch(() => toast.error(t('assistant.chat.toast.copyFailed')))
+                                }}
+                              >
+                                {t('components.common.copy')}
+                              </button>
+                            ) : null}
+                            {isLast ? (
+                              <>
+                                <button type="button" onClick={retryLast}>
+                                  {t('components.common.retry')}
+                                </button>
+                                <button type="button" onClick={editLast}>
+                                  {t('assistant.chat.action.editResend')}
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                        )
+                      })()}
                     </div>
                   </div>
                 ),

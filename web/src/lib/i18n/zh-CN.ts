@@ -2412,6 +2412,7 @@ const zhCN: Record<string, string> = {
   'assistant.channel.usage.unpricedShare': '未计价占比 {share}%',
   'assistant.channel.usage.unpricedTip': '未在模型目录中配置单价的模型按 0 估算',
   'assistant.chat.action.editResend': '编辑提问重发',
+  'assistant.chat.action.jumpBottom': '回到底部',
   'assistant.chat.attachmentAlt': '附件 {index}',
   'assistant.chat.directLabel': '内置回答 · 未消耗 token',
   'assistant.chat.directTitle': '这条回答由内置工具直接产出，没有调用模型',
