@@ -237,7 +237,9 @@ export const DEFAULT_FORM: FormState = {
   chaosMessage: '',
 }
 
-export const DEFAULT_CONFIG = `protocol: http
+/** 新建任务的初始 YAML：注释按当前语言生成 */
+export function defaultConfig(): string {
+  return `protocol: http
 url: https://api.example.com
 method: GET
 concurrency: 2
@@ -247,41 +249,41 @@ timeout: 30s
 headers:
   Content-Type: application/json
 
-# 变量与函数：{{.token}} 引用变量，{{randomInt 1 100}} 调用函数
+# ${translate('task.template.variables')}
 # variables:
 #   tenant: demo
 
-# 自定义函数：定义后模板里直接 {{函数名 参数...}} 调用，函数体用 {{.参数名}} 引用参数
+# ${translate('task.template.functions')}
 # functions:
 #   sign:
 #     params: [secret, data]
 #     template: '{{hmacSHA256Base64 .secret .data}}'
-#     description: 生成 HMAC-SHA256 签名
+#     description: ${translate('task.template.signDescription')}
 #   requestId:
 #     template: '{{randomUUID}}'
 
-# 数据源连接：前后置处理器按名字引用，密码支持 \${ENV}
+# ${translate('task.template.connections')}
 # connections:
 #   cache:
 #     type: redis
 #     addr: 127.0.0.1:6379
 #     password: "\${REDIS_PASSWORD}"
 
-# 前置处理器：查库/查缓存/查 Kafka，结果写进变量表
+# ${translate('task.template.preProcessors')}
 # pre_processors:
 #   - type: sql
 #     connection: main_db
 #     query: "SELECT id FROM users WHERE id = {{randomInt 1 100}} LIMIT 1"
 #     output_variables: [id]
 
-# 后置处理器：把响应写回缓存
+# ${translate('task.template.postProcessors')}
 # post_processors:
 #   - type: redis
 #     connection: cache
 #     command: SETEX
 #     args: ["user:{{.id}}", "60", "{{.response_body}}"]
 
-# 脚本钩子：请求前按真实请求体算值，响应后改写变量，引擎可选 lua / js / go / exec
+# ${translate('task.template.script')}
 # script:
 #   engine: lua
 #   timeout: 50ms
@@ -290,6 +292,7 @@ headers:
 #   response: |
 #     vars.code = tostring(resp.status)
 `
+}
 
 export const YAML_DUMP_OPTIONS: yaml.DumpOptions = { indent: 2, lineWidth: 120, noRefs: true }
 
@@ -456,12 +459,12 @@ export function checkVariables(variables: VariableRow[]): string | null {
 
 /** 自定义函数支持的语言 */
 export const CUSTOM_FUNCTION_LANGS = [
-  { value: 'template', label: '模板表达式（内置函数组合）', labelKey: 'task.lang.template' },
-  { value: 'js', label: 'JavaScript（goja）', labelKey: 'task.lang.js' },
-  { value: 'lua', label: 'Lua（gopher-lua）', labelKey: 'task.lang.lua' },
-  { value: 'go', label: 'Go（yaegi）', labelKey: 'task.lang.go' },
-  { value: 'python', label: 'Python（python3 子进程）', labelKey: 'task.lang.python' },
-  { value: 'exec', label: '外部命令（exec）', labelKey: 'task.lang.exec' },
+  { value: 'template', labelKey: 'task.lang.template' },
+  { value: 'js', labelKey: 'task.lang.js' },
+  { value: 'lua', labelKey: 'task.lang.lua' },
+  { value: 'go', labelKey: 'task.lang.go' },
+  { value: 'python', labelKey: 'task.lang.python' },
+  { value: 'exec', labelKey: 'task.lang.exec' },
 ] as const
 
 const CUSTOM_FUNCTION_LANG_VALUES = new Set<string>(CUSTOM_FUNCTION_LANGS.map(item => item.value))

@@ -54,6 +54,27 @@ func TestRunbookTools(t *testing.T) {
 	assert.NotEmpty(t, filledPlan.ApprovalSteps, "集群启动步骤要标记审批")
 }
 
+// 模型把 id 写成 name / workflow_id 这类别名时由统一参数校验层归一，不再白跑一次失败调用
+func TestIDAliasFallback(t *testing.T) {
+	registry := newClusterRegistry()
+
+	byName := callTool(t, registry, "runbook_get", map[string]any{
+		"name":    "report_attribution_loop",
+		"dry_run": true,
+	})
+	assert.Equal(t, "report_attribution_loop", byName["runbook_id"])
+
+	workflow := callTool(t, registry, "workflow_get", map[string]any{"name": "login_chain"})
+	assert.Equal(t, "workflow_get", workflow["kind"])
+
+	// 未知参数在进业务前写清允许的参数与候选，免得模型继续猜键名
+	tool, _ := registry.Get("workflow_get")
+	_, callErr := tool.Call(context.Background(), []byte(`{"workflowName":"login_chain"}`))
+	require.Error(t, callErr)
+	assert.Contains(t, callErr.Error(), "未知参数")
+	assert.Contains(t, callErr.Error(), "允许的参数")
+}
+
 func TestTaskCheckpointTool(t *testing.T) {
 	registry := newClusterRegistry()
 

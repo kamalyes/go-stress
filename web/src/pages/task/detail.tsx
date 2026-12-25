@@ -241,6 +241,8 @@ export function TaskDetailPage() {
   const errorEntries = Object.entries(realtime?.errors ?? {})
   const statusEntries = Object.entries(realtime?.status_codes ?? {})
   const hasResult = totalRequests > 0
+  // 任务失败时结果区先说为什么失败：全部请求成功也可能因达标线不过而失败
+  const failureReason = task.state === TASK_STATE.FAILED ? task.metadata?.failure_reason ?? '' : ''
 
   return (
     <>
@@ -415,15 +417,21 @@ export function TaskDetailPage() {
             title={t('task.detail.result.title')}
             subtitle={running ? t('task.detail.result.subtitleRunning') : t('task.detail.result.subtitleDone')}
             actions={
-              <span className={clsx('badge', failedRequests > 0 ? 'badge-bad' : 'badge-good')}>
-                {failedRequests > 0
-                  ? t('task.detail.result.failedRequests', { count: formatNumber(failedRequests) })
-                  : t('task.detail.result.allSuccess')}
-              </span>
+              failureReason ? (
+                <span className="badge badge-bad max-w-[560px] truncate" title={failureReason}>
+                  {failureReason}
+                </span>
+              ) : (
+                <span className={clsx('badge', failedRequests > 0 ? 'badge-bad' : 'badge-good')}>
+                  {failedRequests > 0
+                    ? t('task.detail.result.failedRequests', { count: formatNumber(failedRequests) })
+                    : t('task.detail.result.allSuccess')}
+                </span>
+              )
             }
           />
           <div className="flex flex-col gap-4 p-5">
-            <div className="kpi-grid">
+            <div className="kpi-grid kpi-grid-dense">
               <Kpi
                 label={t('task.detail.kpi.totalRequests')}
                 value={formatNumber(totalRequests)}
@@ -527,7 +535,7 @@ export function TaskDetailPage() {
         </Panel>
       ) : null}
 
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-grid-dense">
         <Kpi
           label={t('run.col.protocol')}
           value={<span className="text-lg uppercase">{task.protocol || '—'}</span>}
@@ -552,6 +560,11 @@ export function TaskDetailPage() {
           label={t('task.detail.kpi.startedAt')}
           value={<span className="text-sm font-medium">{formatDateTime(task.started_at)}</span>}
           foot={t('task.detail.kpi.startedAtFoot')}
+        />
+        <Kpi
+          label={t('task.detail.kpi.completedAt')}
+          value={<span className="text-sm font-medium">{task.completed_at ? formatDateTime(task.completed_at) : '—'}</span>}
+          foot={t('task.detail.kpi.completedAtFoot')}
         />
       </div>
 

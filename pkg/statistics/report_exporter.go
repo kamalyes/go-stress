@@ -57,11 +57,11 @@ func (e *ReportExporter) ExportHTMLWithLimit(totalTime time.Duration, filename s
 
 // ExportHTMLWithOverlay 导出 HTML 报告，并用运行期结论覆盖构建报告中的同名字段
 //
-// 达标线、目标闸门、基线与收尾结果都在收集器之外算出来，构建器无从得知；
+// 达标线、目标闸门、基线、收尾结果与服务端指标都在收集器之外算出来，构建器无从得知；
 // 不叠加就会导致「终端判红、报告页却看不到为什么」
 //
 // [EN] Exports the HTML report while overlaying run-time conclusions (thresholds, goal,
-// [EN] baseline, hook, abort) that the collector-backed builder cannot know about.
+// [EN] baseline, hook, abort, breakpoint) that the collector-backed builder cannot know about.
 func (e *ReportExporter) ExportHTMLWithOverlay(totalTime time.Duration, filename string, overlay *Report) error {
 	return e.exportHTML(totalTime, filename, defaultHTMLDetailsLimit, overlay)
 }
@@ -76,6 +76,8 @@ func (e *ReportExporter) exportHTML(totalTime time.Duration, filename string, de
 		report.Baseline = overlay.Baseline
 		report.Hook = overlay.Hook
 		report.Aborted = overlay.Aborted
+		report.Breakpoint = overlay.Breakpoint
+		report.TargetMetrics = overlay.TargetMetrics
 	}
 
 	// 第二步：生成报告目录和文件名

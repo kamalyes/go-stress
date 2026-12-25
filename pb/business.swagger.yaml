@@ -4921,6 +4921,12 @@ definitions:
         type: string
       summary:
         $ref: '#/definitions/v1CaseRunSummary'
+      regressions:
+        type: array
+        items:
+          type: string
+        title: 与同配置前几次运行的中位数相比明显变差的指标：p95 / qps / err | [EN] metrics clearly worse
+          than the median of earlier runs with the same config
     title: 用例执行历史的一条记录
   v1CaseRunSummary:
     type: object
@@ -6028,6 +6034,21 @@ definitions:
     description: '[EN] Full API configuration mirroring config.APIConfig, used by
       hook/setup APIs.'
     title: 完整接口配置（钩子与准备阶段的 apis 使用，与 config.APIConfig 完整对应）
+  v1FlowAbortOnFailConfig:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        title: 是否开启 | [EN] enabled
+      delay:
+        type: string
+        title: 预热期 | [EN] warm-up delay
+      min_requests:
+        type: string
+        format: uint64
+        title: 最少样本数 | [EN] minimum requests
+    description: '[EN] Abort-on-threshold-failure settings mirrored from config.AbortOnFailConfig.'
+    title: 阈值熔断（与 config.AbortOnFailConfig 对应）
   v1FlowAdvancedConfig:
     type: object
     properties:
@@ -6082,6 +6103,10 @@ definitions:
         items:
           type: string
         title: 回捞的追踪头 | [EN] captured trace headers
+      max_concurrency:
+        type: string
+        format: uint64
+        title: 定速时自动扩并发的上限 | [EN] auto-scaling concurrency cap for rate-limited runs
     description: '[EN] Advanced settings mirrored from config.AdvancedConfig.'
     title: 高级配置（与 config.AdvancedConfig 对应）
   v1FlowAssertConfig:
@@ -6103,6 +6128,27 @@ definitions:
         title: 条件表达式 | [EN] condition expression
     description: '[EN] Branch block configuration: downstream nodes inherit the condition.'
     title: 分支块配置：其下游节点统一附加条件
+  v1FlowBreakpointConfig:
+    type: object
+    properties:
+      enabled:
+        type: boolean
+        title: 是否开启 | [EN] enabled
+      p95:
+        type: string
+        title: 窗口 P95 上限 | [EN] per-window p95 limit
+      error_rate:
+        type: number
+        format: double
+        title: 窗口错误率上限（0~1） | [EN] per-window error-rate limit
+      sustain:
+        type: string
+        title: 连续越线多久 | [EN] breach duration
+      delay:
+        type: string
+        title: 预热期 | [EN] warm-up delay
+    description: '[EN] Breakpoint (stress-to-failure) settings mirrored from config.BreakpointConfig.'
+    title: 破坏点测试（与 config.BreakpointConfig 对应）
   v1FlowCSVDataConfig:
     type: object
     properties:
@@ -6630,6 +6676,39 @@ definitions:
     description: '[EN] Loop block configuration: downstream nodes inherit the repeat
       count.'
     title: 循环块配置：其下游节点统一按次数重复
+  v1FlowMonitorConfig:
+    type: object
+    properties:
+      prometheus:
+        type: string
+        title: Prometheus 查询地址 | [EN] Prometheus query URL
+      headers:
+        type: object
+        additionalProperties:
+          type: string
+        title: 查询附带的请求头 | [EN] query headers
+      metrics:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1FlowMonitorMetric'
+        title: 要关联的指标 | [EN] metrics to correlate
+    description: '[EN] Target-service metric correlation mirrored from config.MonitorConfig.'
+    title: 被测服务指标关联（与 config.MonitorConfig 对应）
+  v1FlowMonitorMetric:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 展示名 | [EN] display name
+      query:
+        type: string
+        title: PromQL | [EN] PromQL
+      unit:
+        type: string
+        title: 单位 | [EN] unit
+    description: '[EN] One target-service metric.'
+    title: 一条被测服务指标
   v1FlowNode:
     type: object
     properties:
@@ -7226,6 +7305,18 @@ definitions:
         items:
           type: string
         title: 公共 Redis 参数 | [EN] common Redis args
+      abort_on_fail:
+        $ref: '#/definitions/v1FlowAbortOnFailConfig'
+        title: 阈值熔断 | [EN] abort on threshold failure
+      apdex_t:
+        type: string
+        title: Apdex 满意阈值 | [EN] Apdex satisfied threshold
+      monitor:
+        $ref: '#/definitions/v1FlowMonitorConfig'
+        title: 被测服务指标关联 | [EN] target-service metrics
+      breakpoint:
+        $ref: '#/definitions/v1FlowBreakpointConfig'
+        title: 破坏点测试 | [EN] breakpoint test
     description: '[EN] Flow-level benchmark settings mirroring config.Config excluding
       APIs and variables.'
     title: 流程级压测设置（与 config.Config 除 APIs/Variables 外的字段对应）
@@ -7914,6 +8005,7 @@ definitions:
       - HAR_VALUE_SOURCE_UNSPECIFIED
       - HAR_VALUE_SOURCE_JSONPATH
       - HAR_VALUE_SOURCE_HEADER
+      - HAR_VALUE_SOURCE_BOUNDARY
     default: HAR_VALUE_SOURCE_UNSPECIFIED
     description: |-
       [EN] Where a HAR variable candidate value comes from.
@@ -7921,6 +8013,7 @@ definitions:
        - HAR_VALUE_SOURCE_UNSPECIFIED: 未设置 | [EN] unset
        - HAR_VALUE_SOURCE_JSONPATH: JSONPath | [EN] JSONPath
        - HAR_VALUE_SOURCE_HEADER: 响应头 | [EN] response header
+       - HAR_VALUE_SOURCE_BOUNDARY: 正文左右边界 | [EN] body left/right boundary
     title: HarValueSource HAR 变量候选的取值来源
   v1HarVariableCandidate:
     type: object
@@ -7953,6 +8046,12 @@ definitions:
           type: object
           $ref: '#/definitions/v1HarOccurrence'
         title: 后续步骤里携带该值的位置 | [EN] occurrences in later steps
+      left_boundary:
+        type: string
+        title: 边界提取的左边界 | [EN] left boundary
+      right_boundary:
+        type: string
+        title: 边界提取的右边界 | [EN] right boundary
     description: '[EN] A variable candidate extractable from a step and injectable
       into later steps.'
     title: HAR 变量候选
@@ -7984,6 +8083,12 @@ definitions:
           type: object
           $ref: '#/definitions/v1HarOccurrenceChoice'
         title: 勾选的注入位置 | [EN] selected injection positions
+      left_boundary:
+        type: string
+        title: 边界提取的左边界 | [EN] left boundary
+      right_boundary:
+        type: string
+        title: 边界提取的右边界 | [EN] right boundary
     description: '[EN] One variable confirmed by the wizard.'
     title: HAR 变量选择
   v1ImportCaseAssetsRequest:

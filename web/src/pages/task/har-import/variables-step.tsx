@@ -125,9 +125,13 @@ export function VariablesStep({
                     </td>
                     <td className="mono text-sm">{configuredItem?.name ?? candidate.name}</td>
                     <td className="text-xs text-subtle">
-                      {candidate.source === 'jsonpath'
-                        ? `JSONPath ${candidate.jsonpath}`
-                        : t('task.har.source.header', { header: candidate.header })}
+                      {sourceText({
+                        source: candidate.source,
+                        jsonpath: candidate.jsonpath ?? '',
+                        header: candidate.header ?? '',
+                        leftBoundary: candidate.left_boundary ?? '',
+                        rightBoundary: candidate.right_boundary ?? '',
+                      })}
                     </td>
                     <td className="mono text-xs">{candidate.value_preview}</td>
                     <td className="text-xs text-subtle">

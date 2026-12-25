@@ -1,3 +1,4 @@
+import { translate } from '@/lib/i18n'
 import { ApiError, authHeaders, errorMessage, parseBody, request } from './transport'
 
 export const assistantApi = {
@@ -1266,14 +1267,14 @@ export async function streamAssistant(
     })
   } catch (error) {
     if (signal?.aborted) return
-    throw new ApiError(error instanceof Error ? error.message : '网络异常', 0)
+    throw new ApiError(error instanceof Error ? error.message : translate('api.error.network'), 0)
   }
 
   if (!res.ok) {
     throw new ApiError(errorMessage(parseBody(await res.text()), res.status), res.status)
   }
   if (!res.body) {
-    throw new ApiError('当前浏览器不支持流式读取', 0)
+    throw new ApiError(translate('api.error.noStream'), 0)
   }
 
   await readEventStream(res.body, onEvent)
@@ -1299,7 +1300,7 @@ export async function resumeAssistantStream(
     })
   } catch (error) {
     if (signal?.aborted) return 'idle'
-    throw new ApiError(error instanceof Error ? error.message : '网络异常', 0)
+    throw new ApiError(error instanceof Error ? error.message : translate('api.error.network'), 0)
   }
   if (res.status === 204) return 'idle'
   if (!res.ok) {

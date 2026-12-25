@@ -246,14 +246,20 @@ func RunTask(opts RunOptions) *RunResult {
 		}
 	}
 
-	// === 6.5 阈值熔断（仅单机；分布式由 Master 用全局聚合数据统一判定） ===
+	// === 6.5 阈值熔断与破坏点（仅单机；分布式由 Master 用全局聚合数据统一判定） ===
 	var abortInfo atomic.Pointer[statistics.AbortInfo]
-	if cfg.AbortActive() && !opts.IsDistributed {
-		// 带 cause 取消：执行器据此把收尾日志写成「已熔断」而不是「用户中断」
-		abortCtx, cancelCause := context.WithCancelCause(ctx)
+	var breakInfo atomic.Pointer[statistics.BreakpointResult]
+	if (cfg.AbortActive() || cfg.BreakpointActive()) && !opts.IsDistributed {
+		// 带 cause 取消：执行器据此把收尾日志写成「已熔断 / 已到破坏点」而不是「用户中断」
+		stopCtx, cancelCause := context.WithCancelCause(ctx)
 		defer cancelCause(nil)
-		ctx = abortCtx
-		go watchAbort(ctx, cfg, exec.GetCollector(), func() { cancelCause(statistics.ErrAborted) }, &abortInfo, opts.Logger)
+		ctx = stopCtx
+		if cfg.AbortActive() {
+			go watchAbort(ctx, cfg, exec.GetCollector(), func() { cancelCause(statistics.ErrAborted) }, &abortInfo, opts.Logger)
+		}
+		if cfg.BreakpointActive() {
+			go watchBreakpoint(ctx, cfg.Breakpoint.Spec(), exec.GetCollector(), func() { cancelCause(statistics.ErrBreakpoint) }, &breakInfo, opts.Logger)
+		}
 	}
 
 	// === 7. 执行压测 ===
@@ -266,12 +272,16 @@ func RunTask(opts RunOptions) *RunResult {
 	if aborted != nil && report != nil {
 		report.Aborted = aborted
 	}
+	broke := breakInfo.Load()
+	if cfg.BreakpointActive() && report != nil && !opts.IsDistributed {
+		report.SetBreakpoint(cfg.Breakpoint.Spec(), broke)
+	}
 
 	if err != nil {
 		// 如果是用户中断或阈值熔断（context canceled），不视为执行错误；
 		// 熔断的结论由下面的达标线判定给出（进程以 99 退出）
-		if errors.Is(err, context.Canceled) && aborted != nil {
-			// 熔断原因已在触发时打印过，这里不重复
+		if errors.Is(err, context.Canceled) && (aborted != nil || broke != nil) {
+			// 熔断与破坏点的原因已在触发时打印过，这里不重复
 		} else if errors.Is(err, context.Canceled) {
 			opts.Logger.Warn("⚠️  用户已中断压测")
 		} else {
@@ -281,13 +291,25 @@ func RunTask(opts RunOptions) *RunResult {
 		}
 	}
 
-	// === 7.5 评估达标线与目标闸门 ===
+	// === 7.5 关联被测服务指标 ===
+	//
+	// 放在导出之前，报告页、交付文档与 AI 分析才能看到；也要先于达标线，server{metric=...} 依赖它
+	// 用独立的超时上下文：用户中断压测时 ctx 已取消，但压过的那段指标仍然值得拉回来对照
+	if cfg.Monitor != nil && report != nil && !opts.IsDistributed {
+		mctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		report.TargetMetrics = statistics.CollectTargetMetrics(mctx, cfg.Monitor.Source(), report)
+		cancel()
+	}
+
+	// === 7.6 评估达标线与目标闸门 ===
 	//
 	// 必须在后处理之前完成：报告导出与 JUnit 都依赖这份结论，
 	// 放到后面会导致「终端判红、报告里却没有达标线」的口径分家
 	//
 	// [EN] Evaluate thresholds before post-processing so exported reports and JUnit share the verdict.
-	if len(cfg.Thresholds) > 0 && report != nil {
+	// 分布式下每个 Slave 只看得到自己那一份流量，达标线由 Master 用汇总数据统一判定，
+	// 这里再判一次会让某个节点凭局部数据把整个任务标成失败
+	if len(cfg.Thresholds) > 0 && report != nil && !opts.IsDistributed {
 		results := statistics.EvaluateThresholds(cfg.Thresholds, report)
 		report.Thresholds = results
 		report.Goal = statistics.BuildGoalResult(results)
@@ -322,7 +344,7 @@ func RunTask(opts RunOptions) *RunResult {
 			result.ThresholdFailed = true
 			failed := statistics.FailedThresholds(report.Thresholds)
 			opts.Logger.Errorf("❌ 达标线未通过 %d/%d 项", len(failed), len(report.Thresholds))
-			result.Error = fmt.Errorf("%w: %d 项未通过", statistics.ErrThresholdFailed, len(failed))
+			result.Error = fmt.Errorf("%w: %s", statistics.ErrThresholdFailed, statistics.ThresholdFailureDetail(failed))
 			notifyRun(cfg, report, result.Error, opts.Logger)
 			return result
 		}
@@ -858,6 +880,32 @@ func buildNotifyMessage(cfg *config.Config, report *statistics.Report, runErr er
 		fmt.Fprintf(&b, "\n> 目标：%s\n", target)
 	}
 	return title, b.String()
+}
+
+// watchBreakpoint 运行中每秒按秒级窗口判定破坏点，撑不住即取消执行上下文
+func watchBreakpoint(ctx context.Context, spec statistics.BreakpointSpec, collector *statistics.Collector,
+	cancel context.CancelFunc, out *atomic.Pointer[statistics.BreakpointResult], log logger.ILogger) {
+	ticker := time.NewTicker(abortCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			ts := collector.TimeSeries()
+			if ts == nil {
+				continue
+			}
+			res := statistics.JudgeBreakpoint(ts.Points, ts.IntervalSec, 0, spec)
+			if !res.Broke {
+				continue
+			}
+			out.Store(res)
+			log.Warnf("💥 已到破坏点：%s", res.Reason)
+			cancel()
+			return
+		}
+	}
 }
 
 // abortCheckInterval 熔断判定间隔

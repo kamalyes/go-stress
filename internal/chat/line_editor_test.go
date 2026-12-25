@@ -252,3 +252,64 @@ func TestInputHistoryPersists(t *testing.T) {
 	_, err = os.Stat(historyPath())
 	assert.True(t, os.IsNotExist(err))
 }
+
+func TestLineEditorHistorySearch(t *testing.T) {
+	r := &repl{inputHistory: []string{"压测 /login 并发 50", "看报告", "压测 /order 并发 20"}}
+	editor := &lineEditor{r: r, historyIdx: -1}
+
+	editor.searchStep()
+	require.True(t, editor.searching)
+	for _, char := range "压测" {
+		require.True(t, editor.searchKey(keyEvent{Kind: keyRune, Rune: char}))
+	}
+	assert.Equal(t, 2, editor.matchIdx, "从最新一条往前找")
+	text, cursor := editor.visible()
+	assert.Equal(t, "压测 /order 并发 20", string(text))
+	assert.Equal(t, len(text), cursor)
+
+	// 再按 Ctrl+R 找更早的一条
+	require.True(t, editor.searchKey(keyEvent{Kind: keyCtrlR}))
+	assert.Equal(t, 0, editor.matchIdx)
+
+	// 没有命中时 matchIdx 为 -1，输入区仍显示原内容
+	require.True(t, editor.searchKey(keyEvent{Kind: keyRune, Rune: '#'}))
+	assert.Equal(t, -1, editor.matchIdx)
+	require.True(t, editor.searchKey(keyEvent{Kind: keyBackspace}))
+	assert.Equal(t, 2, editor.matchIdx)
+
+	// Enter 选用并交回普通回车（发送）
+	assert.False(t, editor.searchKey(keyEvent{Kind: keyEnter}))
+	assert.False(t, editor.searching)
+	assert.Equal(t, "压测 /order 并发 20", string(editor.buffer))
+
+	// Esc 取消不改动输入
+	editor.setBuffer("草稿")
+	editor.searchStep()
+	editor.searchKey(keyEvent{Kind: keyRune, Rune: '看'})
+	editor.searchKey(keyEvent{Kind: keyEsc})
+	assert.False(t, editor.searching)
+	assert.Equal(t, "草稿", string(editor.buffer))
+}
+
+func TestTypeAhead(t *testing.T) {
+	r := &repl{}
+	r.appendTypeAhead("再跑")
+	r.appendTypeAhead("一次x")
+	r.trimTypeAhead()
+	assert.Equal(t, "再跑一次", r.takeTypeAhead())
+	assert.Equal(t, "", r.takeTypeAhead(), "取走后清空")
+}
+
+func TestPollKeyStops(t *testing.T) {
+	keys := &keyReader{bytes: make(chan byte, 4)}
+	stop := make(chan struct{})
+	close(stop)
+	_, ok := keys.pollKey(stop)
+	assert.False(t, ok, "停止后立即返回，不吞输入")
+
+	keys.bytes <- 'a'
+	event, ok := keys.pollKey(make(chan struct{}))
+	require.True(t, ok)
+	assert.Equal(t, keyRune, event.Kind)
+	assert.Equal(t, 'a', event.Rune)
+}

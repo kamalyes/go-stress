@@ -283,12 +283,11 @@ func TestWorkerByDurationLoopsUntilContextDone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 
-	start := time.Now()
 	err := w.Run(ctx)
-	elapsed := time.Since(start)
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded, "到点应返回 ctx 的错误，由上层判定是否正常")
-	assert.GreaterOrEqual(t, elapsed, 150*time.Millisecond, "应持续到 ctx 结束")
+	// 判「ctx 已结束」而不是比墙钟：Windows 计时粒度粗，定时器可能比 time.Since 量到的早零点几毫秒触发
+	assert.ErrorIs(t, ctx.Err(), context.DeadlineExceeded, "应持续到 ctx 结束才返回")
 	assert.Zero(t, calls.Load(), "缺少 APISelector 时不应真的发请求")
 }
 

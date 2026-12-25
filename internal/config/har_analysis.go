@@ -47,14 +47,16 @@ type HARStepAnalysis struct {
 
 // HARVariableCandidate 可注入的变量候选
 type HARVariableCandidate struct {
-	StepIndex    int             `json:"step_index"` // 值来自哪一步（1 起）
-	StepName     string          `json:"step_name"`
-	Name         string          `json:"name"`   // 建议变量名
-	Source       string          `json:"source"` // jsonpath | header
-	JSONPath     string          `json:"jsonpath,omitempty"`
-	Header       string          `json:"header,omitempty"`
-	ValuePreview string          `json:"value_preview"` // 脱敏后的值
-	Occurrences  []HAROccurrence `json:"occurrences"`   // 后续步骤里携带该值的位置
+	StepIndex     int             `json:"step_index"` // 值来自哪一步（1 起）
+	StepName      string          `json:"step_name"`
+	Name          string          `json:"name"`   // 建议变量名
+	Source        string          `json:"source"` // jsonpath | header | boundary
+	JSONPath      string          `json:"jsonpath,omitempty"`
+	Header        string          `json:"header,omitempty"`
+	LeftBoundary  string          `json:"left_boundary,omitempty"`  // 边界提取的左边界
+	RightBoundary string          `json:"right_boundary,omitempty"` // 边界提取的右边界
+	ValuePreview  string          `json:"value_preview"`            // 脱敏后的值
+	Occurrences   []HAROccurrence `json:"occurrences"`              // 后续步骤里携带该值的位置
 }
 
 // HAROccurrence 某个后继步骤里出现该值的位置
@@ -68,13 +70,15 @@ type HAROccurrence struct {
 
 // HARVariableChoice 控制台向导确认后的变量配置
 type HARVariableChoice struct {
-	StepIndex   int                   `json:"step_index"` // 值来自哪一步（1 起）
-	Name        string                `json:"name"`       // 变量名
-	Source      string                `json:"source,omitempty"`
-	JSONPath    string                `json:"jsonpath,omitempty"`
-	Header      string                `json:"header,omitempty"`
-	Default     string                `json:"default,omitempty"`
-	Occurrences []HAROccurrenceChoice `json:"occurrences"` // 勾选要注入的位置
+	StepIndex     int                   `json:"step_index"` // 值来自哪一步（1 起）
+	Name          string                `json:"name"`       // 变量名
+	Source        string                `json:"source,omitempty"`
+	JSONPath      string                `json:"jsonpath,omitempty"`
+	Header        string                `json:"header,omitempty"`
+	LeftBoundary  string                `json:"left_boundary,omitempty"`
+	RightBoundary string                `json:"right_boundary,omitempty"`
+	Default       string                `json:"default,omitempty"`
+	Occurrences   []HAROccurrenceChoice `json:"occurrences"` // 勾选要注入的位置
 }
 
 // HAROccurrenceChoice 一条注入配置
@@ -119,21 +123,23 @@ func AnalyzeHAR(data []byte, order []int, log logger.ILogger) (*HARAnalysis, err
 	}
 
 	for i := range steps {
-		for _, cand := range harStepCandidates(steps[i].entry) {
+		for _, cand := range harStepCandidates(steps, i) {
 			occurrences := harOccurrences(steps, i, cand.value)
 			if len(occurrences) == 0 {
 				continue
 			}
 
 			candidate := HARVariableCandidate{
-				StepIndex:    i + 1,
-				StepName:     steps[i].api.Name,
-				Name:         cand.name,
-				Source:       strings.ToLower(string(cand.extractor.Type)),
-				JSONPath:     cand.extractor.JSONPath,
-				Header:       cand.extractor.Header,
-				ValuePreview: harMaskPreview(cand.value, cand.value, 40),
-				Occurrences:  occurrences,
+				StepIndex:     i + 1,
+				StepName:      steps[i].api.Name,
+				Name:          cand.name,
+				Source:        strings.ToLower(string(cand.extractor.Type)),
+				JSONPath:      cand.extractor.JSONPath,
+				Header:        cand.extractor.Header,
+				LeftBoundary:  cand.extractor.LeftBoundary,
+				RightBoundary: cand.extractor.RightBoundary,
+				ValuePreview:  harMaskPreview(cand.value, cand.value, 40),
+				Occurrences:   occurrences,
 			}
 			analysis.Variables = append(analysis.Variables, candidate)
 		}
@@ -187,7 +193,7 @@ func BuildHARConfig(data []byte, order []int, choices []HARVariableChoice) (*Con
 			return nil, fmt.Errorf("步骤 %d 里变量名 %q 重复，请改成不同的名字", choice.StepIndex, name)
 		}
 
-		cand, err := harFindCandidate(steps[idx], choice)
+		cand, err := harFindCandidate(steps, idx, choice)
 		if err != nil {
 			return nil, err
 		}
@@ -246,14 +252,18 @@ func harVarKey(stepIdx int, name string) string {
 }
 
 // harFindCandidate 在步骤的响应候选里定位用户选中的提取源
-func harFindCandidate(step harStep, choice HARVariableChoice) (harCandidate, error) {
+func harFindCandidate(steps []harStep, idx int, choice HARVariableChoice) (harCandidate, error) {
 	jsonpath := strings.TrimSpace(choice.JSONPath)
 	header := strings.TrimSpace(choice.Header)
-	if jsonpath == "" && header == "" {
-		return harCandidate{}, fmt.Errorf("步骤 %d 的变量缺少 jsonpath 或 header", choice.StepIndex)
+	if jsonpath == "" && header == "" && choice.LeftBoundary == "" {
+		return harCandidate{}, fmt.Errorf("步骤 %d 的变量缺少 jsonpath、header 或边界", choice.StepIndex)
 	}
 
-	for _, cand := range harStepCandidates(step.entry) {
+	for _, cand := range harStepCandidates(steps, idx) {
+		if choice.LeftBoundary != "" && cand.extractor.LeftBoundary == choice.LeftBoundary &&
+			cand.extractor.RightBoundary == choice.RightBoundary {
+			return cand, nil
+		}
 		if jsonpath != "" && cand.extractor.JSONPath == jsonpath {
 			return cand, nil
 		}

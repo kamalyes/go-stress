@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +70,133 @@ type StatsBuffer struct {
 
 	// apdexT 当前任务的 Apdex 满意阈值（纳秒），0 表示取默认值；随任务下发时设置
 	apdexT atomic.Int64
+
+	// pacingRead / pacingPrev 发压记账来源与上次上报时的快照
+	pacingMu   sync.Mutex
+	pacingRead func() (statistics.PacingSums, bool)
+	// workersRead 活跃并发（Slave 的收集器），每个窗口带上当时的值；与 pacingRead 同受 pacingMu 保护
+	workersRead func() uint64
+	// netRead 连接层累计收发字节；netPrev 上一个非空窗口时的读数，空窗口不推进，字节留给下一个窗口
+	netRead func() (rx, tx uint64)
+	// txnRead 业务事务累计量；txnPrev 上一个非空窗口时的快照
+	txnRead              func() statistics.TxnSums
+	txnPrev              statistics.TxnSums
+	netPrevRx, netPrevTx uint64
+	pacingPrev           statistics.PacingSums
+
+	// host 压测机整机资源采样，每次窗口刷新采一次
+	host statistics.HostSampler
+
+	// slow 本任务最慢的若干条请求；每个窗口只把新进榜的发给 Master
+	slow     *statistics.SlowTop
+	slowOnce sync.Once
+}
+
+// sampleHost 本窗口的压测机资源采样：每个窗口采一次，就是这个窗口的增量
+func (sb *StatsBuffer) sampleHost() statistics.GeneratorSums {
+	var g statistics.GeneratorSums
+	if cpuPct, memPct, ok := sb.host.Sample(); ok {
+		g.Record(cpuPct, memPct)
+	}
+	return g
+}
+
+// SetPacingSource 接入发压记账来源（Slave 的收集器）；每次刷新上报相对上次的增量
+func (sb *StatsBuffer) SetPacingSource(read func() (statistics.PacingSums, bool)) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.pacingRead = read
+	sb.pacingPrev = statistics.PacingSums{}
+	// 新任务开始：重建 CPU 基线，第一个窗口不把任务间的空闲时段算进来
+	sb.host.Sample()
+}
+
+// SetWorkersSource 接入活跃并发来源（Slave 的收集器）
+func (sb *StatsBuffer) SetWorkersSource(read func() uint64) {
+	sb.pacingMu.Lock()
+	sb.workersRead = read
+	sb.pacingMu.Unlock()
+}
+
+// SetNetSource 接入连接层收发字节（累计值），以当下读数为基线：任务之间的流量不算进新任务
+func (sb *StatsBuffer) SetNetSource(read func() (rx, tx uint64)) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.netRead = read
+	if read != nil {
+		sb.netPrevRx, sb.netPrevTx = read()
+	}
+}
+
+// SetTxnSource 接入业务事务累计量（Slave 的收集器跨任务复用），以当下快照为基线
+func (sb *StatsBuffer) SetTxnSource(read func() statistics.TxnSums) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.txnRead = read
+	sb.txnPrev = statistics.TxnSums{}
+	if read != nil {
+		sb.txnPrev = read()
+	}
+}
+
+// txnDelta 本窗口完成的业务事务
+func (sb *StatsBuffer) txnDelta() statistics.TxnSums {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	if sb.txnRead == nil {
+		return statistics.TxnSums{}
+	}
+	cur := sb.txnRead()
+	if cur.Total == sb.txnPrev.Total {
+		return statistics.TxnSums{}
+	}
+	delta := cur.Sub(sb.txnPrev)
+	sb.txnPrev = cur
+	return delta
+}
+
+// netDelta 本窗口的收发字节增量
+func (sb *StatsBuffer) netDelta() (rx, tx uint64) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	if sb.netRead == nil {
+		return 0, 0
+	}
+	curRx, curTx := sb.netRead()
+	if curRx >= sb.netPrevRx && curTx >= sb.netPrevTx {
+		rx, tx = curRx-sb.netPrevRx, curTx-sb.netPrevTx
+	}
+	sb.netPrevRx, sb.netPrevTx = curRx, curTx
+	return rx, tx
+}
+
+// slowTop 最慢请求榜单，首次使用时创建（StatsBuffer 有多处构造，不逐一补字段）
+func (sb *StatsBuffer) slowTop() *statistics.SlowTop {
+	sb.slowOnce.Do(func() { sb.slow = statistics.NewSlowTop(true) })
+	return sb.slow
+}
+
+// ResetPacing 新任务开始：限流器是新建的，记账从零算起
+func (sb *StatsBuffer) ResetPacing() {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.pacingPrev = statistics.PacingSums{}
+}
+
+// pacingDelta 本次刷新的发压记账增量
+func (sb *StatsBuffer) pacingDelta() statistics.PacingSums {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	if sb.pacingRead == nil {
+		return statistics.PacingSums{}
+	}
+	cur, ok := sb.pacingRead()
+	if !ok || cur.Issued < sb.pacingPrev.Issued {
+		return statistics.PacingSums{}
+	}
+	delta := cur.Sub(sb.pacingPrev)
+	sb.pacingPrev = cur
+	return delta
 }
 
 // SetApdexThreshold 设置当前任务的 Apdex 阈值：窗口聚合时逐条归类，Master 只做累加
@@ -297,6 +425,14 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		ApdexSatisfied:  stats.ApdexSatisfied,
 		ApdexTolerating: stats.ApdexTolerating,
 		ApdexFrustrated: stats.ApdexFrustrated,
+		PhaseSums:       stats.PhaseSums,
+		Pacing:          stats.Pacing,
+		Generator:       stats.Generator,
+		ActiveWorkers:   stats.ActiveWorkers,
+		RxBytes:         stats.RxBytes,
+		TxBytes:         stats.TxBytes,
+		Txn:             stats.Txn,
+		SlowSamples:     stats.SlowSamples,
 		TotalRequests:   stats.TotalRequests,
 		SuccessRequests: stats.SuccessRequests,
 		FailedRequests:  stats.FailedRequests,
@@ -370,6 +506,9 @@ func (sb *StatsBuffer) SetMasterClient(client pb.MasterServiceClient) {
 func (sb *StatsBuffer) SetTaskID(taskID string) {
 	sb.bufferMu.Lock()
 	defer sb.bufferMu.Unlock()
+	if sb.taskID != taskID {
+		sb.slowTop().Reset() // 换任务：上个任务的慢请求不能混进新任务的榜单
+	}
 	sb.taskID = taskID
 }
 
@@ -425,9 +564,13 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	// Apdex 逐条归类：失败（含跳过，与本窗口的失败计数同口径）一律不满意
 	var apdex statistics.ApdexCounts
 	apdexT := time.Duration(sb.apdexT.Load())
+	var phases statistics.PhaseSums
 
+	slow := sb.slowTop()
 	for _, r := range results {
+		slow.Offer(r)
 		apdex.Record(r.Success, r.Duration, apdexT)
+		phases.Record(r.Timing)
 		stats.TotalRequests++
 		if r.Success {
 			stats.SuccessRequests++
@@ -476,6 +619,18 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	stats.ApdexSatisfied = apdex.Satisfied
 	stats.ApdexTolerating = apdex.Tolerating
 	stats.ApdexFrustrated = apdex.Frustrated
+	stats.PhaseSums = common.PhaseSumsToProto(phases)
+	stats.Pacing = common.PacingSumsToProto(sb.pacingDelta())
+	stats.Generator = common.GeneratorSumsToProto(sb.sampleHost())
+	sb.pacingMu.Lock()
+	readWorkers := sb.workersRead
+	sb.pacingMu.Unlock()
+	if readWorkers != nil {
+		stats.ActiveWorkers = readWorkers()
+	}
+	stats.RxBytes, stats.TxBytes = sb.netDelta()
+	stats.Txn = common.TxnSumsToProto(sb.txnDelta())
+	stats.SlowSamples = common.SlowSamplesToProto(slow.Drain())
 	if stats.TotalRequests > 0 {
 		stats.MinLatency = float64(minNanos) / 1e6
 		stats.MaxLatency = float64(maxNanos) / 1e6

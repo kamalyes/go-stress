@@ -361,7 +361,8 @@ func registerWorkflowTools(s *core.Registry) {
 		Description: "读取一条 Agent 工作流的完整定义：背景、前置条件、第 1/2/3 步（目标、工具、输入、产出、通过条件）、护栏、交付物，" +
 			"并附带可直接传给 task_plan 的 plan_template。多步任务开工前先调用它，把 background/prerequisites/步骤写进 task_plan 再逐条执行与验证。",
 		InputSchema: core.Object(map[string]any{
-			"id": core.Prop("string", "工作流 ID，来自 workflow_list，如 write_case / har_to_case / diagnose_run / cluster_load"),
+			"id": core.WithAliases(core.Prop("string", "工作流 ID，来自 workflow_list，如 write_case / har_to_case / diagnose_run / cluster_load"),
+				"name", "workflow", "workflow_id"),
 		}, "id"),
 		Call: func(_ context.Context, args json.RawMessage) (any, error) {
 			var in struct {

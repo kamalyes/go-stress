@@ -1,4 +1,4 @@
-import type { HAROccurrence } from '@/lib/api'
+import type { HAROccurrence, HARValueSource } from '@/lib/api'
 
 /** 向导阶段：导入 → 排序 → 配变量 → 预览 */
 export type Phase = 'source' | 'order' | 'variables' | 'preview'
@@ -14,9 +14,11 @@ export interface VariableDraft {
   key: string
   stepIndex: number
   stepName: string
-  source: 'jsonpath' | 'header'
+  source: HARValueSource
   jsonpath: string
   header: string
+  leftBoundary: string
+  rightBoundary: string
   name: string
   defaultValue: string
   occurrences: OccurrenceDraft[]

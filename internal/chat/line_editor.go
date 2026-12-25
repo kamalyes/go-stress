@@ -149,6 +149,9 @@ func (r *repl) readLineInteractive() (string, bool) {
 
 	r.loadInputHistory()
 	editor := &lineEditor{r: r, historyIdx: -1}
+	if ahead := r.takeTypeAhead(); ahead != "" {
+		editor.paste(ahead)
+	}
 	fmt.Fprint(r.out, "\n")
 	editor.refresh()
 	editor.draw()
@@ -163,6 +166,10 @@ func (r *repl) readLineInteractive() (string, bool) {
 			editor.exitArmed = time.Time{}
 		}
 		editor.notice = ""
+		if editor.searching && editor.searchKey(event) {
+			editor.draw()
+			continue
+		}
 		switch event.Kind {
 		case keyCtrlC:
 			if len(editor.buffer) > 0 {
@@ -240,6 +247,19 @@ func (r *repl) readLineInteractive() (string, bool) {
 		case keyCtrlL:
 			fmt.Fprint(r.out, "\x1b[H\x1b[2J")
 			editor.rows, editor.cursorRow = 0, 0
+		case keyShiftTab:
+			editor.notice = r.cycleApprovalMode()
+		case keyCtrlO:
+			// 输出全文要正常换行：临时退出 raw 模式打印，再回来重画输入区
+			editor.finish(false)
+			_ = term.Restore(fd, state)
+			r.printLastTool()
+			if _, err := term.MakeRaw(fd); err != nil {
+				return "", false
+			}
+			fmt.Fprint(r.out, "\n")
+		case keyCtrlR:
+			editor.searchStep()
 		case keyTab:
 			if len(editor.suggestions) > 0 {
 				picked := editor.suggestions[editor.active]
@@ -296,6 +316,11 @@ type lineEditor struct {
 	// notice 页脚临时提示（如再按一次 Ctrl+C 退出），下一次按键后消失
 	notice    string
 	exitArmed time.Time
+
+	// searching Ctrl+R 历史搜索中：query 是关键词，matchIdx 是命中的历史下标（-1 表示没有命中）
+	searching bool
+	query     []rune
+	matchIdx  int
 
 	// rows / cursorRow 上一次绘制占用的总行数与光标所在行，用于原地重绘
 	rows      int
@@ -555,22 +580,99 @@ func (e *lineEditor) suggestionLines(width int) []string {
 	return lines
 }
 
-// footerLine 输入框下方的快捷键提示；有临时提示时显示临时提示
+// footerLine 输入框下方：左边快捷键提示（有临时提示时显示临时提示），右边模型与审批模式
 func (e *lineEditor) footerLine(width int) string {
 	text := e.notice
 	switch {
 	case text != "":
+	case e.searching:
+		text = "搜索历史「" + string(e.query) + "」 · Ctrl+R 更早 · Enter 选用 · Esc 取消"
+		if e.matchIdx < 0 && len(e.query) > 0 {
+			text = "没有匹配「" + string(e.query) + "」的历史 · Esc 取消"
+		}
 	case len(e.suggestions) > 0:
 		text = "↑↓ 选择 · Tab 补全 · Enter 执行 · Esc 关闭"
 	case len(e.buffer) == 0:
-		text = "Enter 发送 · \\+Enter 换行 · / 命令 · @图片 · ↑ 历史 · Ctrl+C 退出"
+		text = "Enter 发送 · \\+Enter 换行 · / 命令 · Ctrl+R 搜历史 · Shift+Tab 审批模式"
 	default:
 		text = "Enter 发送 · \\+Enter / Alt+Enter 换行 · Esc 清空"
 		if len(e.pastes) > 0 {
 			text += " · 粘贴内容发送时展开"
 		}
 	}
-	return e.r.dim("  " + clipWidth(text, width-3))
+	right := e.r.statusRight()
+	gap := width - 3 - textWidth(right) - 2
+	left := clipWidth(text, gap)
+	pad := gap - textWidth(left)
+	if pad < 1 || right == "" {
+		return e.r.dim("  " + clipWidth(text, width-3))
+	}
+	return e.r.dim("  "+left+strings.Repeat(" ", pad+2)) + e.r.theme.soft(right)
+}
+
+// visible 当前要画在输入区的文字与光标位置：搜索时显示命中的历史
+func (e *lineEditor) visible() ([]rune, int) {
+	if e.searching && e.matchIdx >= 0 {
+		match := []rune(e.r.inputHistory[e.matchIdx])
+		return match, len(match)
+	}
+	return e.buffer, e.cursor
+}
+
+// searchStep Ctrl+R：进入搜索，已在搜索中则找更早的一条
+func (e *lineEditor) searchStep() {
+	if !e.searching {
+		e.searching = true
+		e.query = nil
+		e.matchIdx = -1
+		e.suggestions = nil
+		return
+	}
+	e.findMatch(e.matchIdx - 1)
+}
+
+// findMatch 从 from 往前找包含关键词的历史
+func (e *lineEditor) findMatch(from int) {
+	history := e.r.inputHistory
+	if from >= len(history) {
+		from = len(history) - 1
+	}
+	needle := strings.ToLower(string(e.query))
+	for i := from; i >= 0; i-- {
+		if strings.Contains(strings.ToLower(history[i]), needle) {
+			e.matchIdx = i
+			return
+		}
+	}
+	if len(e.query) > 0 {
+		e.matchIdx = -1
+	}
+}
+
+// searchKey 搜索中的按键；返回 false 表示退出搜索、按键交回普通编辑处理
+func (e *lineEditor) searchKey(event keyEvent) bool {
+	switch event.Kind {
+	case keyCtrlR:
+		e.searchStep()
+	case keyRune:
+		e.query = append(e.query, event.Rune)
+		e.findMatch(len(e.r.inputHistory) - 1)
+	case keyBackspace:
+		if n := len(e.query); n > 0 {
+			e.query = e.query[:n-1]
+			e.findMatch(len(e.r.inputHistory) - 1)
+		}
+	case keyEsc, keyCtrlC:
+		e.searching = false
+	default:
+		// Enter 与方向键：选用命中的历史，退出搜索；Enter 接着按普通回车发送
+		if e.matchIdx >= 0 {
+			e.setBuffer(e.r.inputHistory[e.matchIdx])
+		}
+		e.searching = false
+		return event.Kind != keyEnter && event.Kind != keyLeft && event.Kind != keyRight
+	}
+	return true
 }
 
 // layout 把 buffer 按终端宽度折行：返回每行文本与光标所在 (行, 列)
@@ -585,8 +687,9 @@ func (e *lineEditor) layout(width int) ([]string, int, int) {
 	rows := []string{""}
 	widths := []int{0}
 	curRow, curCol := 0, 0
-	for i, char := range e.buffer {
-		if i == e.cursor {
+	text, cursor := e.visible()
+	for i, char := range text {
+		if i == cursor {
 			curRow, curCol = len(rows)-1, widths[len(widths)-1]
 		}
 		if char == '\n' {
@@ -600,14 +703,14 @@ func (e *lineEditor) layout(width int) ([]string, int, int) {
 			rows = append(rows, "")
 			widths = append(widths, 0)
 			last++
-			if i == e.cursor {
+			if i == cursor {
 				curRow, curCol = last, 0
 			}
 		}
 		rows[last] += string(char)
 		widths[last] += w
 	}
-	if e.cursor >= len(e.buffer) {
+	if cursor >= len(text) {
 		curRow, curCol = len(rows)-1, widths[len(widths)-1]
 		if curCol >= limit {
 			rows = append(rows, "")

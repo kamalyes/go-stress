@@ -9,7 +9,7 @@ import { FunctionPalette } from '@/components/function-palette'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Field } from '@/components/ui'
 import { CustomFunctionEditor } from '@/components/custom-function-editor'
-import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, CustomFunctionRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, DEFAULT_CONFIG, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
+import { Mode, VerifyType, ExtractorType, ProcessorKind, ProcessorMode, ErrorPolicy, FormState, HeaderRow, VariableRow, CustomFunctionRow, VerifyRule, Extractor, ConnectionDraft, ProcessorDraft, PROCESSOR_KIND_LABEL, PROCESSOR_KIND_HINT, ScriptEngine, ScriptDraft, SCRIPT_ENGINES, SCRIPT_ENGINE_LABEL, DEFAULT_SCRIPT, PROTOCOLS, METHODS, DEFAULT_FORM, YAML_DUMP_OPTIONS, splitList, draftId, newConnectionDraft, draftFromDataSource, newProcessorDraft, buildConnections, buildProcessors, checkProcessors, buildConfig, buildScript, parseEnvLines, checkScript } from '../hooks/create-task-config'
 import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Section, ConnectionEditor, ProcessorEditor, ScriptEditor } from './create-editors'
 export interface TaskFormFieldsProps {
@@ -745,7 +745,7 @@ export function TaskFormFields({
         {variables.length === 0 ? (
           <p className="text-xs text-subtle">
             {t('task.form.variables.emptyPrefix')}{' '}
-            <code className="mono">{'{{.名称}}'}</code> {t('task.form.variables.emptySuffix')}
+            <code className="mono">{t('task.form.variables.example')}</code> {t('task.form.variables.emptySuffix')}
           </p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -985,7 +985,7 @@ export function TaskFormFields({
             <input
               className="input mono"
               disabled={!form.chaosEnabled}
-              placeholder="chaos: 注入错误响应"
+              placeholder={t('task.form.chaosPlaceholder')}
               value={form.chaosMessage}
               onChange={event => updateForm('chaosMessage', event.target.value)}
             />

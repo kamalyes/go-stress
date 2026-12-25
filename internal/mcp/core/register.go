@@ -84,6 +84,9 @@ func normalizeDir(dir string) string {
 }
 
 // Add 注册一个工具；同名工具后者覆盖并保持首次注册位置
+//
+// 注册时统一包一层参数校验：别名归一、未知参数拦截与必填报错都走 core 同一套逻辑，
+// 业务工具不用各自处理模型传错键名的情况
 func (r *Registry) Add(tool *Tool) {
 	if tool == nil || strings.TrimSpace(tool.Name) == "" {
 		return
@@ -91,7 +94,7 @@ func (r *Registry) Add(tool *Tool) {
 	if _, exists := r.tools[tool.Name]; !exists {
 		r.order = append(r.order, tool.Name)
 	}
-	r.tools[tool.Name] = tool
+	r.tools[tool.Name] = guardCall(tool)
 }
 
 // Remove 移除一个工具；不存在时静默忽略

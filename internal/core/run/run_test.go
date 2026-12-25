@@ -12,6 +12,8 @@ package run
 
 import (
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -144,4 +146,91 @@ func TestJudgeAbortAndFinalize(t *testing.T) {
 	plain, _ := json.Marshal(cfg)
 	_, abort = store.JudgeAbort(&proto.Task{Id: "plain", ConfigData: plain, StartedAt: task.StartedAt}, stats)
 	assert.False(t, abort)
+}
+
+// TestRunStoreReloadsFromArtifacts 未配置数据库时，重启后运行记录由产物目录重建，跨运行趋势接得上
+func TestRunStoreReloadsFromArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	cfg := []byte(`{"concurrency":8}`)
+	finalize := func(store *RunStore, id string, p95 time.Duration, qps float64, at time.Time) *proto.RunRecord {
+		h := statistics.NewLatencyHistogram()
+		for i := 0; i < 1000; i++ {
+			h.Record(p95)
+		}
+		store.SetHistogramSource(func(string) []uint64 { return h.Snapshot() })
+		task := &proto.Task{
+			Id: id, ConfigData: cfg, State: proto.TaskState_TASK_STATE_COMPLETED,
+			StartedAt: timestamppb.New(at), CompletedAt: timestamppb.New(at.Add(10 * time.Second)),
+			Metadata: map[string]string{"case_id": "c1", "case_name": "下单"},
+		}
+		stats := &proto.AggregatedStats{
+			TotalRequests: 1000, SuccessRequests: 1000, TotalQps: qps, P95Latency: float64(p95) / float64(time.Millisecond),
+			TimeRange: &proto.TimeRange{Start: timestamppb.New(at), End: timestamppb.New(at.Add(10 * time.Second))},
+		}
+		rec, err := store.Finalize(task, stats)
+		require.NoError(t, err)
+		return rec
+	}
+
+	base := time.Now().Add(-time.Hour)
+	store := NewRunStore(dir, 24*time.Hour, nil)
+	for i := 0; i < 3; i++ {
+		finalize(store, fmt.Sprintf("r%d", i), 10*time.Millisecond, 1000, base.Add(time.Duration(i)*time.Minute))
+	}
+
+	// 重启：新的存储从同一目录载入
+	reloaded := NewRunStore(dir, 24*time.Hour, nil)
+	assert.Equal(t, dir, reloaded.Location())
+	runs := reloaded.List()
+	require.Len(t, runs, 3)
+	r0, ok := reloaded.Get("r0")
+	require.True(t, ok)
+	assert.Equal(t, "c1", r0.CaseId)
+	assert.Equal(t, "下单", r0.CaseName)
+	assert.Equal(t, proto.TaskState_TASK_STATE_COMPLETED, r0.State)
+	require.NotNil(t, r0.Summary)
+	assert.EqualValues(t, 1000, r0.Summary.TotalRequests)
+	assert.Equal(t, "/runs/r0/index.html", r0.ReportUrl)
+
+	// 重启后的第 4 次运行变慢：与前 3 次比判为退化
+	finalize(reloaded, "r3", 40*time.Millisecond, 1000, base.Add(3*time.Minute))
+	report, err := statistics.LoadReportFile(filepath.Join(dir, "r3", statistics.ArtifactJSON))
+	require.NoError(t, err)
+	require.NotNil(t, report.RunTrend)
+	assert.Equal(t, 3, report.RunTrend.BaselineRuns)
+	assert.True(t, report.RunTrend.Regressed())
+}
+
+// TestJudgeBreakpointDistributed 按汇总时序判定破坏点；最后一个窗口还在等上报，不参与判定
+func TestJudgeBreakpointDistributed(t *testing.T) {
+	cfg := config.Config{Breakpoint: &config.BreakpointConfig{Enabled: true, P95: 500 * time.Millisecond, Sustain: 2 * time.Second, Delay: time.Second}}
+	data, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	store := NewRunStore(t.TempDir(), time.Hour, nil)
+	series := &proto.TimeSeriesData{IntervalSec: 1}
+	add := func(p95 float64) {
+		n := int64(len(series.Points))
+		series.Points = append(series.Points, &proto.TimeSeriesPoint{T: 1000 + n, Req: 100, Qps: 100, P95: p95, Vu: uint64(10 * (n + 1))})
+	}
+	store.SetSeriesSource(func(string) *proto.TimeSeriesData { return series })
+	task := &proto.Task{Id: "bp", ConfigData: data, StartedAt: timestamppb.Now()}
+	stats := &proto.AggregatedStats{TotalRequests: 1}
+
+	for i := 0; i < 5; i++ {
+		add(50)
+	}
+	add(900)
+	add(900) // 最后一个窗口：不完整，只算前一个越线
+	_, stop := store.JudgeAbort(task, stats)
+	assert.False(t, stop)
+
+	add(900)
+	reason, stop := store.JudgeAbort(task, stats)
+	require.True(t, stop)
+	assert.Contains(t, reason, "破坏点")
+	assert.Contains(t, reason, "第 5 秒")
+
+	_, again := store.JudgeAbort(task, stats)
+	assert.False(t, again, "同一任务只判定一次")
 }

@@ -188,11 +188,11 @@ export function HubPage() {
         ))}
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-3">
-      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
-        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+      <div className="grid gap-4 xl:grid-cols-3">
+      <section className="flex flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3.5">
           <IconActivity size={14} stroke={1.8} className="text-primary" />
-          <h3 className="text-[13px] font-medium text-foreground">
+          <h3 className="shrink-0 whitespace-nowrap text-[13px] font-medium text-foreground">
             {t('hub.runs.title', { count: runs.length })}
           </h3>
           <button
@@ -206,11 +206,11 @@ export function HubPage() {
         </div>
 
         {hubQuery.isError ? (
-          <p className="px-4 py-6 text-center text-[12px] text-danger">
+          <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-danger">
             {t('hub.loadFailed', { error: errorText(hubQuery.error) })}
           </p>
         ) : runs.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[12px] text-subtle">
+          <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-subtle">
             {t('hub.runs.empty')}
           </p>
         ) : (
@@ -269,17 +269,19 @@ export function HubPage() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
-        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+      <section className="flex flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3.5">
           <IconShieldLock size={14} stroke={1.8} className="text-warning" />
-          <h3 className="text-[13px] font-medium text-foreground">
+          <h3 className="shrink-0 whitespace-nowrap text-[13px] font-medium text-foreground">
             {t('hub.approvals.title', { count: approvals.length })}
           </h3>
-          <span className="ml-auto text-[11px] text-subtle">{t('hub.approvals.subtitle')}</span>
+          <span className="ml-auto min-w-0 truncate text-[11px] text-subtle" title={t('hub.approvals.subtitle')}>
+            {t('hub.approvals.subtitle')}
+          </span>
         </div>
 
         {approvals.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[12px] text-subtle">
+          <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-subtle">
             {t('hub.approvals.empty')}
           </p>
         ) : (
@@ -324,10 +326,10 @@ export function HubPage() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
-        <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+      <section className="flex flex-col overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3.5">
           <IconHistory size={14} stroke={1.8} className="text-primary" />
-          <h3 className="text-[13px] font-medium text-foreground">
+          <h3 className="shrink-0 whitespace-nowrap text-[13px] font-medium text-foreground">
             {t('hub.sessions.title', { count: sessions.length })}
           </h3>
           <button
@@ -340,7 +342,7 @@ export function HubPage() {
         </div>
 
         {sessions.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[12px] text-subtle">
+          <p className="flex flex-1 items-center justify-center px-4 py-6 text-center text-[12px] text-subtle">
             {t('hub.sessions.empty')}
           </p>
         ) : (

@@ -708,7 +708,7 @@ export function PlanDialog({
               rows={3}
               spellCheck={false}
               value={draft.goalCriteriaText}
-              placeholder={'http_req_duration: p(95)<300, p(99)<500\nhttp_req_failed: rate<0.01'}
+              placeholder={'http_req_duration: p(95)<300, p(99)<500\nhttp_req_failed: rate<0.01\nserver{metric=cpu}: max<4'}
               onChange={event => patch({ goalCriteriaText: event.target.value })}
             />
           </Field>

@@ -6,6 +6,8 @@
  *
  * [EN] Shared transport helpers: ApiError, JSON request/unwrap and error text extraction.
  */
+import { translate } from '@/lib/i18n'
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -69,7 +71,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       },
     })
   } catch (error) {
-    throw new ApiError(error instanceof Error ? error.message : '网络异常', 0)
+    throw new ApiError(error instanceof Error ? error.message : translate('api.error.network'), 0)
   }
 
   const data = parseBody(await res.text())
@@ -95,14 +97,14 @@ export async function unwrap<T>(
     throw new ApiError(errorMessage(error, response.status), response.status)
   }
   if (data === undefined) {
-    throw new ApiError('响应为空', response.status)
+    throw new ApiError(translate('api.error.emptyResponse'), response.status)
   }
   return data
 }
 
-/** 单体对象在响应里包了一层字段，取不到说明服务端违约，按 500 处理 */
-export function required<T>(value: T | undefined, what: string): T {
-  if (value === undefined) throw new ApiError(`${what}缺失`, 500)
+/** 单体对象在响应里包了一层字段，取不到说明服务端违约，按 500 处理；whatKey 是对象名的文案 key */
+export function required<T>(value: T | undefined, whatKey: string): T {
+  if (value === undefined) throw new ApiError(translate('api.error.missing', { what: translate(whatKey) }), 500)
   return value
 }
 
@@ -146,7 +148,7 @@ export const httpInstance = {
         body: serializeBody(config.data),
       })
     } catch (error) {
-      throw new ApiError(error instanceof Error ? error.message : '网络异常', 0)
+      throw new ApiError(error instanceof Error ? error.message : translate('api.error.network'), 0)
     }
     const data = parseBody(await res.text())
     if (!res.ok) {

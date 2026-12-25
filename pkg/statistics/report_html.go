@@ -176,7 +176,12 @@ const reportHTML = `<!DOCTYPE html>
             <div class="report-nav-links">
                 <a href="#metricsGrid" data-nav="metricsGrid">概览</a>
                 <a href="#trendSection" data-nav="trendSection">趋势</a>
+                <a href="#targetSection" data-nav="targetSection">服务端指标</a>
                 <a href="#distSection" data-nav="distSection">延迟分布</a>
+                <a href="#phaseSection" data-nav="phaseSection">耗时拆解</a>
+                <a href="#slowSection" data-nav="slowSection">最慢请求</a>
+                <a href="#pacingSection" data-nav="pacingSection">定速发压</a>
+                <a href="#generatorSection" data-nav="generatorSection">压测机</a>
                 <a href="#codesSection" data-nav="codesSection">状态码与错误</a>
                 <a href="#apiSection" data-nav="apiSection">接口</a>
                 <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
@@ -231,6 +236,10 @@ const reportHTML = `<!DOCTYPE html>
                 </div>
                 <!-- 目标闸门：由 goal 字段驱动，未配置目标时隐藏 -->
                 <div id="goal-banner" class="goal-criteria" style="display: none;"></div>
+                <!-- 同配置历次运行：本次与前几次的中位数比，退化一眼可见（控制台运行才有） -->
+                <div id="run-trend" class="run-trend" style="display: none;"></div>
+                <!-- 破坏点测试：撑不住时、最后健康负载、最高健康吞吐（配置了 breakpoint 才有） -->
+                <div id="breakpoint" class="run-trend" style="display: none;"></div>
                 <div class="run-meta" id="run-meta"></div>
             </div>
 
@@ -292,12 +301,74 @@ const reportHTML = `<!DOCTYPE html>
                     <span>趋势</span>
                     <span class="section-hint">每秒一个点，两图联动；拖动下方滑块或按住 Ctrl 滚轮缩放时间段</span>
                 </div>
+                <div class="phase-verdict knee-note" id="knee-note" style="display: none;"></div>
+                <div class="phase-verdict knee-note" id="drift-note" style="display: none;"></div>
                 <div class="chart-container">
                     <div id="qpsChart" class="chart chart-short"></div>
+                    <div class="chart-foot" id="txn-foot" style="display: none;"></div>
                 </div>
                 <div class="chart-container chart-gap">
                     <div id="durationChart" class="chart"></div>
                 </div>
+                <!-- 延迟热力图：每秒一列的延迟分布，双峰与长尾在分位线上看不出来 -->
+                <div class="chart-container chart-gap" id="heatBox" style="display: none;">
+                    <div id="heatChart" class="chart"></div>
+                    <div class="chart-foot" id="heat-foot"></div>
+                </div>
+                <!-- 状态码分布：每秒各状态码的响应数，出现两种以上状态码才显示 -->
+                <div class="chart-container chart-gap" id="codesBox" style="display: none;">
+                    <div id="codesChart" class="chart chart-short"></div>
+                    <div class="chart-foot" id="codes-foot"></div>
+                </div>
+                <!-- 错误时间线：每类错误一条泳道，看得出是突发、持续还是压到某个并发才开始 -->
+                <div class="chart-container chart-gap" id="errLaneBox" style="display: none;">
+                    <div id="errLaneChart" class="chart"></div>
+                    <div class="err-lane-foot" id="err-lane-foot"></div>
+                </div>
+                <!-- 网络吞吐：连接层收发字节，HTTP / WebSocket 才有；带宽打满时 QPS 卡住的原因在这里 -->
+                <div class="chart-container chart-gap" id="netBox" style="display: none;">
+                    <div id="netChart" class="chart chart-short"></div>
+                    <div class="chart-foot" id="net-foot"></div>
+                </div>
+                <!-- 各接口趋势：多接口压测才出现，拐点出现时看得出是哪个接口先变慢 -->
+                <div class="chart-container chart-gap" id="apiTrendBox" style="display: none;">
+                    <select id="apiTrendMetric" class="select chart-tool" aria-label="各接口趋势指标">
+                        <option value="p95">P95</option>
+                        <option value="avg">平均耗时</option>
+                        <option value="err">失败/秒</option>
+                    </select>
+                    <div id="apiTrendChart" class="chart"></div>
+                </div>
+                <!-- 容量曲线：逐步加压时按并发拟合 USL，给出最佳并发与理论峰值；横轴是并发，不与时间轴联动 -->
+                <div class="chart-container chart-gap" id="capBox" style="display: none;">
+                    <div id="capChart" class="chart"></div>
+                    <div class="chart-foot" id="cap-foot"></div>
+                </div>
+            </section>
+
+            <!-- 被测服务指标：配置了 monitor 时从 Prometheus 拉取，与吞吐、延迟同一时间轴 -->
+            <section class="section" id="targetSection" style="display: none;">
+                <div class="section-title">
+                    <span>被测服务指标</span>
+                    <span class="section-hint" id="target-hint"></span>
+                </div>
+                <div class="phase-verdict" id="target-verdict"></div>
+                <div class="table-wrap">
+                    <table class="target-table">
+                        <thead>
+                            <tr>
+                                <th>指标</th>
+                                <th>平均</th>
+                                <th>峰值</th>
+                                <th title="与每秒 P95 的皮尔逊相关系数：越接近 1 越说明它和延迟一起涨落">与 P95 相关</th>
+                                <th title="与每秒 QPS 的相关系数">与 QPS 相关</th>
+                                <th title="拐点之后的平均值相对拐点之前的变化">拐点后变化</th>
+                            </tr>
+                        </thead>
+                        <tbody id="target-tbody"></tbody>
+                    </table>
+                </div>
+                <div class="target-charts" id="target-charts"></div>
             </section>
 
             <!-- 延迟分布与 Apdex：报告带累计直方图时显示（旧版报告与分布式实时流没有） -->
@@ -318,6 +389,66 @@ const reportHTML = `<!DOCTYPE html>
                         <div class="chart-container">
                             <div id="distChart" class="chart chart-short"></div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- HTTP 分阶段耗时：只有 HTTP 请求采得到 -->
+            <section class="section" id="phaseSection" style="display: none;">
+                <div class="section-title">
+                    <span>耗时拆解</span>
+                    <span class="section-hint" id="phase-hint"></span>
+                </div>
+                <div id="phaseCard" class="phases"></div>
+            </section>
+
+            <!-- 最慢请求：整场耗时最长的几条，带分阶段耗时、追踪 ID 与复现命令 -->
+            <section class="section" id="slowSection" style="display: none;">
+                <div class="section-title">
+                    <span>最慢请求</span>
+                    <span class="section-hint" id="slow-hint"></span>
+                </div>
+                <div class="phase-verdict" id="slow-verdict" style="display: none;"></div>
+                <div id="slowList" class="slow-list"></div>
+            </section>
+
+            <!-- 定速发压：只有配置了 target_qps 或 stages 时才有 -->
+            <section class="section" id="pacingSection" style="display: none;">
+                <div class="section-title">
+                    <span>定速发压</span>
+                    <span class="section-hint" id="pacing-hint"></span>
+                </div>
+                <div id="pacingCard" class="phases"></div>
+            </section>
+
+            <!-- 压测机负载：发压端整机 CPU / 内存；过载时延迟被压测机自身拉高 -->
+            <section class="section" id="generatorSection" style="display: none;">
+                <div class="section-title">
+                    <span>压测机负载</span>
+                    <span class="section-hint" id="generator-hint"></span>
+                </div>
+                <div id="generatorCard" class="phases"></div>
+                <!-- 分布式各节点对比：某台压测机慢、错多、过载或分到的量太少时点名 -->
+                <div id="nodeBox" class="node-box" style="display: none;">
+                    <div class="phase-verdict" id="node-verdict"></div>
+                    <div class="table-wrap">
+                        <table class="target-table">
+                            <thead>
+                                <tr>
+                                    <th>节点</th>
+                                    <th title="该节点发出的请求数与占全部请求的比例">请求（占比）</th>
+                                    <th>QPS</th>
+                                    <th>失败率</th>
+                                    <th>平均</th>
+                                    <th>P95</th>
+                                    <th>P99</th>
+                                    <th title="压测机整机 CPU 的平均值 / 峰值">CPU 均/峰</th>
+                                    <th>内存峰值</th>
+                                    <th>状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="node-body"></tbody>
+                        </table>
                     </div>
                 </div>
             </section>
@@ -344,11 +475,22 @@ const reportHTML = `<!DOCTYPE html>
             <section class="section" id="apiSection" style="display: none;">
                 <div class="section-title">
                     <span>API 汇总</span>
-                    <span class="section-hint">点击任意接口展开明细</span>
+                    <span class="section-hint">点击任意接口展开明细；耗时占比 = 请求数 × 平均耗时 / 全部接口之和</span>
                 </div>
+                <div class="api-insights" id="apiInsights"></div>
+                <div class="api-checks-foot" id="apiChecksFoot" style="display: none;"></div>
                 <div class="api-toolbar">
                     <input type="text" id="apiFilter" class="input api-filter" placeholder="按名称、方法或路径筛选接口">
                     <div class="api-toolbar-actions">
+                        <label class="api-check"><input type="checkbox" id="apiOnlyFailed"> 只看有失败</label>
+                        <select id="apiSort" class="select">
+                            <option value="share">按耗时占比</option>
+                            <option value="p95">按 P95</option>
+                            <option value="fail">按失败率</option>
+                            <option value="requests">按请求数</option>
+                            <option value="">按配置顺序</option>
+                        </select>
+                        <button type="button" class="btn btn-sm" id="apiExportCSV">导出 CSV</button>
                         <button type="button" class="btn btn-sm" id="apiExpandAll">全部展开</button>
                         <button type="button" class="btn btn-sm" id="apiCollapseAll">全部收起</button>
                     </div>
@@ -378,6 +520,9 @@ const reportHTML = `<!DOCTYPE html>
 
                 <div class="toolbar">
                     <input type="text" id="searchPath" class="input" placeholder="搜索 URL 路径…" oninput="filterDetailsDebounced()">
+                    <select id="detailApiFilter" class="select" onchange="filterDetails()" style="display: none;">
+                        <option value="">所有接口</option>
+                    </select>
                     <select id="methodFilter" class="select" onchange="filterDetails()">
                         <option value="">所有方法</option>
                         <option value="GET">GET</option>
@@ -395,10 +540,18 @@ const reportHTML = `<!DOCTYPE html>
                     </select>
                     <select id="durationFilter" class="select" onchange="filterDetails()">
                         <option value="">所有响应时间</option>
+                        <option value="slow">慢于整体 P95</option>
                         <option value="<100">&lt; 100ms</option>
                         <option value="100-500">100-500ms</option>
                         <option value="500-1000">500-1000ms</option>
                         <option value=">1000">&gt; 1000ms</option>
+                    </select>
+                    <select id="detailsSort" class="select" onchange="filterDetails()">
+                        <option value="">记录顺序</option>
+                        <option value="ms-desc">响应时间从慢到快</option>
+                        <option value="ms-asc">响应时间从快到慢</option>
+                        <option value="time-desc">最新在前</option>
+                        <option value="size-desc">响应最大在前</option>
                     </select>
                     <button type="button" class="btn btn-sm" onclick="clearFilters()">清除筛选</button>
                 </div>
@@ -415,9 +568,8 @@ const reportHTML = `<!DOCTYPE html>
                         <thead>
                             <tr>
                                 <th>ID</th>
-                                <th>分组ID</th>
-                                <th>API 名称</th>
                                 <th>时间</th>
+                                <th>接口</th>
                                 <th>URL</th>
                                 <th>方法</th>
                                 <th>响应时间</th>
@@ -429,7 +581,7 @@ const reportHTML = `<!DOCTYPE html>
                             </tr>
                         </thead>
                         <tbody id="details-tbody">
-                            <tr><td colspan="12" class="table-empty">加载中…</td></tr>
+                            <tr><td colspan="11" class="table-empty">加载中…</td></tr>
                         </tbody>
                     </table>
 

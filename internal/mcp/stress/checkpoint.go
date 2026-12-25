@@ -28,7 +28,7 @@ func registerCheckpointTool(s *core.Registry) {
 			"多步压测（写用例→校验→试跑→放大→归因）建议每完成一步保存一次，带上目标、达标线、run_id/task_id、步骤证据与下一步。",
 		InputSchema: core.Object(map[string]any{
 			"action":     core.Prop("string", "save / get / list / latest / resume / close / delete"),
-			"id":         core.Prop("string", "卡片 ID（get/close/delete 必填）"),
+			"id":         core.WithAliases(core.Prop("string", "卡片 ID（get/close/delete 必填）"), "card_id", "checkpoint_id"),
 			"title":      core.Prop("string", "任务标题（save 必填）"),
 			"goal":       core.Prop("string", "任务目标"),
 			"target":     core.Prop("string", "压测目标（环境名或被测地址）"),

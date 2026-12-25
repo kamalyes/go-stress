@@ -416,6 +416,14 @@ func (l *Loader) validate(config *Config) error {
 				return fmt.Errorf("advanced.stages[%d].mode 仅支持 linear / step: %s", i+1, stage.Mode)
 			}
 		}
+		if m := config.Advanced.MaxConcurrency; m > 0 {
+			if m < config.Concurrency {
+				return fmt.Errorf("advanced.max_concurrency (%d) 不能小于 concurrency (%d)", m, config.Concurrency)
+			}
+			if rate, _ := config.PacingTarget(); rate <= 0 {
+				return fmt.Errorf("advanced.max_concurrency 只在定速压测（target_qps 或 stages）时生效")
+			}
+		}
 	}
 
 	// 协议特定验证
@@ -464,6 +472,14 @@ func (l *Loader) validate(config *Config) error {
 		if err := config.Notify.Validate(); err != nil {
 			return err
 		}
+	}
+
+	// 被测服务监控：地址与 PromQL 写错要在启动时报出，而不是压完才发现图是空的
+	if err := config.Monitor.Validate(); err != nil {
+		return err
+	}
+	if err := config.validateServerThresholds(); err != nil {
+		return err
 	}
 
 	// 前后置处理器与数据源连接

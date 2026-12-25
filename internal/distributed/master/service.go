@@ -197,6 +197,14 @@ func slaveStatsFromReport(stats *pb.ReportStatsRequest) *pb.SlaveStats {
 		ApdexSatisfied:  stats.ApdexSatisfied,
 		ApdexTolerating: stats.ApdexTolerating,
 		ApdexFrustrated: stats.ApdexFrustrated,
+		PhaseSums:       stats.PhaseSums,
+		Pacing:          stats.Pacing,
+		Generator:       stats.Generator,
+		ActiveWorkers:   stats.ActiveWorkers,
+		RxBytes:         stats.RxBytes,
+		TxBytes:         stats.TxBytes,
+		Txn:             stats.Txn,
+		SlowSamples:     stats.SlowSamples,
 	}
 
 	// 计算成功率

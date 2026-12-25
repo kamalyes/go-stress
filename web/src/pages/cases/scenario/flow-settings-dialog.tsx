@@ -38,6 +38,7 @@ import {
 } from './flow-fields'
 import { cloneFlow } from './flow-utils'
 import { EnvImportDrawer } from './env-import-drawer'
+import { AbortEditor, BreakpointEditor, MonitorEditor } from './monitor-editor'
 
 export type SettingsTab = 'variables' | 'load' | 'advanced' | 'chaos' | 'data' | 'extra'
 
@@ -977,6 +978,17 @@ export function FlowSettingsDialog({
                 />
               </Field>
             </div>
+            <div className="md:col-span-2">
+              <AbortEditor abort={settings.abort_on_fail} apdexT={settings.apdex_t} onChange={patchSettings} />
+            </div>
+            <div className="md:col-span-2">
+              <BreakpointEditor value={settings.breakpoint} onChange={breakpoint => patchSettings({ breakpoint })} />
+            </div>
+            <div className="md:col-span-2">
+              <Field label={t('cases.settings.monitor.title')} hint={t('cases.settings.monitor.hint')}>
+                <MonitorEditor value={settings.monitor} onChange={monitor => patchSettings({ monitor })} />
+              </Field>
+            </div>
           </div>
         ) : null}
 
@@ -1056,6 +1068,15 @@ export function FlowSettingsDialog({
                   min={0}
                   value={advanced.target_qps ?? 0}
                   onChange={event => patchAdvanced({ target_qps: Number(event.target.value) || 0 })}
+                />
+              </Field>
+              <Field label={t('cases.settings.maxConcurrency')} hint={t('cases.settings.maxConcurrencyHint')}>
+                <input
+                  className="input h-8"
+                  type="number"
+                  min={0}
+                  value={Number(advanced.max_concurrency ?? 0)}
+                  onChange={event => patchAdvanced({ max_concurrency: String(Math.max(0, Math.floor(Number(event.target.value) || 0))) })}
                 />
               </Field>
             </div>

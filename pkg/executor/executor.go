@@ -41,6 +41,7 @@ type Executor struct {
 	config         *config.Config
 	collector      *statistics.Collector
 	scheduler      *Scheduler
+	limiter        *RateLimiter // 定速/分阶段限流器，未定速时为 nil
 	pool           *ClientPool
 	realtimeServer *statistics.RealtimeServer
 	logger         logger.ILogger
@@ -218,6 +219,9 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 		e.logger.InfoKV("🚦 定速压测已启用", "target_qps", limiter.QPS())
 	}
 
+	e.limiter = limiter
+	e.bindPacing()
+
 	// 7. 创建调度器
 	var rampUp time.Duration
 	if e.config.Advanced != nil {
@@ -273,11 +277,15 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 		ThinkTime:  e.config.ThinkTime,
 		CSVSource:  csvSource,
 		Limiter:    limiter,
+		MaxWorkers: maxWorkers(e.config.Advanced),
 		Processors: e.processors,
 		Scripts:    e.scripts,
 		Token:      e.config.Token,
 		Shared:     e.shared,
 	})
+	e.collector.SetWorkersSource(e.scheduler.ActiveWorkers)
+	// 连接层收发字节：时序在压测开始时以当下读数为基线，同进程之前的流量不算进来
+	e.collector.SetNetSource(protocol.NetBytes)
 
 	return e, nil
 }
@@ -569,6 +577,22 @@ func (e *Executor) ReplaceCollector(collector *statistics.Collector) {
 	if e.scheduler != nil {
 		e.scheduler.collector = collector
 	}
+	// 记账来源挂在收集器上：换了收集器要重新挂，否则 Slave 永远读不到限流器
+	e.bindPacing()
+}
+
+// bindPacing 把限流器的发压记账与活跃并发接到当前收集器
+//
+// Slave 的收集器跨任务复用：未定速的任务必须清掉上一个任务的记账来源
+func (e *Executor) bindPacing() {
+	if e.scheduler != nil {
+		e.collector.SetWorkersSource(e.scheduler.ActiveWorkers)
+	}
+	if e.limiter != nil {
+		e.collector.SetPacingSource(e.limiter.Pacing, e.limiter.QPS(), e.limiter.Staged())
+		return
+	}
+	e.collector.SetPacingSource(nil, 0, false)
 }
 
 // GetRealtimeServer 获取实时报告服务器
@@ -650,4 +674,12 @@ func traceCaptureHeaders(adv *config.AdvancedConfig) []string {
 		return nil
 	}
 	return adv.TraceCaptureHeaders
+}
+
+// maxWorkers 定速压测自动扩并发的上限，未配置时为 0
+func maxWorkers(a *config.AdvancedConfig) uint64 {
+	if a == nil {
+		return 0
+	}
+	return a.MaxConcurrency
 }

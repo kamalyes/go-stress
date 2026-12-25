@@ -11,7 +11,10 @@
 package statistics
 
 import (
+	"cmp"
 	"math"
+	"slices"
+	"strconv"
 	"time"
 )
 
@@ -229,6 +232,7 @@ func (r *Report) ApplyDistribution(snapshot []uint64, apdexT time.Duration, exac
 	}
 	if len(snapshot) > 0 {
 		r.LatencyDistribution = BuildLatencyDistribution(snapshot)
+		r.Bimodal = DetectBimodal(r.LatencyDistribution)
 	}
 	if exact != nil && exact.Total() > 0 {
 		r.Apdex = exact.Result(apdexT)
@@ -236,5 +240,160 @@ func (r *Report) ApplyDistribution(snapshot []uint64, apdexT time.Duration, exac
 	}
 	if len(snapshot) > 0 {
 		r.Apdex = ComputeApdex(snapshot, r.FailedRequests, apdexT)
+	}
+}
+
+// heatEdges 热力图的分档上界，与延迟分布图同一套 1-2-3-5 刻度（不含兜底档）
+var heatEdges = func() []float64 {
+	e := distributionEdges()
+	return e[:len(e)-1]
+}()
+
+// HeatEdges 热力图分档上界（毫秒）；下标等于其长度的那一档是兜底档（超过最大刻度）
+func HeatEdges() []float64 {
+	return append([]float64(nil), heatEdges...)
+}
+
+// HeatFromSnapshot 把一个窗口的直方图增量折算成热力图的一列：分档下标 → 请求数
+//
+// 只存非空档：一秒内的请求通常只落在相邻几档，稀疏表比定长数组省一个数量级
+func HeatFromSnapshot(snapshot []uint64) map[int]uint64 {
+	var out map[int]uint64
+	for idx, n := range snapshot {
+		if n == 0 {
+			continue
+		}
+		if out == nil {
+			out = make(map[int]uint64, 8)
+		}
+		out[heatIndex(float64(histUpperBound(idx))/1000)] += n
+	}
+	return out
+}
+
+// heatIndex 第一个不小于 ms 的分档下标；都小于时落进兜底档
+func heatIndex(ms float64) int {
+	for i, e := range heatEdges {
+		if ms <= e {
+			return i
+		}
+	}
+	return len(heatEdges)
+}
+
+// MergeHeat 两列热力图相加，返回新表，不改动入参
+func MergeHeat(a, b map[int]uint64) map[int]uint64 {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	out := make(map[int]uint64, len(a)+len(b))
+	for k, n := range a {
+		out[k] += n
+	}
+	for k, n := range b {
+		out[k] += n
+	}
+	return out
+}
+
+// BimodalResult 延迟呈双峰时的两个峰：各自所在区间与占全部请求的比例
+//
+// 双峰通常意味着请求走了两条不同的路径（命中缓存与回源、主库与从库、
+// 正常与重试），平均值和 P95 都落在两个峰之间，描述的是一个不存在的请求
+type BimodalResult struct {
+	LowFromMs  float64 `json:"low_from_ms"`  // 快峰所在区间下界（毫秒）
+	LowToMs    float64 `json:"low_to_ms"`    // 快峰所在区间上界（毫秒）
+	LowShare   float64 `json:"low_share"`    // 快峰一侧（含谷底以下）的请求占比（百分比）
+	HighFromMs float64 `json:"high_from_ms"` // 慢峰所在区间下界（毫秒）
+	HighToMs   float64 `json:"high_to_ms"`   // 慢峰所在区间上界（毫秒）；0 表示没有上界
+	HighShare  float64 `json:"high_share"`   // 慢峰一侧的请求占比（百分比）
+}
+
+// BimodalRange 峰所在区间的文字，如「100~200ms」；上界为 0 表示没有上界
+func BimodalRange(from, to float64) string {
+	ms := func(v float64) string {
+		if v >= 1000 {
+			return strconv.FormatFloat(v/1000, 'f', -1, 64) + "s"
+		}
+		return strconv.FormatFloat(v, 'f', -1, 64) + "ms"
+	}
+	if to <= 0 {
+		return "> " + ms(from)
+	}
+	return ms(from) + "~" + ms(to)
+}
+
+// 双峰判定参数
+const (
+	// bimodalMinPeakShare 一个峰至少占全部请求的比例，零星慢请求不算第二个峰
+	bimodalMinPeakShare = 0.10
+	// bimodalMinGap 两个峰至少相隔的分档数：1-2-3-5 刻度下 3 档约为 3 倍以上的耗时差
+	bimodalMinGap = 3
+	// bimodalMaxValley 两峰之间谷底不高于较小峰的比例，否则只是一个宽峰
+	bimodalMaxValley = 0.5
+)
+
+// DetectBimodal 在延迟分布里找两个明显分开的峰；找不到时返回 nil
+func DetectBimodal(bins []LatencyBin) *BimodalResult {
+	var total uint64
+	for _, b := range bins {
+		total += b.Count
+	}
+	if total == 0 || len(bins) < bimodalMinGap+1 {
+		return nil
+	}
+	minPeak := uint64(float64(total) * bimodalMinPeakShare)
+	var peaks []int
+	for i, b := range bins {
+		if b.Count == 0 || b.Count < minPeak {
+			continue
+		}
+		left := i == 0 || b.Count >= bins[i-1].Count
+		right := i == len(bins)-1 || b.Count > bins[i+1].Count
+		if left && right {
+			peaks = append(peaks, i)
+		}
+	}
+	if len(peaks) < 2 {
+		return nil
+	}
+	// 取最高的两个峰
+	slices.SortFunc(peaks, func(a, b int) int { return cmp.Compare(bins[b].Count, bins[a].Count) })
+	lo, hi := min(peaks[0], peaks[1]), max(peaks[0], peaks[1])
+	if hi-lo < bimodalMinGap {
+		return nil
+	}
+	valley := lo + 1
+	for i := lo + 1; i < hi; i++ {
+		if bins[i].Count < bins[valley].Count {
+			valley = i
+		}
+	}
+	smaller := min(bins[lo].Count, bins[hi].Count)
+	if float64(bins[valley].Count) > float64(smaller)*bimodalMaxValley {
+		return nil
+	}
+	var lowSum uint64
+	for _, b := range bins[:valley+1] {
+		lowSum += b.Count
+	}
+	// 区间下界取刻度表里的上一档：分布首尾的空档被裁掉了，不能用 bins[i-1]
+	from := func(i int) float64 {
+		if bins[i].Open {
+			return heatEdges[len(heatEdges)-1]
+		}
+		j := heatIndex(bins[i].LeMs)
+		if j == 0 {
+			return 0
+		}
+		return heatEdges[j-1]
+	}
+	return &BimodalResult{
+		LowFromMs:  from(lo),
+		LowToMs:    bins[lo].LeMs,
+		LowShare:   float64(lowSum) / float64(total) * 100,
+		HighFromMs: from(hi),
+		HighToMs:   bins[hi].LeMs,
+		HighShare:  float64(total-lowSum) / float64(total) * 100,
 	}
 }

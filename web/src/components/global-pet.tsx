@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api, type PetPersona } from '@/lib/api'
+import { translate, useI18n } from '@/lib/i18n'
 import {
   loadPetConfig,
   mergePetLines,
@@ -76,7 +77,7 @@ function toPersona(item: PetPersona): Persona {
   return {
     path: item.path,
     key: item.key || item.path,
-    name: item.name || '小助手',
+    name: item.name || translate('pet.defaultName'),
     mood: normalizeMood(item.mood),
     greet: (item.greet ?? []).filter(Boolean),
     idle: (item.idle ?? []).filter(Boolean),
@@ -86,29 +87,31 @@ function toPersona(item: PetPersona): Persona {
   }
 }
 
-/** 后端不可用时的兜底人设：至少宠物还在，别因为一个接口空白 */
-const FALLBACK_PERSONAS: Persona[] = [
-  {
-    path: '/datasource',
-    key: 'datasource',
-    name: '数据矿工 · 阿查',
-    mood: 'thinking',
-    greet: ['库我接好了，写 SQL 吧'],
-    idle: ['这条要不要加个索引？'],
-    fx: 'tokens',
-    glyphs: ['SELECT', '{}', ';'],
-  },
-  {
-    path: '/',
-    key: 'default',
-    name: '小助手 · 阿崽',
-    mood: 'idle',
-    greet: ['我在，随便逛逛'],
-    idle: ['需要我搭把手就喊'],
-    fx: 'spark',
-    glyphs: ['✦', '·'],
-  },
-]
+/** 后端不可用时的兜底人设：至少宠物还在，别因为一个接口空白；渲染时取文案，跟随语言切换 */
+function fallbackPersonas(): Persona[] {
+  return [
+    {
+      path: '/datasource',
+      key: 'datasource',
+      name: translate('pet.fallback.datasource.name'),
+      mood: 'thinking',
+      greet: [translate('pet.fallback.datasource.greet')],
+      idle: [translate('pet.fallback.datasource.idle')],
+      fx: 'tokens',
+      glyphs: ['SELECT', '{}', ';'],
+    },
+    {
+      path: '/',
+      key: 'default',
+      name: translate('pet.fallback.default.name'),
+      mood: 'idle',
+      greet: [translate('pet.fallback.default.greet')],
+      idle: [translate('pet.fallback.default.idle')],
+      fx: 'spark',
+      glyphs: ['✦', '·'],
+    },
+  ]
+}
 
 export const PET_EVENT = 'go-stress:pet'
 
@@ -149,6 +152,7 @@ function PageFx({ persona, version }: { persona: Persona; version: number }) {
  */
 export function GlobalPet() {
   const location = useLocation()
+  const { locale } = useI18n()
   const navigate = useNavigate()
   // 人设由后台下发：和助手页共用同一份 status 缓存，不额外打接口
   const statusQuery = useQuery({
@@ -161,10 +165,10 @@ export function GlobalPet() {
   const personas = useMemo(() => {
     const remote = (statusQuery.data?.pet_personas ?? []).map(toPersona).filter(item => item.path)
     // 前缀匹配取最长的那条，"/" 自然就成了兜底
-    return (remote.length > 0 ? remote : FALLBACK_PERSONAS)
+    return (remote.length > 0 ? remote : fallbackPersonas())
       .slice()
       .sort((left, right) => right.path.length - left.path.length)
-  }, [statusQuery.data])
+  }, [statusQuery.data, locale])
 
   const persona = useMemo(() => {
     if (/^\/assistant/.test(location.pathname)) return null

@@ -99,6 +99,8 @@ func (tq *TaskQueue) newTaskStateMachine() *syncx.StateMachine[proto.TaskState] 
 	sm.AllowTransition(proto.TaskState_TASK_STATE_RUNNING, proto.TaskState_TASK_STATE_COMPLETED)
 	sm.AllowTransition(proto.TaskState_TASK_STATE_RUNNING, proto.TaskState_TASK_STATE_FAILED)
 	sm.AllowTransition(proto.TaskState_TASK_STATE_RUNNING, proto.TaskState_TASK_STATE_STOPPED)
+	// 执行完成后，Master 用汇总数据判定达标线未通过时改判失败
+	sm.AllowTransition(proto.TaskState_TASK_STATE_COMPLETED, proto.TaskState_TASK_STATE_FAILED)
 
 	return sm
 }
@@ -387,6 +389,42 @@ func (tq *TaskQueue) MoveToFailed(taskID string, reason string) error {
 		tq.logger.ErrorKV("Task failed", "task_id", taskID, "reason", reason)
 		return nil
 	})
+}
+
+// FailCompleted 已完成的任务改判为失败：执行正常结束，但汇总后的达标线没有通过
+//
+// 只对 COMPLETED 生效；已失败或已停止的任务保持原状。返回改判后的任务
+func (tq *TaskQueue) FailCompleted(taskID, reason string) (*proto.Task, bool) {
+	var out *proto.Task
+	syncx.WithLock(tq.mu, func() {
+		task, ok := tq.complete.Load(taskID)
+		if !ok {
+			return
+		}
+		if err := tq.getTaskStateMachine(taskID).TransitionTo(proto.TaskState_TASK_STATE_FAILED); err != nil {
+			tq.logger.WarnKV("Task verdict transition rejected", "task_id", taskID, "error", err)
+			return
+		}
+		t := task
+		t.State = proto.TaskState_TASK_STATE_FAILED
+		if t.Metadata == nil {
+			t.Metadata = make(map[string]string)
+		}
+		t.Metadata["failure_reason"] = reason
+		tq.failed.Store(taskID, t)
+		tq.complete.Delete(taskID)
+		atomic.AddInt64(&tq.completeCount, -1)
+		atomic.AddInt64(&tq.failedCount, 1)
+
+		tq.historyLock.Lock()
+		tq.failedTime[taskID] = tq.completeTime[taskID]
+		delete(tq.completeTime, taskID)
+		tq.historyLock.Unlock()
+
+		tq.logger.WarnKV("Task failed by thresholds", "task_id", taskID, "reason", reason)
+		out = t
+	})
+	return out, out != nil
 }
 
 // Get 获取任务 (O(1))

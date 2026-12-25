@@ -106,11 +106,11 @@ export const systemApi = {
       `/api/v1/observability/runtime${windowSeconds ? `?window=${windowSeconds}s` : ''}`,
     ),
   listSlaves: () => controlApi.listSlaves().then(res => res as import('./client').SlaveListResponse),
-  realtimeStats: () => controlApi.getRealtimeStats({}).then(res => required(res.realtime, '实时统计')),
+  realtimeStats: () => controlApi.getRealtimeStats({}).then(res => required(res.realtime, 'api.entity.realtime')),
   taskRealtimeStats: (taskId: string) =>
-    controlApi.getRealtimeStats({ taskId }).then(res => required(res.realtime, '任务实时统计')),
+    controlApi.getRealtimeStats({ taskId }).then(res => required(res.realtime, 'api.entity.taskRealtime')),
   getSlave: (slaveId: string) =>
-    controlApi.getSlave({ slaveId }).then(res => required(res.slave, '节点') as ConsoleSlave),
+    controlApi.getSlave({ slaveId }).then(res => required(res.slave, 'api.entity.slave') as ConsoleSlave),
   getSlaveHistory: (slaveId: string, limit = 120) =>
     controlApi.getSlaveHistory({ slaveId, limit }),
   drainSlave: (slaveId: string) => controlApi.drainSlave({ slaveId }),
@@ -119,13 +119,13 @@ export const systemApi = {
   restoreSlave: (slaveId: string) => controlApi.restoreSlave({ slaveId }),
   listTasks: () => controlApi.listTasks().then(res => res as import('./client').TaskListResponse),
   getTask: (taskId: string) =>
-    controlApi.getTask({ taskId }).then(res => required(res.task, '任务') as Task),
+    controlApi.getTask({ taskId }).then(res => required(res.task, 'api.entity.task') as Task),
   createTask: (configFile: string) => controlApi.createTask({ body: { config_file: configFile } }),
   startTask: (taskId: string, options: StartTaskOptions = {}) =>
     controlApi.startTask({ taskId, body: options }),
   stopTask: (taskId: string) => controlApi.stopTask({ taskId }),
   retryTask: (taskId: string) => controlApi.retryTask({ taskId }),
   taskReport: (taskId: string) =>
-    controlApi.getTaskReport({ taskId }).then(res => required(res, '任务报告')),
+    controlApi.getTaskReport({ taskId }).then(res => required(res, 'api.entity.taskReport')),
   listRuns: () => controlApi.listRuns().then(res => res as import('./client').RunListResponse),
 }

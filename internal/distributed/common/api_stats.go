@@ -89,6 +89,9 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 		if msg := errorTextOf(r); msg != "" {
 			b.stat.Errors[msg]++
 		}
+		if len(r.Verifications) > 0 {
+			b.stat.Checks = statistics.CountChecks(b.stat.Checks, r.Verifications)
+		}
 
 		// 用纳秒换算而非 Duration.Milliseconds()：后者向下取整，
 		// 亚毫秒的请求会全部变成 0，而 APIStat 的口径本就是浮点毫秒
@@ -129,6 +132,7 @@ func AggregateAPIStats(results []*types.RequestResult, seconds float64) []statis
 		if seconds > 0 {
 			s.QPS = float64(s.Requests) / seconds
 		}
+		statistics.FinalizeChecks(s.Checks)
 		out = append(out, s)
 	}
 
@@ -179,6 +183,7 @@ func APIStatsToProto(stats []statistics.APIStat) []*pb.APIStatsData {
 			Errors:           countsToProto(s.Errors),
 			SuccessRate:      s.SuccessRate,
 			LatencyHistogram: hist,
+			Checks:           checksToProto(s.Checks),
 		})
 	}
 	return out
@@ -214,6 +219,7 @@ func APIStatsFromProto(data []*pb.APIStatsData) []statistics.APIStat {
 			Errors:         countsFromProto(d.Errors),
 			SuccessRate:    d.SuccessRate,
 			LatencyBuckets: decodeSparseHistogram(d.LatencyHistogram),
+			Checks:         checksFromProto(d.Checks),
 		}
 		s.SuccessRate = types.SuccessRatePercent(s.Success, s.Success+s.Failed)
 		out = append(out, s)
@@ -243,6 +249,7 @@ func MergeAPIStats(acc map[string]*statistics.APIStat, incoming []statistics.API
 			cp := in
 			cp.StatusCodes = CopyCountMap(in.StatusCodes)
 			cp.Errors = CopyCountMap(in.Errors)
+			cp.Checks = append([]statistics.CheckStat(nil), in.Checks...)
 			cp.LatencyBuckets = append([]uint64(nil), in.LatencyBuckets...)
 			cp.QPS = 0 // 理由同下：累计视图的 QPS 由 RecomputeAPIQPS 统一给出
 			acc[in.Name] = &cp
@@ -303,6 +310,9 @@ func MergeAPIStats(acc map[string]*statistics.APIStat, incoming []statistics.API
 		for msg, n := range in.Errors {
 			cur.Errors[msg] += n
 		}
+		if len(in.Checks) > 0 {
+			cur.Checks = statistics.MergeChecks(cur.Checks, in.Checks)
+		}
 
 		cur.SuccessRate = types.SuccessRatePercent(cur.Success, cur.Success+cur.Failed)
 	}
@@ -323,6 +333,7 @@ func FlattenAPIStats(acc map[string]*statistics.APIStat) []statistics.APIStat {
 		cp := *s
 		cp.StatusCodes = CopyCountMap(s.StatusCodes)
 		cp.Errors = CopyCountMap(s.Errors)
+		cp.Checks = append([]statistics.CheckStat(nil), s.Checks...)
 		cp.LatencyBuckets = append([]uint64(nil), s.LatencyBuckets...)
 		out = append(out, cp)
 	}
@@ -441,6 +452,44 @@ func StatusCodesToWire(m map[int32]int64) map[string]int64 {
 	for code, n := range m {
 		out[strconv.Itoa(int(code))] = n
 	}
+	return out
+}
+
+func checksToProto(checks []statistics.CheckStat) []*pb.CheckStatData {
+	if len(checks) == 0 {
+		return nil
+	}
+	out := make([]*pb.CheckStatData, 0, len(checks))
+	for _, c := range checks {
+		out = append(out, &pb.CheckStatData{
+			Type:        c.Type,
+			Field:       c.Field,
+			Operator:    c.Operator,
+			Description: c.Description,
+			Pass:        int64(c.Pass),
+			Fail:        int64(c.Fail),
+			PassRate:    c.PassRate,
+		})
+	}
+	return out
+}
+
+func checksFromProto(data []*pb.CheckStatData) []statistics.CheckStat {
+	if len(data) == 0 {
+		return nil
+	}
+	out := make([]statistics.CheckStat, 0, len(data))
+	for _, d := range data {
+		if d == nil {
+			continue
+		}
+		out = append(out, statistics.CheckStat{
+			CheckKey: statistics.CheckKey{Type: d.Type, Field: d.Field, Operator: d.Operator, Description: d.Description},
+			Pass:     uint64(d.Pass),
+			Fail:     uint64(d.Fail),
+		})
+	}
+	statistics.FinalizeChecks(out)
 	return out
 }
 
@@ -575,6 +624,9 @@ func MergeSlaveStats(dst, src *pb.SlaveStats) {
 	dst.ApdexSatisfied += src.ApdexSatisfied
 	dst.ApdexTolerating += src.ApdexTolerating
 	dst.ApdexFrustrated += src.ApdexFrustrated
+	mergePhaseSums(&dst.PhaseSums, src.PhaseSums)
+	mergePacingSums(&dst.Pacing, src.Pacing)
+	mergeGeneratorSums(&dst.Generator, src.Generator)
 	MergeRequestSpan(&dst.FirstRequestMs, &dst.LastRequestMs, src.FirstRequestMs, src.LastRequestMs)
 
 	// Min 为 0 可能是「还没数据」也可能是「真的快到 0」，用请求数而非 0 当哨兵

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { api, errorText, TASK_STATE, type Slave, type Task } from '@/lib/api'
+import { api, errorText, TASK_STATE, type Task } from '@/lib/api'
 import { formatNumber, formatTimeAgo, toNumber, truncate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
-import { slaveStateLabel, slaveStateTone, taskStateLabel, taskStateTone } from '@/lib/labels'
+import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
 import { TrendChart } from '@/components/trend-chart'
@@ -52,48 +52,6 @@ function clockOf(unixSeconds: number): string {
   return new Date(unixSeconds * 1000).toLocaleTimeString('zh-CN', { hour12: false })
 }
 
-function ResourceBar({ label, percent }: { label: string; percent: number | null }) {
-  const value = percent === null ? null : Math.min(100, Math.max(0, percent))
-  const tone = value === null ? '' : value >= 85 ? ' is-bad' : value >= 60 ? ' is-warn' : ''
-
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-8 shrink-0 text-[10px] uppercase tracking-wide text-subtle">{label}</span>
-      <div className="dash-bar">
-        <div className={`dash-bar-fill${tone}`} style={{ width: `${value ?? 0}%` }} />
-      </div>
-      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-fg">
-        {value === null ? '—' : `${Math.round(value)}%`}
-      </span>
-    </div>
-  )
-}
-
-function NodeRow({ slave }: { slave: Slave }) {
-  const { t } = useI18n()
-  const usage = slave.resource_usage
-
-  return (
-    <div className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
-      <Link
-        to={`/slaves/${slave.id}`}
-        title={slave.id}
-        className="mono w-32 shrink-0 truncate text-xs text-foreground"
-      >
-        {slave.id}
-      </Link>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <StatusBadge tone={slaveStateTone(slave.state)}>{slaveStateLabel(slave.state)}</StatusBadge>
-        {slave.draining ? <StatusBadge tone="warn">{t('dashboard.evicted')}</StatusBadge> : null}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <ResourceBar label="CPU" percent={usage?.cpu_percent ?? null} />
-        <ResourceBar label={t('dashboard.resource.memory')} percent={usage?.memory_percent ?? null} />
-      </div>
-    </div>
-  )
-}
-
 interface FeedItem {
   key: string
   task: Task
@@ -111,7 +69,7 @@ function buildFeed(tasks: Task[]): FeedItem[] {
   return items.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 8)
 }
 
-/** 总览：集群实时吞吐、节点资源与任务动态 */
+/** 总览：集群实时吞吐、计划状态与任务动态 */
 export function DashboardPage() {
   const { t } = useI18n()
   const { enabled, interval } = useRefresh()
@@ -137,9 +95,6 @@ export function DashboardPage() {
     refetchInterval: enabled && !pushLive ? interval : false,
   })
   const plansQuery = useQuery({ queryKey: ['plans-overview'], queryFn: api.listPlans, refetchInterval: 15000 })
-  const graphQuery = useQuery({ queryKey: ['asset-graph'], queryFn: api.assetGraph, refetchInterval: 30000 })
-  const regressionsQuery = useQuery({ queryKey: ['regressions'], queryFn: api.listRegressions, refetchInterval: 30000 })
-  const checkpointsQuery = useQuery({ queryKey: ['checkpoints'], queryFn: api.listCheckpoints, refetchInterval: 30000 })
 
   const planRows = useMemo(() => {
     type OverviewPlan = {
@@ -187,18 +142,11 @@ export function DashboardPage() {
   // 窗口内一个非零点都没有时，不画一条贴底的直线占满整块高度
   const hasCurve = points.some(point => (point.qps ?? 0) > 0)
 
-  const nodeRows = useMemo(
-    () =>
-      [...slaves].sort(
-        (a, b) => (b.resource_usage?.cpu_percent ?? 0) - (a.resource_usage?.cpu_percent ?? 0),
-      ),
-    [slaves],
-  )
   const feed = useMemo(() => buildFeed(tasks), [tasks])
 
   return (
     <>
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-grid-dense">
         <Kpi
           label={t('dashboard.kpi.qps')}
           value={formatNumber(qps, 1)}
@@ -234,97 +182,6 @@ export function DashboardPage() {
           tone={online > 0 ? 'good' : 'bad'}
           foot={t('dashboard.kpi.runningTasks', { count: running })}
         />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel>
-          <PanelHead
-            title={t('dashboard.plans.title')}
-            subtitle={t('dashboard.plans.subtitle', { plans: planRows.length, alerts: planAlerts.length })}
-            actions={
-              <Link to="/plans" className="text-xs text-primary hover:underline">
-                {t('dashboard.plans.view')}
-              </Link>
-            }
-          />
-          <div className="flex max-h-[260px] flex-col gap-2 overflow-auto p-4">
-            {plansQuery.isLoading ? (
-              <TableSkeleton rows={3} />
-            ) : planRows.length === 0 ? (
-              <EmptyState
-                icon="◇"
-                title={t('dashboard.plans.emptyTitle')}
-                hint={t('dashboard.plans.emptyHint')}
-              />
-            ) : (
-              planRows.slice(0, 8).map(plan => (
-                <div key={plan.id} className="rounded-lg border border-border px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <Link to={`/plans/${plan.id}`} className="min-w-0 flex-1 truncate text-xs text-foreground hover:underline">
-                      {plan.name}
-                    </Link>
-                    <StatusBadge
-                      tone={
-                        plan.goalStatus === 'met'
-                          ? 'good'
-                          : plan.goalStatus === 'unmet'
-                            ? 'bad'
-                            : plan.alerts.length > 0
-                              ? 'warn'
-                              : 'info'
-                      }
-                    >
-                      {plan.goalStatus === 'met'
-                        ? t('dashboard.plans.status.met')
-                        : plan.goalStatus === 'unmet'
-                          ? t('dashboard.plans.status.unmet')
-                          : plan.alerts.length > 0
-                            ? t('dashboard.plans.status.alert')
-                            : t('dashboard.plans.status.none')}
-                    </StatusBadge>
-                  </div>
-                  {plan.alerts.length > 0 && (
-                    <div className="mt-1 text-xs text-danger">{plan.alerts.join(' · ')}</div>
-                  )}
-                  {plan.nextRunAt && (
-                    <div className="mt-1 text-[11px] text-muted-fg">
-                      {t('dashboard.plans.nextRun', { time: plan.nextRunAt })}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHead
-            title={t('dashboard.assets.title')}
-            subtitle={t('dashboard.assets.subtitle')}
-            actions={
-              <Link to="/operations" className="text-xs text-primary hover:underline">
-                {t('dashboard.assets.enter')}
-              </Link>
-            }
-          />
-          <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
-            <Kpi label={t('dashboard.assets.apis')} value={String(graphQuery.data?.summary.apis ?? 0)} />
-            <Kpi label={t('dashboard.assets.cases')} value={String(graphQuery.data?.summary.cases ?? 0)} />
-            <Kpi label={t('dashboard.assets.plans')} value={String(graphQuery.data?.summary.plans ?? 0)} />
-            <Kpi
-              label={t('dashboard.assets.regressions')}
-              value={String(regressionsQuery.data?.specs.length ?? 0)}
-            />
-            <Kpi
-              label={t('dashboard.assets.checkpoints')}
-              value={String(checkpointsQuery.data?.checkpoints.length ?? 0)}
-            />
-            <Kpi
-              label={t('dashboard.assets.orphans')}
-              value={String(graphQuery.data?.summary.orphans ?? 0)}
-            />
-          </div>
-        </Panel>
       </div>
 
       <Panel>
@@ -384,34 +241,66 @@ export function DashboardPage() {
         </div>
       </Panel>
 
-      <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
+      <div className="grid gap-5 xl:grid-cols-2">
         <Panel>
           <PanelHead
-            title={t('dashboard.nodes.title')}
-            subtitle={t('dashboard.nodes.subtitle', { count: slaves.length })}
+            title={t('dashboard.plans.title')}
+            subtitle={t('dashboard.plans.subtitle', { plans: planRows.length, alerts: planAlerts.length })}
             actions={
-              <Link className="btn btn-xs" to="/nodes">
-                {t('dashboard.nodes.manage')}
+              <Link to="/plans" className="text-xs text-primary hover:underline">
+                {t('dashboard.plans.view')}
               </Link>
             }
           />
-          {slavesQuery.isPending ? (
-            <div className="p-5 text-xs text-subtle">{t('dashboard.nodes.loading')}</div>
-          ) : slaves.length === 0 ? (
-            <EmptyState
-              icon="◇"
-              title={t('dashboard.nodes.emptyTitle')}
-              hint={t('dashboard.nodes.emptyHint')}
-            />
-          ) : (
-            <div className="flex flex-col">
-              {nodeRows.map(slave => (
-                <NodeRow key={slave.id} slave={slave} />
-              ))}
-            </div>
-          )}
+          <div className="flex max-h-[260px] flex-col gap-2 overflow-auto p-4">
+            {plansQuery.isLoading ? (
+              <TableSkeleton rows={3} />
+            ) : planRows.length === 0 ? (
+              <EmptyState
+                icon="◇"
+                title={t('dashboard.plans.emptyTitle')}
+                hint={t('dashboard.plans.emptyHint')}
+              />
+            ) : (
+              planRows.slice(0, 8).map(plan => (
+                <div key={plan.id} className="rounded-lg border border-border px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <Link to={`/plans/${plan.id}`} className="min-w-0 flex-1 truncate text-xs text-foreground hover:underline">
+                      {plan.name}
+                    </Link>
+                    <StatusBadge
+                      tone={
+                        plan.goalStatus === 'met'
+                          ? 'good'
+                          : plan.goalStatus === 'unmet'
+                            ? 'bad'
+                            : plan.alerts.length > 0
+                              ? 'warn'
+                              : 'info'
+                      }
+                    >
+                      {plan.goalStatus === 'met'
+                        ? t('dashboard.plans.status.met')
+                        : plan.goalStatus === 'unmet'
+                          ? t('dashboard.plans.status.unmet')
+                          : plan.alerts.length > 0
+                            ? t('dashboard.plans.status.alert')
+                            : t('dashboard.plans.status.none')}
+                    </StatusBadge>
+                  </div>
+                  {plan.alerts.length > 0 && (
+                    <div className="mt-1 text-xs text-danger">{plan.alerts.join(' · ')}</div>
+                  )}
+                  {plan.nextRunAt && (
+                    <div className="mt-1 text-[11px] text-muted-fg">
+                      {t('dashboard.plans.nextRun', { time: plan.nextRunAt })}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         </Panel>
-
         <Panel>
           <PanelHead
             title={t('dashboard.feed.title')}

@@ -286,3 +286,28 @@ func TestGetApdexCounts(t *testing.T) {
 	assert.Nil(t, agg.GetApdexCounts("t"))
 	assert.Nil(t, agg.GetApdexCounts("none"))
 }
+
+// TestGetPhaseSums 分阶段耗时跨窗口、跨节点相加；没有采样时返回 nil
+func TestGetPhaseSums(t *testing.T) {
+	agg := NewDataAggregator()
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 2, PhaseSums: &proto.HTTPPhaseSums{Count: 2, NewConns: 1, WaitNs: 40}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 1, PhaseSums: &proto.HTTPPhaseSums{Count: 1, WaitNs: 10, ReceiveNs: 3}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 1, PhaseSums: &proto.HTTPPhaseSums{Count: 1, NewConns: 1, ConnectNs: 7, WaitNs: 5}})
+	assert.Equal(t, &statistics.PhaseSums{Count: 4, NewConns: 2, Connect: 7, Wait: 55, Receive: 3}, agg.GetPhaseSums("t"))
+
+	agg.Add(&proto.SlaveStats{TaskId: "grpc", SlaveId: "s1", TotalRequests: 3})
+	assert.Nil(t, agg.GetPhaseSums("grpc"))
+	assert.Nil(t, agg.GetPhaseSums("none"))
+}
+
+// TestGetPacingSums 发压记账跨窗口、跨节点相加，最大晚到取各节点最大值
+func TestGetPacingSums(t *testing.T) {
+	agg := NewDataAggregator()
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 5, Pacing: &proto.PacingSums{Issued: 5, Late: 1, LagSumNs: 10, LagMaxNs: 10}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s1", TotalRequests: 5, Pacing: &proto.PacingSums{Issued: 5, Dropped: 3, LagMaxNs: 4}})
+	agg.Add(&proto.SlaveStats{TaskId: "t", SlaveId: "s2", TotalRequests: 4, Pacing: &proto.PacingSums{Issued: 4, Late: 2, LagSumNs: 30, LagMaxNs: 25}})
+	assert.Equal(t, &statistics.PacingSums{Issued: 14, Late: 3, Dropped: 3, LagSumNs: 40, LagMaxNs: 25}, agg.GetPacingSums("t"))
+
+	agg.Add(&proto.SlaveStats{TaskId: "free", SlaveId: "s1", TotalRequests: 3})
+	assert.Nil(t, agg.GetPacingSums("free"), "未定速的任务没有记账")
+}

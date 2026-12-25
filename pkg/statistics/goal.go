@@ -89,16 +89,23 @@ func ValidateThresholdCondition(metric, expr string) error {
 		return fmt.Errorf("达标线表达式格式非法: %s（示例 p(95)<300）", expr)
 	}
 	// 只校验指标写法与子项是否受支持：按接口拆分的指标在跑之前还没有数据，不能因此被判非法
-	base, apiName, selErr := parseThresholdSelector(metric)
+	base, key, value, selErr := parseThresholdSelector(metric)
 	if selErr != nil {
 		return fmt.Errorf("达标线指标写法非法: %s（%v）", metric, selErr)
 	}
-	if apiName != "" {
-		if _, err := apiMetricValue(base, m[1], &APIStat{Name: apiName}); err != nil {
+	switch key {
+	case selectorMetric:
+		if err := validateServerSpec(m[1]); err != nil {
 			return fmt.Errorf("不支持的指标或子指标: %s %s（%v）", metric, m[1], err)
 		}
-	} else if err := validateMetricSpec(base, m[1]); err != nil {
-		return fmt.Errorf("不支持的指标或子指标: %s %s（%v）", metric, m[1], err)
+	case selectorAPI:
+		if _, err := apiMetricValue(base, m[1], &APIStat{Name: value}); err != nil {
+			return fmt.Errorf("不支持的指标或子指标: %s %s（%v）", metric, m[1], err)
+		}
+	default:
+		if err := validateMetricSpec(base, m[1]); err != nil {
+			return fmt.Errorf("不支持的指标或子指标: %s %s（%v）", metric, m[1], err)
+		}
 	}
 	if _, err := strconv.ParseFloat(m[3], 64); err != nil {
 		return fmt.Errorf("达标线阈值非法: %s", m[3])

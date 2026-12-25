@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconChevronRight } from '@tabler/icons-react'
+import { IconArrowDown, IconChevronRight } from '@tabler/icons-react'
 import { useI18n } from '@/lib/i18n'
 
 /**
@@ -13,6 +13,9 @@ export function ReasoningPanel({ text, live }: { text: string; live: boolean }) 
   const { t } = useI18n()
   const [open, setOpen] = useState(live)
   const bodyRef = useRef<HTMLDivElement>(null)
+  // 贴着底部才跟随：用户往上翻着看时，新增的思考内容不能把视线拽回底部
+  const stickRef = useRef(true)
+  const [showBottom, setShowBottom] = useState(false)
 
   // 正文开始时自动收起；用户想回看可点开
   useEffect(() => {
@@ -21,10 +24,19 @@ export function ReasoningPanel({ text, live }: { text: string; live: boolean }) 
 
   // 生成中保持贴底，避免思考内容越写越多却看不到最新几行
   useEffect(() => {
-    if (live && open && bodyRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight
-    }
+    const node = bodyRef.current
+    if (!node || !open) return
+    if (live && stickRef.current) node.scrollTop = node.scrollHeight
+    setShowBottom(node.scrollHeight - node.scrollTop - node.clientHeight > 24)
   }, [text, live, open])
+
+  const toBottom = () => {
+    const node = bodyRef.current
+    if (!node) return
+    stickRef.current = true
+    setShowBottom(false)
+    node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
+  }
 
   return (
     <div className={`reasoning${open ? ' is-open' : ''}${live ? ' is-live' : ''}`}>
@@ -34,8 +46,26 @@ export function ReasoningPanel({ text, live }: { text: string; live: boolean }) 
         <IconChevronRight size={12} stroke={2} className="reasoning-caret" />
       </button>
       {open ? (
-        <div className="reasoning-body" ref={bodyRef}>
-          {text}
+        <div className="reasoning-frame">
+          <div
+            className="reasoning-body"
+            ref={bodyRef}
+            tabIndex={0}
+            onScroll={event => {
+              const node = event.currentTarget
+              const distance = node.scrollHeight - node.scrollTop - node.clientHeight
+              stickRef.current = distance < 24
+              setShowBottom(distance > 24)
+            }}
+          >
+            {text}
+          </div>
+          {showBottom ? (
+            <button type="button" className="reasoning-bottom" onClick={toBottom}>
+              <IconArrowDown size={12} stroke={2} />
+              {t('assistant.chat.action.jumpBottom')}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

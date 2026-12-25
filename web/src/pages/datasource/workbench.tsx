@@ -125,7 +125,7 @@ function toInsert(result: SQLQueryResult): string {
     return `(${cells.join(', ')})`
   })
   return [
-    '-- 由 go-stress SQL 工作台导出，表名请按需替换',
+    `-- ${translate('datasource.workbench.exportHeader')}`,
     `INSERT INTO your_table (${columns.map(column => column.name).join(', ')}) VALUES`,
     values.join(',\n') + ';',
   ].join('\n')

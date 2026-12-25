@@ -1850,10 +1850,12 @@ export function AssistantPage() {
         </div>
 
         {approvals.length > 0 ? (
-          <div className="flex flex-col gap-2 border-t border-border px-3 pt-3">
-            {approvals.map(item => (
-              <ApprovalCard key={item.prompt.id} state={item} onResolve={resolveApproval} />
-            ))}
+          <div className="border-t border-border px-3 pt-3">
+            <div className="mx-auto flex w-full max-w-[820px] flex-col gap-2">
+              {approvals.map(item => (
+                <ApprovalCard key={item.prompt.id} state={item} onResolve={resolveApproval} />
+              ))}
+            </div>
           </div>
         ) : null}
 
@@ -1872,7 +1874,7 @@ export function AssistantPage() {
           ) : null}
 
           {activeSkill ? (
-            <div className="slash-chip-row">
+            <div className="slash-chip-row mx-auto w-full max-w-[820px]">
               <div className="slash-chip-wrap" ref={skillMenuRef}>
                 <span className="slash-chip">
                   <button
@@ -1948,7 +1950,7 @@ export function AssistantPage() {
           ) : null}
 
           {busy ? (
-            <div className="mb-2 flex items-center gap-2 px-0.5 font-mono text-[12px] text-muted-fg">
+            <div className="mx-auto mb-2 flex w-full max-w-[820px] items-center gap-2 px-0.5 font-mono text-[12px] text-muted-fg">
               <span
                 className={
                   stopping
@@ -1967,7 +1969,7 @@ export function AssistantPage() {
           ) : null}
 
           {runningCommands.length > 0 && workbench.panel !== 'overview' ? (
-            <div className="mb-2 overflow-hidden rounded-[10px] border border-border bg-surface">
+            <div className="mx-auto mb-2 w-full max-w-[820px] overflow-hidden rounded-[10px] border border-border bg-surface">
               <ul className="divide-y divide-border">
                 {runningCommands.map(tool => (
                   <li
@@ -1999,7 +2001,7 @@ export function AssistantPage() {
           ) : null}
 
           {activePlan.items.length > 0 && workbench.panel !== 'overview' ? (
-            <div className="mb-1.5 max-h-[38vh] overflow-y-auto">
+            <div className="mx-auto mb-1.5 max-h-[38vh] w-full max-w-[820px] overflow-y-auto">
               <TaskPlanCard
                 items={activePlan.items}
                 title={activePlan.title}

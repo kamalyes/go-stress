@@ -107,11 +107,7 @@ func init() {
 		{
 			Name: "/last", Usage: "/last", Help: "上一条工具结果全文",
 			Run: func(r *repl, _ []string, _ string) (bool, bool) {
-				if strings.TrimSpace(r.lastTool) == "" {
-					r.printf("%s\n", r.dim("  还没有工具结果"))
-				} else {
-					r.printf("%s\n", r.lastTool)
-				}
+				r.printLastTool()
 				return true, false
 			},
 		},

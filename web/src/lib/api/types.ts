@@ -266,14 +266,15 @@ export type HARStep = Full<V1HarStep>
 export type HAROccurrenceLocation = 'url' | 'header' | 'body'
 export type HAROccurrence = Full<Omit<V1HarOccurrence, 'location'> & { location?: HAROccurrenceLocation }>
 export type HAROccurrenceChoice = Omit<V1HarOccurrenceChoice, 'location'> & { location?: HAROccurrenceLocation }
+export type HARValueSource = 'jsonpath' | 'header' | 'boundary'
 export type HARVariableCandidate = Full<
   Omit<V1HarVariableCandidate, 'source' | 'occurrences'> & {
-    source?: 'jsonpath' | 'header'
+    source?: HARValueSource
     occurrences: HAROccurrence[]
   }
 >
 export type HARVariableChoice = Omit<V1HarVariableChoice, 'source' | 'occurrences'> & {
-  source?: 'jsonpath' | 'header'
+  source?: HARValueSource
   occurrences?: HAROccurrenceChoice[]
 }
 export type HARAnalysis = Full<

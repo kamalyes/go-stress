@@ -39,6 +39,10 @@ export interface V1APIStatsData {
    */
   avg_ms?: number;
   /**
+   * 逐条断言的通过/失败次数 | EN Per-assertion pass/fail counts
+   */
+  checks?: Array<V1CheckStatData>;
+  /**
    * 该 API 的错误归类 | EN Error classification for this API
    */
   errors?: Record<string, string>;
@@ -124,6 +128,40 @@ export interface V1BlockedSlave {
    * 节点 ID | EN slave id
    */
   id?: string;
+}
+
+/**
+ * CheckStatData 单条断言的通过/失败次数 | EN Pass/fail counts of one assertion
+ */
+export interface V1CheckStatData {
+  /**
+   * 描述 | EN Description
+   */
+  description?: string;
+  /**
+   * 失败次数 | EN Fail count
+   */
+  fail?: string;
+  /**
+   * 字段（JSONPath、Header 名等） | EN Field (JSONPath, header name, etc.)
+   */
+  field?: string;
+  /**
+   * 操作符 | EN Operator
+   */
+  operator?: string;
+  /**
+   * 通过次数 | EN Pass count
+   */
+  pass?: string;
+  /**
+   * 通过率（百分比） | EN Pass rate (percent)
+   */
+  pass_rate?: number;
+  /**
+   * 断言类型 | EN Assertion type
+   */
+  type?: string;
 }
 
 /**
@@ -332,6 +370,32 @@ export interface V1Folder {
 }
 
 /**
+ * GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums 一致
+ */
+export interface V1GeneratorSums {
+  /**
+   * CPU 百分比峰值 × 100 | EN Peak CPU percent × 100
+   */
+  cpu_max?: string;
+  /**
+   * CPU 百分比之和 × 100 | EN Sum of CPU percent × 100
+   */
+  cpu_sum?: string;
+  /**
+   * CPU 过热的采样次数 | EN Samples with CPU above the hot line
+   */
+  hot?: string;
+  /**
+   * 内存使用率峰值 × 100 | EN Peak memory percent × 100
+   */
+  mem_max?: string;
+  /**
+   * 采样次数 | EN Number of samples
+   */
+  samples?: string;
+}
+
+/**
  * GetHealthResponse 健康检查响应
  * [EN] Health probe response
  */
@@ -465,6 +529,45 @@ export interface V1GetTaskResponse {
    * 任务信息 | [EN] task detail
    */
   task?: V1Task;
+}
+
+export interface V1HTTPPhaseSums {
+  /**
+   * 等连接耗时之和（纳秒） | EN Sum of connection wait (ns)
+   */
+  blocked_ns?: string;
+  /**
+   * TCP 建连耗时之和（纳秒） | EN Sum of TCP connect (ns)
+   */
+  connect_ns?: string;
+  /**
+   * 采到完整阶段的请求数 | EN Requests with complete phase data
+   */
+  count?: string;
+  /**
+   * DNS 解析耗时之和（纳秒） | EN Sum of DNS lookup (ns)
+   */
+  dns_ns?: string;
+  /**
+   * 其中新建连接的请求数 | EN Of those, requests on a new connection
+   */
+  new_conns?: string;
+  /**
+   * 接收响应体耗时之和（纳秒） | EN Sum of body receive (ns)
+   */
+  receive_ns?: string;
+  /**
+   * 发送请求耗时之和（纳秒） | EN Sum of request send (ns)
+   */
+  send_ns?: string;
+  /**
+   * TLS 握手耗时之和（纳秒） | EN Sum of TLS handshake (ns)
+   */
+  tls_ns?: string;
+  /**
+   * 等待首字节耗时之和（纳秒） | EN Sum of time to first byte (ns)
+   */
+  wait_ns?: string;
 }
 
 /**
@@ -730,6 +833,49 @@ export enum V1NotifyTrigger {
   NOTIFY_TRIGGER_UNSPECIFIED = 'NOTIFY_TRIGGER_UNSPECIFIED',
   NOTIFY_TRIGGER_ALWAYS = 'NOTIFY_TRIGGER_ALWAYS',
   NOTIFY_TRIGGER_FAILURE = 'NOTIFY_TRIGGER_FAILURE',
+}
+
+/**
+ * PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
+ * [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value
+ */
+export interface V1PacingSums {
+  /**
+   * 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
+   */
+  dropped?: string;
+  /**
+   * 按计划放行的请求数 | EN Requests released on schedule
+   */
+  issued?: string;
+  /**
+   * 最大晚到时长（纳秒） | EN Maximum lateness (ns)
+   */
+  lag_max_ns?: string;
+  /**
+   * 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
+   */
+  lag_sum_ns?: string;
+  /**
+   * 晚于计划时刻放行的请求数 | EN Requests released later than planned
+   */
+  late?: string;
+  /**
+   * 自动追加的 worker 数 | EN Workers added by auto-scaling
+   */
+  scaled?: string;
+  /**
+   * 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+   */
+  warm_dropped?: string;
+  /**
+   * 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
+   */
+  warm_issued?: string;
+  /**
+   * 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
+   */
+  warm_late?: string;
 }
 
 /**
@@ -1242,6 +1388,22 @@ export interface V1SlaveStateCounts {
  */
 export interface V1SlaveStats {
   /**
+   * 窗口结束时的活跃并发 | EN Active workers at the end of the window
+   */
+  active_workers?: string;
+  /**
+   * Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than 4T
+   */
+  apdex_frustrated?: string;
+  /**
+   * Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T
+   */
+  apdex_satisfied?: string;
+  /**
+   * Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within (T, 4T]
+   */
+  apdex_tolerating?: string;
+  /**
    * 按 API 聚合 | EN per-api statistics
    */
   api_stats?: Array<V1APIStatsData>;
@@ -1257,6 +1419,18 @@ export interface V1SlaveStats {
    * 失败数 | EN failed requests
    */
   failed_requests?: string;
+  /**
+   * 最早请求的开始时间（Unix 毫秒） | EN Start time of the earliest request (Unix ms)
+   */
+  first_request_ms?: string;
+  /**
+   * 压测机资源采样 | EN Load generator resource samples
+   */
+  generator?: V1GeneratorSums;
+  /**
+   * 最晚请求的完成时间（Unix 毫秒） | EN Completion time of the latest request (Unix ms)
+   */
+  last_request_ms?: string;
   /**
    * 延迟直方图累计桶计数（分桶布局与 statistics.LatencyHistogram 一致） | EN Cumulative latency histogram bucket counts (layout matches statistics.LatencyHistogram)
    */
@@ -1286,13 +1460,29 @@ export interface V1SlaveStats {
    */
   p99_latency?: number;
   /**
+   * 定速压测发压记账 | EN Pacing ledger of rate-limited runs
+   */
+  pacing?: V1PacingSums;
+  /**
+   * HTTP 分阶段耗时累加量 | EN HTTP phase timing totals
+   */
+  phase_sums?: V1HTTPPhaseSums;
+  /**
    * QPS | EN qps
    */
   qps?: number;
   /**
+   * 窗口内连接层接收字节 | EN Bytes received on connections in the window
+   */
+  rx_bytes?: string;
+  /**
    * 节点 ID | EN slave id
    */
   slave_id?: string;
+  /**
+   * 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+   */
+  slow_samples?: Array<V1SlowSample>;
   /**
    * 状态码分布 | EN status code distribution
    */
@@ -1317,6 +1507,126 @@ export interface V1SlaveStats {
    * 总请求数 | EN total requests
    */
   total_requests?: string;
+  /**
+   * 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+   */
+  tx_bytes?: string;
+  /**
+   * 窗口内完成的业务事务 | EN Business transactions completed in the window
+   */
+  txn?: V1TxnWindow;
+  /**
+   * 上报窗口的结束（刷新）时刻（Unix 毫秒），时序据此归属秒 | EN End (flush) time of the report window (Unix ms), used to place it in the time series
+   */
+  window_end_ms?: string;
+  /**
+   * 上报窗口的开始时刻（Unix 毫秒） | EN Start of the report window (Unix ms)
+   */
+  window_start_ms?: string;
+}
+
+/**
+ * HTTPPhaseSums HTTP 分阶段耗时累加量，跨窗口、跨节点直接相加，布局与 pkg/statistics.PhaseSums 一致
+ * [EN] Additive HTTP phase totals, summed across windows and slaves; layout matches pkg/statistics.PhaseSums
+ * SlowSample 一条慢请求样本 | EN One slow request sample
+ */
+export interface V1SlowSample {
+  /**
+   * 接口名 | EN API name
+   */
+  api?: string;
+  /**
+   * 完成时刻（Unix 毫秒） | EN completion time in unix ms
+   */
+  at_ms?: string;
+  /**
+   * 等连接（毫秒） | EN blocked ms
+   */
+  blocked_ms?: number;
+  /**
+   * 建连（毫秒） | EN connect ms
+   */
+  connect_ms?: number;
+  /**
+   * 复现命令 | EN curl command
+   */
+  curl?: string;
+  /**
+   * DNS（毫秒） | EN DNS ms
+   */
+  dns_ms?: number;
+  /**
+   * 耗时（毫秒） | EN duration in ms
+   */
+  duration_ms?: number;
+  /**
+   * 错误消息 | EN error message
+   */
+  error?: string;
+  /**
+   * 请求 ID | EN request id
+   */
+  id?: string;
+  /**
+   * 请求方法 | EN method
+   */
+  method?: string;
+  /**
+   * 节点 | EN node
+   */
+  node?: string;
+  /**
+   * 接收（毫秒） | EN receive ms
+   */
+  receive_ms?: number;
+  /**
+   * 响应开头一段 | EN response snippet
+   */
+  response?: string;
+  /**
+   * 复用了连接 | EN connection reused
+   */
+  reused?: boolean;
+  /**
+   * 发送（毫秒） | EN send ms
+   */
+  send_ms?: number;
+  /**
+   * 服务端追踪 ID | EN server trace id
+   */
+  server_trace_id?: string;
+  /**
+   * 响应字节 | EN response bytes
+   */
+  size?: number;
+  /**
+   * 状态码 | EN status code
+   */
+  status?: number;
+  /**
+   * 是否成功 | EN succeeded
+   */
+  success?: boolean;
+  /**
+   * TLS（毫秒） | EN TLS ms
+   */
+  tls_ms?: number;
+  /**
+   * 追踪 ID | EN trace id
+   */
+  trace_id?: string;
+  /**
+   * 有分阶段耗时 | EN phase timing available
+   */
+  traced?: boolean;
+  /**
+   * 请求地址 | EN URL
+   */
+  url?: string;
+  /**
+   * 等首字节（毫秒） | EN wait ms
+   */
+  wait_ms?: number;
 }
 
 /**
@@ -1518,9 +1828,39 @@ export interface V1ThresholdResult {
 }
 
 /**
+ * TimeSeriesApiPoint 单个接口在一个窗口内的表现 | EN per-API figures in one window
+ */
+export interface V1TimeSeriesApiPoint {
+  /**
+   * 平均耗时（毫秒） | EN average latency in ms
+   */
+  avg?: number;
+  /**
+   * 失败数 | EN failures
+   */
+  err?: string;
+  /**
+   * 接口名 | EN API name
+   */
+  name?: string;
+  /**
+   * P95（毫秒） | EN P95 in ms
+   */
+  p95?: number;
+  /**
+   * 请求数 | EN requests
+   */
+  req?: string;
+}
+
+/**
  * TimeSeriesData 趋势序列 | EN A trend series
  */
 export interface V1TimeSeriesData {
+  /**
+   * 热力图分档上界（毫秒），下标等于长度的是兜底档 | EN heatmap bin upper bounds in ms; index == len is the open tail
+   */
+  heat_edges?: Array<number>;
   /**
    * 采样窗口秒数 | EN sampling window in seconds
    */
@@ -1536,13 +1876,29 @@ export interface V1TimeSeriesData {
  */
 export interface V1TimeSeriesPoint {
   /**
+   * 各接口在窗口内的表现 | EN per-API figures in the window
+   */
+  api?: Array<V1TimeSeriesApiPoint>;
+  /**
    * 平均耗时（毫秒） | EN average latency in ms
    */
   avg?: number;
   /**
+   * 窗口内各状态码的响应数 | EN responses per status code in the window
+   */
+  codes?: Record<string, string>;
+  /**
    * 窗口内失败数 | EN failures in the window
    */
   err?: string;
+  /**
+   * 窗口内各类错误（归一化消息）的次数，只留最多的几类 | EN errors per normalized message in the window, top few only
+   */
+  errs?: Record<string, string>;
+  /**
+   * 窗口内延迟分布：分档下标 → 请求数 | EN latency distribution: bin index -> requests
+   */
+  heat?: Record<string, string>;
   /**
    * P50（毫秒） | EN P50 in ms
    */
@@ -1564,9 +1920,51 @@ export interface V1TimeSeriesPoint {
    */
   req?: string;
   /**
+   * 窗口内接收字节 | EN bytes received in the window
+   */
+  rx?: string;
+  /**
    * 窗口起点（Unix 秒） | EN window start in unix seconds
    */
   t?: string;
+  /**
+   * 窗口内发送字节 | EN bytes sent in the window
+   */
+  tx?: string;
+  /**
+   * 窗口内完成的业务事务数 | EN business transactions completed in the window
+   */
+  txn?: string;
+  /**
+   * 活跃并发（各节点之和） | EN active workers summed across slaves
+   */
+  vu?: string;
+}
+
+/**
+ * TxnWindow 一个上报窗口内完成的业务事务（一轮依赖链走完算一笔） | EN business transactions completed in one window
+ */
+export interface V1TxnWindow {
+  /**
+   * 耗时直方图增量 | EN duration histogram delta
+   */
+  histogram?: V1SparseLatencyHistogram;
+  /**
+   * 耗时之和（纳秒，不含思考时间） | EN summed duration in ns, think time excluded
+   */
+  nanos?: string;
+  /**
+   * 链路步数 | EN steps per transaction
+   */
+  steps?: number;
+  /**
+   * 每一步都成功的笔数 | EN all steps succeeded
+   */
+  success?: string;
+  /**
+   * 完成数 | EN completed
+   */
+  total?: string;
 }
 
 /**

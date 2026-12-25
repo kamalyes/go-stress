@@ -46,7 +46,7 @@ export function VariableEditor({
         <Field
           label={t('task.har.editor.nameLabel')}
           required
-          hint={t('task.har.editor.nameHint', { example: '{{.步骤名.变量名}}' })}
+          hint={t('task.har.editor.nameHint', { example: t('task.har.editor.nameExample') })}
         >
           <input
             className="input mono"

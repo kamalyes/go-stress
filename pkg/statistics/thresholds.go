@@ -47,6 +47,13 @@ const (
 	metricReqs        = "http_reqs"
 	metricQPS         = "qps"
 	metricApdex       = "apdex"
+	metricServer      = "server" // 被测服务指标，配合 {metric=<monitor 指标名>}
+)
+
+// 标签选择器的键
+const (
+	selectorAPI    = "api"
+	selectorMetric = "metric"
 )
 
 // EvaluateThresholds 评估全部达标线
@@ -112,14 +119,17 @@ func evaluateOne(metric, expr string, r *Report) ThresholdResult {
 // 支持 k6 风格的接口标签选择器：http_req_duration{api=login}: ["p(95)<300"]，
 // 按单个接口卡的 SLO 门禁比全量聚合更贴近商业压测平台的事务级 SLA
 func metricValue(metric, sub string, r *Report) (float64, error) {
-	base, apiName, err := parseThresholdSelector(metric)
+	base, key, value, err := parseThresholdSelector(metric)
 	if err != nil {
 		return 0, err
 	}
-	if apiName != "" {
-		stat, ok := findAPIStat(r, apiName)
+	switch key {
+	case selectorMetric:
+		return serverMetricValue(value, sub, r)
+	case selectorAPI:
+		stat, ok := findAPIStat(r, value)
 		if !ok {
-			return 0, fmt.Errorf("接口 %s 不存在或未产生请求", apiName)
+			return 0, fmt.Errorf("接口 %s 不存在或未产生请求", value)
 		}
 		return apiMetricValue(base, sub, stat)
 	}
@@ -166,44 +176,109 @@ func metricValue(metric, sub string, r *Report) (float64, error) {
 	return 0, fmt.Errorf("不支持的指标 %s", base)
 }
 
-// parseThresholdSelector 拆分指标名与标签选择器
+// parseThresholdSelector 拆分指标名与标签选择器，返回指标名、标签键（api 或 metric）与标签值
 //
-// 仅支持单标签 api（别名 name），对应报告里的 APIStats.Name：
-// http_req_duration{api=login} → base=http_req_duration、apiName=login、err=nil
-func parseThresholdSelector(metric string) (string, string, error) {
+// 仅支持单标签：
+//   - api（别名 name）对应报告里的 APIStats.Name：http_req_duration{api=login}
+//   - metric 只配 server，对应 monitor.metrics 的 name：server{metric=cpu}
+func parseThresholdSelector(metric string) (string, string, string, error) {
 	trimmed := strings.TrimSpace(metric)
 	open := strings.Index(trimmed, "{")
 	if open < 0 {
-		return trimmed, "", nil
+		if trimmed == metricServer {
+			return "", "", "", fmt.Errorf("server 指标需要标签，应形如 server{metric=cpu}")
+		}
+		return trimmed, "", "", nil
 	}
 	closeIdx := strings.LastIndex(trimmed, "}")
 	if closeIdx < open || strings.TrimSpace(trimmed[closeIdx+1:]) != "" {
-		return "", "", fmt.Errorf("标签选择器格式错误，应形如 http_req_duration{api=login}")
+		return "", "", "", fmt.Errorf("标签选择器格式错误，应形如 http_req_duration{api=login}")
 	}
 	base := strings.TrimSpace(trimmed[:open])
 	if base == "" {
-		return "", "", fmt.Errorf("缺少指标名，应形如 http_req_duration{api=login}")
+		return "", "", "", fmt.Errorf("缺少指标名，应形如 http_req_duration{api=login}")
 	}
 	body := strings.TrimSpace(trimmed[open+1 : closeIdx])
 	if body == "" {
-		return "", "", fmt.Errorf("标签选择器不能为空，应形如 {api=login}")
+		return "", "", "", fmt.Errorf("标签选择器不能为空，应形如 {api=login}")
 	}
 	if strings.Contains(body, ",") {
-		return "", "", fmt.Errorf("暂不支持多个标签，只支持单个接口标签，如 {api=login}")
+		return "", "", "", fmt.Errorf("暂不支持多个标签，只支持单个标签，如 {api=login}")
 	}
 	parts := strings.SplitN(body, "=", 2)
 	if len(parts) != 2 {
-		return "", "", fmt.Errorf("标签选择器应形如 key=value，如 {api=login}")
+		return "", "", "", fmt.Errorf("标签选择器应形如 key=value，如 {api=login}")
 	}
 	key := strings.ToLower(strings.TrimSpace(parts[0]))
 	value := strings.TrimSpace(strings.Trim(parts[1], `"'`))
-	if key != "api" && key != "name" {
-		return "", "", fmt.Errorf("不支持标签 %s，目前仅支持 api（别名 name）", key)
+	switch {
+	case base == metricServer && key == selectorMetric:
+	case base == metricServer:
+		return "", "", "", fmt.Errorf("server 指标只支持 metric 标签，如 server{metric=cpu}")
+	case key == "api" || key == "name":
+		key = selectorAPI
+	case key == selectorMetric:
+		return "", "", "", fmt.Errorf("metric 标签只用于 server 指标，如 server{metric=cpu}")
+	default:
+		return "", "", "", fmt.Errorf("不支持标签 %s，目前仅支持 api（别名 name）与 server 的 metric", key)
 	}
 	if value == "" {
-		return "", "", fmt.Errorf("标签 %s 的接口名不能为空", key)
+		return "", "", "", fmt.Errorf("标签 %s 的值不能为空", key)
 	}
-	return base, value, nil
+	return base, key, value, nil
+}
+
+// validateServerSpec 校验被测服务指标支持的子项
+func validateServerSpec(sub string) error {
+	switch sub {
+	case "avg", "mean", "min", "max", "corr_p95", "corr_qps", "knee_change":
+		return nil
+	}
+	return fmt.Errorf("server 指标不支持子项 %s（支持 avg/min/max/corr_p95/corr_qps/knee_change）", sub)
+}
+
+// serverMetricValue 取被测服务指标的值：来自压测结束后从 Prometheus 拉回的 monitor 数据
+//
+// 运行中还没有这份数据，取值报错，阈值熔断因此不会被它触发
+func serverMetricValue(name, sub string, r *Report) (float64, error) {
+	if err := validateServerSpec(sub); err != nil {
+		return 0, err
+	}
+	if r.TargetMetrics == nil {
+		return 0, fmt.Errorf("没有被测服务指标：需要配置 monitor，且压测结束后才能取到")
+	}
+	var series *TargetMetricSeries
+	for i := range r.TargetMetrics.Series {
+		if r.TargetMetrics.Series[i].Name == name {
+			series = &r.TargetMetrics.Series[i]
+			break
+		}
+	}
+	if series == nil {
+		return 0, fmt.Errorf("monitor 里没有名为 %s 的指标", name)
+	}
+	if series.Error != "" {
+		return 0, fmt.Errorf("指标 %s 拉取失败：%s", name, series.Error)
+	}
+	pick := func(v *float64, what string) (float64, error) {
+		if v == nil {
+			return 0, fmt.Errorf("指标 %s 算不出%s（数据点太少或没有拐点）", name, what)
+		}
+		return *v, nil
+	}
+	switch sub {
+	case "min":
+		return series.Min, nil
+	case "max":
+		return series.Max, nil
+	case "corr_p95":
+		return pick(series.CorrP95, "与 P95 的相关系数")
+	case "corr_qps":
+		return pick(series.CorrQPS, "与 QPS 的相关系数")
+	case "knee_change":
+		return pick(series.KneeChange, "拐点前后变化")
+	}
+	return series.Avg, nil
 }
 
 // validateMetricSpec 校验指标与子项是否受支持，不依赖报告里的真实数据
@@ -315,6 +390,22 @@ func ThresholdsPassed(results []ThresholdResult) bool {
 		}
 	}
 	return true
+}
+
+// ThresholdFailureDetail 未通过条目拼成可读的明细，例如
+// 「http_req_duration p(95)<1000（实际 1024）」，多条用分号隔开
+func ThresholdFailureDetail(failed []ThresholdResult) string {
+	parts := make([]string, 0, len(failed))
+	for _, r := range failed {
+		part := r.Metric + " " + r.Condition
+		if r.Message != "" {
+			part += "（" + r.Message + "）"
+		} else {
+			part += "（实际 " + strconv.FormatFloat(r.Actual, 'f', -1, 64) + "）"
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, "；")
 }
 
 // FailedThresholds 返回未通过的条目

@@ -12,7 +12,9 @@ package executor
 
 import (
 	"context"
+	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kamalyes/go-logger"
@@ -41,12 +43,20 @@ type Scheduler struct {
 	thinkTime *config.ThinkTimeConfig // 全局思考时间
 	csvSource *CSVSource              // CSV 数据源，全部 Worker 共享
 	limiter   *RateLimiter            // 速率限流器，全部 Worker 共享
+	// maxWorkers 定速时自动扩并发的上限；不大于 workerCount 时不扩
+	maxWorkers uint64
 
 	processors *ProcessorRunner    // 前后置处理器执行器，全部 Worker 共享
 	scripts    *ScriptRunner       // Lua 脚本钩子执行器，全部 Worker 共享
 	token      *config.TokenConfig // 令牌续期配置，全部 Worker 共用
 	shared     *SharedVars         // 跨 Worker 共享的变量表（后台保活写入）
+
+	// alive 正在运行的 worker 数：ramp-up 逐个起、自动加并发追加、跑完退出都会变，趋势图按秒采样
+	alive atomic.Int64
 }
+
+// ActiveWorkers 正在运行的 worker 数
+func (s *Scheduler) ActiveWorkers() int64 { return s.alive.Load() }
 
 // SchedulerConfig 调度器配置
 type SchedulerConfig struct {
@@ -68,6 +78,8 @@ type SchedulerConfig struct {
 	ThinkTime *config.ThinkTimeConfig // 全局思考时间（可选）
 	CSVSource *CSVSource              // CSV 数据源（可选）
 	Limiter   *RateLimiter            // 速率限流器（可选）
+	// MaxWorkers 定速时自动扩并发的上限（可选，需同时给 Limiter 且按时长压测）
+	MaxWorkers uint64
 
 	// Processors 前后置处理器执行器（可选，连接池由全部 Worker 共享）
 	Processors *ProcessorRunner
@@ -107,9 +119,10 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		// 回捞器在此构造一次，所有 Worker 共享同一份只读实例
 		traceCapture: newTraceCapture(cfg.TraceCaptureHeaders),
 
-		thinkTime: cfg.ThinkTime,
-		csvSource: cfg.CSVSource,
-		limiter:   cfg.Limiter,
+		thinkTime:  cfg.ThinkTime,
+		csvSource:  cfg.CSVSource,
+		limiter:    cfg.Limiter,
+		maxWorkers: cfg.MaxWorkers,
 
 		processors: cfg.Processors,
 		scripts:    cfg.Scripts,
@@ -121,7 +134,21 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 // Run 运行调度器
 func (s *Scheduler) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
-	errChan := make(chan error, s.workerCount)
+	errChan := make(chan error, s.maxWorkerCount())
+	spawn := func(workerID uint64) {
+		wg.Add(1)
+		s.alive.Add(1)
+		go func() {
+			defer wg.Done()
+			defer s.alive.Add(-1)
+			if err := s.runWorker(ctx, workerID); err != nil {
+				select {
+				case errChan <- err:
+				default:
+				}
+			}
+		}()
+	}
 
 	// 启动进度跟踪
 	progressCtx, cancelProgress := context.WithCancel(ctx)
@@ -146,17 +173,16 @@ launchLoop:
 			break
 		}
 
-		wg.Add(1)
-		go func(workerID uint64) {
-			defer wg.Done()
+		spawn(i)
+	}
 
-			if err := s.runWorker(ctx, workerID); err != nil {
-				select {
-				case errChan <- err:
-				default:
-				}
-			}
-		}(i)
+	// 自动扩并发在全部起始 worker 就位后才开始：ramp-up 期间的迟发是爬坡本身造成的
+	if s.autoscaleEnabled() && ctx.Err() == nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.autoscale(ctx, spawn, s.alive.Load)
+		}()
 	}
 
 	// 等待所有worker完成
@@ -229,4 +255,77 @@ func (s *Scheduler) wrapHandlerWithProgress(handler RequestHandler) RequestHandl
 		s.progress.Increment()
 		return resp, err
 	}
+}
+
+// autoscaleInterval 自动扩并发的检查周期
+const autoscaleInterval = 500 * time.Millisecond
+
+// autoscaleEnabled 定速、按时长压测且上限大于起始并发时才自动扩
+//
+// 按次数压测时每个 worker 跑固定请求数，加 worker 会改变总请求量，因此不扩
+func (s *Scheduler) autoscaleEnabled() bool {
+	return s.limiter != nil && s.requestPerWorker == 0 && s.maxWorkers > s.workerCount
+}
+
+// maxWorkerCount 本轮最多可能同时存在的 worker 数
+func (s *Scheduler) maxWorkerCount() uint64 {
+	if s.autoscaleEnabled() {
+		return s.maxWorkers
+	}
+	return s.workerCount
+}
+
+// autoscale 周期检查发压记账：本周期出现少发或迟发超过 5% 就追加 worker
+//
+// 追加量按「目标速率 / 实际放行速率」推算所需 worker 数并留两成余量，一轮就能大致追上；
+// 单轮最多翻四倍，防止实际速率极低时一次起出成千上万个 worker
+// worker 只增不减：速率回落时多出的 worker 只是在限流器上等待，几乎不占资源
+// alive 归零说明 worker 都已退出（出错或任务结束），此时停止，避免在 Run 返回后再起 worker
+func (s *Scheduler) autoscale(ctx context.Context, spawn func(uint64), alive func() int64) {
+	ticker := time.NewTicker(autoscaleInterval)
+	defer ticker.Stop()
+
+	workers := s.workerCount
+	prev := s.limiter.Pacing()
+	for workers < s.maxWorkers {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if alive() == 0 {
+			return
+		}
+		cur := s.limiter.Pacing()
+		delta := cur.Sub(prev)
+		prev = cur
+		if !behindSchedule(delta) {
+			continue
+		}
+		want := workersNeeded(workers, s.limiter.currentQPS(), float64(delta.Issued)/autoscaleInterval.Seconds())
+		add := min(max(want, workers+1), s.maxWorkers) - workers
+		for i := uint64(0); i < add; i++ {
+			spawn(workers + i)
+		}
+		workers += add
+		s.limiter.addScaled(add)
+		s.logger.InfoKV("📈 发压跟不上目标速率，自动加并发",
+			"added", add, "workers", workers, "max", s.maxWorkers,
+			"late", delta.Late, "dropped", delta.Dropped, "issued", delta.Issued)
+	}
+}
+
+// workersNeeded 按速率比例推算追上目标所需的 worker 数（含两成余量，单轮至多翻四倍）
+func workersNeeded(workers uint64, target, achieved float64) uint64 {
+	limit := workers * 4
+	if achieved <= 0 || target <= 0 {
+		return limit
+	}
+	need := uint64(math.Ceil(float64(workers) * target / achieved * 1.2))
+	return min(need, limit)
+}
+
+// behindSchedule 一个周期内有少发，或迟发占放行的 5% 以上
+func behindSchedule(d statistics.PacingSums) bool {
+	return d.Issued > 0 && (d.Dropped > 0 || d.Late*20 > d.Issued)
 }

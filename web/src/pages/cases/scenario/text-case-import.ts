@@ -70,10 +70,13 @@ export const TEXT_CASE_FORMATS: Array<{
     get hint() {
       return translate('cases.textCase.format.http.hint')
     },
-    sample: `@baseUrl = https://httpbin.org
+    get sample() {
+      const login = translate('cases.textCase.sample.login')
+      const query = translate('cases.textCase.sample.query')
+      return `@baseUrl = https://httpbin.org
 @token = demo-token
 
-### 登录
+### ${login}
 # @name login
 POST {{baseUrl}}/post
 Content-Type: application/json
@@ -84,10 +87,11 @@ Authorization: Bearer {{token}}
 ?? status == 200
 ?? jsonpath "$.json.name" == "demo"
 
-### 查询
+### ${query}
 # @ref login
 GET {{baseUrl}}/get?id=42
-?? status == 200`,
+?? status == 200`
+    },
   },
   {
     value: 'hurl',
@@ -97,7 +101,10 @@ GET {{baseUrl}}/get?id=42
     get hint() {
       return translate('cases.textCase.format.hurl.hint')
     },
-    sample: `# 登录
+    get sample() {
+      const login = translate('cases.textCase.sample.login')
+      const query = translate('cases.textCase.sample.query')
+      return `# ${login}
 POST https://httpbin.org/post
 Content-Type: application/json
 
@@ -109,11 +116,12 @@ name: jsonpath "$.json.name"
 jsonpath "$.json.name" == "demo"
 duration < 5000
 
-# 查询
+# ${query}
 GET https://httpbin.org/get?id=42
 HTTP 200
 [Asserts]
-jsonpath "$.args.id" == "42"`,
+jsonpath "$.args.id" == "42"`
+    },
   },
   {
     value: 'bruno',
@@ -123,8 +131,10 @@ jsonpath "$.args.id" == "42"`,
     get hint() {
       return translate('cases.textCase.format.bruno.hint')
     },
-    sample: `info:
-  name: 登录
+    get sample() {
+      const login = translate('cases.textCase.sample.login')
+      return `info:
+  name: ${login}
   type: http
   seq: 1
 http:
@@ -144,7 +154,8 @@ runtime:
       value: "200"
     - expression: res.body.json.name
       operator: eq
-      value: demo`,
+      value: demo`
+    },
   },
   {
     value: 'bru',
@@ -155,8 +166,10 @@ runtime:
       return translate('cases.textCase.format.bru.hint')
     },
     exportable: false,
-    sample: `meta {
-  name: 登录
+    get sample() {
+      const login = translate('cases.textCase.sample.login')
+      return `meta {
+  name: ${login}
   type: http
   seq: 1
 }
@@ -189,7 +202,8 @@ auth:bearer {
 assert {
   res.status: eq 200
   res.body.json.name: eq "demo"
-}`,
+}`
+    },
   },
   {
     value: 'insomnia',
@@ -199,7 +213,9 @@ assert {
     get hint() {
       return translate('cases.textCase.format.insomnia.hint')
     },
-    sample: `{
+    get sample() {
+      const login = translate('cases.textCase.sample.login')
+      return `{
   "_type": "export",
   "__export_format": 4,
   "resources": [
@@ -209,7 +225,7 @@ assert {
       "_id": "req_1",
       "_type": "request",
       "parentId": "wrk_demo",
-      "name": "登录",
+      "name": "${login}",
       "method": "POST",
       "url": "{{ baseUrl }}/post",
       "headers": [{ "name": "Content-Type", "value": "application/json" }],
@@ -217,7 +233,8 @@ assert {
       "metaSortKey": 1
     }
   ]
-}`,
+}`
+    },
   },
   {
     value: 'har',

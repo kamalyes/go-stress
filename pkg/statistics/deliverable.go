@@ -20,6 +20,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/kamalyes/go-toolbox/pkg/units"
 )
 
 // 报告语言
@@ -134,6 +136,72 @@ type reportStrings struct {
 	VerdictFail      string
 	VerdictSkipped   string
 	VerdictAborted   string
+	VerdictPacing    string
+	PacingDetail     string // 格式：少发数、迟发占比
+	PacingScaled     string // 格式：自动追加的 worker 数
+	VerdictGenerator string
+	GeneratorDetail  string // 格式：平均 CPU、CPU 峰值、过热占比、内存峰值
+	ServerMetrics    string
+	TargetSuspect    string // 格式：指标名、相关度
+	TargetNone       string
+	KneeLabel        string
+	NetLabel         string            // 网络吞吐
+	TxnLabel         string            // 业务事务
+	TxnDetail        string            // 格式：步数、完成数、成功率、TPS、平均、P95、P99
+	ChecksLabel      string            // 断言
+	ChecksDetail     string            // 格式：规则数、执行次数、通过率
+	ChecksWorst      string            // 格式：接口、断言、失败次数
+	CodesLabel       string            // 错误状态码
+	CodesDetail      string            // 格式：状态码、首次出现秒、累计次数、峰值每秒
+	CodesSep         string            // 多个状态码之间的分隔
+	BimodalLabel     string            // 延迟双峰
+	BimodalDetail    string            // 格式：快峰占比、快峰区间、慢峰占比、慢峰区间
+	NodeIssueLabel   string            // 压测节点异常
+	CapLabel         string            // 容量
+	CapRetrograde    string            // 格式：峰值并发、峰值 QPS、实测最高并发
+	CapExtrapolated  string            // 格式：实测最高并发、实测最高 QPS、外推上限 QPS
+	CapNearPeak      string            // 格式：峰值并发、峰值 QPS
+	DriftLabel       string            // 稳定性
+	DriftStable      string            // 格式：分钟数
+	DriftP95         string            // 格式：起、止（ms）、变化百分比
+	DriftQPS         string            // 格式：起、止、变化百分比
+	DriftErr         string            // 格式：起、止（%）
+	DriftAdvice      string            // 漂移时的排查建议
+	ErrTimeLabel     string            // 错误时段
+	ErrTimeDetail    string            // 格式：错误模式、形态、首秒、末秒、峰值每秒
+	ErrTimeVU        string            // 格式：首次出现时的并发
+	ErrKinds         map[string]string // 错误形态的文字，键见 ErrorKind*
+	SlowLabel        string            // 最慢请求
+	SlowTop          string            // 格式：耗时、接口、追踪 ID 说明
+	SlowTrace        string            // 格式：追踪 ID
+	SlowPhase        string            // 格式：条数、总条数、阶段名
+	SlowAPI          string            // 格式：条数、总条数、接口
+	SlowPhases       map[string]string // 慢请求主耗阶段的文字，键见 SlowPhase*
+	TrendLabel       string            // 历次对比
+	BpLabel          string            // 破坏点
+	BpBroke          string            // 格式：秒数、并发、越线描述
+	BpP95            string            // 格式：P95（ms）
+	BpErr            string            // 格式：错误率（%）
+	BpStall          string            // 有并发但没有请求完成
+	BpLastGood       string            // 格式：并发、QPS、P95（ms）
+	BpStopped        string            // 已自动停止
+	BpNone           string            // 格式：最高健康 QPS、并发
+	TrendNone        string            // 格式：基线次数（没有明显变化）
+	TrendWorse       string            // 格式：基线次数、变化项（退化）
+	TrendBetter      string            // 格式：基线次数、变化项（只有改善）
+	TrendP95         string            // 格式：基线、本次（ms）、变化百分比
+	TrendQPS         string            // 格式：基线、本次、变化百分比
+	TrendErr         string            // 格式：基线、本次（%）
+	NodesDetail      string            // 格式：节点、异常描述
+	NodesSep         string            // 多个节点之间的分隔
+	NodeIssues       map[string]string // 节点异常类别的文字，键见 NodeIssue*
+	NetDetail        string            // 格式：接收总量、接收峰值 Mbps、发送总量、发送峰值 Mbps
+	KneeLatency      string            // 格式：秒数、基线 P95、拐点后 P95、承载 QPS
+	KneeErrors       string            // 格式：秒数、错误率、承载 QPS
+	KneeVU           string            // 格式：拐点时的活跃并发
+	KneeAPILatency   string            // 格式：延迟拐点时劣化最多的接口及其 P95 前后值
+	KneeAPIErrors    string            // 格式：错误拐点时劣化最多的接口及其错误率前后值
+	KneeNone         string            // 格式：基线 P95、峰值 QPS
 }
 
 // stringsFor 取语言文案；未知语言回落到简体中文
@@ -171,6 +239,79 @@ func stringsFor(lang string) (string, reportStrings) {
 			RequestsLabel: "Requests", SkippedLabel: "Skipped",
 			StatusSection: "Status Code Distribution", StatusCodeLabel: "Status Code", ShareLabel: "Share",
 			VerdictPass: "PASSED", VerdictFail: "FAILED", VerdictSkipped: "NO GATE", VerdictAborted: "ABORTED",
+			VerdictPacing: "UNDER-PACED", PacingDetail: "%d planned requests dropped, %.1f%% released late; client-side queueing makes the measured latency optimistic",
+			PacingScaled:     "; still behind after auto-adding %d workers, raise advanced.max_concurrency",
+			VerdictGenerator: "GENERATOR OVERLOADED", GeneratorDetail: "CPU avg %.1f%%, peak %.1f%%, above 85%% for %.1f%% of the time, memory peak %.1f%%; queueing on the load generator inflates latency",
+			ServerMetrics: "Server-side metrics", TargetSuspect: "%s moves with latency (correlation %.2f); investigate it first", TargetNone: "no metric moves with latency (all correlations below 0.7)",
+			KneeLabel:      "Performance knee",
+			NetLabel:       "Network throughput",
+			TxnLabel:       "Business transactions",
+			TxnDetail:      "%d steps each, %d completed, %.2f%% succeeded, %.2f per second; avg %.0fms, P95 %.0fms, P99 %.0fms (think time excluded)",
+			ChecksLabel:    "Assertions",
+			ChecksDetail:   "%d rules run %d times, %.2f%% passed",
+			ChecksWorst:    "; most failures: %s · %s (%d failed)",
+			CodesLabel:     "Error status codes",
+			CodesDetail:    "%d from second %d, %d in total, peak %.1f/s",
+			CodesSep:       "; ",
+			NodeIssueLabel: "Load generator issues",
+			TrendLabel:     "Versus earlier runs",
+			BpLabel:        "Breakpoint",
+			BpBroke:        "broke at second %.0f with %d VUs: %s",
+			BpP95:          "P95 rose to %.0fms",
+			BpErr:          "error rate rose to %.1f%%",
+			BpStall:        "VUs were active but no request completed",
+			BpLastGood:     "; last healthy load: %d VUs, %.0f QPS, P95 %.0fms",
+			BpStopped:      "; stopped automatically",
+			BpNone:         "did not break before the end; peak healthy throughput %.0f QPS (%d VUs), load can go higher",
+			TrendNone:      "no clear change against the median of the last %d runs with the same config",
+			TrendWorse:     "regressed against the median of the last %d runs with the same config: %s",
+			TrendBetter:    "improved against the median of the last %d runs with the same config: %s",
+			TrendP95:       "P95 %.0fms → %.0fms (%+.0f%%)",
+			TrendQPS:       "QPS %.0f → %.0f (%+.0f%%)",
+			TrendErr:       "error rate %.2f%% → %.2f%%",
+			SlowLabel:      "Slowest requests",
+			SlowTop:        "the slowest took %s (%s%s)",
+			SlowTrace:      ", trace %s",
+			SlowPhase:      "%d of %d spent most time in %s",
+			SlowAPI:        "%d of %d came from %s",
+			SlowPhases: map[string]string{
+				string(SlowPhaseQueue): "waiting for a connection", string(SlowPhaseDNS): "DNS lookup",
+				string(SlowPhaseConnect): "TCP connect", string(SlowPhaseTLS): "TLS handshake",
+				string(SlowPhaseSend): "sending", string(SlowPhaseWait): "waiting for the first byte (server side)",
+				string(SlowPhaseReceive): "receiving",
+			},
+			ErrTimeLabel:  "Error timeline",
+			ErrTimeDetail: "%s: %s, seconds %d-%d, peak %.1f/s",
+			ErrTimeVU:     ", first seen at %d concurrent users",
+			ErrKinds: map[string]string{
+				string(ErrorKindContinuous):   "most of the run",
+				string(ErrorKindStartup):      "start-up only",
+				string(ErrorKindLate):         "began mid-run and lasted to the end",
+				string(ErrorKindBurst):        "a short burst",
+				string(ErrorKindIntermittent): "on and off",
+			},
+			DriftLabel:      "Stability",
+			DriftStable:     "no sustained drift in latency, throughput or errors over %d minutes of constant load",
+			DriftP95:        "P95 rose from %.0fms to %.0fms (%+.0f%%)",
+			DriftQPS:        "QPS fell from %.0f to %.0f (%+.0f%%)",
+			DriftErr:        "error rate rose from %.2f%% to %.2f%%",
+			DriftAdvice:     "; the load was constant while metrics kept worsening, typical of memory leaks, connection or queue build-up and cache growth",
+			CapLabel:        "Capacity",
+			CapRetrograde:   "about %.0f concurrent users give the highest throughput (about %.0f QPS); throughput dropped after raising load to %d, adding more only slows things down",
+			CapExtrapolated: "still rising at %d concurrent users and %.0f QPS; extrapolated limit about %.0f QPS (beyond the tested range, for reference only)",
+			CapNearPeak:     "throughput tops out at about %.0f concurrent users (about %.0f QPS); more load yields little gain",
+			NodesDetail:     "%s (%s)",
+			NodesSep:        "; ",
+			NodeIssues:      map[string]string{NodeIssueSlow: "latency well above other nodes", NodeIssueErrors: "failure rate well above other nodes", NodeIssueOverloaded: "generator CPU or memory saturated", NodeIssueLight: "sent far fewer requests than average"},
+			BimodalLabel:    "Bimodal latency",
+			BimodalDetail:   "%.1f%% of requests at %s, %.1f%% at %s; requests take two different paths (cache hit vs. miss, retries, slow dependency), so the average and P95 describe neither group",
+			NetDetail:       "received %s (peak %.1f Mbps), sent %s (peak %.1f Mbps)",
+			KneeLatency:     "at %ds P95 rose from %.0fms to %.0fms; sustained about %.2f QPS before it",
+			KneeErrors:      "at %ds error rate rose to %.2f%%; sustained about %.2f QPS before it",
+			KneeVU:          "; %d workers were active at that point",
+			KneeAPILatency:  "; %s degraded most (P95 %.0fms → %.0fms)",
+			KneeAPIErrors:   "; %s degraded most (error rate %.2f%% → %.2f%%)",
+			KneeNone:        "none; P95 stayed around %.0fms, peak 3-second throughput %.2f QPS",
 		}
 	case "zh-tw", "zh-hant", "zh-hk":
 		return ReportLangZhTW, reportStrings{
@@ -202,6 +343,79 @@ func stringsFor(lang string) (string, reportStrings) {
 			RequestsLabel: "請求數", SkippedLabel: "跳過數",
 			StatusSection: "狀態碼分佈", StatusCodeLabel: "狀態碼", ShareLabel: "佔比",
 			VerdictPass: "已通過", VerdictFail: "未通過", VerdictSkipped: "未設定閘門", VerdictAborted: "已熔斷",
+			VerdictPacing: "發壓不足", PacingDetail: "少發 %d 個請求，%.1f%% 的請求晚於計畫發出；請求在客戶端排隊，測得的延遲偏低",
+			PacingScaled:     "；已自動加併發 %d 個仍未追上，請調高 advanced.max_concurrency",
+			VerdictGenerator: "壓測機過載", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的時間高於 85%%，記憶體峰值 %.1f%%；請求在壓測機上排隊，測得的延遲偏高",
+			ServerMetrics: "服務端指標", TargetSuspect: "「%s」與延遲同漲同落（相關度 %.2f），優先排查", TargetNone: "沒有指標與延遲明顯同步變化（相關度均低於 0.7）",
+			KneeLabel:      "效能拐點",
+			NetLabel:       "網路吞吐",
+			TxnLabel:       "業務交易",
+			TxnDetail:      "每筆 %d 步，完成 %d 筆，成功率 %.2f%%，每秒 %.2f 筆；平均 %.0fms，P95 %.0fms，P99 %.0fms（不含思考時間）",
+			ChecksLabel:    "斷言",
+			ChecksDetail:   "%d 條規則共執行 %d 次，通過率 %.2f%%",
+			ChecksWorst:    "；失敗最多：%s · %s（失敗 %d 次）",
+			CodesLabel:     "錯誤狀態碼",
+			CodesDetail:    "%d 自第 %d 秒起出現，共 %d 次，峰值 %.1f/秒",
+			CodesSep:       "；",
+			NodeIssueLabel: "壓測節點異常",
+			TrendLabel:     "歷次對比",
+			BpLabel:        "破壞點",
+			BpBroke:        "第 %.0f 秒、併發 %d 時撐不住：%s",
+			BpP95:          "P95 升到 %.0fms",
+			BpErr:          "錯誤率升到 %.1f%%",
+			BpStall:        "有併發但沒有請求完成",
+			BpLastGood:     "；此前最後健康負載：併發 %d、%.0f QPS、P95 %.0fms",
+			BpStopped:      "，已自動停止",
+			BpNone:         "壓到結束也沒有撐不住，最高健康吞吐 %.0f QPS（併發 %d），可繼續加大負載",
+			TrendNone:      "與同配置近 %d 次執行的中位數相比沒有明顯變化",
+			TrendWorse:     "與同配置近 %d 次執行的中位數相比退化：%s",
+			TrendBetter:    "與同配置近 %d 次執行的中位數相比改善：%s",
+			TrendP95:       "P95 %.0fms → %.0fms（%+.0f%%）",
+			TrendQPS:       "QPS %.0f → %.0f（%+.0f%%）",
+			TrendErr:       "失敗率 %.2f%% → %.2f%%",
+			SlowLabel:      "最慢請求",
+			SlowTop:        "最慢一條 %s（%s%s）",
+			SlowTrace:      "，追蹤 ID %s",
+			SlowPhase:      "%d/%d 條主要耗在%s",
+			SlowAPI:        "%d/%d 條來自介面 %s",
+			SlowPhases: map[string]string{
+				string(SlowPhaseQueue): "等連線", string(SlowPhaseDNS): "DNS 解析",
+				string(SlowPhaseConnect): "TCP 建連", string(SlowPhaseTLS): "TLS 握手",
+				string(SlowPhaseSend): "發送請求", string(SlowPhaseWait): "等待首位元組（服務端處理）",
+				string(SlowPhaseReceive): "接收回應",
+			},
+			ErrTimeLabel:  "錯誤時段",
+			ErrTimeDetail: "%s：%s，第 %d～%d 秒，峰值 %.1f/秒",
+			ErrTimeVU:     "，首次出現時併發 %d",
+			ErrKinds: map[string]string{
+				string(ErrorKindContinuous):   "大部分時間都在出",
+				string(ErrorKindStartup):      "只在開頭",
+				string(ErrorKindLate):         "中途出現後持續到結束",
+				string(ErrorKindBurst):        "集中突發",
+				string(ErrorKindIntermittent): "斷續出現",
+			},
+			DriftLabel:      "穩定性",
+			DriftStable:     "恆定負載 %d 分鐘內延遲、吞吐、錯誤率都沒有持續漂移",
+			DriftP95:        "P95 從 %.0fms 爬到 %.0fms（%+.0f%%）",
+			DriftQPS:        "QPS 從 %.0f 降到 %.0f（%+.0f%%）",
+			DriftErr:        "錯誤率從 %.2f%% 升到 %.2f%%",
+			DriftAdvice:     "；負載不變而指標單調變差，常見於記憶體洩漏、連線或佇列堆積、快取膨脹",
+			CapLabel:        "容量",
+			CapRetrograde:   "約 %.0f 併發時吞吐最高（約 %.0f QPS），加到 %d 併發後吞吐反而下降，再加併發只會更慢",
+			CapExtrapolated: "實測最高 %d 併發、%.0f QPS 仍在上升段；外推上限約 %.0f QPS（超出實測範圍，僅供參考）",
+			CapNearPeak:     "約 %.0f 併發時吞吐到頂（約 %.0f QPS），再加併發收益很小",
+			NodesDetail:     "%s（%s）",
+			NodesSep:        "；",
+			NodeIssues:      map[string]string{NodeIssueSlow: "延遲明顯高於其他節點", NodeIssueErrors: "失敗率明顯高於其他節點", NodeIssueOverloaded: "壓測機 CPU 或記憶體打滿", NodeIssueLight: "發出的請求明顯少於平均"},
+			BimodalLabel:    "延遲雙峰",
+			BimodalDetail:   "%.1f%% 的請求在 %s，%.1f%% 在 %s；請求走了兩條不同的路徑（快取命中與回源、重試、慢依賴），平均值與 P95 描述的是兩群都不存在的請求",
+			NetDetail:       "接收 %s（峰值 %.1f Mbps），發送 %s（峰值 %.1f Mbps）",
+			KneeLatency:     "第 %d 秒 P95 從 %.0fms 升到 %.0fms，拐點前穩定承載約 %.2f QPS",
+			KneeErrors:      "第 %d 秒錯誤率升到 %.2f%%，拐點前穩定承載約 %.2f QPS",
+			KneeVU:          "，拐點時 %d 併發",
+			KneeAPILatency:  "；劣化最明顯的介面是 %s（P95 %.0fms → %.0fms）",
+			KneeAPIErrors:   "；劣化最明顯的介面是 %s（錯誤率 %.2f%% → %.2f%%）",
+			KneeNone:        "全程未出現；P95 穩定在 %.0fms 附近，三秒平均峰值吞吐 %.2f QPS",
 		}
 	default:
 		return ReportLangZhCN, reportStrings{
@@ -233,6 +447,79 @@ func stringsFor(lang string) (string, reportStrings) {
 			RequestsLabel: "请求数", SkippedLabel: "跳过数",
 			StatusSection: "状态码分布", StatusCodeLabel: "状态码", ShareLabel: "占比",
 			VerdictPass: "已通过", VerdictFail: "未通过", VerdictSkipped: "未配置闸门", VerdictAborted: "已熔断",
+			VerdictPacing: "发压不足", PacingDetail: "少发 %d 个请求，%.1f%% 的请求晚于计划发出；请求在客户端排队，测得的延迟偏低",
+			PacingScaled:     "；已自动加并发 %d 个仍未追上，请调高 advanced.max_concurrency",
+			VerdictGenerator: "压测机过载", GeneratorDetail: "平均 CPU %.1f%%，峰值 %.1f%%，%.1f%% 的时间高于 85%%，内存峰值 %.1f%%；请求在压测机上排队，测得的延迟偏高",
+			ServerMetrics: "服务端指标", TargetSuspect: "「%s」与延迟同涨同落（相关度 %.2f），优先排查", TargetNone: "没有指标与延迟明显同步变化（相关度均低于 0.7）",
+			KneeLabel:      "性能拐点",
+			NetLabel:       "网络吞吐",
+			TxnLabel:       "业务事务",
+			TxnDetail:      "每笔 %d 步，完成 %d 笔，成功率 %.2f%%，每秒 %.2f 笔；平均 %.0fms，P95 %.0fms，P99 %.0fms（不含思考时间）",
+			ChecksLabel:    "断言",
+			ChecksDetail:   "%d 条规则共执行 %d 次，通过率 %.2f%%",
+			ChecksWorst:    "；失败最多：%s · %s（失败 %d 次）",
+			CodesLabel:     "错误状态码",
+			CodesDetail:    "%d 自第 %d 秒起出现，共 %d 次，峰值 %.1f/秒",
+			CodesSep:       "；",
+			NodeIssueLabel: "压测节点异常",
+			TrendLabel:     "历次对比",
+			BpLabel:        "破坏点",
+			BpBroke:        "第 %.0f 秒、并发 %d 时撑不住：%s",
+			BpP95:          "P95 升到 %.0fms",
+			BpErr:          "错误率升到 %.1f%%",
+			BpStall:        "有并发但没有请求完成",
+			BpLastGood:     "；此前最后健康负载：并发 %d、%.0f QPS、P95 %.0fms",
+			BpStopped:      "，已自动停止",
+			BpNone:         "压到结束也没有撑不住，最高健康吞吐 %.0f QPS（并发 %d），可继续加大负载",
+			TrendNone:      "与同配置近 %d 次运行的中位数相比没有明显变化",
+			TrendWorse:     "与同配置近 %d 次运行的中位数相比退化：%s",
+			TrendBetter:    "与同配置近 %d 次运行的中位数相比改善：%s",
+			TrendP95:       "P95 %.0fms → %.0fms（%+.0f%%）",
+			TrendQPS:       "QPS %.0f → %.0f（%+.0f%%）",
+			TrendErr:       "失败率 %.2f%% → %.2f%%",
+			SlowLabel:      "最慢请求",
+			SlowTop:        "最慢一条 %s（%s%s）",
+			SlowTrace:      "，追踪 ID %s",
+			SlowPhase:      "%d/%d 条主要耗在%s",
+			SlowAPI:        "%d/%d 条来自接口 %s",
+			SlowPhases: map[string]string{
+				string(SlowPhaseQueue): "等连接", string(SlowPhaseDNS): "DNS 解析",
+				string(SlowPhaseConnect): "TCP 建连", string(SlowPhaseTLS): "TLS 握手",
+				string(SlowPhaseSend): "发送请求", string(SlowPhaseWait): "等待首字节（服务端处理）",
+				string(SlowPhaseReceive): "接收响应",
+			},
+			ErrTimeLabel:  "错误时段",
+			ErrTimeDetail: "%s：%s，第 %d～%d 秒，峰值 %.1f/秒",
+			ErrTimeVU:     "，首次出现时并发 %d",
+			ErrKinds: map[string]string{
+				string(ErrorKindContinuous):   "大部分时间都在出",
+				string(ErrorKindStartup):      "只在开头",
+				string(ErrorKindLate):         "中途出现后持续到结束",
+				string(ErrorKindBurst):        "集中突发",
+				string(ErrorKindIntermittent): "断续出现",
+			},
+			DriftLabel:      "稳定性",
+			DriftStable:     "恒定负载 %d 分钟内延迟、吞吐、错误率都没有持续漂移",
+			DriftP95:        "P95 从 %.0fms 爬到 %.0fms（%+.0f%%）",
+			DriftQPS:        "QPS 从 %.0f 降到 %.0f（%+.0f%%）",
+			DriftErr:        "错误率从 %.2f%% 升到 %.2f%%",
+			DriftAdvice:     "；负载不变而指标单调变差，常见于内存泄漏、连接或队列堆积、缓存膨胀",
+			CapLabel:        "容量",
+			CapRetrograde:   "约 %.0f 并发时吞吐最高（约 %.0f QPS），加到 %d 并发后吞吐反而下降，再加并发只会更慢",
+			CapExtrapolated: "实测最高 %d 并发、%.0f QPS 仍在上升段；外推上限约 %.0f QPS（超出实测范围，仅供参考）",
+			CapNearPeak:     "约 %.0f 并发时吞吐到顶（约 %.0f QPS），再加并发收益很小",
+			NodesDetail:     "%s（%s）",
+			NodesSep:        "；",
+			NodeIssues:      map[string]string{NodeIssueSlow: "延迟明显高于其他节点", NodeIssueErrors: "失败率明显高于其他节点", NodeIssueOverloaded: "压测机 CPU 或内存打满", NodeIssueLight: "发出的请求明显少于平均"},
+			BimodalLabel:    "延迟双峰",
+			BimodalDetail:   "%.1f%% 的请求在 %s，%.1f%% 在 %s；请求走了两条不同的路径（缓存命中与回源、重试、慢依赖），平均值与 P95 描述的是两群都不存在的请求",
+			NetDetail:       "接收 %s（峰值 %.1f Mbps），发送 %s（峰值 %.1f Mbps）",
+			KneeLatency:     "第 %d 秒 P95 从 %.0fms 升到 %.0fms，拐点前稳定承载约 %.2f QPS",
+			KneeErrors:      "第 %d 秒错误率升到 %.2f%%，拐点前稳定承载约 %.2f QPS",
+			KneeVU:          "，拐点时 %d 并发",
+			KneeAPILatency:  "；劣化最明显的接口是 %s（P95 %.0fms → %.0fms）",
+			KneeAPIErrors:   "；劣化最明显的接口是 %s（错误率 %.2f%% → %.2f%%）",
+			KneeNone:        "全程未出现；P95 稳定在 %.0fms 附近，三秒平均峰值吞吐 %.2f QPS",
 		}
 	}
 }
@@ -250,6 +537,145 @@ func LoadReportFile(path string) (*Report, error) {
 		return nil, fmt.Errorf("解析报告失败: %w", err)
 	}
 	return &report, nil
+}
+
+// driftStableSec 恒定负载段至少这么长，没有漂移才写一句「稳定」，与报告页 DRIFT_STABLE_SEC 一致
+const driftStableSec = 300
+
+// trendLine 与同配置历次运行对比的一行结论；历史不足 3 次时返回空串
+//
+// 有退化时只写退化项（改善放在一起会冲淡问题），没有退化时再写改善
+func trendLine(s reportStrings, t *RunTrend) string {
+	if t == nil || t.BaselineRuns < runTrendMinBaseline {
+		return ""
+	}
+	var worse, better []string
+	for _, f := range t.Findings {
+		var text string
+		switch f.Metric {
+		case RunMetricP95:
+			text = fmt.Sprintf(s.TrendP95, f.Baseline, f.Current, f.ChangePct)
+		case RunMetricQPS:
+			text = fmt.Sprintf(s.TrendQPS, f.Baseline, f.Current, f.ChangePct)
+		default:
+			text = fmt.Sprintf(s.TrendErr, f.Baseline, f.Current)
+		}
+		if f.Worse {
+			worse = append(worse, text)
+		} else {
+			better = append(better, text)
+		}
+	}
+	switch {
+	case len(worse) > 0:
+		return fmt.Sprintf(s.TrendWorse, t.BaselineRuns, strings.Join(worse, s.CodesSep))
+	case len(better) > 0:
+		return fmt.Sprintf(s.TrendBetter, t.BaselineRuns, strings.Join(better, s.CodesSep))
+	default:
+		return fmt.Sprintf(s.TrendNone, t.BaselineRuns)
+	}
+}
+
+// breakpointLine 破坏点测试的一行结论：崩在多大负载、此前最后健康负载；没崩时给最高健康吞吐
+func breakpointLine(s reportStrings, bp *BreakpointResult) string {
+	if bp == nil {
+		return ""
+	}
+	if !bp.Broke {
+		if bp.PeakGood == nil {
+			return ""
+		}
+		return fmt.Sprintf(s.BpNone, bp.PeakGood.QPS, bp.PeakGood.VU)
+	}
+	var what string
+	switch bp.Metric {
+	case BreakpointMetricError:
+		what = fmt.Sprintf(s.BpErr, bp.At.ErrRate*100)
+	case BreakpointMetricP95:
+		what = fmt.Sprintf(s.BpP95, bp.At.P95)
+	default:
+		what = s.BpStall
+	}
+	line := fmt.Sprintf(s.BpBroke, bp.At.Sec, bp.At.VU, what)
+	if g := bp.LastGood; g != nil {
+		line += fmt.Sprintf(s.BpLastGood, g.VU, g.QPS, g.P95)
+	}
+	if bp.Stopped {
+		line += s.BpStopped
+	}
+	return line
+}
+
+// slowLine 最慢请求的一行结论：最慢那条是谁、多数慢在哪一段、是否集中在一个接口；没有样本时返回空串
+func slowLine(s reportStrings, samples []SlowSample, v *SlowVerdict) string {
+	if len(samples) == 0 {
+		return ""
+	}
+	top := samples[0]
+	name := top.API
+	if name == "" {
+		name = top.URL
+	}
+	trace := ""
+	if top.TraceID != "" {
+		trace = fmt.Sprintf(s.SlowTrace, top.TraceID)
+	}
+	parts := []string{fmt.Sprintf(s.SlowTop, slowMs(top.DurationMs), truncateRunes(name, 60), trace)}
+	if v != nil && v.Phase != SlowPhaseUnknown {
+		parts = append(parts, fmt.Sprintf(s.SlowPhase, v.PhaseCount, v.Total, s.SlowPhases[string(v.Phase)]))
+	}
+	if v != nil && v.API != "" {
+		parts = append(parts, fmt.Sprintf(s.SlowAPI, v.APICount, v.Total, v.API))
+	}
+	return strings.Join(parts, s.CodesSep)
+}
+
+// errTimeMax 交付文档里最多列出的错误类型数
+const errTimeMax = 3
+
+// errTimeLine 错误时段的一行结论：前几类错误各自的形态、时段与峰值；没有时返回空串
+func errTimeLine(s reportStrings, lanes []ErrorTimeline) string {
+	parts := make([]string, 0, min(len(lanes), errTimeMax))
+	for _, l := range lanes {
+		if len(parts) == errTimeMax {
+			break
+		}
+		kind := s.ErrKinds[string(l.Kind)]
+		if kind == "" {
+			continue
+		}
+		line := fmt.Sprintf(s.ErrTimeDetail, truncateRunes(l.Label(), 60), kind, l.FirstSec, l.LastSec, l.PeakPerSec)
+		if l.FirstVU > 0 && l.Kind == ErrorKindLate {
+			line += fmt.Sprintf(s.ErrTimeVU, l.FirstVU)
+		}
+		parts = append(parts, line)
+	}
+	return strings.Join(parts, s.CodesSep)
+}
+
+// driftLine 稳定性漂移的一行结论；没有可说的返回空串
+func driftLine(s reportStrings, d *DriftResult) string {
+	if d == nil {
+		return ""
+	}
+	if len(d.Findings) == 0 {
+		if d.ToSec-d.FromSec < driftStableSec {
+			return ""
+		}
+		return fmt.Sprintf(s.DriftStable, (d.ToSec-d.FromSec+30)/60)
+	}
+	parts := make([]string, 0, len(d.Findings))
+	for _, f := range d.Findings {
+		switch f.Metric {
+		case DriftMetricP95:
+			parts = append(parts, fmt.Sprintf(s.DriftP95, f.From, f.To, f.ChangePct))
+		case DriftMetricQPS:
+			parts = append(parts, fmt.Sprintf(s.DriftQPS, f.From, f.To, f.ChangePct))
+		default:
+			parts = append(parts, fmt.Sprintf(s.DriftErr, f.From, f.To))
+		}
+	}
+	return strings.Join(parts, s.CodesSep) + s.DriftAdvice
 }
 
 // goalStatusLabel 目标状态文案
@@ -351,6 +777,86 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 	fmt.Fprintf(&b, "- %s：%s\n", s.GoalSection, goalText)
 	if report.Aborted != nil {
 		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictAborted, report.Aborted.Reason)
+	}
+	if p := report.Pacing; p != nil && p.Insufficient {
+		detail := fmt.Sprintf(s.PacingDetail, p.Dropped-p.WarmDropped, p.SteadyLateRate)
+		if p.Scaled > 0 {
+			detail += fmt.Sprintf(s.PacingScaled, p.Scaled)
+		}
+		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictPacing, detail)
+	}
+	if g := report.Generator; g != nil && g.Overloaded {
+		fmt.Fprintf(&b, "- %s：%s\n", s.VerdictGenerator, fmt.Sprintf(s.GeneratorDetail, g.CPUAvg, g.CPUMax, g.HotRate, g.MemMax))
+	}
+	if k := report.Knee; k != nil {
+		fmt.Fprintf(&b, "- %s：%s\n", s.KneeLabel, kneeLine(s, k))
+	}
+	if line := targetLine(s, report.TargetMetrics); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.ServerMetrics, line)
+	}
+	if t := report.Transactions; t != nil {
+		fmt.Fprintf(&b, "- %s：%s\n", s.TxnLabel, fmt.Sprintf(s.TxnDetail,
+			t.Steps, t.Total, t.SuccessRate, t.TPS, t.AvgMs, t.P95Ms, t.P99Ms))
+	}
+	if sum, failed := SummarizeChecks(report.APIStats); sum != nil {
+		line := fmt.Sprintf(s.ChecksDetail, sum.Rules, sum.Total, sum.PassRate)
+		if len(failed) > 0 {
+			line += fmt.Sprintf(s.ChecksWorst, failed[0].API, CheckLabel(failed[0].CheckKey), failed[0].Fail)
+		}
+		fmt.Fprintf(&b, "- %s：%s\n", s.ChecksLabel, line)
+	}
+	if c := report.Capacity; c != nil {
+		var line string
+		switch {
+		case c.Retrograde:
+			line = fmt.Sprintf(s.CapRetrograde, c.PeakVU, c.PeakQPS, c.MaxVU)
+		case c.Extrapolated:
+			line = fmt.Sprintf(s.CapExtrapolated, c.MaxVU, c.MaxQPS, c.PeakQPS)
+		default:
+			line = fmt.Sprintf(s.CapNearPeak, c.PeakVU, c.PeakQPS)
+		}
+		fmt.Fprintf(&b, "- %s：%s（USL R² %.2f）\n", s.CapLabel, line, c.R2)
+	}
+	if line := driftLine(s, report.Drift); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.DriftLabel, line)
+	}
+	if line := errTimeLine(s, report.ErrorTimeline); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.ErrTimeLabel, line)
+	}
+	if line := breakpointLine(s, report.Breakpoint); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.BpLabel, line)
+	}
+	if line := trendLine(s, report.RunTrend); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.TrendLabel, line)
+	}
+	if line := slowLine(s, report.SlowSamples, report.SlowVerdict); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.SlowLabel, line)
+	}
+	if bad := NodeIssuesOf(report.NodeStats); len(bad) > 0 {
+		parts := make([]string, 0, len(bad))
+		for _, n := range bad {
+			issues := make([]string, 0, len(n.Issues))
+			for _, i := range n.Issues {
+				issues = append(issues, s.NodeIssues[i])
+			}
+			parts = append(parts, fmt.Sprintf(s.NodesDetail, n.ID, strings.Join(issues, s.CodesSep)))
+		}
+		fmt.Fprintf(&b, "- %s：%s\n", s.NodeIssueLabel, strings.Join(parts, s.NodesSep))
+	}
+	if bm := report.Bimodal; bm != nil {
+		fmt.Fprintf(&b, "- %s：%s\n", s.BimodalLabel, fmt.Sprintf(s.BimodalDetail,
+			bm.LowShare, BimodalRange(bm.LowFromMs, bm.LowToMs), bm.HighShare, BimodalRange(bm.HighFromMs, bm.HighToMs)))
+	}
+	if onsets := CodeOnsets(report.Timeseries); len(onsets) > 0 {
+		parts := make([]string, 0, min(len(onsets), 5))
+		for _, o := range onsets[:min(len(onsets), 5)] {
+			parts = append(parts, fmt.Sprintf(s.CodesDetail, o.Code, o.AtSec, o.Total, o.PeakPerSec))
+		}
+		fmt.Fprintf(&b, "- %s：%s\n", s.CodesLabel, strings.Join(parts, s.CodesSep))
+	}
+	if n := report.Net; n != nil {
+		fmt.Fprintf(&b, "- %s：%s\n", s.NetLabel, fmt.Sprintf(s.NetDetail,
+			units.BytesSize(float64(n.RxBytes)), n.PeakRxBps*8/1e6, units.BytesSize(float64(n.TxBytes)), n.PeakTxBps*8/1e6))
 	}
 	fmt.Fprintf(&b, "- %s：%d\n", s.TotalRequests, report.TotalRequests)
 	fmt.Fprintf(&b, "- %s：%.2f%%\n", s.SuccessRate, report.SuccessRate)
@@ -568,21 +1074,28 @@ func modeDisplay(report *Report, s reportStrings) string {
 
 // reportVerdict 报告闸门结论：文案与状态
 func reportVerdict(report *Report, s reportStrings) (string, string) {
+	if report == nil {
+		return s.VerdictSkipped, "skipped"
+	}
 	// 熔断中止优先：压测没跑完，任何达标结论都不成立
-	if report != nil && report.Aborted != nil {
+	if report.Aborted != nil {
 		return s.VerdictAborted, "fail"
 	}
-	if report == nil || report.Goal == nil {
-		return s.VerdictSkipped, "skipped"
-	}
-	switch report.Goal.Status {
-	case GoalStatusMet:
-		return s.VerdictPass, "pass"
-	case GoalStatusUnmet:
+	if report.Goal != nil && report.Goal.Status == GoalStatusUnmet {
 		return s.VerdictFail, "fail"
-	default:
-		return s.VerdictSkipped, "skipped"
 	}
+	// 发压不足时达标结论不可信：延迟是在没压到目标速率的情况下测的
+	if report.Pacing != nil && report.Pacing.Insufficient {
+		return s.VerdictPacing, "fail"
+	}
+	// 压测机过载同理：延迟里混着压测机自身的排队
+	if report.Generator != nil && report.Generator.Overloaded {
+		return s.VerdictGenerator, "fail"
+	}
+	if report.Goal != nil && report.Goal.Status == GoalStatusMet {
+		return s.VerdictPass, "pass"
+	}
+	return s.VerdictSkipped, "skipped"
 }
 
 // apdexRows Apdex 一行（报告带直方图时才有）
@@ -1918,4 +2431,46 @@ func BuildPDFReport(report *Report, opts DeliverableOptions) ([]byte, error) {
 
 	d.finishFrames()
 	return d.render(), nil
+}
+
+// kneeLine 交付文档里的拐点一句话
+func kneeLine(s reportStrings, k *KneeResult) string {
+	var line string
+	switch {
+	case !k.Found:
+		return fmt.Sprintf(s.KneeNone, k.BaselineP95, k.PeakQPS)
+	case k.Reason == "errors":
+		line = fmt.Sprintf(s.KneeErrors, k.AtSec, k.ErrRate, k.QPS)
+	default:
+		line = fmt.Sprintf(s.KneeLatency, k.AtSec, k.BaselineP95, k.P95, k.QPS)
+	}
+	if k.VU > 0 {
+		line += fmt.Sprintf(s.KneeVU, k.VU)
+	}
+	if k.API != "" {
+		format := s.KneeAPILatency
+		if k.Reason == "errors" {
+			format = s.KneeAPIErrors
+		}
+		line += fmt.Sprintf(format, k.API, k.APIFrom, k.APITo)
+	}
+	return line
+}
+
+// targetLine 交付文档里的服务端指标一句话；没有可用数据时为空
+func targetLine(s reportStrings, tm *TargetMetricsResult) string {
+	if tm == nil {
+		return ""
+	}
+	for _, m := range tm.Series {
+		if m.Name == tm.Suspect && m.CorrP95 != nil {
+			return fmt.Sprintf(s.TargetSuspect, m.Name, *m.CorrP95)
+		}
+	}
+	for _, m := range tm.Series {
+		if m.Error == "" {
+			return s.TargetNone
+		}
+	}
+	return ""
 }

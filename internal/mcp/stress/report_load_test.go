@@ -1,0 +1,75 @@
+package stress
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// TestDiagnoseLoad 发压不足排在结论最前；耗时拆解指出占比最大的阶段
+func TestDiagnoseLoad(t *testing.T) {
+	pacing := map[string]any{
+		"target_qps": 500.0, "achieved_qps": 160.0, "late_rate": 20.37,
+		"max_lag_ms": 900.0, "dropped": 1601.0, "insufficient": true,
+	}
+	phases := map[string]any{
+		"samples": 800.0, "conn_reuse_rate": 99.5,
+		"connect_ms": 0.1, "send_ms": 0.02, "wait_ms": 31.2, "receive_ms": 0.05,
+	}
+	diag, sugg := diagnoseLoad([]string{"成功率 100.00%"}, nil, phases, pacing)
+	assert.Contains(t, diag[0], "发压不足")
+	assert.Contains(t, diag[0], "少发约 1601 个")
+	assert.Contains(t, sugg[0], "加大并发")
+	assert.Contains(t, diag[len(diag)-1], "等待首字节")
+	assert.Contains(t, sugg[len(sugg)-1], "被测服务")
+
+	diag, sugg = diagnoseLoad([]string{"ok"}, nil, nil, map[string]any{"insufficient": false})
+	assert.Equal(t, []string{"ok"}, diag)
+	assert.Empty(t, sugg)
+}
+
+// TestDiagnoseKnee 拐点给出时刻、原因与承载吞吐；没有拐点时说明峰值
+func TestDiagnoseKnee(t *testing.T) {
+	diag, sugg := diagnoseKnee(nil, nil, map[string]any{
+		"found": true, "at_sec": 42.0, "reason": "latency", "baseline_p95": 20.0, "p95": 260.0, "qps": 800.0,
+	})
+	assert.Contains(t, diag[0], "第 42 秒出现拐点")
+	assert.Contains(t, diag[0], "P95 从 20ms 升到 260ms")
+	assert.Contains(t, diag[0], "800.00 QPS")
+	assert.Len(t, sugg, 1)
+
+	diag, sugg = diagnoseKnee(nil, nil, map[string]any{"found": false, "baseline_p95": 30.0, "peak_qps": 500.0})
+	assert.Contains(t, diag[0], "没有出现拐点")
+	assert.Empty(t, sugg)
+}
+
+// TestDiagnoseGenerator 压测机过载排在结论最前；未过载不加结论
+func TestDiagnoseGenerator(t *testing.T) {
+	diag, sugg := diagnoseGenerator([]string{"成功率 100.00%"}, nil, map[string]any{
+		"overloaded": true, "cpu_avg": 88.0, "cpu_max": 99.0, "hot_rate": 70.0, "mem_max": 60.0,
+	})
+	assert.Contains(t, diag[0], "压测机过载")
+	assert.Contains(t, diag[0], "70.0% 的时间高于 85%")
+	assert.Contains(t, sugg[0], "增加 Slave")
+
+	diag, sugg = diagnoseGenerator([]string{"ok"}, nil, map[string]any{"overloaded": false})
+	assert.Equal(t, []string{"ok"}, diag)
+	assert.Empty(t, sugg)
+}
+
+// TestDiagnoseTargetMetrics 点名嫌疑指标；全部查询失败时提示检查配置
+func TestDiagnoseTargetMetrics(t *testing.T) {
+	tm := map[string]any{"suspect": "CPU", "series": []any{
+		map[string]any{"name": "CPU", "corr_p95": 0.93, "knee_change": 250.0, "points": []any{1, 2}},
+		map[string]any{"name": "内存", "corr_p95": 0.1},
+	}}
+	diag, sugg := diagnoseTargetMetrics(nil, nil, tm)
+	assert.Contains(t, diag[0], "「CPU」与延迟同涨同落（相关度 0.93），拐点后变化 +250.0%")
+	assert.Len(t, sugg, 1)
+	brief := targetMetricsBrief(tm)["series"].([]map[string]any)
+	assert.NotContains(t, brief[0], "points", "逐点曲线不交给模型")
+
+	diag, sugg = diagnoseTargetMetrics(nil, nil, map[string]any{"series": []any{map[string]any{"name": "CPU", "error": "x"}}})
+	assert.Contains(t, diag[0], "全部没有查到数据")
+	assert.Contains(t, sugg[0], "monitor.prometheus")
+}

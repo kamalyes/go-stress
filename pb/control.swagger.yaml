@@ -997,6 +997,12 @@ definitions:
         $ref: '#/definitions/v1SparseLatencyHistogram'
         title: 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty
           buckets only)
+      checks:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1CheckStatData'
+        title: 逐条断言的通过/失败次数 | EN Per-assertion pass/fail counts
     title: |-
       统计数据 | EN Statistics Data
       从节点上报的压测任务实时统计数据 | EN Real-time statistics data of stress test task reported by slave node
@@ -1042,6 +1048,34 @@ definitions:
         title: 拉黑时间 | EN blocked at
     title: BlockedSlave 被强制下线的节点 | EN A slave that was force-removed and is blocked
       from re-registering
+  v1CheckStatData:
+    type: object
+    properties:
+      type:
+        type: string
+        title: 断言类型 | EN Assertion type
+      field:
+        type: string
+        title: 字段（JSONPath、Header 名等） | EN Field (JSONPath, header name, etc.)
+      operator:
+        type: string
+        title: 操作符 | EN Operator
+      description:
+        type: string
+        title: 描述 | EN Description
+      pass:
+        type: string
+        format: int64
+        title: 通过次数 | EN Pass count
+      fail:
+        type: string
+        format: int64
+        title: 失败次数 | EN Fail count
+      pass_rate:
+        type: number
+        format: double
+        title: 通过率（百分比） | EN Pass rate (percent)
+    title: CheckStatData 单条断言的通过/失败次数 | EN Pass/fail counts of one assertion
   v1CreateFolderRequest:
     type: object
     properties:
@@ -1222,6 +1256,31 @@ definitions:
       [EN] A folder node. parent_id empty means root and path is the materialised path (e.g. 回归/每日).
       [EN] The three counters are computed by master so pages never walk the subtree themselves.
     title: Folder 目录节点
+  v1GeneratorSums:
+    type: object
+    properties:
+      samples:
+        type: string
+        format: uint64
+        title: 采样次数 | EN Number of samples
+      hot:
+        type: string
+        format: uint64
+        title: CPU 过热的采样次数 | EN Samples with CPU above the hot line
+      cpu_sum:
+        type: string
+        format: uint64
+        title: CPU 百分比之和 × 100 | EN Sum of CPU percent × 100
+      cpu_max:
+        type: string
+        format: uint64
+        title: CPU 百分比峰值 × 100 | EN Peak CPU percent × 100
+      mem_max:
+        type: string
+        format: uint64
+        title: 内存使用率峰值 × 100 | EN Peak memory percent × 100
+    title: GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums
+      一致
   v1GetHealthResponse:
     type: object
     properties:
@@ -1342,6 +1401,45 @@ definitions:
     title: |-
       GetTaskResponse 单任务响应
       [EN] Single task response
+  v1HTTPPhaseSums:
+    type: object
+    properties:
+      count:
+        type: string
+        format: uint64
+        title: 采到完整阶段的请求数 | EN Requests with complete phase data
+      new_conns:
+        type: string
+        format: uint64
+        title: 其中新建连接的请求数 | EN Of those, requests on a new connection
+      blocked_ns:
+        type: string
+        format: uint64
+        title: 等连接耗时之和（纳秒） | EN Sum of connection wait (ns)
+      dns_ns:
+        type: string
+        format: uint64
+        title: DNS 解析耗时之和（纳秒） | EN Sum of DNS lookup (ns)
+      connect_ns:
+        type: string
+        format: uint64
+        title: TCP 建连耗时之和（纳秒） | EN Sum of TCP connect (ns)
+      tls_ns:
+        type: string
+        format: uint64
+        title: TLS 握手耗时之和（纳秒） | EN Sum of TLS handshake (ns)
+      send_ns:
+        type: string
+        format: uint64
+        title: 发送请求耗时之和（纳秒） | EN Sum of request send (ns)
+      wait_ns:
+        type: string
+        format: uint64
+        title: 等待首字节耗时之和（纳秒） | EN Sum of time to first byte (ns)
+      receive_ns:
+        type: string
+        format: uint64
+        title: 接收响应体耗时之和（纳秒） | EN Sum of body receive (ns)
   v1ListEnvironmentsResponse:
     type: object
     properties:
@@ -1609,6 +1707,48 @@ definitions:
     title: |-
       NotifyTrigger 推送时机
       [EN] When to push
+  v1PacingSums:
+    type: object
+    properties:
+      issued:
+        type: string
+        format: uint64
+        title: 按计划放行的请求数 | EN Requests released on schedule
+      late:
+        type: string
+        format: uint64
+        title: 晚于计划时刻放行的请求数 | EN Requests released later than planned
+      dropped:
+        type: string
+        format: uint64
+        title: 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
+      lag_sum_ns:
+        type: string
+        format: uint64
+        title: 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
+      lag_max_ns:
+        type: string
+        format: uint64
+        title: 最大晚到时长（纳秒） | EN Maximum lateness (ns)
+      scaled:
+        type: string
+        format: uint64
+        title: 自动追加的 worker 数 | EN Workers added by auto-scaling
+      warm_issued:
+        type: string
+        format: uint64
+        title: 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
+      warm_late:
+        type: string
+        format: uint64
+        title: 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
+      warm_dropped:
+        type: string
+        format: uint64
+        title: 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+    title: |-
+      PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
+      [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value
   v1RealtimePayload:
     type: object
     properties:
@@ -2190,8 +2330,129 @@ definitions:
         format: uint64
         title: 'Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than
           4T'
+      phase_sums:
+        $ref: '#/definitions/v1HTTPPhaseSums'
+        title: HTTP 分阶段耗时累加量 | EN HTTP phase timing totals
+      pacing:
+        $ref: '#/definitions/v1PacingSums'
+        title: 定速压测发压记账 | EN Pacing ledger of rate-limited runs
+      generator:
+        $ref: '#/definitions/v1GeneratorSums'
+        title: 压测机资源采样 | EN Load generator resource samples
+      active_workers:
+        type: string
+        format: uint64
+        title: 窗口结束时的活跃并发 | EN Active workers at the end of the window
+      rx_bytes:
+        type: string
+        format: uint64
+        title: 窗口内连接层接收字节 | EN Bytes received on connections in the window
+      tx_bytes:
+        type: string
+        format: uint64
+        title: 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+      txn:
+        $ref: '#/definitions/v1TxnWindow'
+        title: 窗口内完成的业务事务 | EN Business transactions completed in the window
+      slow_samples:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1SlowSample'
+        title: 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest
+          list since the last report
     title: SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report
       window
+  v1SlowSample:
+    type: object
+    properties:
+      id:
+        type: string
+        title: 请求 ID | EN request id
+      api:
+        type: string
+        title: 接口名 | EN API name
+      method:
+        type: string
+        title: 请求方法 | EN method
+      url:
+        type: string
+        title: 请求地址 | EN URL
+      status:
+        type: integer
+        format: int32
+        title: 状态码 | EN status code
+      success:
+        type: boolean
+        title: 是否成功 | EN succeeded
+      duration_ms:
+        type: number
+        format: double
+        title: 耗时（毫秒） | EN duration in ms
+      at_ms:
+        type: string
+        format: int64
+        title: 完成时刻（Unix 毫秒） | EN completion time in unix ms
+      node:
+        type: string
+        title: 节点 | EN node
+      trace_id:
+        type: string
+        title: 追踪 ID | EN trace id
+      server_trace_id:
+        type: string
+        title: 服务端追踪 ID | EN server trace id
+      traced:
+        type: boolean
+        title: 有分阶段耗时 | EN phase timing available
+      reused:
+        type: boolean
+        title: 复用了连接 | EN connection reused
+      blocked_ms:
+        type: number
+        format: double
+        title: 等连接（毫秒） | EN blocked ms
+      dns_ms:
+        type: number
+        format: double
+        title: DNS（毫秒） | EN DNS ms
+      connect_ms:
+        type: number
+        format: double
+        title: 建连（毫秒） | EN connect ms
+      tls_ms:
+        type: number
+        format: double
+        title: TLS（毫秒） | EN TLS ms
+      send_ms:
+        type: number
+        format: double
+        title: 发送（毫秒） | EN send ms
+      wait_ms:
+        type: number
+        format: double
+        title: 等首字节（毫秒） | EN wait ms
+      receive_ms:
+        type: number
+        format: double
+        title: 接收（毫秒） | EN receive ms
+      size:
+        type: number
+        format: double
+        title: 响应字节 | EN response bytes
+      error:
+        type: string
+        title: 错误消息 | EN error message
+      response:
+        type: string
+        title: 响应开头一段 | EN response snippet
+      curl:
+        type: string
+        title: 复现命令 | EN curl command
+    title: |-
+      HTTPPhaseSums HTTP 分阶段耗时累加量，跨窗口、跨节点直接相加，布局与 pkg/statistics.PhaseSums 一致
+      [EN] Additive HTTP phase totals, summed across windows and slaves; layout matches pkg/statistics.PhaseSums
+      SlowSample 一条慢请求样本 | EN One slow request sample
   v1SparseLatencyHistogram:
     type: object
     properties:
@@ -2372,6 +2633,29 @@ definitions:
         type: boolean
         title: 是否通过 | EN whether it passed
     title: ThresholdResult 达标线结果 | EN Result of one threshold
+  v1TimeSeriesApiPoint:
+    type: object
+    properties:
+      name:
+        type: string
+        title: 接口名 | EN API name
+      req:
+        type: string
+        format: uint64
+        title: 请求数 | EN requests
+      err:
+        type: string
+        format: uint64
+        title: 失败数 | EN failures
+      avg:
+        type: number
+        format: double
+        title: 平均耗时（毫秒） | EN average latency in ms
+      p95:
+        type: number
+        format: double
+        title: P95（毫秒） | EN P95 in ms
+    title: TimeSeriesApiPoint 单个接口在一个窗口内的表现 | EN per-API figures in one window
   v1TimeSeriesData:
     type: object
     properties:
@@ -2385,6 +2669,13 @@ definitions:
           type: object
           $ref: '#/definitions/v1TimeSeriesPoint'
         title: 采样点 | EN samples
+      heat_edges:
+        type: array
+        items:
+          type: number
+          format: double
+        title: 热力图分档上界（毫秒），下标等于长度的是兜底档 | EN heatmap bin upper bounds in ms; index
+          == len is the open tail
     title: TimeSeriesData 趋势序列 | EN A trend series
   v1TimeSeriesPoint:
     type: object
@@ -2421,7 +2712,72 @@ definitions:
         type: number
         format: double
         title: P99（毫秒） | EN P99 in ms
+      vu:
+        type: string
+        format: uint64
+        title: 活跃并发（各节点之和） | EN active workers summed across slaves
+      api:
+        type: array
+        items:
+          type: object
+          $ref: '#/definitions/v1TimeSeriesApiPoint'
+        title: 各接口在窗口内的表现 | EN per-API figures in the window
+      rx:
+        type: string
+        format: uint64
+        title: 窗口内接收字节 | EN bytes received in the window
+      tx:
+        type: string
+        format: uint64
+        title: 窗口内发送字节 | EN bytes sent in the window
+      txn:
+        type: string
+        format: uint64
+        title: 窗口内完成的业务事务数 | EN business transactions completed in the window
+      codes:
+        type: object
+        additionalProperties:
+          type: string
+          format: uint64
+        title: 窗口内各状态码的响应数 | EN responses per status code in the window
+      heat:
+        type: object
+        additionalProperties:
+          type: string
+          format: uint64
+        title: '窗口内延迟分布：分档下标 → 请求数 | EN latency distribution: bin index -> requests'
+      errs:
+        type: object
+        additionalProperties:
+          type: string
+          format: uint64
+        title: 窗口内各类错误（归一化消息）的次数，只留最多的几类 | EN errors per normalized message in the
+          window, top few only
     title: TimeSeriesPoint 秒级趋势采样点 | EN One sample of the per-second trend
+  v1TxnWindow:
+    type: object
+    properties:
+      total:
+        type: string
+        format: uint64
+        title: 完成数 | EN completed
+      success:
+        type: string
+        format: uint64
+        title: 每一步都成功的笔数 | EN all steps succeeded
+      nanos:
+        type: string
+        format: int64
+        title: 耗时之和（纳秒，不含思考时间） | EN summed duration in ns, think time excluded
+      steps:
+        type: integer
+        format: int32
+        title: 链路步数 | EN steps per transaction
+      histogram:
+        $ref: '#/definitions/v1SparseLatencyHistogram'
+        title: 耗时直方图增量 | EN duration histogram delta
+    title: TxnWindow 一个上报窗口内完成的业务事务（一轮依赖链走完算一笔） | EN business transactions completed
+      in one window
   v1UndrainSlaveResponse:
     type: object
     properties:

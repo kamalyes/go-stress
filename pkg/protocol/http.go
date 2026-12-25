@@ -113,10 +113,10 @@ func buildHTTPClient(cfg *config.HTTPConfig) *http.Client {
 
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
+		DialContext: countingDial((&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 60 * time.Second,
-		}).DialContext,
+		}).DialContext),
 		MaxConnsPerHost: maxConns,
 		// 空闲连接池必须与并发上限同量级：标准库默认每 host 只留 2 条空闲连接，
 		// 压测时绝大多数连接刚归还就被关掉，退化成频繁重建
@@ -160,6 +160,9 @@ func (h *HTTPClient) Send(ctx context.Context, req *types.Request) (*types.Respo
 		ctx, cancel = context.WithTimeout(ctx, h.config.Timeout)
 		defer cancel()
 	}
+
+	// 分阶段耗时的钩子要在构建请求之前挂进 ctx
+	trace, ctx := newPhaseTrace(ctx, startTime)
 
 	// 解析Query参数（只按 '?' 切分，供明细展示）
 	queryString := rawQuery(req.URL)
@@ -213,6 +216,7 @@ func (h *HTTPClient) Send(ctx context.Context, req *types.Request) (*types.Respo
 	response.Headers = headers
 	response.Body = body
 	response.Duration = duration
+	response.Timing = trace.timing(duration)
 
 	return &response, nil
 }

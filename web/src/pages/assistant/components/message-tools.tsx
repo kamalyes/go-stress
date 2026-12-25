@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { IconCopy, IconFileText } from '@tabler/icons-react'
 import { copyText } from '@/lib/clipboard'
 import { useI18n } from '@/lib/i18n'
@@ -117,6 +117,23 @@ function artifactsOfMessage(tools: ToolRun[]): MessageArtifact[] {
   return out
 }
 
+/**
+ * 把元素底部滚进最近的滚动容器：只往下滚到刚好露出底部，且不让元素顶部滚出视口
+ */
+function revealInScroller(el: HTMLElement | null) {
+  if (!el) return
+  let scroller = el.parentElement
+  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement
+  }
+  if (!scroller) return
+  const box = el.getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  const gap = 12
+  const delta = Math.min(box.bottom - view.bottom + gap, box.top - view.top - gap)
+  if (delta > 0) scroller.scrollBy({ top: delta, behavior: 'smooth' })
+}
+
 /** 单条产出卡片：支持展开预览与复制内容 */
 function ArtifactCard({
   artifact,
@@ -127,6 +144,11 @@ function ArtifactCard({
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  // 展开后把预览滚进可视区：卡片在底部时面板展开在视口之外，看着像没反应
+  useEffect(() => {
+    if (open) revealInScroller(wrapRef.current)
+  }, [open])
   const ext = artifact.path.includes('.')
     ? artifact.path.split('.').pop()?.toUpperCase() || ''
     : ''
@@ -143,7 +165,7 @@ function ArtifactCard({
     [artifact.after, artifact.before],
   )
   return (
-    <div className="assistant-artifact-wrap">
+    <div className="assistant-artifact-wrap" ref={wrapRef}>
       <div className="assistant-artifact">
         <span className="assistant-artifact__icon">
           <IconFileText size={16} stroke={1.8} />

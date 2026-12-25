@@ -10,6 +10,8 @@
  */
 package core
 
+import "strings"
+
 // Object 构造只含 object 的 JSON Schema
 func Object(properties map[string]any, required ...string) map[string]any {
 	if properties == nil {
@@ -37,4 +39,28 @@ func ArrayProp(itemType, description string) map[string]any {
 		"description": description,
 		"items":       map[string]any{"type": itemType},
 	}
+}
+
+// WithAliases 给属性声明兼容别名：模型按直觉传错键名时由参数校验层自动归一到规范键，
+// 别名同时写进 description 供模型直接看到，从源头减少一次白跑
+func WithAliases(prop map[string]any, aliases ...string) map[string]any {
+	if prop == nil {
+		return prop
+	}
+	cleaned := make([]string, 0, len(aliases))
+	for _, alias := range aliases {
+		trimmed := strings.TrimSpace(alias)
+		if trimmed == "" {
+			continue
+		}
+		cleaned = append(cleaned, trimmed)
+	}
+	if len(cleaned) == 0 {
+		return prop
+	}
+	prop["aliases"] = cleaned
+	if desc, ok := prop["description"].(string); ok && desc != "" {
+		prop["description"] = desc + "（别名：" + strings.Join(cleaned, "、") + "）"
+	}
+	return prop
 }

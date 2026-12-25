@@ -55,8 +55,32 @@ type Response struct {
 	RequestBody    string               `json:"request_body"`
 	RequestQuery   string               `json:"request_query"`
 	Duration       time.Duration        `json:"duration"`
+	Timing         HTTPTiming           `json:"-"`
 	Error          error                `json:"error,omitempty"`
 	Verifications  []VerificationResult `json:"verifications,omitempty"`
+}
+
+// HTTPTiming 一次 HTTP 请求按阶段拆开的耗时，口径同 k6 的 http_req_* 指标
+//
+//   - Blocked 从要连接到拿到连接；新建连接时包含 DNS、TCP 建连与 TLS 握手
+//   - DNS / Connect / TLS 新建连接时的三段，复用连接时为 0
+//   - Send 拿到连接到请求写完
+//   - Wait 请求写完到收到首字节，即服务端处理加一次网络往返（TTFB）
+//   - Receive 首字节到响应体读完
+//
+// # Traced 为 false 表示没采到完整阶段（非 HTTP 协议，或请求没等到首字节就失败了），不参与统计
+//
+// [EN] Per-phase timing of one HTTP request, same definitions as k6's http_req_* metrics.
+type HTTPTiming struct {
+	Blocked time.Duration
+	DNS     time.Duration
+	Connect time.Duration
+	TLS     time.Duration
+	Send    time.Duration
+	Wait    time.Duration
+	Receive time.Duration
+	Reused  bool
+	Traced  bool
 }
 
 // Client 协议客户端接口

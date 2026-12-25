@@ -52,9 +52,11 @@ const configSchemaDoc = `# go-stress 配置参考
 | verify | VerifyConfig | 单接口断言：单个对象（不是列表）；多接口/多条断言写在 apis[].verify 列表 |
 | thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
 | abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
+| breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
 | outputs | []OutputConfig | 结果投递：type: kafka、brokers: [...]、topic: ...；不支持把 kafka:// 简写直接写进配置（简写只用于命令行 -out） |
 | notify | object | 结束通知：kind=dingtalk/wecom、url、on=always/failure |
+| monitor | MonitorConfig | 被测服务监控：prometheus 地址 + metrics[{name, query, unit}]，压测后拉取并与延迟做相关分析 |
 | storage | string | memory（默认）/ sqlite / badger |
 | connections | map[string]ConnConfig | SQL / Redis / Kafka 连接，供处理器按名引用 |
 | pre_processors / post_processors | []Processor | 全局前置 / 后置处理器 |
@@ -163,6 +165,7 @@ csv_data:
 | enable_retry / max_retries / retry_interval | bool / int / duration | 重试 |
 | ramp_up | duration | 渐进启动时间 |
 | target_qps | float | 定速发压；0 表示全速 |
+| max_concurrency | int | 定速时自动加并发的上限：发现迟发/少发就从 concurrency 起逐步加 worker；需按 duration 压测 |
 | stages | []{duration, target_qps} | 分阶段爬坡，时长取各阶段之和 |
 | realtime_port | int | 实时报告端口，默认 8088 |
 | disable_realtime | bool | 关闭实时报告服务（CI / 试跑建议 true） |
@@ -384,6 +387,10 @@ environments:
 - http_req_success、checks、http_reqs
 - qps
 - apdex：子指标 score（0-1，需报告有 Apdex，T 由 apdex_t 决定）
+- 按接口：http_req_duration{api=login}: ["p(95)<300"]
+- 被测服务：server{metric=<monitor.metrics 的 name>}，子指标 avg / min / max / corr_p95 / corr_qps / knee_change；
+  例 server{metric=cpu}: ["max<4"]（CPU 峰值不超过 4 核）、["corr_p95<0.7"]（CPU 不应随延迟同涨）
+  需要配置 monitor；数据在压测结束后才拉取，所以不参与 abort_on_fail 熔断
 
 表达式：p(95)<300、rate<0.001、count<5、qps>500、score>0.9；全部通过才算达标
 
@@ -405,10 +412,60 @@ apdex_t: 300ms        # 可选：Apdex 满意阈值
 
 报告里会有 aborted（熔断原因、触发秒数、当时请求数），页面结论显示「已熔断」，进程退出码 99。
 
+### 破坏点测试 breakpoint
+
+想知道「服务最多扛多少」：配合 ramp_up（并发爬升）或 stages（速率爬升）一直加压，
+按秒级窗口判定，窗口 P95 或错误率连续 sustain 时长越线、或有并发却没有请求完成，就自动停止。
+用窗口口径而不是累计口径：前半程的健康流量会把累计 P95 稀释，等累计值越线服务早崩了。
+分布式由 Master 用全部节点汇总的时序判定并停止整个任务。
+
+~~~yaml
+concurrency: 400
+duration: 10m
+advanced:
+  ramp_up: 5m          # 5 分钟内并发从 0 爬到 400；或用 stages 逐级提高 target_qps
+breakpoint:
+  enabled: true
+  p95: 800ms           # 窗口 P95 上限，不配不看延迟
+  error_rate: 0.05     # 窗口错误率上限；p95 与 error_rate 都不配时按 5%
+  sustain: 3s          # 连续越线多久才算撑不住，默认 3s
+  delay: 10s           # 起压后多久开始判定，默认 10s
+~~~
+
+报告里有 breakpoint：at（撑不住的第一个窗口：第几秒、并发、QPS、P95、错误率）、
+last_good（此前最后健康负载）、peak_good（全程最高健康吞吐）、stopped（是否提前停止）；
+页面结论显示「已到破坏点」，趋势图上画红线。容量规划以 last_good 为上限并留余量。
+破坏点测试本来就要压到崩，不要同时开 abort_on_fail，否则会被熔断抢先停下。
+
 ### Apdex
 
 满意 = 成功且耗时 ≤ T；可容忍 = 成功且 T < 耗时 ≤ 4T；不满意 = 失败或更慢。
 得分 = (满意 + 可容忍 / 2) / 总数；≥0.94 优秀，≥0.85 良好，≥0.70 一般，≥0.50 较差，更低不可接受。
+
+### 被测服务指标 monitor
+
+压测结束后按压测时段向 Prometheus（或 VictoriaMetrics、Thanos 等兼容实现）拉取指标，与吞吐、延迟画在同一时间轴上，
+算出每个指标与每秒 P95、QPS 的相关度和拐点前后的变化；与 P95 相关度 ≥ 0.7 的指标会被点名为「嫌疑指标」。
+单机与分布式都支持（分布式由 Master 拉取）；查询失败只记在该指标上，不影响报告。
+
+~~~yaml
+monitor:
+  prometheus: http://prometheus:9090
+  headers:                       # 可选：鉴权
+    Authorization: Bearer xxx
+  metrics:                       # 最多 12 条；返回多条序列时按时间相加
+    - name: 订单服务 CPU
+      query: sum(rate(process_cpu_seconds_total{job="order"}[30s]))
+      unit: cores
+    - name: 订单服务内存
+      query: sum(process_resident_memory_bytes{job="order"}) / 1024 / 1024
+      unit: MB
+    - name: 数据库连接
+      query: sum(pg_stat_activity_count{datname="order"})
+~~~
+
+报告还会自动给出：knee（性能拐点：P95 飙升或错误率上升的起点与拐点前承载的 QPS）、
+generator（压测机 CPU/内存；过载时结论显示「压测机过载」，延迟偏高不可信）。
 
 ## 9. notify 通知
 

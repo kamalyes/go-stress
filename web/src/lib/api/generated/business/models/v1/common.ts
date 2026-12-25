@@ -943,6 +943,10 @@ export interface V1CaseRunRecord {
   concurrency?: number;
   created_at?: string;
   protocol?: string;
+  /**
+   * 与同配置前几次运行的中位数相比明显变差的指标：p95 / qps / err | [EN] metrics clearly worse than the median of earlier runs with the same config
+   */
+  regressions?: Array<string>;
   report_url?: string;
   started_at?: string;
   /**
@@ -2016,6 +2020,24 @@ export interface V1Flow {
 }
 
 /**
+ * [EN] Abort-on-threshold-failure settings mirrored from config.AbortOnFailConfig.
+ */
+export interface V1FlowAbortOnFailConfig {
+  /**
+   * 预热期 | [EN] warm-up delay
+   */
+  delay?: string;
+  /**
+   * 是否开启 | [EN] enabled
+   */
+  enabled?: boolean;
+  /**
+   * 最少样本数 | [EN] minimum requests
+   */
+  min_requests?: string;
+}
+
+/**
  * [EN] Advanced settings mirrored from config.AdvancedConfig.
  */
 export interface V1FlowAdvancedConfig {
@@ -2035,6 +2057,10 @@ export interface V1FlowAdvancedConfig {
    * 启用重试 | [EN] enable retry
    */
   enable_retry?: boolean;
+  /**
+   * 定速时自动扩并发的上限 | [EN] auto-scaling concurrency cap for rate-limited runs
+   */
+  max_concurrency?: string;
   /**
    * 熔断最大失败次数 | [EN] max failures
    */
@@ -2121,6 +2147,32 @@ export interface V1FlowBranchConfig {
    * 条件表达式 | [EN] condition expression
    */
   condition?: string;
+}
+
+/**
+ * [EN] Breakpoint (stress-to-failure) settings mirrored from config.BreakpointConfig.
+ */
+export interface V1FlowBreakpointConfig {
+  /**
+   * 预热期 | [EN] warm-up delay
+   */
+  delay?: string;
+  /**
+   * 是否开启 | [EN] enabled
+   */
+  enabled?: boolean;
+  /**
+   * 窗口错误率上限（0~1） | [EN] per-window error-rate limit
+   */
+  error_rate?: number;
+  /**
+   * 窗口 P95 上限 | [EN] per-window p95 limit
+   */
+  p95?: string;
+  /**
+   * 连续越线多久 | [EN] breach duration
+   */
+  sustain?: string;
 }
 
 /**
@@ -2742,6 +2794,42 @@ export interface V1FlowLoopConfig {
 }
 
 /**
+ * [EN] Target-service metric correlation mirrored from config.MonitorConfig.
+ */
+export interface V1FlowMonitorConfig {
+  /**
+   * 查询附带的请求头 | [EN] query headers
+   */
+  headers?: Record<string, string>;
+  /**
+   * 要关联的指标 | [EN] metrics to correlate
+   */
+  metrics?: Array<V1FlowMonitorMetric>;
+  /**
+   * Prometheus 查询地址 | [EN] Prometheus query URL
+   */
+  prometheus?: string;
+}
+
+/**
+ * [EN] One target-service metric.
+ */
+export interface V1FlowMonitorMetric {
+  /**
+   * 展示名 | [EN] display name
+   */
+  name?: string;
+  /**
+   * PromQL | [EN] PromQL
+   */
+  query?: string;
+  /**
+   * 单位 | [EN] unit
+   */
+  unit?: string;
+}
+
+/**
  * [EN] One flow node with a typed config chosen by node type.
  */
 export interface V1FlowNode {
@@ -3270,9 +3358,17 @@ export interface V1FlowScriptConfig {
  */
 export interface V1FlowSettings {
   /**
+   * 阈值熔断 | [EN] abort on threshold failure
+   */
+  abort_on_fail?: V1FlowAbortOnFailConfig;
+  /**
    * 高级配置 | [EN] advanced settings
    */
   advanced?: V1FlowAdvancedConfig;
+  /**
+   * Apdex 满意阈值 | [EN] Apdex satisfied threshold
+   */
+  apdex_t?: string;
   /**
    * 公共 Redis 参数 | [EN] common Redis args
    */
@@ -3281,6 +3377,10 @@ export interface V1FlowSettings {
    * 公共请求体 | [EN] common body
    */
   body?: string;
+  /**
+   * 破坏点测试 | [EN] breakpoint test
+   */
+  breakpoint?: V1FlowBreakpointConfig;
   /**
    * 混沌注入 | [EN] chaos settings
    */
@@ -3345,6 +3445,10 @@ export interface V1FlowSettings {
    * 默认方法 | [EN] default method
    */
   method?: string;
+  /**
+   * 被测服务指标关联 | [EN] target-service metrics
+   */
+  monitor?: V1FlowMonitorConfig;
   /**
    * 结束通知 | [EN] notifications
    */
@@ -4154,11 +4258,13 @@ export interface V1HarStep {
  * - HAR_VALUE_SOURCE_UNSPECIFIED: 未设置 | [EN] unset
  * - HAR_VALUE_SOURCE_JSONPATH: JSONPath | [EN] JSONPath
  * - HAR_VALUE_SOURCE_HEADER: 响应头 | [EN] response header
+ * - HAR_VALUE_SOURCE_BOUNDARY: 正文左右边界 | [EN] body left/right boundary
  */
 export enum V1HarValueSource {
   HAR_VALUE_SOURCE_UNSPECIFIED = 'HAR_VALUE_SOURCE_UNSPECIFIED',
   HAR_VALUE_SOURCE_JSONPATH = 'HAR_VALUE_SOURCE_JSONPATH',
   HAR_VALUE_SOURCE_HEADER = 'HAR_VALUE_SOURCE_HEADER',
+  HAR_VALUE_SOURCE_BOUNDARY = 'HAR_VALUE_SOURCE_BOUNDARY',
 }
 
 /**
@@ -4174,6 +4280,10 @@ export interface V1HarVariableCandidate {
    */
   jsonpath?: string;
   /**
+   * 边界提取的左边界 | [EN] left boundary
+   */
+  left_boundary?: string;
+  /**
    * 建议变量名 | [EN] suggested variable name
    */
   name?: string;
@@ -4181,6 +4291,10 @@ export interface V1HarVariableCandidate {
    * 后续步骤里携带该值的位置 | [EN] occurrences in later steps
    */
   occurrences?: Array<V1HarOccurrence>;
+  /**
+   * 边界提取的右边界 | [EN] right boundary
+   */
+  right_boundary?: string;
   /**
    * 来源类型 | [EN] source kind
    */
@@ -4216,6 +4330,10 @@ export interface V1HarVariableChoice {
    */
   jsonpath?: string;
   /**
+   * 边界提取的左边界 | [EN] left boundary
+   */
+  left_boundary?: string;
+  /**
    * 变量名 | [EN] variable name
    */
   name?: string;
@@ -4223,6 +4341,10 @@ export interface V1HarVariableChoice {
    * 勾选的注入位置 | [EN] selected injection positions
    */
   occurrences?: Array<V1HarOccurrenceChoice>;
+  /**
+   * 边界提取的右边界 | [EN] right boundary
+   */
+  right_boundary?: string;
   /**
    * 来源类型 | [EN] source kind
    */

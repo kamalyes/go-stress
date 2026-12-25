@@ -11,7 +11,7 @@ export const recordApi = {
   recordEntryDetail: (seq: number) =>
     recordService
       .recordEntry({ seq })
-      .then(res => required(res.entry, '录制记录') as T.RecordEntryDetail),
+      .then(res => required(res.entry, 'api.entity.record') as T.RecordEntryDetail),
   deleteRecordEntry: (seq: number) =>
     recordService.recordEntryDelete({ seq }).then(res => res.status as T.RecordStatus),
   recordCA: () =>

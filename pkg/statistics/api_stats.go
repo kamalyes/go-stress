@@ -36,6 +36,8 @@ type APIStat struct {
 	StatusCodes map[int]uint64 `json:"status_codes,omitempty"`
 	// Errors 错误归类，键为错误文本
 	Errors map[string]uint64 `json:"errors,omitempty"`
+	// Checks 逐条断言的通过与失败次数，按配置中首次出现的顺序
+	Checks []CheckStat `json:"checks,omitempty"`
 
 	Requests    uint64  `json:"requests"`     // 总请求数
 	Success     uint64  `json:"success"`      // 成功数
@@ -67,6 +69,7 @@ type apiAgg struct {
 	meta       atomic.Pointer[apiMeta]
 	statusCode *counterMap[int]
 	errors     *counterMap[string]
+	checks     checkCounter
 
 	requests   atomic.Uint64
 	success    atomic.Uint64
@@ -115,6 +118,10 @@ func (a *apiAggregator) record(name string, result *RequestResult) {
 		agg.errors.Inc(result.ErrorMsg)
 	} else if result.Error != nil {
 		agg.errors.Inc(result.Error.Error())
+	}
+
+	if len(result.Verifications) > 0 {
+		agg.checks.record(result.Verifications)
 	}
 
 	agg.requests.Add(1)
@@ -166,6 +173,7 @@ func (a *apiAggregator) stats(totalTime time.Duration) []APIStat {
 		if errs := agg.errors.ToMap(); len(errs) > 0 {
 			s.Errors = errs
 		}
+		s.Checks = agg.checks.stats()
 
 		s.AvgMs = float64(agg.totalNanos.Load()) / float64(reqs) / 1e6
 		if mn := agg.minNanos.Load(); mn != math.MaxInt64 {

@@ -59,12 +59,24 @@ type Collector struct {
 	apdexT atomic.Int64
 	// apdexS/T/F Apdex 三段的精确计数（不含跳过的请求），口径见 ApdexCounts.Record
 	apdexS, apdexTol, apdexF atomic.Uint64
+	// phases HTTP 分阶段耗时累加量
+	phases phaseCounters
+	// pacing 定速压测的发压记账来源（限流器）；未定速时为 nil
+	pacing atomic.Pointer[pacingSource]
+	// workers 活跃并发的读取函数（执行器的调度器提供），趋势图每秒采样一次
+	workers atomic.Pointer[func() int64]
+	// net 连接层累计收发字节的读取函数（进程级计数），趋势图每秒差分一次
+	net atomic.Pointer[func() (rx, tx uint64)]
+	// txn 业务事务（一轮依赖链）的计数，详见 transactions.go
+	txn txnCounters
 
 	// recent 最近若干次耗时，供实时图表画走势
 	recent *recentDurations
 
 	// failureSamples 最近的失败请求样本，供报告直接展示「失败长什么样」
 	failureSamples *failureSamples
+	// slow 整场最慢的若干条请求；热路径只做一次原子比较
+	slow *SlowTop
 
 	// 并发计数器：按 key 分槽的原子计数，热路径零分配
 	errors      *counterMap[string]
@@ -119,6 +131,7 @@ func NewCollector(strg StorageInterface, log logger.ILogger) *Collector {
 		latency:            NewLatencyHistogram(),
 		recent:             newRecentDurations(),
 		failureSamples:     newFailureSamples(failureSampleCapacity),
+		slow:               NewSlowTop(false),
 		errors:             newCounterMap[string](),
 		statusCodes:        newCounterMap[int](),
 		apiStats:           newAPIAggregator(),
@@ -181,6 +194,7 @@ func (c *Collector) Collect(result *RequestResult) {
 	if !result.Skipped {
 		c.recordApdex(result.Success, result.Duration)
 	}
+	c.phases.record(result.Timing)
 	storeMin(&c.minDurationNanos, nanos)
 	storeMax(&c.maxDurationNanos, nanos)
 	// Size 实际来自 len(resp.Body)，恒为整数字节数，故按 uint64 累加不损失精度
@@ -217,6 +231,7 @@ func (c *Collector) Collect(result *RequestResult) {
 	if !result.Success && !result.Skipped {
 		c.failureSamples.record(result)
 	}
+	c.slow.Offer(result)
 
 	// 直接写入存储
 	c.storage.Write(result)
@@ -447,6 +462,11 @@ func (c *Collector) countDetails(statusFilter StatusFilter, nodeID, taskID strin
 	return 0
 }
 
+// SlowSamples 整场最慢的若干条请求，耗时降序
+func (c *Collector) SlowSamples() []SlowSample {
+	return c.slow.Snapshot()
+}
+
 // FailureSamples 最近的失败请求样本（按时间先后，最早在前）
 func (c *Collector) FailureSamples() []*RequestResult {
 	if c == nil {
@@ -557,6 +577,79 @@ func (c *Collector) recordApdex(success bool, d time.Duration) {
 	}
 }
 
+// pacingSource 发压记账来源与目标速率
+type pacingSource struct {
+	read      func() PacingSums
+	targetQPS float64
+	staged    bool
+}
+
+// SetPacingSource 注入发压记账来源：定速或分阶段爬坡时由执行器把限流器接进来
+func (c *Collector) SetPacingSource(read func() PacingSums, targetQPS float64, staged bool) {
+	if read == nil {
+		c.pacing.Store(nil)
+		return
+	}
+	c.pacing.Store(&pacingSource{read: read, targetQPS: targetQPS, staged: staged})
+}
+
+// SetWorkersSource 接入活跃并发的读取函数；传 nil 解绑（Slave 的收集器跨任务复用）
+func (c *Collector) SetWorkersSource(read func() int64) {
+	if read == nil {
+		c.workers.Store(nil)
+		return
+	}
+	c.workers.Store(&read)
+}
+
+// SetNetSource 接入连接层收发字节的读取函数（累计值）；传 nil 解绑
+func (c *Collector) SetNetSource(read func() (rx, tx uint64)) {
+	if read == nil {
+		c.net.Store(nil)
+		return
+	}
+	c.net.Store(&read)
+}
+
+// NetBytes 连接层累计收发字节；没有接入来源时为 0
+func (c *Collector) NetBytes() (rx, tx uint64) {
+	read := c.net.Load()
+	if read == nil {
+		return 0, 0
+	}
+	return (*read)()
+}
+
+// ActiveWorkers 当前活跃并发；没有接入来源时为 0
+func (c *Collector) ActiveWorkers() uint64 {
+	read := c.workers.Load()
+	if read == nil {
+		return 0
+	}
+	return uint64(max((*read)(), 0))
+}
+
+// PacingSums 当前的发压记账；未定速时 ok 为 false
+func (c *Collector) PacingSums() (PacingSums, bool) {
+	src := c.pacing.Load()
+	if src == nil {
+		return PacingSums{}, false
+	}
+	return src.read(), true
+}
+
+// pacingReport 报告里的发压达成情况
+func (c *Collector) pacingReport(achievedQPS float64) *PacingResult {
+	src := c.pacing.Load()
+	if src == nil {
+		return nil
+	}
+	return PacingReport(src.read(), src.targetQPS, achievedQPS, src.staged)
+}
+
+// PhaseSums 当前的 HTTP 分阶段耗时累加量
+func (c *Collector) PhaseSums() PhaseSums { return c.phases.snapshot() }
+
 // ApdexCounts 当前的 Apdex 精确计数
 func (c *Collector) ApdexCounts() ApdexCounts {
 	return ApdexCounts{Satisfied: c.apdexS.Load(), Tolerating: c.apdexTol.Load(), Frustrated: c.apdexF.Load()}
@@ -619,6 +712,14 @@ func (c *Collector) StopTimeSeries() {
 	if rec := c.series.Load(); rec != nil {
 		rec.stop()
 	}
+}
+
+// GeneratorSums 压测机资源采样累计量（未启动时序记录时为零值）
+func (c *Collector) GeneratorSums() GeneratorSums {
+	if rec := c.series.Load(); rec != nil {
+		return rec.generatorSums()
+	}
+	return GeneratorSums{}
 }
 
 // TimeSeries 返回时序数据副本（未启动记录或尚无数据时为 nil）

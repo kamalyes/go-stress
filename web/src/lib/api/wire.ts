@@ -170,6 +170,7 @@ export const WIRE_FUNCTION_SCOPE = makeWireEnum('FUNCTION_SCOPE', [
 export const WIRE_HAR_VALUE_SOURCE = makeWireEnum('HAR_VALUE_SOURCE', [
   ['JSONPATH', 'jsonpath'],
   ['HEADER', 'header'],
+  ['BOUNDARY', 'boundary'],
 ])
 
 export const WIRE_HAR_LOCATION = makeWireEnum('HAR_LOCATION', [

@@ -58,14 +58,16 @@ func harAnalysisToPB(analysis *config.HARAnalysis) *consolepb.HarAnalyzeResponse
 	variables := make([]*consolepb.HarVariableCandidate, 0, len(analysis.Variables))
 	for _, item := range analysis.Variables {
 		variables = append(variables, &consolepb.HarVariableCandidate{
-			StepIndex:    int32(item.StepIndex),
-			StepName:     item.StepName,
-			Name:         item.Name,
-			Source:       harValueSourceToPB(item.Source),
-			Jsonpath:     item.JSONPath,
-			Header:       item.Header,
-			ValuePreview: item.ValuePreview,
-			Occurrences:  harOccurrencesToPB(item.Occurrences),
+			StepIndex:     int32(item.StepIndex),
+			StepName:      item.StepName,
+			Name:          item.Name,
+			Source:        harValueSourceToPB(item.Source),
+			Jsonpath:      item.JSONPath,
+			Header:        item.Header,
+			LeftBoundary:  item.LeftBoundary,
+			RightBoundary: item.RightBoundary,
+			ValuePreview:  item.ValuePreview,
+			Occurrences:   harOccurrencesToPB(item.Occurrences),
 		})
 	}
 	return &consolepb.HarAnalyzeResponse{Steps: steps, Variables: variables}
@@ -104,12 +106,14 @@ func harVariableChoicesFromPB(items []*consolepb.HarVariableChoice) []config.HAR
 			continue
 		}
 		choice := config.HARVariableChoice{
-			StepIndex: int(item.GetStepIndex()),
-			Name:      item.GetName(),
-			Source:    harValueSourceFromPB(item.GetSource()),
-			JSONPath:  item.GetJsonpath(),
-			Header:    item.GetHeader(),
-			Default:   item.GetDefault(),
+			StepIndex:     int(item.GetStepIndex()),
+			Name:          item.GetName(),
+			Source:        harValueSourceFromPB(item.GetSource()),
+			JSONPath:      item.GetJsonpath(),
+			Header:        item.GetHeader(),
+			LeftBoundary:  item.GetLeftBoundary(),
+			RightBoundary: item.GetRightBoundary(),
+			Default:       item.GetDefault(),
 		}
 		if occurrences := item.GetOccurrences(); len(occurrences) > 0 {
 			choice.Occurrences = make([]config.HAROccurrenceChoice, 0, len(occurrences))
@@ -259,6 +263,8 @@ func harValueSourceToPB(source string) consolepb.HarValueSource {
 		return consolepb.HarValueSource_HAR_VALUE_SOURCE_JSONPATH
 	case "header":
 		return consolepb.HarValueSource_HAR_VALUE_SOURCE_HEADER
+	case "boundary":
+		return consolepb.HarValueSource_HAR_VALUE_SOURCE_BOUNDARY
 	default:
 		return consolepb.HarValueSource_HAR_VALUE_SOURCE_UNSPECIFIED
 	}
@@ -273,6 +279,8 @@ func harValueSourceFromPB(source consolepb.HarValueSource) string {
 		return "jsonpath"
 	case consolepb.HarValueSource_HAR_VALUE_SOURCE_HEADER:
 		return "header"
+	case consolepb.HarValueSource_HAR_VALUE_SOURCE_BOUNDARY:
+		return "boundary"
 	default:
 		return ""
 	}

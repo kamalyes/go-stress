@@ -400,7 +400,7 @@ func (s *Service) HandleApprovalMode(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		if err := s.setApprovalMode(mode); err != nil {
+		if err := s.SetApprovalMode(mode); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
@@ -412,8 +412,8 @@ func (s *Service) HandleApprovalMode(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// setApprovalMode 热更新并落盘；落盘失败时回滚，避免「界面切了、重启又回去」
-func (s *Service) setApprovalMode(mode string) error {
+// SetApprovalMode 热更新并落盘；落盘失败时回滚，避免「界面切了、重启又回去」
+func (s *Service) SetApprovalMode(mode string) error {
 	s.mu.Lock()
 	previous := s.settings.ApprovalMode
 	s.settings.ApprovalMode = mode

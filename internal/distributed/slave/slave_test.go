@@ -56,6 +56,16 @@ func TestApplyDistributedConcurrency(t *testing.T) {
 		})
 	}
 
+	t.Run("并发上限按并发份额分给节点", func(t *testing.T) {
+		cfg := &config.Config{Concurrency: 10, Advanced: &config.AdvancedConfig{TargetQPS: 100, MaxConcurrency: 100}}
+		applyDistributedConcurrency(cfg, 4)
+		assert.Equal(t, uint64(40), cfg.Advanced.MaxConcurrency)
+
+		small := &config.Config{Concurrency: 10, Advanced: &config.AdvancedConfig{TargetQPS: 100, MaxConcurrency: 12}}
+		applyDistributedConcurrency(small, 3)
+		assert.Equal(t, uint64(3), small.Advanced.MaxConcurrency, "份额向下取整后不小于本节点起始并发")
+	})
+
 	t.Run("target_qps 与阶段速率按并发份额缩放", func(t *testing.T) {
 		stages := []config.Stage{
 			{Duration: time.Minute, TargetQPS: 100},

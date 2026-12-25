@@ -62,6 +62,9 @@ const (
 	keyKillRight // Ctrl+K：删到行尾
 	keyCtrlD
 	keyCtrlL
+	keyCtrlO    // 展开上一条工具结果
+	keyCtrlR    // 搜索历史输入
+	keyShiftTab // 切换审批模式
 )
 
 // maxPasteBytes 单次粘贴上限，防止误粘超大文件把内存吃满
@@ -139,61 +142,82 @@ func (k *keyReader) readKey() (keyEvent, bool) {
 	if !ok {
 		return keyEvent{}, false
 	}
+	return k.decode(first), true
+}
 
+// pollKey 读一个按键，stop 关闭时立即返回 false；回复期间监听 Esc 用，停下后不会吞掉之后的输入
+func (k *keyReader) pollKey(stop <-chan struct{}) (keyEvent, bool) {
+	select {
+	case <-stop:
+		return keyEvent{}, false
+	case first, ok := <-k.bytes:
+		if !ok {
+			return keyEvent{}, false
+		}
+		return k.decode(first), true
+	}
+}
+
+// decode 从首字节开始解析一个按键，多字节序列按需继续读
+func (k *keyReader) decode(first byte) keyEvent {
 	switch first {
 	case 0x03:
-		return keyEvent{Kind: keyCtrlC}, true
+		return keyEvent{Kind: keyCtrlC}
 	case '\r':
-		return keyEvent{Kind: keyEnter}, true
+		return keyEvent{Kind: keyEnter}
 	case '\n':
 		// raw 模式下回车发 \r，单独的 \n 来自 Ctrl+J：约定为换行
-		return keyEvent{Kind: keyNewline}, true
+		return keyEvent{Kind: keyNewline}
 	case 0x7f, 0x08:
-		return keyEvent{Kind: keyBackspace}, true
+		return keyEvent{Kind: keyBackspace}
 	case '\t':
-		return keyEvent{Kind: keyTab}, true
+		return keyEvent{Kind: keyTab}
 	case 0x01:
-		return keyEvent{Kind: keyLineStart}, true
+		return keyEvent{Kind: keyLineStart}
 	case 0x05:
-		return keyEvent{Kind: keyLineEnd}, true
+		return keyEvent{Kind: keyLineEnd}
 	case 0x15:
-		return keyEvent{Kind: keyKillLeft}, true
+		return keyEvent{Kind: keyKillLeft}
 	case 0x0b:
-		return keyEvent{Kind: keyKillRight}, true
+		return keyEvent{Kind: keyKillRight}
 	case 0x17:
-		return keyEvent{Kind: keyWordBack}, true
+		return keyEvent{Kind: keyWordBack}
 	case 0x04:
-		return keyEvent{Kind: keyCtrlD}, true
+		return keyEvent{Kind: keyCtrlD}
 	case 0x0c:
-		return keyEvent{Kind: keyCtrlL}, true
+		return keyEvent{Kind: keyCtrlL}
+	case 0x0f:
+		return keyEvent{Kind: keyCtrlO}
+	case 0x12:
+		return keyEvent{Kind: keyCtrlR}
 	case 0x1b:
 		next, hasNext := k.next(escDelay)
 		if !hasNext {
-			return keyEvent{Kind: keyEsc}, true
+			return keyEvent{Kind: keyEsc}
 		}
 		switch next {
 		case '[', 'O':
-			return k.readSequence(), true
+			return k.readSequence()
 		case '\r', '\n':
-			return keyEvent{Kind: keyNewline}, true
+			return keyEvent{Kind: keyNewline}
 		case 'b', 'B':
-			return keyEvent{Kind: keyWordLeft}, true
+			return keyEvent{Kind: keyWordLeft}
 		case 'f', 'F':
-			return keyEvent{Kind: keyWordRight}, true
+			return keyEvent{Kind: keyWordRight}
 		case 0x7f, 0x08:
-			return keyEvent{Kind: keyWordBack}, true
+			return keyEvent{Kind: keyWordBack}
 		}
 		// Alt+其它键：按 Esc 处理，终端界面里不需要单独区分
-		return keyEvent{Kind: keyEsc}, true
+		return keyEvent{Kind: keyEsc}
 	}
 
 	if first < 0x20 {
-		return keyEvent{Kind: keyUnknown}, true
+		return keyEvent{Kind: keyUnknown}
 	}
 	if first < utf8.RuneSelf {
-		return keyEvent{Kind: keyRune, Rune: rune(first)}, true
+		return keyEvent{Kind: keyRune, Rune: rune(first)}
 	}
-	return k.readRune(first), true
+	return k.readRune(first)
 }
 
 // readRune 补全 UTF-8 多字节字符
@@ -262,6 +286,8 @@ func decodeCSI(params string, final byte) keyEvent {
 		return keyEvent{Kind: keyHome}
 	case 'F':
 		return keyEvent{Kind: keyEnd}
+	case 'Z':
+		return keyEvent{Kind: keyShiftTab}
 	case 'u':
 		// kitty 键盘协议：13;2u 是 Shift+Enter
 		if params == "13;2" {

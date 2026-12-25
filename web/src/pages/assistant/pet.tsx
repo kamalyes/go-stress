@@ -1024,11 +1024,23 @@ function clockSummary(clock?: PetClock | null): string {
   })
 }
 
-// clampPetPos 把坐标限制在视口内，四周留 8px 边距
+// PET_BUBBLE_SPACE 气泡在宠物本体上方占的高度
+const PET_BUBBLE_SPACE = 72
+
+// petMinY 宠物本体的最高停靠位置：顶栏以下，再给头顶气泡留出空间
+//
+// 顶栏是同步状态、实时推送、语言等常用控件，宠物与气泡都不能压上去；气泡也不能被视口顶边裁掉
+function petMinY(): number {
+  const header = document.querySelector('header')?.getBoundingClientRect()
+  return Math.max(0, header?.bottom ?? 0) + 8 + PET_BUBBLE_SPACE
+}
+
+// clampPetPos 把坐标限制在视口内顶栏以下的区域，四周留 8px 边距
 function clampPetPos(x: number, y: number, size = PET_SIZE): { x: number; y: number } {
+  const minY = petMinY()
   const maxX = Math.max(8, window.innerWidth - size - 8)
-  const maxY = Math.max(8, window.innerHeight - size - 8)
-  return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(8, y), maxY) }
+  const maxY = Math.max(minY, window.innerHeight - size - 8)
+  return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(minY, y), maxY) }
 }
 
 // defaultPetPos 未拖拽过时的默认停靠位置：右上角，与 CSS 默认值保持一致
@@ -1050,7 +1062,9 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight 
   const start = { x: Math.min(clamped.x, maxXForViewport), y: clamped.y }
   const pad = 6
   const targets: DOMRect[] = []
-  const elements = document.querySelectorAll<HTMLElement>('button, a[href], [role="button"]')
+  const elements = document.querySelectorAll<HTMLElement>(
+    'button, a[href], [role="button"], [role="switch"], input, select, textarea, label',
+  )
   for (const element of elements) {
     if (element.closest('.pet-dock, .pet-restore, .rage-burst, .modal-mask')) continue
     const rect = element.getBoundingClientRect()
@@ -1063,7 +1077,8 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight 
   if (targets.length === 0) return start
 
   // 气泡在宠物上方，碰撞盒向上多留一段，避免宠物没压按钮但气泡盖住了
-  const bubbleSpace = 54
+  const bubbleSpace = PET_BUBBLE_SPACE
+  const minY = petMinY()
   const collides = (candidate: { x: number; y: number }) => {
     const left = candidate.x - pad
     const top = candidate.y - pad - bubbleSpace
@@ -1077,14 +1092,14 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight 
 
   // 优先沿着右边缘向上让，找不到再按网格向左/向上扩大搜索范围
   const maxX = maxXForViewport
-  const maxY = Math.max(8, window.innerHeight - size - 8)
-  for (let candidateY = start.y; candidateY >= 8; candidateY -= 12) {
+  const maxY = Math.max(minY, window.innerHeight - size - 8)
+  for (let candidateY = start.y; candidateY >= minY; candidateY -= 12) {
     const candidate = { x: start.x, y: candidateY }
     if (!collides(candidate)) return candidate
   }
   for (let gap = 16; gap <= maxX; gap += 16) {
     const candidateX = Math.max(8, start.x - gap)
-    for (let candidateY = start.y; candidateY >= 8; candidateY -= 16) {
+    for (let candidateY = start.y; candidateY >= minY; candidateY -= 16) {
       const candidate = { x: candidateX, y: candidateY }
       if (!collides(candidate)) return candidate
     }

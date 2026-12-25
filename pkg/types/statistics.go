@@ -39,6 +39,7 @@ type RequestResult struct {
 	Success    bool          `json:"success"`               // 是否成功
 	StatusCode int           `json:"status_code"`           // HTTP 状态码
 	Duration   time.Duration `json:"duration"`              // 请求耗时
+	Timing     HTTPTiming    `json:"-"`                     // HTTP 分阶段耗时（只用于聚合，不进明细存储）
 	Size       float64       `json:"size"`                  // 响应大小
 	Error      error         `json:"-"`                     // 错误信息（不序列化）
 	ErrorMsg   string        `json:"error,omitempty"`       // 错误消息（用于存储和序列化）

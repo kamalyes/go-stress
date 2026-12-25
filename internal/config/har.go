@@ -197,9 +197,11 @@ func harEntryIsRequest(entry *harEntry) bool {
 	if entry == nil || entry.Request.URL == "" {
 		return false
 	}
-	// 有 resourceType 时只认 fetch/xhr；没有则交给后续的 scheme 判断
+	// 有 resourceType 时只认 fetch/xhr/document；没有则交给后续的 scheme 判断
+	// document 是页面跳转与表单提交：服务端渲染的登录、下单流程全靠它，
+	// 页面里的隐藏域（CSRF token 等）也要从它的响应里关联；脚本、样式、图片等静态资源不导入
 	rt := strings.ToLower(strings.TrimSpace(entry.ResourceType))
-	if rt != "" && rt != "fetch" && rt != "xhr" {
+	if rt != "" && rt != "fetch" && rt != "xhr" && rt != "document" {
 		return false
 	}
 

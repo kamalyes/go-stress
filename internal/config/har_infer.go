@@ -88,7 +88,7 @@ func harInferVariables(steps []harStep, log logger.ILogger) int {
 	for i := 0; i < len(steps) && inferred < harMaxInferredVars; i++ {
 		usedNames := make(map[string]bool)
 
-		for _, cand := range harStepCandidates(steps[i].entry) {
+		for _, cand := range harStepCandidates(steps, i) {
 			if inferred >= harMaxInferredVars {
 				break
 			}
@@ -130,8 +130,9 @@ func harInferVariables(steps []harStep, log logger.ILogger) int {
 	return inferred
 }
 
-// harStepCandidates 汇总单个步骤可抽取的候选变量：先 JSON 正文，再响应头
-func harStepCandidates(entry *harEntry) []harCandidate {
+// harStepCandidates 汇总单个步骤可抽取的候选变量：先 JSON 正文，再响应头，最后是正文里的边界匹配
+func harStepCandidates(steps []harStep, i int) []harCandidate {
+	entry := steps[i].entry
 	if entry == nil {
 		return nil
 	}
@@ -139,10 +140,15 @@ func harStepCandidates(entry *harEntry) []harCandidate {
 	out := make([]harCandidate, 0, 8)
 	seen := make(map[string]bool)
 
-	if body := harDecodeContent(entry.Response.Content); len(body) > 0 {
+	body := harDecodeContent(entry.Response.Content)
+	if len(body) > 0 {
 		harCollectJSONCandidates(body, &out, seen, 0)
 	}
 	harCollectHeaderCandidates(&entry.Response, &out, seen)
+	// 边界候选放最后：同一个值已被 JSONPath / 响应头认领时，那两种更稳，不再重复
+	if len(body) > 0 {
+		harCollectBoundaryCandidates(string(body), harLaterTokens(steps, i), &out, seen)
+	}
 
 	return out
 }

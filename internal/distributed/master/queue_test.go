@@ -710,3 +710,30 @@ func TestStateMachineTransitionTiming(t *testing.T) {
 	duration := sm.GetLastTransitionDuration()
 	assert.Greater(t, duration, time.Duration(0))
 }
+
+// TestFailCompleted 汇总达标线未通过：已完成改判失败并带原因；未完成的任务不受影响
+func TestFailCompleted(t *testing.T) {
+	queue := NewTaskQueue(&MockTaskSplitter{}, logger.New())
+
+	taskID := generateTaskID()
+	queue.Submit(&proto.Task{Id: taskID, TotalWorkers: 10})
+	queue.MoveToRunning(taskID)
+
+	_, ok := queue.FailCompleted(taskID, "x")
+	assert.False(t, ok, "运行中的任务不能改判")
+
+	assert.NoError(t, queue.MoveToComplete(taskID))
+	updated, ok := queue.FailCompleted(taskID, "达标线未通过：http_req_duration p(95)<1000（实际 1024）")
+	assert.True(t, ok)
+	assert.Equal(t, proto.TaskState_TASK_STATE_FAILED, updated.State)
+
+	got, _ := queue.Get(taskID)
+	assert.Equal(t, proto.TaskState_TASK_STATE_FAILED, got.State)
+	assert.Contains(t, got.Metadata["failure_reason"], "p(95)<1000")
+	stats := queue.Stats()
+	assert.Equal(t, 0, stats.Complete)
+	assert.Equal(t, 1, stats.Failed)
+
+	_, ok = queue.FailCompleted(taskID, "again")
+	assert.False(t, ok, "已失败的任务不重复改判")
+}

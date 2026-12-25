@@ -56,6 +56,10 @@ type TaskAggregation struct {
 	// Series 整个任务的秒级时序；SlaveSeries 按节点拆分，供节点视图的趋势图使用
 	Series      *taskSeries
 	SlaveSeries map[string]*taskSeries
+	// Txn 各节点各窗口累加的业务事务
+	Txn statistics.TxnSums
+	// Slow 全部节点里最慢的若干条请求，由各节点的增量合并
+	Slow *statistics.SlowTop
 }
 
 // reportWindow Slave 的定时上报间隔
@@ -124,7 +128,7 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 				StatusCodes: make(map[int32]int64),
 				ErrorTypes:  make(map[string]int64),
 				APIStats:    make(map[string]*statistics.APIStat),
-				Series:      &taskSeries{},
+				Series:      &taskSeries{trackAPIs: true},
 				SlaveSeries: make(map[string]*taskSeries),
 			}
 			da.taskData[taskID] = agg
@@ -173,6 +177,13 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 			agg.APIStats = make(map[string]*statistics.APIStat)
 		}
 		common.MergeAPIStats(agg.APIStats, common.APIStatsFromProto(stats.ApiStats))
+		agg.Txn.Add(common.TxnSumsFromProto(stats.Txn))
+		if len(stats.SlowSamples) > 0 {
+			if agg.Slow == nil {
+				agg.Slow = statistics.NewSlowTop(false)
+			}
+			agg.Slow.Merge(common.SlowSamplesFromProto(stats.SlowSamples))
+		}
 	})
 }
 
@@ -234,6 +245,86 @@ func (da *DataAggregator) GetApdexCounts(taskID string) *statistics.ApdexCounts 
 			sum.Add(c)
 		}
 		if sum.Total() == 0 {
+			return nil
+		}
+		return &sum
+	})
+}
+
+// GetPhaseSums 任务全部节点累加的 HTTP 分阶段耗时；没有任何采样时返回 nil
+//
+// [EN] HTTP phase totals summed over all slaves of a task; nil when nothing was sampled.
+func (da *DataAggregator) GetPhaseSums(taskID string) *statistics.PhaseSums {
+	return syncx.WithRLockReturnValue(da.mu, func() *statistics.PhaseSums {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		var sum statistics.PhaseSums
+		for _, st := range agg.SlaveStats {
+			sum.Add(common.PhaseSumsFromProto(st.PhaseSums))
+		}
+		if sum.Count == 0 {
+			return nil
+		}
+		return &sum
+	})
+}
+
+// GetPacingSums 任务全部节点累加的发压记账；没有任何定速记录时返回 nil
+func (da *DataAggregator) GetPacingSums(taskID string) *statistics.PacingSums {
+	return syncx.WithRLockReturnValue(da.mu, func() *statistics.PacingSums {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		var sum statistics.PacingSums
+		for _, st := range agg.SlaveStats {
+			sum.Add(common.PacingSumsFromProto(st.Pacing))
+		}
+		if sum.Issued == 0 {
+			return nil
+		}
+		return &sum
+	})
+}
+
+// GetTxnSums 任务全部节点累加的业务事务；没有事务时返回 nil
+func (da *DataAggregator) GetTxnSums(taskID string) *statistics.TxnSums {
+	return syncx.WithRLockReturnValue(da.mu, func() *statistics.TxnSums {
+		agg, exists := da.taskData[taskID]
+		if !exists || agg.Txn.Total == 0 {
+			return nil
+		}
+		sum := agg.Txn
+		sum.Hist = append([]uint64(nil), agg.Txn.Hist...)
+		return &sum
+	})
+}
+
+// GetSlowSamples 任务全部节点里最慢的若干条请求，耗时降序；没有时返回 nil
+func (da *DataAggregator) GetSlowSamples(taskID string) []statistics.SlowSample {
+	return syncx.WithRLockReturnValue(da.mu, func() []statistics.SlowSample {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		return agg.Slow.Snapshot()
+	})
+}
+
+// GetGeneratorSums 任务全部节点累加的压测机资源采样；没有采样时返回 nil
+func (da *DataAggregator) GetGeneratorSums(taskID string) *statistics.GeneratorSums {
+	return syncx.WithRLockReturnValue(da.mu, func() *statistics.GeneratorSums {
+		agg, exists := da.taskData[taskID]
+		if !exists {
+			return nil
+		}
+		var sum statistics.GeneratorSums
+		for _, st := range agg.SlaveStats {
+			sum.Add(common.GeneratorSumsFromProto(st.Generator))
+		}
+		if sum.Samples == 0 {
 			return nil
 		}
 		return &sum

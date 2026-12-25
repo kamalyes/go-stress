@@ -5,15 +5,16 @@
  * 自定义角色可配置工具白名单、模型通道、技能、步数、超时与 token 预算。
  * 列表优先展示，新建 / 编辑 / 复制统一走右侧抽屉，提交前做与后端一致的前端校验。
  */
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconCopy, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
 import { Drawer } from '@/components/drawer'
-import { EmptyState, Field, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
+import { EmptyState, Field, Panel, PanelHead, Segmented, StatusBadge, TableSkeleton } from '@/components/ui'
 import { api, errorText, type AssistantAgentRole } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { AgentMap } from './agent-map'
 
 /** 与后端 validateRole 保持一致的角色名规则 */
 const ROLE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/
@@ -80,6 +81,8 @@ export function AgentsPage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const listQuery = useQuery({ queryKey: ['assistant-agents'], queryFn: api.assistantAgents })
+  const [view, setView] = useState<'list' | 'map'>('list')
+  const toolsQuery = useQuery({ queryKey: ['assistant-tools'], queryFn: api.assistantTools, enabled: view === 'map' })
   const [form, setForm] = useState<RoleForm>(EMPTY_FORM)
   const [baseline, setBaseline] = useState(() => JSON.stringify(EMPTY_FORM))
   const [editorMode, setEditorMode] = useState<EditorMode>('create')
@@ -118,6 +121,9 @@ export function AgentsPage() {
   const openCreate = () => openEditor('create', EMPTY_FORM)
 
   const handleEdit = (role: AssistantAgentRole) => openEditor('edit', roleToForm(role))
+  const editRef = useRef(handleEdit)
+  editRef.current = handleEdit
+  const openFromMap = useCallback((role: AssistantAgentRole) => editRef.current(role), [])
 
   const handleCopy = (role: AssistantAgentRole) =>
     openEditor('copy', {
@@ -224,6 +230,14 @@ export function AgentsPage() {
           }
           actions={
             <div className="flex items-center gap-2">
+              <Segmented
+                options={[
+                  { value: 'list', label: t('agents.view.list') },
+                  { value: 'map', label: t('agents.view.map') },
+                ]}
+                value={view}
+                onChange={setView}
+              />
               <SmartSearchInput value={keyword} onChange={setKeyword} />
               <button type="button" className="btn btn-sm btn-primary" onClick={openCreate}>
                 <IconPlus size={14} stroke={1.8} />
@@ -268,6 +282,8 @@ export function AgentsPage() {
               </button>
             }
           />
+        ) : view === 'map' ? (
+          <AgentMap roles={filteredAgents} tools={toolsQuery.data?.tools ?? []} onOpen={openFromMap} />
         ) : (
           <div className="overflow-x-auto">
             <table className="gs-table">

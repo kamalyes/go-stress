@@ -142,6 +142,8 @@ type repl struct {
 	activeAgent string
 	// inputHistory 交互终端里输入过的行，供 ↑↓ 召回
 	inputHistory []string
+	// typeAhead 模型回复期间提前敲下的内容，下一轮输入框里预填
+	typeAhead []rune
 	// historyLoaded 已从历史文件读入；只有交互行编辑器才读写文件，测试与管道输入不落盘
 	historyLoaded bool
 	// sessionID 当前落盘的会话；为空时下一轮问答自动新建
@@ -281,6 +283,8 @@ func (r *repl) turn(input string) error {
 		r.printf("  %s\n", r.dim("↳ 使用角色 "+r.activeAgent))
 	}
 	r.spinStart(thinkingStages[0].label, "esc 中断")
+	watch := r.startKeyWatch()
+	defer func() { watch.stopKeyWatch() }()
 
 	err := r.service.RunSessionWithOptions(ctx, r.history, r.activeSkill, r.activeAgent, func(event assistant.Event) {
 		assistant.CollectToolRecord(&toolRecords, pendingArgs, event)
@@ -344,7 +348,10 @@ func (r *repl) turn(input string) error {
 			// 浏览器要访问白名单外域名：终端里就地询问，回答完再放工具继续
 			r.spinStop()
 			renderer.closeParagraph()
+			// 审批要按行读回答：先停掉按键监听并恢复终端模式，答完再接着监听
+			watch.stopKeyWatch()
 			r.handleApproval(event.Approval)
+			watch = r.startKeyWatch()
 
 		case "done":
 			r.spinStop()
@@ -447,9 +454,13 @@ func (r *repl) printToolResult(event assistant.Event, ok bool) {
 		return
 	}
 
-	hint := fmt.Sprintf("输出 %d 行（/last 查看全文）", countLines(content))
+	expand := "/last 查看全文"
+	if r.lineEditorEnabled() {
+		expand = "Ctrl+O 展开"
+	}
+	hint := fmt.Sprintf("输出 %d 行（%s）", countLines(content), expand)
 	if looksLikeYAML(content) {
-		hint = "已生成 YAML 配置（/last 查看全文）"
+		hint = "已生成 YAML 配置（" + expand + "）"
 	}
 	if event.Truncated {
 		hint += " · 已截断"

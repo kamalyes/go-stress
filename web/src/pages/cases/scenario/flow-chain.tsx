@@ -47,34 +47,27 @@ export function orderedFlowNodes(flow?: V1Flow | null): V1FlowNode[] {
     addEdge(resolve(edge?.from), resolve(edge?.to))
   }
 
-  const rank = new Map<string, number>()
+  // 稳定拓扑序：每次取依赖已全部排好的节点里原顺序最靠前的一个
+  // 配置本身满足依赖时结果就是配置顺序，与执行器的实际执行顺序一致；
+  // 按层级分组会把所有带依赖的步骤挤到最后，和真实顺序对不上
   const indegree = new Map<string, number>()
-  for (const node of nodes) {
-    rank.set(node.id, 0)
-    indegree.set(node.id, incoming.get(node.id)?.size ?? 0)
-  }
-  const queue = nodes.filter(node => (indegree.get(node.id) ?? 0) === 0).map(node => node.id)
-  const visited = new Set<string>()
-  while (queue.length > 0) {
-    const id = queue.shift() as string
-    visited.add(id)
-    const nextRank = (rank.get(id) ?? 0) + 1
-    for (const target of outgoing.get(id) ?? []) {
-      if ((rank.get(target) ?? 0) < nextRank) rank.set(target, nextRank)
-      const left = (indegree.get(target) ?? 0) - 1
-      indegree.set(target, left)
-      if (left === 0) queue.push(target)
+  for (const node of nodes) indegree.set(node.id, incoming.get(node.id)?.size ?? 0)
+  const placed = new Set<string>()
+  const out: Array<V1FlowNode & { id: string }> = []
+  while (out.length < nodes.length) {
+    const next = nodes.find(node => !placed.has(node.id) && (indegree.get(node.id) ?? 0) === 0)
+    if (!next) {
+      // 有环时剩余节点按原顺序补在后面，避免信息丢失
+      out.push(...nodes.filter(node => !placed.has(node.id)))
+      break
+    }
+    placed.add(next.id)
+    out.push(next)
+    for (const target of outgoing.get(next.id) ?? []) {
+      indegree.set(target, (indegree.get(target) ?? 0) - 1)
     }
   }
-  // 有环时剩余节点按原顺序补在后面，避免信息丢失
-  const order = new Map(nodes.map((node, index) => [node.id, index]))
-  return nodes
-    .slice()
-    .sort((left, right) => {
-      const rankDiff = (rank.get(left.id) ?? 0) - (rank.get(right.id) ?? 0)
-      if (rankDiff !== 0) return rankDiff
-      return (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0)
-    })
+  return out
 }
 
 /** 执行态：与 FlowChain 节点的状态着色对应 */

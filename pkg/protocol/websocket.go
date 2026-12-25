@@ -13,6 +13,7 @@ package protocol
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -80,6 +81,7 @@ func NewWebSocketClient(cfg *config.Config) (Client, error) {
 	dialer := &websocket.Dialer{
 		HandshakeTimeout: handshake,
 		Proxy:            http.ProxyFromEnvironment,
+		NetDialContext:   countingDial((&net.Dialer{Timeout: handshake}).DialContext),
 	}
 
 	client := &WebSocketClient{

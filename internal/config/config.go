@@ -111,6 +111,12 @@ type Config struct {
 	// 例：abort_on_fail: {enabled: true, delay: 15s, min_requests: 200}
 	AbortOnFail *AbortOnFailConfig `json:"abort_on_fail,omitempty" yaml:"abort_on_fail,omitempty"`
 
+	// Breakpoint 破坏点测试：配合 ramp_up / stages 持续加压，按秒级窗口判定服务撑不住时自动停止，
+	// 报告给出撑不住时的并发与 QPS，以及此前最后一个健康负载
+	//
+	// 例：breakpoint: {enabled: true, p95: 800ms, error_rate: 0.05, sustain: 3s}
+	Breakpoint *BreakpointConfig `json:"breakpoint,omitempty" yaml:"breakpoint,omitempty"`
+
 	// Outputs 结果投递：把窗口与明细写到 Kafka，避免海量压测只留在本机
 	//
 	// 本地报告负责聚合结论，Kafka 负责可追溯的明细；两者互补，不互相替代
@@ -121,6 +127,9 @@ type Config struct {
 	// 与 Outputs 互补：Outputs 投递可追溯的数据流，Notify 只推一条结果摘要，
 	// 用于 CI 或群里第一时间知道「这轮过没过」；on=failure 时只在未通过时发
 	Notify *NotifyConfig `json:"notify,omitempty" yaml:"notify,omitempty"`
+
+	// Monitor 被测服务监控：压测结束后按压测时段从 Prometheus 拉取指标，与吞吐、延迟对齐展示
+	Monitor *MonitorConfig `json:"monitor,omitempty" yaml:"monitor,omitempty"`
 
 	// Storage 存储模式：memory | sqlite | badger，留空取 memory
 	//
@@ -398,6 +407,14 @@ type AdvancedConfig struct {
 	// 「在给定到达率下延迟与错误率如何」后者才是容量规划与 SLO 验证要的
 	TargetQPS float64 `json:"target_qps,omitempty" yaml:"target_qps,omitempty"`
 
+	// MaxConcurrency 定速压测允许自动扩到的并发上限，0 表示不自动扩
+	//
+	// 定速压测的并发是「发得出目标速率」的手段而非目标本身：并发给少了，请求排队晚发，
+	// 测得的延迟偏乐观；给多了又白占压测机资源给出上限后从 concurrency 起步，
+	// 发现迟发或少发就逐步加 worker，直到跟上目标速率或到达上限
+	// 只在定速（target_qps 或 stages）且按时长压测时生效
+	MaxConcurrency uint64 `json:"max_concurrency,omitempty" yaml:"max_concurrency,omitempty"`
+
 	// DisableTraceHeader 关闭 traceparent 请求头的注入
 	//
 	// 取反向命名，使配置省略时即为"启用"：trace 头是定位问题的主要线索，默认该开
@@ -475,6 +492,17 @@ func (a *AdvancedConfig) StagesPeakQPS() float64 {
 	return peak
 }
 
+// PacingTarget 定速目标：分阶段时取峰值速率，与执行器「阶段优先于固定速率」的口径一致
+func (c *Config) PacingTarget() (qps float64, staged bool) {
+	if c == nil || c.Advanced == nil {
+		return 0, false
+	}
+	if peak := c.Advanced.StagesPeakQPS(); peak > 0 {
+		return peak, true
+	}
+	return c.Advanced.TargetQPS, false
+}
+
 // VerifyConfig 验证配置
 type VerifyConfig struct {
 	Type              VerifyType     `json:"type" yaml:"type"`                                                   // 验证类型: status, jsonpath, contains, custom
@@ -542,6 +570,28 @@ type AbortOnFailConfig struct {
 	// MinRequests 至少完成多少请求才判定，默认 100；样本太少时分位数不可信
 	// | [EN] minimum completed requests before evaluating, default 100
 	MinRequests uint64 `json:"min_requests,omitempty" yaml:"min_requests,omitempty"`
+}
+
+// BreakpointConfig 破坏点测试配置
+//
+// [EN] Breakpoint (stress-to-failure) configuration.
+type BreakpointConfig struct {
+	// Enabled 是否开启 | [EN] whether enabled
+	Enabled bool `json:"enabled" yaml:"enabled"`
+	// P95 窗口 P95 超过它算撑不住，不配不看延迟 | [EN] per-window p95 limit
+	P95 time.Duration `json:"p95,omitempty" yaml:"p95,omitempty"`
+	// ErrorRate 窗口错误率超过它算撑不住（0.05 = 5%）；P95 与 ErrorRate 都不配时按 5%
+	// | [EN] per-window error-rate limit, default 0.05 when nothing is set
+	ErrorRate float64 `json:"error_rate,omitempty" yaml:"error_rate,omitempty"`
+	// Sustain 连续撑不住多久才判定，默认 3s | [EN] how long the breach must last, default 3s
+	Sustain time.Duration `json:"sustain,omitempty" yaml:"sustain,omitempty"`
+	// Delay 起压后多久开始判定，默认 10s | [EN] warm-up before evaluating, default 10s
+	Delay time.Duration `json:"delay,omitempty" yaml:"delay,omitempty"`
+}
+
+// BreakpointActive 开启了破坏点测试
+func (c *Config) BreakpointActive() bool {
+	return c != nil && c.Breakpoint != nil && c.Breakpoint.Enabled
 }
 
 // AbortActive 配置了达标线且开启熔断

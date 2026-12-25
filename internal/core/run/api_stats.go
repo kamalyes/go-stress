@@ -49,10 +49,31 @@ func apiStatsFromProto(data []*pb.APIStatsData) []statistics.APIStat {
 			StatusCodes: statusCodesFromProto(d.StatusCodes),
 			Errors:      countsFromProto(d.Errors),
 			SuccessRate: d.SuccessRate,
+			Checks:      checksFromProto(d.Checks),
 		}
 		s.SuccessRate = types.SuccessRatePercent(s.Success, s.Success+s.Failed)
 		out = append(out, s)
 	}
+	return out
+}
+
+// checksFromProto 还原逐条断言的通过/失败次数，并重算通过率
+func checksFromProto(data []*pb.CheckStatData) []statistics.CheckStat {
+	if len(data) == 0 {
+		return nil
+	}
+	out := make([]statistics.CheckStat, 0, len(data))
+	for _, d := range data {
+		if d == nil {
+			continue
+		}
+		out = append(out, statistics.CheckStat{
+			CheckKey: statistics.CheckKey{Type: d.Type, Field: d.Field, Operator: d.Operator, Description: d.Description},
+			Pass:     uint64(d.Pass),
+			Fail:     uint64(d.Fail),
+		})
+	}
+	statistics.FinalizeChecks(out)
 	return out
 }
 

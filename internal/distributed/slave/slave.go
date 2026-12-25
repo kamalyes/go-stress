@@ -26,6 +26,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/internal/distributed/common"
 	"github.com/kamalyes/go-stress/pkg/executor"
+	"github.com/kamalyes/go-stress/pkg/protocol"
 	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/kamalyes/go-stress/pkg/storage"
 	"github.com/kamalyes/go-toolbox/pkg/netx"
@@ -570,6 +571,10 @@ func applyDistributedConcurrency(cfg *config.Config, workerCount int32) {
 	}
 	total := cfg.Concurrency
 	cfg.Concurrency = uint64(workerCount)
+	// 并发上限按并发同比例分给各节点，至少保留本节点的起始并发
+	if cfg.Advanced != nil && cfg.Advanced.MaxConcurrency > 0 && total > 0 {
+		cfg.Advanced.MaxConcurrency = max(uint64(workerCount), cfg.Advanced.MaxConcurrency*uint64(workerCount)/total)
+	}
 
 	// 原始总并发缺失或不大于本节点份额时无从推算比例（单节点或旧 Master），速率保持不变
 	if total == 0 || uint64(workerCount) >= total || cfg.Advanced == nil {
@@ -659,6 +664,12 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	// 设置 StatsBuffer 的任务 ID 与 Apdex 阈值（窗口聚合时逐条归类）
 	s.statsBuffer.SetTaskID(taskConfig.TaskId)
 	s.statsBuffer.SetApdexThreshold(cfg.ApdexT)
+	// 发压记账：先清掉上一个任务的限流器，执行器建好新的限流器后再接回来
+	s.collector.SetPacingSource(nil, 0, false)
+	s.statsBuffer.SetPacingSource(s.collector.PacingSums)
+	s.statsBuffer.SetWorkersSource(s.collector.ActiveWorkers)
+	s.statsBuffer.SetNetSource(protocol.NetBytes)
+	s.statsBuffer.SetTxnSource(s.collector.TxnSums)
 
 	s.logger.InfoKV("Executing task",
 		"task_id", taskConfig.TaskId,

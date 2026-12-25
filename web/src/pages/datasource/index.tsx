@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Copy,
-  Database,
   ExternalLink,
   History,
   MoreHorizontal,
@@ -24,6 +23,7 @@ import { api, errorText, type DataSource, type DataSourceType, type DataSourceTe
 import { useI18n } from '@/lib/i18n'
 import { useConfirm } from '@/components/confirm'
 import { DragHandle, useDragWidth } from '@/components/drag-handle'
+import { EmptyState, Kpi, Panel, PanelHead, TableSkeleton } from '@/components/ui'
 import { formatDateTime } from '@/lib/format'
 import { SchemaTree } from './schema-tree'
 import { TableInfo } from './table-info'
@@ -39,8 +39,8 @@ import { SQLWorkbench, selectStatementOf } from './workbench'
 /**
  * 公共数据源 + SQL 查询台
  *
- * 版面照 dbx 来：顶部一条应用工具条，左侧 200px 连接树，
- * 主区未开查询时是欢迎仪表盘，点连接/新建查询才进入编辑器
+ * 外壳与控制台统一：Panel + PanelHead 工具栏，空连接时展示标准空态；
+ * 有连接后左侧连接树 + 右侧工作区（欢迎仪表盘 / 查询台 / 表清单 / ER 图）
  */
 
 const TYPE_LABEL: Record<DataSourceType, string> = {
@@ -294,125 +294,143 @@ export function DataSourcePage() {
 
   return (
     <>
-      <div className="dbx">
-        <div className="dbx__appbar">
-          <button type="button" className="dbx__menu-item" onClick={() => openEditor()}>
-            <Plus size={13} strokeWidth={1.9} />
-            {t('datasource.conn.new')}
-          </button>
-          <button
-            type="button"
-            className="dbx__menu-item"
-            onClick={() => openQuery(active?.name)}
-            title={
-              active
-                ? t(active.type === 'sql' ? 'datasource.conn.openQueryTitle' : 'datasource.conn.openConsoleTitle', {
-                    name: active.name,
-                  })
-                : t('datasource.conn.pickFirst')
-            }
-          >
-            <Table2 size={13} strokeWidth={1.9} />
-            {active?.type === 'sql' ? t('datasource.query.new') : t('datasource.console.open')}
-          </button>
-          <button
-            type="button"
-            className={listOpen ? 'dbx__menu-item is-active' : 'dbx__menu-item'}
-            onClick={() => openList(active?.name)}
-            title={t('datasource.tables.browseHint')}
-          >
-            <Rows3 size={13} strokeWidth={1.9} />
-            {t('datasource.tables.title')}
-          </button>
-          <button
-            type="button"
-            className="dbx__menu-item"
-            onClick={() => {
-              if (!requireSQL()) return
-              setErOpen(true)
-              setWorkbenchOpen(false)
-              setListOpen(false)
-              setTableKey('')
-            }}
-            title={t('datasource.er.hint')}
-          >
-            <Network size={13} strokeWidth={1.9} />
-            {t('datasource.er.title')}
-          </button>
-          <button
-            type="button"
-            className="dbx__menu-item"
-            onClick={() => void listQuery.refetch()}
-            title={t('datasource.conn.refreshHint')}
-          >
-            <RefreshCw size={13} strokeWidth={1.9} />
-            {t('datasource.common.refresh')}
-          </button>
-          <button
-            type="button"
-            className="dbx__menu-item"
-            onClick={() => {
-              if (!active) {
-                toast.info(t('datasource.conn.pickFirst'))
-                return
-              }
-              openEditor(active)
-            }}
-          >
-            <Settings2 size={13} strokeWidth={1.9} />
-            {t('datasource.conn.settings')}
-          </button>
-          <span className="dbx__appbar-right">
-            <button
-              type="button"
-              className="dbx__icon-btn"
-              title={t('datasource.conn.testCurrentTitle')}
-              onClick={testCurrent}
-            >
-              <PlugZap size={14} strokeWidth={1.8} />
-            </button>
-            <button
-              type="button"
-              className="dbx__icon-btn"
-              title={t('datasource.conn.editCurrent')}
-              onClick={() => {
-                if (!active) {
-                  toast.info(t('datasource.conn.pickFirst'))
-                  return
-                }
-                openEditor(active)
-              }}
-            >
-              <Pencil size={14} strokeWidth={1.8} />
-            </button>
-            <button
-              type="button"
-              className="dbx__icon-btn is-danger"
-              title={t('datasource.conn.deleteCurrent')}
-              onClick={() => {
-                if (!active) {
-                  toast.info(t('datasource.conn.pickFirst'))
-                  return
-                }
-                void remove(active)
-              }}
-            >
-              <Trash2 size={14} strokeWidth={1.8} />
-            </button>
-          </span>
-        </div>
+      <Panel className="ds-panel">
+        <PanelHead
+          title={t('datasource.panel.title')}
+          subtitle={
+            items.length > 0
+              ? t('datasource.panel.subtitleCount', { count: items.length })
+              : t('datasource.panel.subtitle')
+          }
+          actions={
+            <>
+              {active ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => openQuery(active.name)}
+                  title={
+                    t(
+                      active.type === 'sql'
+                        ? 'datasource.conn.openQueryTitle'
+                        : 'datasource.conn.openConsoleTitle',
+                      { name: active.name },
+                    )
+                  }
+                >
+                  <Table2 size={15} strokeWidth={1.8} />
+                  {active.type === 'sql' ? t('datasource.query.new') : t('datasource.console.open')}
+                </button>
+              ) : null}
+              {active?.type === 'sql' ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    setErOpen(true)
+                    setWorkbenchOpen(false)
+                    setListOpen(false)
+                    setTableKey('')
+                  }}
+                  title={t('datasource.er.hint')}
+                >
+                  <Network size={15} strokeWidth={1.8} />
+                  {t('datasource.er.title')}
+                </button>
+              ) : null}
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => openEditor()}>
+                <Plus size={15} strokeWidth={1.8} />
+                {t('datasource.conn.new')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                title={t('datasource.conn.refreshHint')}
+                onClick={() => void listQuery.refetch()}
+              >
+                <RefreshCw size={15} strokeWidth={1.8} />
+              </button>
+            </>
+          }
+        />
 
-        <div className="dbx__body">
-          <aside className="dbx__sidebar" style={{ width: sidebar.width }}>
-            <div className="dbx__side-tools">
-              <span>{t('datasource.conn.count', { count: items.length })}</span>
-              <button type="button" title={t('datasource.common.refresh')} onClick={() => void listQuery.refetch()}>
-                <RefreshCw size={12} strokeWidth={2} />
-              </button>
-              <button type="button" title={t('datasource.conn.new')} onClick={() => openEditor()}>
-                <Plus size={12} strokeWidth={2} />
-              </button>
-            </div>
+        {listQuery.isPending ? (
+          <div className="p-5">
+            <TableSkeleton rows={3} />
+          </div>
+        ) : listQuery.isError ? (
+          <div className="p-5">
+            <EmptyState
+              icon="!"
+              title={t('datasource.loadFailed')}
+              hint={errorText(listQuery.error)}
+              action={
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void listQuery.refetch()}
+                >
+                  {t('components.common.retry')}
+                </button>
+              }
+            />
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-5">
+            <EmptyState
+              icon="🔌"
+              title={t('datasource.conn.emptyTitle')}
+              hint={t('datasource.conn.emptyHint')}
+              action={
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => openEditor()}>
+                  {t('datasource.conn.new')}
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="dbx">
+            <div className="dbx__body">
+              <aside className="dbx__sidebar" style={{ width: sidebar.width }}>
+                <div className="dbx__side-tools">
+                  <span>{t('datasource.conn.count', { count: items.length })}</span>
+                  <button
+                    type="button"
+                    title={t('datasource.common.refresh')}
+                    onClick={() => void listQuery.refetch()}
+                  >
+                    <RefreshCw size={12} strokeWidth={2} />
+                  </button>
+                  <button type="button" title={t('datasource.conn.new')} onClick={() => openEditor()}>
+                    <Plus size={12} strokeWidth={2} />
+                  </button>
+                  {active ? (
+                    <>
+                      <button
+                        type="button"
+                        title={t('datasource.conn.testCurrentTitle')}
+                        onClick={testCurrent}
+                      >
+                        <PlugZap size={12} strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        title={t('datasource.conn.editCurrent')}
+                        onClick={() => openEditor(active)}
+                      >
+                        <Pencil size={12} strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        className="is-danger"
+                        title={t('datasource.conn.deleteCurrent')}
+                        onClick={() => void remove(active)}
+                      >
+                        <Trash2 size={12} strokeWidth={2} />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
 
             <div className="dbx__search is-conn">
               <Search size={11} strokeWidth={2} />
@@ -584,28 +602,10 @@ export function DataSourcePage() {
               />
             ) : (
               <div className="dbx__welcome">
-                <div className="dbx__stats">
-                  <div className="dbx__stat">
-                    <span className="dbx__stat-label">
-                      <Database size={12} strokeWidth={2} />
-                      {t('datasource.stat.connections')}
-                    </span>
-                    <span className="dbx__stat-value">{items.length}</span>
-                  </div>
-                  <div className="dbx__stat">
-                    <span className="dbx__stat-label">
-                      <Table2 size={12} strokeWidth={2} />
-                      {t('datasource.stat.sqlQueryable')}
-                    </span>
-                    <span className="dbx__stat-value">{sqlCount}</span>
-                  </div>
-                  <div className="dbx__stat">
-                    <span className="dbx__stat-label">
-                      <History size={12} strokeWidth={2} />
-                      {t('datasource.stat.recentQueries')}
-                    </span>
-                    <span className="dbx__stat-value">{recentCount}</span>
-                  </div>
+                <div className="kpi-grid">
+                  <Kpi label={t('datasource.stat.connections')} value={items.length} />
+                  <Kpi label={t('datasource.stat.sqlQueryable')} value={sqlCount} />
+                  <Kpi label={t('datasource.stat.recentQueries')} value={recentCount} />
                 </div>
 
                 <div className="dbx__grid2">
@@ -689,7 +689,13 @@ export function DataSourcePage() {
             )}
           </main>
         </div>
-      </div>
+          </div>
+        )}
+
+        <div className="border-t border-border px-5 py-3 text-xs leading-relaxed text-muted-fg">
+          {t('datasource.panel.footnote')}
+        </div>
+      </Panel>
 
       {connMenu ? (
         <div

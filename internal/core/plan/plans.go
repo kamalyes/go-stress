@@ -1226,10 +1226,15 @@ func (r *PlanRunner) runCaseDefault(ctx context.Context, plan *Plan, stage PlanS
 	return task.Id, r.waitTask(ctx, task.Id)
 }
 
+// planVerdictWait 任务完成后等终态报告判定达标线的最长时间（报告在完成后约 8 秒生成）
+const planVerdictWait = 40 * time.Second
+
 // waitTask 轮询任务直到终态；计划被停止时顺带停掉在跑的任务
 func (r *PlanRunner) waitTask(ctx context.Context, taskID string) error {
 	ticker := time.NewTicker(planPollInterval)
 	defer ticker.Stop()
+	// 执行完成后还要等终态报告：达标线由 Master 汇总后判定，不达标会把任务改判失败
+	var completedAt time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -1244,8 +1249,17 @@ func (r *PlanRunner) waitTask(ctx context.Context, taskID string) error {
 			}
 			switch task.State {
 			case proto.TaskState_TASK_STATE_COMPLETED:
-				return nil
+				if completedAt.IsZero() {
+					completedAt = time.Now()
+				}
+				// 没有运行记录（未启用记录）就没有终态报告可等
+				if rec, ok := r.runtime.GetRun(taskID); !ok || rec.GetGeneratedAt() != nil || time.Since(completedAt) > planVerdictWait {
+					return nil
+				}
 			case proto.TaskState_TASK_STATE_FAILED:
+				if reason := task.Metadata["failure_reason"]; reason != "" {
+					return fmt.Errorf("任务执行失败: %s（%s）", taskID, reason)
+				}
 				return fmt.Errorf("任务执行失败: %s", taskID)
 			case proto.TaskState_TASK_STATE_STOPPED:
 				return fmt.Errorf("任务已停止: %s", taskID)

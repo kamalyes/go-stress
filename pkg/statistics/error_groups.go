@@ -45,11 +45,30 @@ var (
 	errorNumberPattern = regexp.MustCompile(`\d+(\.\d+)?`)
 	// errorSpacePattern 连续空白
 	errorSpacePattern = regexp.MustCompile(`\s+`)
+	// errorHTTPStatusPattern 「HTTP 503」这类状态码：503 与 429 是两种问题，不能抹成同一个 <n>
+	errorHTTPStatusPattern = regexp.MustCompile(`\bHTTP ([1-5]\d\d)\b`)
 )
+
+// statusDigitShift 状态码数字暂存时挪到的私用区起点：躲过数字替换后再挪回来
+const statusDigitShift = 0xE000 - '0'
+
+// shiftDigits 把字符串里的数字挪进（shift>0）或挪出（shift<0）私用区
+func shiftDigits(s string, shift rune) string {
+	lo, hi := '0', '9'
+	if shift < 0 {
+		lo, hi = '0'-shift, '9'-shift
+	}
+	return strings.Map(func(r rune) rune {
+		if r >= lo && r <= hi {
+			return r + shift
+		}
+		return r
+	}, s)
+}
 
 // NormalizeError 把一条错误消息归一化成可聚合的模式
 //
-// 只抹掉「每次都不同」的部分（ID、数字、空白），保留错误类型与措辞：
+// 只抹掉「每次都不同」的部分（ID、数字、空白），保留错误类型、措辞与 HTTP 状态码：
 // 归一化过度会把不同问题合并成一条，那比不聚合更误导
 func NormalizeError(msg string) string {
 	if msg == "" {
@@ -57,7 +76,9 @@ func NormalizeError(msg string) string {
 	}
 	msg = errorUUIDPattern.ReplaceAllString(msg, "<id>")
 	msg = errorHexPattern.ReplaceAllString(msg, "<id>")
+	msg = errorHTTPStatusPattern.ReplaceAllStringFunc(msg, func(m string) string { return shiftDigits(m, statusDigitShift) })
 	msg = errorNumberPattern.ReplaceAllString(msg, "<n>")
+	msg = shiftDigits(msg, -statusDigitShift)
 	msg = errorSpacePattern.ReplaceAllString(msg, " ")
 	return strings.TrimSpace(msg)
 }

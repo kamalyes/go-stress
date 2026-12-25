@@ -133,6 +133,12 @@ func initServices(m *master.Master, artifactDir string, db *repo.DB, log logger.
 	// 延迟分布与 Apdex 取各节点合并后的累计直方图
 	runStore.SetHistogramSource(m.GetCollector().GetAggregator().GetLatencyHistogram)
 	runStore.SetApdexSource(m.GetCollector().GetAggregator().GetApdexCounts)
+	runStore.SetPhaseSource(m.GetCollector().GetAggregator().GetPhaseSums)
+	runStore.SetPacingSource(m.GetCollector().GetAggregator().GetPacingSums)
+	runStore.SetGeneratorSource(m.GetCollector().GetAggregator().GetGeneratorSums)
+	runStore.SetTxnSource(m.GetCollector().GetAggregator().GetTxnSums)
+	runStore.SetSlowSource(m.GetCollector().GetAggregator().GetSlowSamples)
+	runStore.SetVerdictSink(m.FailCompletedTask)
 	m.SetRunRecorder(runStore)
 	// 阈值熔断：Master 巡检运行中任务，判定口径在运行记录层
 	m.SetAbortJudge(runStore.JudgeAbort)

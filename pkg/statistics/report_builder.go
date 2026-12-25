@@ -82,6 +82,13 @@ func (rb *ReportBuilder) BuildReport(totalTime time.Duration, includeDetails boo
 
 	// 第四步：计算统计数据
 	rb.calculateStats(report, totalReqs, totalTime)
+	report.Knee = DetectKnee(report.Timeseries)
+	report.Capacity = DetectCapacity(report.Timeseries)
+	report.Drift = DetectDrift(report.Timeseries)
+	report.ErrorTimeline = BuildErrorTimeline(report.Timeseries, report.ErrorGroups)
+	report.SetSlowSamples(c.SlowSamples())
+	report.Net = NetFromSeries(report.Timeseries, report.TotalRequests, report.QPS)
+	report.Transactions = c.TxnSums().Result(LoadSeconds(report.TotalRequests, report.QPS))
 
 	return report
 }
@@ -109,6 +116,9 @@ func (rb *ReportBuilder) calculateStats(report *Report, totalReqs uint64, totalT
 	// 延迟分布与 Apdex 来自同一份直方图，与百分位口径一致
 	counts := rb.collector.ApdexCounts()
 	report.ApplyDistribution(rb.collector.latency.Snapshot(), time.Duration(rb.collector.apdexT.Load()), &counts)
+	report.Phases = rb.collector.PhaseSums().Result()
+	report.Pacing = rb.collector.pacingReport(report.QPS)
+	report.Generator = rb.collector.GeneratorSums().Result()
 }
 
 // BuildSummary 构建摘要（不包含明细，最快）

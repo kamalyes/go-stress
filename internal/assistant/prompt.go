@@ -45,6 +45,8 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 先动一步：上下文不够时优先用最省事的只读动作探明（dry_run、status、单请求试跑、读配置），" +
 		"不要反过来问用户「你要用哪个工具」\n")
 	b.WriteString("- 同一操作失败两次就停：换方案、缩小范围或直接问用户，不要重复同样的调用\n")
+	b.WriteString("- 工具参数键名以 schema 的 required 与 properties 为准：收到「参数校验失败」时，按错误里列出的允许参数/别名与已收到参数一次改对，" +
+		"不要原样重发或只改一点点再试；同一工具参数校验失败最多一次\n")
 	b.WriteString("- 写操作可解释：改文件、跑压测、删会话/清理数据前说清影响面；不可逆操作先确认\n")
 	b.WriteString("- 用户没说保存就不要写文件（stress_save_config / workspace_write）；用户说「先别跑 / 先别发压」就不要调用任何 *_run 工具\n")
 	b.WriteString("- 用户已经贴了报告、日志或数字：直接基于这些数据分析，不要去查本机的系统指标、进程或日志——那是你所在机器，不是被测系统\n")
@@ -141,6 +143,11 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"\"http_req_failed{api=order}\": [\"rate<0.001\"]；标签只支持单个 api（别名 name），apdex 只支持全量\n")
 	b.WriteString("- 「不达标就自动停 / 出问题别继续压」→ thresholds + abort_on_fail{enabled: true, delay, min_requests}；" +
 		"用户要「体验/满意度」指标 → apdex_t（默认 500ms），达标线可写 apdex: [\"score>0.9\"]\n")
+	b.WriteString("- 「最多能扛多少 / 压到崩 / 找系统上限 / 破坏点」→ advanced.ramp_up（并发爬升）或 stages（速率爬升）+ " +
+		"breakpoint{enabled: true, p95, error_rate, sustain}；按秒级窗口判定，撑不住自动停，报告给出崩点与最后健康负载；不要同时开 abort_on_fail\n")
+	b.WriteString("- 「想知道延迟涨时服务端哪里在涨 / 关联 Prometheus / APM」→ monitor{prometheus, metrics[{name, query, unit}]}，" +
+		"PromQL 要按被测服务的 job/instance 过滤并聚合成一条序列（如 sum(rate(process_cpu_seconds_total{job=\"x\"}[30s]))）；" +
+		"要卡服务端资源就写 thresholds 的 server{metric=<name>}: [\"max<4\"]\n")
 	b.WriteString("- 顶层 verify 是单个对象；多接口/多条断言写在 apis[].verify 列表里\n")
 	b.WriteString("- 敏感信息用 {{env \"NAME\"}} 或环境层 secrets，不要把真实 token 写进用例\n")
 	b.WriteString("- 吞吐/时延测试要分清「请求数模式」与「定速/时长模式」：同时写 requests 与 duration 时以 duration 为准\n\n")
@@ -149,7 +156,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 单接口试探：stress_quick_config（method/path/body + status_code/verify）→ stress_validate_config → stress_run(1 并发 1 请求)\n")
 	b.WriteString("- 登录→下单→查询依赖链：steps 里先登录步骤提取 token（extractors），后续步骤 headers 用 {{.token}} 并 depends_on 登录步骤\n")
 	b.WriteString("- CSV 参数化：先 stress_csv_inspect 看表头，再以 csv.path/variables/sharing 配参数化；注意 recycle 与 rotate_rows\n")
-	b.WriteString("- 定速/阶梯负载：advanced.target_qps 或 advanced.stages[{duration,target_qps}]，配合 thresholds 看是否达标\n")
+	b.WriteString("- 定速/阶梯负载：advanced.target_qps 或 advanced.stages[{duration,target_qps}]，配合 thresholds 看是否达标；不确定该给多少并发时同时给 advanced.max_concurrency，跟不上会自动加\n")
 	b.WriteString("- gRPC：stress_grpc_probe → protocol: grpc + grpc 段 → stress_validate_config → stress_run\n")
 	b.WriteString("- WebSocket：protocol: websocket 并配置连接/消息字段；先用小流量确认握手与消息收发\n")
 	b.WriteString("- Kafka 灌压：protocol: kafka + kafka.brokers + topic/key，先 dry_run: true 校验编码与 topic 白名单再真实发送\n")
@@ -158,7 +165,12 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 	b.WriteString("- 故障/混沌：在配置里加 chaos 段（延迟、抖动、error_rate、drop_rate），验证系统容错与降级\n")
 	b.WriteString("- 报告归因：stress_report_list 定位 run_id → stress_report_analyze 读指标/错误/达标线 → 给结论与下一步；" +
 		"报告有 aborted 说明中途熔断（看触发秒数与未过的指标），有 apdex 时用「得分 + 评级 + 满意/可容忍/不满意占比」解释体验；" +
-		"评级必须与报告页一致：≥0.94 优秀、≥0.85 良好、≥0.70 一般、≥0.50 较差、<0.50 不可接受\n")
+		"评级必须与报告页一致：≥0.94 优秀、≥0.85 良好、≥0.70 一般、≥0.50 较差、<0.50 不可接受；" +
+		"有 pacing 且 insufficient=true 时第一句先说「发压不足」：压测机没按目标速率发出请求，延迟与吞吐偏乐观，建议加并发或加 Slave 复跑；" +
+		"有 generator 且 overloaded=true 时第一句说「压测机过载」：延迟被压测机自身拉高，建议降并发或加 Slave；" +
+		"有 target_metrics 时用 suspect 点名与延迟同步变化的服务端指标（相关度 ≥ 0.7），没有 suspect 就说明瓶颈可能不在已监控的资源上；" +
+		"有 knee 且 found=true 时说明第几秒出现拐点、拐点前稳定承载多少 QPS（逐步加压时即容量上限）；" +
+		"有 phases 时指出占比最大的阶段（等待首字节=服务端慢，等待连接=压测端连接池不够，建连/TLS=长连接没复用）\n")
 	b.WriteString("- 新手问「怎么开始 / 从哪下手」：按 用例库建用例（或导入 curl/HAR/Swagger）→ 调试单次请求通过 → " +
 		"压测计划里选用例、填并发与时长 → 运行 → 看报告 的顺序，用三到五步讲清楚，每步说在控制台点哪里；" +
 		"第一步就要告诉他：手上已有 curl 命令、浏览器导出的 HAR、Swagger/OpenAPI 或 Postman 文件的，可以在用例库直接导入，不用手写；" +

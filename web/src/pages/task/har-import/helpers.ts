@@ -8,7 +8,8 @@ import type { OccurrenceDraft, VariableDraft } from './types'
 
 /** 候选的唯一键：同一响应里同一提取路径只会出现一次 */
 export function candidateKey(candidate: HARVariableCandidate): string {
-  return `${candidate.step_index}|${candidate.source}|${candidate.jsonpath || candidate.header || ''}`
+  const path = candidate.jsonpath || candidate.header || `${candidate.left_boundary}…${candidate.right_boundary}`
+  return `${candidate.step_index}|${candidate.source}|${path}`
 }
 
 export function draftFromCandidate(candidate: HARVariableCandidate): VariableDraft {
@@ -20,6 +21,8 @@ export function draftFromCandidate(candidate: HARVariableCandidate): VariableDra
     source: candidate.source,
     jsonpath: candidate.jsonpath ?? '',
     header: candidate.header ?? '',
+    leftBoundary: candidate.left_boundary ?? '',
+    rightBoundary: candidate.right_boundary ?? '',
     name: candidate.name,
     defaultValue: '',
     occurrences: candidate.occurrences.map(item => ({ ...item, enabled: true, refKey: key })),
@@ -44,10 +47,15 @@ export function locationText(occurrence: HAROccurrence): string {
   }
 }
 
-export function sourceText(draft: VariableDraft): string {
-  return draft.source === 'jsonpath'
-    ? `JSONPath ${draft.jsonpath}`
-    : translate('task.har.source.header', { header: draft.header })
+export function sourceText(draft: Pick<VariableDraft, 'source' | 'jsonpath' | 'header' | 'leftBoundary' | 'rightBoundary'>): string {
+  switch (draft.source) {
+    case 'jsonpath':
+      return `JSONPath ${draft.jsonpath}`
+    case 'boundary':
+      return translate('task.har.source.boundary', { left: draft.leftBoundary, right: draft.rightBoundary })
+    default:
+      return translate('task.har.source.header', { header: draft.header })
+  }
 }
 
 /** 把向导里的配置映射成接口负载 */
@@ -61,6 +69,8 @@ export function buildVariablePayload(
     source: item.source,
     jsonpath: item.source === 'jsonpath' ? item.jsonpath : undefined,
     header: item.source === 'header' ? item.header : undefined,
+    left_boundary: item.source === 'boundary' ? item.leftBoundary : undefined,
+    right_boundary: item.source === 'boundary' ? item.rightBoundary : undefined,
     default: item.defaultValue.trim() || undefined,
     occurrences: item.occurrences
       .filter(occurrence => occurrence.enabled)

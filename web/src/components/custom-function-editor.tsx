@@ -140,7 +140,7 @@ export function CustomFunctionEditor({
         </button>
         {functions.length === 0 ? (
           <span className="self-center text-[11px] text-subtle">
-            {t('components.customFunction.usageHint')} <code className="mono">{'{{函数名 参数}}'}</code>
+            {t('components.customFunction.usageHint')} <code className="mono">{t('components.customFunction.usageExample')}</code>
           </span>
         ) : null}
       </div>
@@ -243,7 +243,7 @@ function CustomFunctionCard({
           <Select className="select" value={lang} onChange={event => patch({ lang: event.target.value })}>
             {CUSTOM_FUNCTION_LANGS.map(item => (
               <option key={item.value} value={item.value}>
-                {item.label}
+                {t(item.labelKey)}
               </option>
             ))}
           </Select>
@@ -310,7 +310,7 @@ function CustomFunctionCard({
               <div className="lc-code-shell">
                 <div className="lc-code-bar">
                   <span>
-                    {CUSTOM_FUNCTION_LANGS.find(item => item.value === lang)?.label ?? lang}
+                    {t(CUSTOM_FUNCTION_LANGS.find(item => item.value === lang)?.labelKey ?? lang)}
                   </span>
                   <span>{t('components.customFunction.tabHint')}</span>
                 </div>

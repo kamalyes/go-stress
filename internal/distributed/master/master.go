@@ -370,6 +370,22 @@ func (m *Master) startGRPCServer() error {
 	return nil
 }
 
+// taskTarget 任务的压测目标：单接口取完整 URL，多接口取公共 Host，都没有时取第一个接口的地址
+func taskTarget(cfg *configpkg.Config) string {
+	if cfg.URL != "" {
+		return cfg.URL
+	}
+	if cfg.Host != "" {
+		return cfg.Host
+	}
+	for _, api := range cfg.APIs {
+		if api.URL != "" {
+			return api.URL
+		}
+	}
+	return ""
+}
+
 // taskDurationSeconds 估算任务时长（秒），供面板展示与容量规划读取
 //
 // 优先取配置里的 duration；只给了请求数时按「每并发每请求约 1 秒」粗估，
@@ -420,7 +436,7 @@ func (m *Master) SubmitConfig(cfg *configpkg.Config) (string, error) {
 	task := &pb.Task{
 		Id:           m.idGenerator.GenerateRequestID(),
 		Protocol:     string(cfg.Protocol),
-		Target:       cfg.URL,
+		Target:       taskTarget(cfg),
 		TotalWorkers: int32(cfg.Concurrency),
 		// 此前这里填的是 cfg.Requests —— 把「请求数」当成「时长（秒）」，
 		// 面板与容量规划读到的时长于是完全对不上
@@ -503,7 +519,7 @@ func (m *Master) BuildTask(cfg *configpkg.Config) (*pb.Task, error) {
 	task := &pb.Task{
 		Id:           m.idGenerator.GenerateRequestID(),
 		Protocol:     string(cfg.Protocol),
-		Target:       cfg.URL, // URL 已经在 MergeAPIsWithCommon 中正确构建（Host+Path）
+		Target:       taskTarget(cfg),
 		TotalWorkers: int32(cfg.Concurrency),
 		Duration:     int32(taskDurationSeconds(cfg)),
 		ConfigData:   configData,
@@ -799,6 +815,11 @@ func (m *Master) GetTaskQueue() *TaskQueue {
 	return m.taskQueue
 }
 
+// FailCompletedTask 汇总达标线未通过时把已完成任务改判失败
+func (m *Master) FailCompletedTask(taskID, reason string) (*pb.Task, bool) {
+	return m.taskQueue.FailCompleted(taskID, reason)
+}
+
 // GetCollector 获取统计收集器
 func (m *Master) GetCollector() *StatsCollector {
 	return m.collector
@@ -1050,9 +1071,9 @@ func (m *Master) checkAbort() {
 		if !abort {
 			continue
 		}
-		m.logger.WarnKV("🧯 阈值熔断，停止任务", "task_id", task.Id, "reason", reason)
+		m.logger.WarnKV("🧯 运行中判定停止任务", "task_id", task.Id, "reason", reason)
 		if err := m.StopTask(task.Id); err != nil {
-			m.logger.ErrorKV("熔断停止任务失败", "task_id", task.Id, "error", err)
+			m.logger.ErrorKV("判定后停止任务失败", "task_id", task.Id, "error", err)
 		}
 	}
 }

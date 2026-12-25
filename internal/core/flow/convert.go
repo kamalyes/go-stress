@@ -12,6 +12,7 @@ package flow
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -793,6 +794,7 @@ func advancedFromConfig(c *config.AdvancedConfig) *consolepb.FlowAdvancedConfig 
 		RealtimePort:        int32(c.RealtimePort),
 		DisableRealtime:     c.DisableRealtime,
 		TargetQps:           c.TargetQPS,
+		MaxConcurrency:      c.MaxConcurrency,
 		DisableTraceHeader:  c.DisableTraceHeader,
 		RequestIdHeader:     c.RequestIDHeader,
 		TraceCaptureHeaders: append([]string(nil), c.TraceCaptureHeaders...),
@@ -822,6 +824,7 @@ func advancedToConfig(c *consolepb.FlowAdvancedConfig) *config.AdvancedConfig {
 		RealtimePort:        int(c.GetRealtimePort()),
 		DisableRealtime:     c.GetDisableRealtime(),
 		TargetQPS:           c.GetTargetQps(),
+		MaxConcurrency:      c.GetMaxConcurrency(),
 		DisableTraceHeader:  c.GetDisableTraceHeader(),
 		RequestIDHeader:     c.GetRequestIdHeader(),
 		TraceCaptureHeaders: append([]string(nil), c.GetTraceCaptureHeaders()...),
@@ -1247,6 +1250,10 @@ func settingsFromConfig(cfg *config.Config, presence parsePresence) *consolepb.F
 		Command:        cfg.Command,
 		Args:           append([]string(nil), cfg.Args...),
 		Advanced:       advancedFromConfig(cfg.Advanced),
+		AbortOnFail:    abortFromConfig(cfg.AbortOnFail),
+		Breakpoint:     breakpointFromConfig(cfg.Breakpoint),
+		ApdexT:         durOrNil(cfg.ApdexT),
+		Monitor:        monitorFromConfig(cfg.Monitor),
 		Chaos:          chaosFromConfig(cfg.Chaos),
 		Storage:        string(cfg.Storage),
 		RunMode:        string(cfg.RunMode),
@@ -1301,6 +1308,10 @@ func settingsToConfig(s *consolepb.FlowSettings) *config.Config {
 	cfg.Command = s.GetCommand()
 	cfg.Args = append([]string(nil), s.GetArgs()...)
 	cfg.Advanced = advancedToConfig(s.GetAdvanced())
+	cfg.AbortOnFail = abortToConfig(s.GetAbortOnFail())
+	cfg.Breakpoint = breakpointToConfig(s.GetBreakpoint())
+	cfg.ApdexT = durOf(s.GetApdexT())
+	cfg.Monitor = monitorToConfig(s.GetMonitor())
 	cfg.Chaos = chaosToConfig(s.GetChaos())
 	if s.GetVerify() != nil {
 		v := verifyToConfig(s.GetVerify())
@@ -1386,4 +1397,57 @@ func nodeTypeFromShort(raw string) consolepb.FlowNodeType {
 		}
 	}
 	return consolepb.FlowNodeType_FLOW_NODE_TYPE_UNSPECIFIED
+}
+
+func abortFromConfig(c *config.AbortOnFailConfig) *consolepb.FlowAbortOnFailConfig {
+	if c == nil {
+		return nil
+	}
+	return &consolepb.FlowAbortOnFailConfig{Enabled: c.Enabled, Delay: durOrNil(c.Delay), MinRequests: c.MinRequests}
+}
+
+func abortToConfig(c *consolepb.FlowAbortOnFailConfig) *config.AbortOnFailConfig {
+	if c == nil {
+		return nil
+	}
+	return &config.AbortOnFailConfig{Enabled: c.GetEnabled(), Delay: durOf(c.GetDelay()), MinRequests: c.GetMinRequests()}
+}
+
+func monitorFromConfig(c *config.MonitorConfig) *consolepb.FlowMonitorConfig {
+	if c == nil {
+		return nil
+	}
+	out := &consolepb.FlowMonitorConfig{Prometheus: c.Prometheus, Headers: maps.Clone(c.Headers)}
+	for _, m := range c.Metrics {
+		out.Metrics = append(out.Metrics, &consolepb.FlowMonitorMetric{Name: m.Name, Query: m.Query, Unit: m.Unit})
+	}
+	return out
+}
+
+// monitorToConfig 地址与指标都没填视为未配置：表单里展开又清空不应变成一份校验必败的空配置
+func monitorToConfig(c *consolepb.FlowMonitorConfig) *config.MonitorConfig {
+	if c == nil || (c.GetPrometheus() == "" && len(c.GetMetrics()) == 0) {
+		return nil
+	}
+	out := &config.MonitorConfig{Prometheus: c.GetPrometheus(), Headers: maps.Clone(c.GetHeaders())}
+	for _, m := range c.GetMetrics() {
+		out.Metrics = append(out.Metrics, config.MonitorMetric{Name: m.GetName(), Query: m.GetQuery(), Unit: m.GetUnit()})
+	}
+	return out
+}
+
+func breakpointFromConfig(c *config.BreakpointConfig) *consolepb.FlowBreakpointConfig {
+	if c == nil {
+		return nil
+	}
+	return &consolepb.FlowBreakpointConfig{Enabled: c.Enabled, P95: durOrNil(c.P95), ErrorRate: c.ErrorRate,
+		Sustain: durOrNil(c.Sustain), Delay: durOrNil(c.Delay)}
+}
+
+func breakpointToConfig(c *consolepb.FlowBreakpointConfig) *config.BreakpointConfig {
+	if c == nil {
+		return nil
+	}
+	return &config.BreakpointConfig{Enabled: c.GetEnabled(), P95: durOf(c.GetP95()), ErrorRate: c.GetErrorRate(),
+		Sustain: durOf(c.GetSustain()), Delay: durOf(c.GetDelay())}
 }

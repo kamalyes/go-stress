@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,8 +70,11 @@ type Worker struct {
 	capture           *traceCapture // 从响应头回捞服务端追踪 ID（全部 Worker 共享，只读）
 
 	// think 思考时间的等待器；thinkTime 为全局默认，可被 APIConfig.ThinkTime 覆盖
-	think     *thinkTimer
-	thinkTime *config.ThinkTimeConfig
+	think *thinkTimer
+	// 业务事务（一轮依赖链）的记账：本轮是否有步骤没成功、思考时间共等了多久
+	iterFailed bool
+	iterThink  time.Duration
+	thinkTime  *config.ThinkTimeConfig
 
 	// csv CSV 数据源的本地取数游标，未配置数据源时为 nil
 	csv *csvCursor
@@ -316,6 +320,8 @@ func (w *Worker) Run(ctx context.Context) error {
 
 			// 在依赖链模式下，按顺序执行完整的依赖链
 			if isDependencyMode && len(executionOrder) > 0 {
+				iterStart := time.Now()
+				w.iterFailed, w.iterThink = false, 0
 				for _, apiName := range executionOrder {
 					// 检查控制状态
 					if w.checkControlState(ctx) {
@@ -367,10 +373,14 @@ func (w *Worker) Run(ctx context.Context) error {
 						w.executeRequestByName(ctx, apiName, resolver, currentGroupID)
 
 						// 思考时间：API 级配置优先，否则取全局
-						if !w.think.wait(ctx, w.thinkTimeFor(api)) {
+						if !w.pause(ctx, w.thinkTimeFor(api)) {
 							return ctx.Err()
 						}
 					}
+				}
+				// 整条链路走完才算一笔事务；中途被取消的不记，那不是服务的表现
+				if len(executionOrder) > 1 && ctx.Err() == nil {
+					w.collector.RecordTransaction(time.Since(iterStart)-w.iterThink, !w.iterFailed, len(executionOrder))
 				}
 			} else {
 				// 单API模式或其他模式，执行一次
@@ -396,6 +406,22 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// collect 记录一条请求结果，并记下本轮事务是否有步骤没成功（失败与被跳过都算）
+func (w *Worker) collect(result *RequestResult) {
+	if !result.Success {
+		w.iterFailed = true
+	}
+	w.collector.Collect(result)
+}
+
+// pause 等待思考时间并计入本轮事务的思考时长：事务耗时要扣掉它，口径同 LoadRunner 默认
+func (w *Worker) pause(ctx context.Context, cfg *config.ThinkTimeConfig) bool {
+	start := time.Now()
+	ok := w.think.wait(ctx, cfg)
+	w.iterThink += time.Since(start)
+	return ok
 }
 
 // injectRow 取本轮要用的数据行并铺进变量表，false 表示数据已用尽
@@ -670,7 +696,7 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 	if resp != nil && w.capture.enabled() {
 		result.ServerTraceHeader, result.ServerTraceID = w.capture.find(resp.Headers)
 	}
-	w.collector.Collect(result)
+	w.collect(result)
 }
 
 // renderRequest 按当前变量表渲染请求，首次发送与续期后的重放共用
@@ -834,7 +860,7 @@ func (w *Worker) recordProcessorFailure(apiCfg *APIConfig, groupID uint64, err e
 
 	result := w.newFailedResult(apiCfg, groupID)
 	result.Error = err
-	w.collector.Collect(result)
+	w.collect(result)
 }
 
 // recordSkippedRequest 记录跳过的请求
@@ -855,7 +881,7 @@ func (w *Worker) recordSkippedRequest(apiCfg *APIConfig, groupID uint64) {
 	result.Error = errors.New(skipReason)
 	result.Headers = apiCfg.Headers
 	result.Body = apiCfg.Body
-	w.collector.Collect(result)
+	w.collect(result)
 	w.logger.Warnf("⏭️  Worker %d: 跳过 API [%s]，%s", w.id, apiCfg.Name, skipReason)
 }
 
@@ -1107,7 +1133,10 @@ func (w *Worker) executeVerifications(apiCfg *APIConfig, resp *Response) error {
 		// 不在首个失败处返回：那样后续规则根本不会执行，它们的结果也就不会
 		// 进入 resp.Verifications，报告里的验证条目会比配置声明的少 ——
 		// 使用者会以为那些规则通过了，其实从未跑过
-		if isValid, verifyErr := httpVerifier.Verify(resp); !isValid {
+		before := len(resp.Verifications)
+		isValid, verifyErr := httpVerifier.Verify(resp)
+		labelVerifications(resp.Verifications[before:], &verifyCfg)
+		if !isValid {
 			failed = append(failed, string(verifyConfig.Type))
 			w.logger.Debugf("Worker %d: API [%s] 验证 %s 未通过: %v",
 				w.id, apiCfg.Name, verifyConfig.Type, verifyErr)
@@ -1123,8 +1152,35 @@ func (w *Worker) executeVerifications(apiCfg *APIConfig, resp *Response) error {
 	// 统计里的错误表以错误文本为键做聚合：把响应体拼进来会让每个不同的响应
 	// 各占一行，既看不出规律，也让错误表随请求数无界增长
 	// 逐条的实际值记在 RequestResult.Verifications 里，报告明细可查
+	//
+	// 状态码断言没过时带上实际状态码：状态码只有寥寥几种，不会让错误表膨胀，
+	// 而 503、429、500 各自出现的时段和原因完全不同，混成一行就分不清
+	if slices.Contains(failed, string(verify.VerifyTypeStatusCode)) && resp.StatusCode > 0 {
+		return fmt.Errorf("验证失败: %s（HTTP %d，共 %d/%d 条未通过）",
+			strings.Join(failed, ", "), resp.StatusCode, len(failed), len(apiCfg.Verify))
+	}
 	return fmt.Errorf("验证失败: %s（共 %d/%d 条未通过）",
 		strings.Join(failed, ", "), len(failed), len(apiCfg.Verify))
+}
+
+// labelVerifications 给本条规则产出的结果补上字段、操作符与描述
+//
+// 断言通过率按这几项区分规则：验证器只在部分类型里填字段，不补的话
+// 同一接口上两条 JSONPATH 规则会被并成一行；字段取配置原文，
+// 不取变量渲染后的值，免得同一条规则随变量取值裂成多行
+func labelVerifications(results []VerificationResult, cfg *VerifyConfig) {
+	for i := range results {
+		r := &results[i]
+		if r.Field == "" {
+			r.Field = cfg.JSONPath
+		}
+		if r.Operator == "" {
+			r.Operator = string(cfg.Operator)
+		}
+		if r.Description == "" {
+			r.Description = cfg.Description
+		}
+	}
 }
 
 // resolveTemplateValue 递归解析期望值里的占位符

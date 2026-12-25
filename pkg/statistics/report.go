@@ -69,10 +69,20 @@ type Report struct {
 	// 分组视图回答的是「到底有几种问题」
 	ErrorGroups []ErrorGroup `json:"error_groups,omitempty"`
 
+	// ErrorTimeline 每类错误的出现时段、峰值与形态（突发、持续、只在开头……），由时序推出
+	ErrorTimeline []ErrorTimeline `json:"error_timeline,omitempty"`
+
 	// FailureSamples 最近若干条失败请求样本（默认 20 条，报文已裁剪）
 	//
 	// 失败率之下的「为什么失败」：状态码、错误消息、一小段请求/响应报文
 	FailureSamples []*RequestResult `json:"failure_samples,omitempty"`
+
+	// SlowSamples 整场最慢的若干条请求（带分阶段耗时与报文片段）；SlowVerdict 是它们的共性
+	SlowSamples []SlowSample `json:"slow_samples,omitempty"`
+	SlowVerdict *SlowVerdict `json:"slow_verdict,omitempty"`
+
+	// RunTrend 同一份配置的历次运行趋势与本次的退化、改善（控制台运行才有）
+	RunTrend *RunTrend `json:"run_trend,omitempty"`
 
 	// Baseline 基线对比结果（使用 -baseline 指定基准报告时才非空）
 	Baseline *BaselineComparison `json:"baseline,omitempty"`
@@ -101,7 +111,16 @@ type Report struct {
 	RunMode RunMode `json:"run_mode,omitempty"`
 
 	// 秒级时序数据（启动了时序记录的压测才有），供报告页画时间轴曲线
-	Timeseries *TimeSeriesData `json:"timeseries,omitempty"`
+	Timeseries *TimeSeriesData  `json:"timeseries,omitempty"`
+	Knee       *KneeResult      `json:"knee,omitempty"`      // 性能拐点：由时序推导，没有时序或窗口太少时为空
+	Capacity   *CapacityResult  `json:"capacity,omitempty"`  // 容量曲线：逐步加压时由并发与吞吐拟合，档位不够时为空
+	Drift      *DriftResult     `json:"drift,omitempty"`     // 稳定性漂移：恒定负载段的趋势检验，不是恒定负载或窗口太少时为空
+	Generator  *GeneratorResult `json:"generator,omitempty"` // 压测机负载：采样不足 3 秒时为空
+	Net        *NetResult       `json:"net,omitempty"`       // 网络吞吐：HTTP / WebSocket 在连接层计数，其他协议为空
+	// Transactions 业务事务：多步依赖链才有，一轮走完算一笔
+	Transactions *TransactionResult `json:"transactions,omitempty"`
+	// TargetMetrics 被测服务指标：配置了 monitor 才有，与吞吐、延迟同一时间轴
+	TargetMetrics *TargetMetricsResult `json:"target_metrics,omitempty"`
 
 	// 按 API 聚合的统计（多接口场景才有），供报告页展示 API 汇总表
 	APIStats []APIStat `json:"api_stats,omitempty"`
@@ -116,13 +135,26 @@ type Report struct {
 	// LatencyDistribution 延迟分布（1-2-3-5 对数分档），用于报告页的分布图
 	// | [EN] Latency distribution in 1-2-3-5 log-scale bins
 	LatencyDistribution []LatencyBin `json:"latency_distribution,omitempty"`
+	// NodeStats 分布式压测各节点的表现与异常标记；单机或只有一个节点时为空
+	NodeStats []NodeStat `json:"node_stats,omitempty"`
+	// Bimodal 延迟呈双峰时的两个峰；没有明显双峰时为空
+	Bimodal *BimodalResult `json:"bimodal,omitempty"`
 
 	// Apdex 满意度评分 | [EN] Apdex score
 	Apdex *ApdexResult `json:"apdex,omitempty"`
 
+	// Phases HTTP 分阶段耗时：慢在等连接、建连握手、服务端处理还是下载响应 | [EN] HTTP phase breakdown
+	Phases *PhaseBreakdown `json:"phases,omitempty"`
+
+	// Pacing 定速压测的发压达成情况：并发跟不上时请求被推迟发出，测得的延迟偏乐观 | [EN] pacing of rate-limited runs
+	Pacing *PacingResult `json:"pacing,omitempty"`
+
 	// Aborted 阈值熔断记录：配置了 abort_on_fail 且运行中达标线未通过时写入
 	// | [EN] Abort-on-threshold record, set when the run was stopped by failing thresholds
 	Aborted *AbortInfo `json:"aborted,omitempty"`
+
+	// Breakpoint 破坏点测试结论：配置了 breakpoint 时写入 | [EN] breakpoint (stress-to-failure) outcome
+	Breakpoint *BreakpointResult `json:"breakpoint,omitempty"`
 
 	// RunID 本轮压测 ID，启用结果投递时用于把报告与 Kafka 明细关联起来
 	RunID string `json:"run_id,omitempty"`

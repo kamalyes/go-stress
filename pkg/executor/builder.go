@@ -89,6 +89,7 @@ func BuildRequestResult(resp *Response, err error) *RequestResult {
 	if resp != nil {
 		result.StatusCode = resp.StatusCode
 		result.Duration = resp.Duration
+		result.Timing = resp.Timing
 		result.Size = float64(len(resp.Body))
 
 		// 填充请求详情

@@ -67,7 +67,7 @@ import {
   PROTOCOLS,
   METHODS,
   DEFAULT_FORM,
-  DEFAULT_CONFIG,
+  defaultConfig,
   YAML_DUMP_OPTIONS,
   splitList,
   draftId,
@@ -182,7 +182,7 @@ export function CreateTaskPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const [language, setLanguage] = useState<ConfigLanguage>('yaml')
-  const [configText, setConfigText] = useState(importedConfig || DEFAULT_CONFIG)
+  const [configText, setConfigText] = useState(() => importedConfig || defaultConfig())
   const [configTouched, setConfigTouched] = useState(false)
   const [preview, setPreview] = useState<{ yaml: string; json: string } | null>(null)
   const [previewTab, setPreviewTab] = useState<ConfigLanguage>('yaml')
@@ -990,7 +990,7 @@ export function CreateTaskPage() {
                         type="button"
                         className="btn btn-xs"
                         onClick={() => {
-                          setConfigText(DEFAULT_CONFIG)
+                          setConfigText(defaultConfig())
                           setConfigTouched(true)
                           setLanguage('yaml')
                           toast.success(t('task.create.toast.templateReset'))

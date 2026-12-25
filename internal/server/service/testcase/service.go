@@ -26,6 +26,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/model"
 	bizerr "github.com/kamalyes/go-stress/internal/server/error"
 	"github.com/kamalyes/go-stress/internal/server/service/swagger"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 )
 
 // Settings 用例 RPC 服务构造参数
@@ -577,7 +578,36 @@ func (s *Service) ListCaseRuns(_ context.Context, req *consolepb.GetCaseRequest)
 	if len(records) > 50 {
 		records = records[:50]
 	}
-	return &consolepb.ListCaseRunsResponse{Runs: model.CaseRunRecordsToPB(records)}, nil
+	out := model.CaseRunRecordsToPB(records)
+	regressions := caseRunRegressions(records)
+	for i, run := range out {
+		run.Regressions = regressions[i]
+	}
+	return &consolepb.ListCaseRunsResponse{Runs: out}, nil
+}
+
+// caseRunRegressions 每条运行与同配置之前几次运行比，退化的指标（下标与 records 对齐）
+//
+// 用例改过配置后指纹不同，新旧配置的运行互不比较
+func caseRunRegressions(records []*proto.RunRecord) [][]string {
+	out := make([][]string, len(records))
+	bySpec := map[string][]int{}
+	for i, rec := range records {
+		if rec.SpecHash != "" && model.TrendComparable(rec) {
+			bySpec[rec.SpecHash] = append(bySpec[rec.SpecHash], i)
+		}
+	}
+	for _, idx := range bySpec {
+		// records 是新的在前，趋势要按时间先后
+		points := make([]statistics.RunTrendPoint, len(idx))
+		for k, i := range idx {
+			points[len(idx)-1-k] = model.RunTrendPointOf(records[i], nil)
+		}
+		for k, metrics := range statistics.RunRegressions(points) {
+			out[idx[len(idx)-1-k]] = metrics
+		}
+	}
+	return out
 }
 
 // RunCase 用例发起试跑

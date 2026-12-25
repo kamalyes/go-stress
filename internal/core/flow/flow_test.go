@@ -153,11 +153,33 @@ advanced:
   enable_retry: true
   max_retries: 2
   retry_interval: 250ms
+  target_qps: 50
+  max_concurrency: 40
 verify:
   type: status
   expect: 200
 thresholds:
   http_req_duration: [p(95)<500, p(99)<1000]
+  server{metric=cpu}: [max<4]
+abort_on_fail:
+  enabled: true
+  delay: 15s
+  min_requests: 300
+breakpoint:
+  enabled: true
+  p95: 800ms
+  error_rate: 0.05
+  sustain: 4s
+  delay: 12s
+apdex_t: 300ms
+monitor:
+  prometheus: http://prom.local:9090
+  headers:
+    Authorization: Bearer x
+  metrics:
+    - name: cpu
+      query: sum(rate(process_cpu_seconds_total[30s]))
+      unit: cores
 outputs:
   - type: kafka
     brokers: [127.0.0.1:9092]

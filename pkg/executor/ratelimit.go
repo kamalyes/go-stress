@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kamalyes/go-stress/internal/config"
+	"github.com/kamalyes/go-stress/pkg/statistics"
 )
 
 // RateLimiter 把全部 Worker 的发压速率约束到目标 QPS
@@ -47,6 +48,9 @@ type RateLimiter struct {
 	mu     sync.Mutex
 	next   time.Time // 下一次允许发出请求的时刻（固定速率模式）
 	issued uint64    // 分阶段模式下已领取的请求数
+
+	// pace 发压记账：迟发与少发说明并发跟不上目标速率，此时测得的延迟偏乐观
+	pace statistics.PacingSums
 }
 
 // rateLimiterMaxLag 分阶段模式允许的最大落后量
@@ -132,10 +136,13 @@ func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
 		// 落后说明此前有请求被阻塞耽搁，补发这部分才能让长期平均速率回到目标值
 		slot := r.next
 		r.next = r.next.Add(r.interval)
-		// 落后太多时重新对齐，否则一次长时间卡顿后会拼命补发造成尖刺
+		// 落后太多时重新对齐，否则一次长时间卡顿后会拼命补发造成尖刺；
+		// 跳过的这些计划时刻就是少发的请求
 		if gap := now.Sub(r.next); gap > r.interval*10 {
+			r.pace.Dropped += uint64(gap / r.interval)
 			r.next = now
 		}
+		r.recordLagLocked(now.Sub(slot), r.interval)
 		return slot.Sub(now)
 	}
 
@@ -150,14 +157,73 @@ func (r *RateLimiter) scheduleLocked(now time.Time) time.Duration {
 	r.issued++
 	at := r.timeForRequest(float64(r.issued))
 	slot := r.start.Add(time.Duration(at * float64(time.Second)))
-	if now.Sub(slot) > rateLimiterMaxLag {
+	lag := now.Sub(slot)
+	rate := r.qpsAt(now.Sub(r.start))
+	if lag > rateLimiterMaxLag {
 		// 重新对齐：把曲线起点前移到「此刻正好该发第 n 个请求」，
-		// 随后按原曲线继续推进
+		// 随后按原曲线继续推进；曲线前移掉的这段时间里本该发的请求就是少发的
+		r.pace.Dropped += uint64(lag.Seconds() * rate)
 		r.start = now.Add(-time.Duration(at * float64(time.Second)))
 		slot = now
 	}
+	var interval time.Duration
+	if rate > 0 {
+		interval = time.Duration(float64(time.Second) / rate)
+	}
+	r.recordLagLocked(lag, interval)
 	return slot.Sub(now)
 }
+
+// pacingJitter 晚于计划时刻但不超过它的放行算调度抖动，不计迟发
+const pacingJitter = 2 * time.Millisecond
+
+// recordLagLocked 记一次放行：晚于计划时刻超过一个发送间隔（至少 pacingJitter）记为迟发
+func (r *RateLimiter) recordLagLocked(lag, interval time.Duration) {
+	r.pace.Issued++
+	if lag <= max(interval, pacingJitter) {
+		return
+	}
+	r.pace.Late++
+	r.pace.LagSumNs += uint64(lag)
+	if uint64(lag) > r.pace.LagMaxNs {
+		r.pace.LagMaxNs = uint64(lag)
+	}
+}
+
+// Pacing 当前的发压记账
+func (r *RateLimiter) Pacing() statistics.PacingSums {
+	if r == nil {
+		return statistics.PacingSums{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pace
+}
+
+// currentQPS 当下的目标速率：固定速率即配置值，分阶段按已过时长在曲线上取值
+func (r *RateLimiter) currentQPS() float64 {
+	if len(r.stages) == 0 {
+		return r.QPS()
+	}
+	r.mu.Lock()
+	start := r.start
+	r.mu.Unlock()
+	if start.IsZero() {
+		return 0
+	}
+	return r.qpsAt(time.Since(start))
+}
+
+// addScaled 记下自动追加的 worker 数，随发压记账一起进报告
+func (r *RateLimiter) addScaled(n uint64) {
+	r.mu.Lock()
+	r.pace.Scaled += n
+	r.pace.WarmIssued, r.pace.WarmLate, r.pace.WarmDropped = r.pace.Issued, r.pace.Late, r.pace.Dropped
+	r.mu.Unlock()
+}
+
+// Staged 是否分阶段爬坡
+func (r *RateLimiter) Staged() bool { return r != nil && len(r.stages) > 0 }
 
 // timeForRequest 返回第 n 个请求（从 1 开始）相对起点的发出时刻（秒）
 //

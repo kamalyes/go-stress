@@ -72,7 +72,7 @@ func registerResourceTools(s *core.Registry) {
 		Name:        "stress_resource_read",
 		Description: "按资源 ID（category/文件名，如 templates/login-chain.yaml）读取压测资源正文，用于复用模板或按清单排查",
 		InputSchema: core.Object(map[string]any{
-			"id": core.Prop("string", "资源 ID 或路径，如 templates/login-chain.yaml"),
+			"id": core.WithAliases(core.Prop("string", "资源 ID 或路径，如 templates/login-chain.yaml"), "name", "resource_id", "path"),
 		}, "id"),
 		Call: func(_ context.Context, raw json.RawMessage) (any, error) {
 			var in struct {

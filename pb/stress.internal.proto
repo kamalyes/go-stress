@@ -223,6 +223,18 @@ message APIStatsData {
   map<string, int64> errors = 16;        // 该 API 的错误归类 | EN Error classification for this API
   double success_rate = 17;              // 成功率（分母不含跳过） | EN Success rate excluding skips
   SparseLatencyHistogram latency_histogram = 18; // 延迟直方图窗口增量（仅非空桶） | EN Per-window latency histogram deltas (non-empty buckets only)
+  repeated CheckStatData checks = 20;    // 逐条断言的通过/失败次数 | EN Per-assertion pass/fail counts
+}
+
+// CheckStatData 单条断言的通过/失败次数 | EN Pass/fail counts of one assertion
+message CheckStatData {
+  string type = 1;         // 断言类型 | EN Assertion type
+  string field = 2;        // 字段（JSONPath、Header 名等） | EN Field (JSONPath, header name, etc.)
+  string operator = 3;     // 操作符 | EN Operator
+  string description = 4;  // 描述 | EN Description
+  int64 pass = 5;          // 通过次数 | EN Pass count
+  int64 fail = 6;          // 失败次数 | EN Fail count
+  double pass_rate = 7;    // 通过率（百分比） | EN Pass rate (percent)
 }
 
 // SparseLatencyHistogram 稀疏延迟直方图：仅传输非空桶，布局与 pkg/statistics.LatencyHistogram 一致
@@ -257,6 +269,79 @@ message ReportStatsRequest {
   uint64 apdex_satisfied = 22;           // Apdex 满意数：成功且耗时 ≤ T（窗口增量） | EN Apdex satisfied: succeeded within T (per-window delta)
   uint64 apdex_tolerating = 23;          // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T（窗口增量） | EN Apdex tolerating: succeeded within (T, 4T] (per-window delta)
   uint64 apdex_frustrated = 24;          // Apdex 不满意数：失败或耗时 > 4T（窗口增量） | EN Apdex frustrated: failed or slower than 4T (per-window delta)
+  HTTPPhaseSums phase_sums = 25;         // HTTP 分阶段耗时累加量（窗口增量） | EN HTTP phase timing totals (per-window delta)
+  PacingSums pacing = 26;                // 定速压测发压记账（窗口增量） | EN Pacing ledger of rate-limited runs (per-window delta)
+  GeneratorSums generator = 27;          // 压测机资源采样（窗口增量） | EN Load generator resource samples (per-window delta)
+  uint64 active_workers = 28;            // 窗口结束时的活跃并发 | EN Active workers at the end of the window
+  uint64 rx_bytes = 29;                  // 窗口内连接层接收字节 | EN Bytes received on connections in the window
+  uint64 tx_bytes = 30;                  // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+  TxnWindow txn = 31;                    // 窗口内完成的业务事务 | EN Business transactions completed in the window
+  repeated SlowSample slow_samples = 32; // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
+}
+
+// PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
+// [EN] Pacing ledger of rate-limited runs; counts add up, the max takes the larger value
+message PacingSums {
+  uint64 issued = 1;      // 按计划放行的请求数 | EN Requests released on schedule
+  uint64 late = 2;        // 晚于计划时刻放行的请求数 | EN Requests released later than planned
+  uint64 dropped = 3;     // 落后太多被跳过的计划请求数 | EN Planned requests skipped after falling behind
+  uint64 lag_sum_ns = 4;  // 迟发请求晚到时长之和（纳秒） | EN Sum of lateness of late requests (ns)
+  uint64 lag_max_ns = 5;  // 最大晚到时长（纳秒） | EN Maximum lateness (ns)
+  uint64 scaled = 6;      // 自动追加的 worker 数 | EN Workers added by auto-scaling
+  uint64 warm_issued = 7;   // 最后一次加并发时的累计放行 | EN Issued count at the last scale-up
+  uint64 warm_late = 8;     // 最后一次加并发时的累计迟发 | EN Late count at the last scale-up
+  uint64 warm_dropped = 9;  // 最后一次加并发时的累计少发 | EN Dropped count at the last scale-up
+}
+
+// GeneratorSums 压测机资源采样累加量，跨窗口、跨节点直接相加（峰值取较大者），布局与 pkg/statistics.GeneratorSums 一致
+message GeneratorSums {
+  uint64 samples = 1;  // 采样次数 | EN Number of samples
+  uint64 hot = 2;      // CPU 过热的采样次数 | EN Samples with CPU above the hot line
+  uint64 cpu_sum = 3;  // CPU 百分比之和 × 100 | EN Sum of CPU percent × 100
+  uint64 cpu_max = 4;  // CPU 百分比峰值 × 100 | EN Peak CPU percent × 100
+  uint64 mem_max = 5;  // 内存使用率峰值 × 100 | EN Peak memory percent × 100
+}
+
+// HTTPPhaseSums HTTP 分阶段耗时累加量，跨窗口、跨节点直接相加，布局与 pkg/statistics.PhaseSums 一致
+// [EN] Additive HTTP phase totals, summed across windows and slaves; layout matches pkg/statistics.PhaseSums
+// SlowSample 一条慢请求样本 | EN One slow request sample
+message SlowSample {
+  string id = 1;              // 请求 ID | EN request id
+  string api = 2;             // 接口名 | EN API name
+  string method = 3;          // 请求方法 | EN method
+  string url = 4;             // 请求地址 | EN URL
+  int32 status = 5;           // 状态码 | EN status code
+  bool success = 6;           // 是否成功 | EN succeeded
+  double duration_ms = 7;     // 耗时（毫秒） | EN duration in ms
+  int64 at_ms = 8;            // 完成时刻（Unix 毫秒） | EN completion time in unix ms
+  string node = 9;            // 节点 | EN node
+  string trace_id = 10;       // 追踪 ID | EN trace id
+  string server_trace_id = 11; // 服务端追踪 ID | EN server trace id
+  bool traced = 12;           // 有分阶段耗时 | EN phase timing available
+  bool reused = 13;           // 复用了连接 | EN connection reused
+  double blocked_ms = 14;     // 等连接（毫秒） | EN blocked ms
+  double dns_ms = 15;         // DNS（毫秒） | EN DNS ms
+  double connect_ms = 16;     // 建连（毫秒） | EN connect ms
+  double tls_ms = 17;         // TLS（毫秒） | EN TLS ms
+  double send_ms = 18;        // 发送（毫秒） | EN send ms
+  double wait_ms = 19;        // 等首字节（毫秒） | EN wait ms
+  double receive_ms = 20;     // 接收（毫秒） | EN receive ms
+  double size = 21;           // 响应字节 | EN response bytes
+  string error = 22;          // 错误消息 | EN error message
+  string response = 23;       // 响应开头一段 | EN response snippet
+  string curl = 24;           // 复现命令 | EN curl command
+}
+
+message HTTPPhaseSums {
+  uint64 count = 1;       // 采到完整阶段的请求数 | EN Requests with complete phase data
+  uint64 new_conns = 2;   // 其中新建连接的请求数 | EN Of those, requests on a new connection
+  uint64 blocked_ns = 3;  // 等连接耗时之和（纳秒） | EN Sum of connection wait (ns)
+  uint64 dns_ns = 4;      // DNS 解析耗时之和（纳秒） | EN Sum of DNS lookup (ns)
+  uint64 connect_ns = 5;  // TCP 建连耗时之和（纳秒） | EN Sum of TCP connect (ns)
+  uint64 tls_ns = 6;      // TLS 握手耗时之和（纳秒） | EN Sum of TLS handshake (ns)
+  uint64 send_ns = 7;     // 发送请求耗时之和（纳秒） | EN Sum of request send (ns)
+  uint64 wait_ns = 8;     // 等待首字节耗时之和（纳秒） | EN Sum of time to first byte (ns)
+  uint64 receive_ns = 9;  // 接收响应体耗时之和（纳秒） | EN Sum of body receive (ns)
 }
 
 // 上报响应 | EN Report Response
@@ -547,12 +632,39 @@ message TimeSeriesPoint {
   double p50 = 6;  // P50（毫秒） | EN P50 in ms
   double p95 = 7;  // P95（毫秒） | EN P95 in ms
   double p99 = 8;  // P99（毫秒） | EN P99 in ms
+  uint64 vu = 9;   // 活跃并发（各节点之和） | EN active workers summed across slaves
+  repeated TimeSeriesApiPoint api = 10; // 各接口在窗口内的表现 | EN per-API figures in the window
+  uint64 rx = 11;  // 窗口内接收字节 | EN bytes received in the window
+  uint64 tx = 12;  // 窗口内发送字节 | EN bytes sent in the window
+  uint64 txn = 13; // 窗口内完成的业务事务数 | EN business transactions completed in the window
+  map<string, uint64> codes = 14; // 窗口内各状态码的响应数 | EN responses per status code in the window
+  map<uint32, uint64> heat = 15;  // 窗口内延迟分布：分档下标 → 请求数 | EN latency distribution: bin index -> requests
+  map<string, uint64> errs = 16;  // 窗口内各类错误（归一化消息）的次数，只留最多的几类 | EN errors per normalized message in the window, top few only
+}
+
+// TxnWindow 一个上报窗口内完成的业务事务（一轮依赖链走完算一笔） | EN business transactions completed in one window
+message TxnWindow {
+  uint64 total = 1;                          // 完成数 | EN completed
+  uint64 success = 2;                        // 每一步都成功的笔数 | EN all steps succeeded
+  int64 nanos = 3;                           // 耗时之和（纳秒，不含思考时间） | EN summed duration in ns, think time excluded
+  int32 steps = 4;                           // 链路步数 | EN steps per transaction
+  SparseLatencyHistogram histogram = 5;      // 耗时直方图增量 | EN duration histogram delta
+}
+
+// TimeSeriesApiPoint 单个接口在一个窗口内的表现 | EN per-API figures in one window
+message TimeSeriesApiPoint {
+  string name = 1; // 接口名 | EN API name
+  uint64 req = 2;  // 请求数 | EN requests
+  uint64 err = 3;  // 失败数 | EN failures
+  double avg = 4;  // 平均耗时（毫秒） | EN average latency in ms
+  double p95 = 5;  // P95（毫秒） | EN P95 in ms
 }
 
 // TimeSeriesData 趋势序列 | EN A trend series
 message TimeSeriesData {
   int64 interval_sec = 1;               // 采样窗口秒数 | EN sampling window in seconds
   repeated TimeSeriesPoint points = 2;  // 采样点 | EN samples
+  repeated double heat_edges = 3;       // 热力图分档上界（毫秒），下标等于长度的是兜底档 | EN heatmap bin upper bounds in ms; index == len is the open tail
 }
 
 // SlaveStats 单节点在一个上报窗口内的统计 | EN Statistics of one slave within a report window
@@ -583,6 +695,14 @@ message SlaveStats {
   uint64 apdex_satisfied = 24;             // Apdex 满意数：成功且耗时 ≤ T | EN Apdex satisfied: succeeded within T
   uint64 apdex_tolerating = 25;            // Apdex 可容忍数：成功且 T < 耗时 ≤ 4T | EN Apdex tolerating: succeeded within (T, 4T]
   uint64 apdex_frustrated = 26;            // Apdex 不满意数：失败或耗时 > 4T | EN Apdex frustrated: failed or slower than 4T
+  HTTPPhaseSums phase_sums = 27;           // HTTP 分阶段耗时累加量 | EN HTTP phase timing totals
+  PacingSums pacing = 28;                  // 定速压测发压记账 | EN Pacing ledger of rate-limited runs
+  GeneratorSums generator = 29;            // 压测机资源采样 | EN Load generator resource samples
+  uint64 active_workers = 30;              // 窗口结束时的活跃并发 | EN Active workers at the end of the window
+  uint64 rx_bytes = 31;                    // 窗口内连接层接收字节 | EN Bytes received on connections in the window
+  uint64 tx_bytes = 32;                    // 窗口内连接层发送字节 | EN Bytes sent on connections in the window
+  TxnWindow txn = 33;                      // 窗口内完成的业务事务 | EN Business transactions completed in the window
+  repeated SlowSample slow_samples = 34;   // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves

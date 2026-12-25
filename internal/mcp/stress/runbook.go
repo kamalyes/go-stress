@@ -75,7 +75,8 @@ func registerRunbookTools(s *core.Registry) {
 		Description: "读取压测 Runbook 并渲染参数化计划：补默认参数、替换 {{占位符}}、标出缺失必填参数、审批步骤与每步证据清单。" +
 			"默认 dry_run=true 只出计划；用户确认后再 dry_run=false 按步骤执行并用 task_plan / task_checkpoint 跟踪进度与证据。",
 		InputSchema: core.Object(map[string]any{
-			"id": core.Prop("string", "Runbook ID，来自 runbook_list，如 new_api_stress_loop / asset_import_loop / report_attribution_loop / cluster_load_loop"),
+			"id": core.WithAliases(core.Prop("string", "Runbook ID，来自 runbook_list，如 new_api_stress_loop / asset_import_loop / report_attribution_loop / cluster_load_loop"),
+				"name", "runbook", "runbook_id"),
 			"params": map[string]any{
 				"type":                 "object",
 				"description":          "参数键值对，键名见 Runbook 的 params 定义（如 base_url、api_path、concurrency、run_id）",

@@ -221,6 +221,7 @@ enum HarValueSource {
   HAR_VALUE_SOURCE_UNSPECIFIED = 0;  // 未设置 | [EN] unset
   HAR_VALUE_SOURCE_JSONPATH = 1;     // JSONPath | [EN] JSONPath
   HAR_VALUE_SOURCE_HEADER = 2;       // 响应头 | [EN] response header
+  HAR_VALUE_SOURCE_BOUNDARY = 3;     // 正文左右边界 | [EN] body left/right boundary
 }
 
 // HarLocation HAR 变量注入位置
@@ -1287,6 +1288,7 @@ message FlowAdvancedConfig {
   bool disable_trace_header = 12;               // 关闭 traceparent 注入 | [EN] disable traceparent injection
   string request_id_header = 13;                // 请求 ID 头名 | [EN] request ID header name
   repeated string trace_capture_headers = 14;   // 回捞的追踪头 | [EN] captured trace headers
+  uint64 max_concurrency = 15;                  // 定速时自动扩并发的上限 | [EN] auto-scaling concurrency cap for rate-limited runs
 }
 
 // CSV 数据驱动配置（与 config.CSVDataConfig 对应）
@@ -1470,6 +1472,48 @@ message FlowSettings {
   string key = 36;                                       // 公共 Kafka 分区键 | [EN] common Kafka key
   string command = 37;                                   // 公共 Redis 命令 | [EN] common Redis command
   repeated string args = 38;                             // 公共 Redis 参数 | [EN] common Redis args
+  FlowAbortOnFailConfig abort_on_fail = 39;              // 阈值熔断 | [EN] abort on threshold failure
+  google.protobuf.Duration apdex_t = 40;                 // Apdex 满意阈值 | [EN] Apdex satisfied threshold
+  FlowMonitorConfig monitor = 41;                        // 被测服务指标关联 | [EN] target-service metrics
+  FlowBreakpointConfig breakpoint = 42;                  // 破坏点测试 | [EN] breakpoint test
+}
+
+// 破坏点测试（与 config.BreakpointConfig 对应）
+//
+// [EN] Breakpoint (stress-to-failure) settings mirrored from config.BreakpointConfig.
+message FlowBreakpointConfig {
+  bool enabled = 1;                     // 是否开启 | [EN] enabled
+  google.protobuf.Duration p95 = 2;     // 窗口 P95 上限 | [EN] per-window p95 limit
+  double error_rate = 3;                // 窗口错误率上限（0~1） | [EN] per-window error-rate limit
+  google.protobuf.Duration sustain = 4; // 连续越线多久 | [EN] breach duration
+  google.protobuf.Duration delay = 5;   // 预热期 | [EN] warm-up delay
+}
+
+// 阈值熔断（与 config.AbortOnFailConfig 对应）
+//
+// [EN] Abort-on-threshold-failure settings mirrored from config.AbortOnFailConfig.
+message FlowAbortOnFailConfig {
+  bool enabled = 1;                     // 是否开启 | [EN] enabled
+  google.protobuf.Duration delay = 2;   // 预热期 | [EN] warm-up delay
+  uint64 min_requests = 3;              // 最少样本数 | [EN] minimum requests
+}
+
+// 被测服务指标关联（与 config.MonitorConfig 对应）
+//
+// [EN] Target-service metric correlation mirrored from config.MonitorConfig.
+message FlowMonitorConfig {
+  string prometheus = 1;                  // Prometheus 查询地址 | [EN] Prometheus query URL
+  map<string, string> headers = 2;        // 查询附带的请求头 | [EN] query headers
+  repeated FlowMonitorMetric metrics = 3; // 要关联的指标 | [EN] metrics to correlate
+}
+
+// 一条被测服务指标
+//
+// [EN] One target-service metric.
+message FlowMonitorMetric {
+  string name = 1;   // 展示名 | [EN] display name
+  string query = 2;  // PromQL | [EN] PromQL
+  string unit = 3;   // 单位 | [EN] unit
 }
 
 // 积木节点配置：按节点类型使用对应的子消息
@@ -1824,6 +1868,7 @@ message CaseRunRecord {
   google.protobuf.Timestamp completed_at = 8;
   string report_url = 9;
   CaseRunSummary summary = 10;
+  repeated string regressions = 11;  // 与同配置前几次运行的中位数相比明显变差的指标：p95 / qps / err | [EN] metrics clearly worse than the median of earlier runs with the same config
 }
 
 // 用例执行历史响应
@@ -2969,6 +3014,8 @@ message HarVariableCandidate {
   string header = 6;                       // 响应头名称 | [EN] header name
   string value_preview = 7;                // 脱敏后的值 | [EN] masked value preview
   repeated HarOccurrence occurrences = 8;  // 后续步骤里携带该值的位置 | [EN] occurrences in later steps
+  string left_boundary = 9;                // 边界提取的左边界 | [EN] left boundary
+  string right_boundary = 10;              // 边界提取的右边界 | [EN] right boundary
 }
 
 // HAR 分析请求
@@ -3009,6 +3056,8 @@ message HarVariableChoice {
   string header = 5;                             // 响应头名称 | [EN] header name
   string default = 6;                            // 默认值 | [EN] default value
   repeated HarOccurrenceChoice occurrences = 7;  // 勾选的注入位置 | [EN] selected injection positions
+  string left_boundary = 8;                      // 边界提取的左边界 | [EN] left boundary
+  string right_boundary = 9;                     // 边界提取的右边界 | [EN] right boundary
 }
 
 // HAR 生成配置请求

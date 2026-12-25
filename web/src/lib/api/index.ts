@@ -104,6 +104,7 @@ export type {
   HAROccurrenceChoice,
   HARVariableCandidate,
   HARVariableChoice,
+  HARValueSource,
   HARAnalysis,
   HARBuildResult,
   JMXDrop,
