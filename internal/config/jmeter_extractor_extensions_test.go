@@ -161,3 +161,40 @@ func TestValidateCSSExtractor(t *testing.T) {
 		assert.Contains(t, err.Error(), "selector")
 	}
 }
+
+func TestApplyResources(t *testing.T) {
+	cfg := &Config{APIs: []APIConfig{{Name: "home", EmbeddedResources: &EmbeddedResourcesConfig{}}}}
+	require.NoError(t, cfg.ApplyResources())
+	assert.Equal(t, 6, cfg.APIs[0].EmbeddedResources.Concurrency)
+	assert.Equal(t, 100, cfg.APIs[0].EmbeddedResources.Max)
+	for _, bad := range []EmbeddedResourcesConfig{{Concurrency: -1}, {Max: -1}, {Include: "("}, {Exclude: "["}} {
+		r := bad
+		cfg := &Config{APIs: []APIConfig{{Name: "home", EmbeddedResources: &r}}}
+		assert.Error(t, cfg.ApplyResources())
+	}
+}
+
+func TestJMeterEmbeddedResourcesRoundTrip(t *testing.T) {
+	cfg := extractorExtensionConfig(ExtractorConfig{Name: "t", JSONPath: "$.t"})
+	cfg.APIs[0].Extractors = nil
+	cfg.APIs[0].EmbeddedResources = &EmbeddedResourcesConfig{Concurrency: 4, AllHosts: true, Include: `\.(css|js)$`, Exclude: `ads`}
+	back, exported, imported := roundTrip(t, cfg)
+	require.Empty(t, exported.Drops)
+	require.Empty(t, imported.Drops)
+	require.NotNil(t, back.APIs[0].EmbeddedResources)
+	assert.Equal(t, EmbeddedResourcesConfig{Concurrency: 4, AllHosts: true, Include: `\.(css|js)$`, Exclude: `ads`},
+		*back.APIs[0].EmbeddedResources)
+
+	// 只拉同主机：主机写进 URL 正则，导回后按正则过滤，效果一致
+	cfg.APIs[0].EmbeddedResources = &EmbeddedResourcesConfig{Concurrency: 1}
+	data, report, err := ExportJMeterPlan(cfg)
+	require.NoError(t, err)
+	require.Empty(t, report.Drops)
+	assert.Contains(t, string(data), `HTTPSampler.embedded_url_re">https?://example\.test(:\d+)?/.*<`)
+	assert.Contains(t, string(data), `HTTPSampler.concurrentDwn">false<`)
+
+	cfg.APIs[0].EmbeddedResources = &EmbeddedResourcesConfig{Include: `\.css$`}
+	_, report, err = ExportJMeterPlan(cfg)
+	require.NoError(t, err)
+	assert.Contains(t, report.String(), "只拉同主机")
+}

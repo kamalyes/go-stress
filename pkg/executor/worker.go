@@ -712,6 +712,12 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 		result.ServerTraceHeader, result.ServerTraceID = w.capture.find(resp.Headers)
 	}
 	w.collect(result)
+
+	// 内嵌资源：页面本身成功才拉，失败的页面浏览器也不会继续加载资源
+	if res := rawAPI.EmbeddedResources; res != nil && err == nil && resp != nil &&
+		resp.StatusCode < 400 && ctx.Err() == nil {
+		w.fetchResources(ctx, apiCfg.Name, res, req, resp, groupID)
+	}
 }
 
 // renderRequest 按当前变量表渲染请求，首次发送与续期后的重放共用

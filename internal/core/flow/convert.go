@@ -1134,28 +1134,45 @@ func tokenToConfig(c *consolepb.FlowTokenConfig) *config.TokenConfig {
 
 func requestFromAPI(api config.APIConfig) *consolepb.FlowRequestConfig {
 	return &consolepb.FlowRequestConfig{
-		Host:           api.Host,
-		Path:           api.Path,
-		Url:            api.URL,
-		Method:         api.Method,
-		Headers:        copyStringMap(api.Headers),
-		Body:           api.Body,
-		Weight:         int32(api.Weight),
-		Repeat:         int32(api.Repeat),
-		Verify:         verifiesFromConfig(api.Verify),
-		Extractors:     extractorsFromConfig(api.Extractors),
-		PreProcessors:  processorsFromConfig(api.PreProcessors),
-		PostProcessors: processorsFromConfig(api.PostProcessors),
-		Script:         scriptFromConfig(api.Script),
-		Ref:            api.Ref,
-		RefVersion:     int32(api.RefVersion),
-		Once:           api.Once,
-		Topic:          api.Topic,
-		Key:            api.Key,
-		Command:        api.Command,
-		Args:           append([]string(nil), api.Args...),
-		Rendezvous:     rendezvousFromConfig(api.Rendezvous),
+		Host:              api.Host,
+		Path:              api.Path,
+		Url:               api.URL,
+		Method:            api.Method,
+		Headers:           copyStringMap(api.Headers),
+		Body:              api.Body,
+		Weight:            int32(api.Weight),
+		Repeat:            int32(api.Repeat),
+		Verify:            verifiesFromConfig(api.Verify),
+		Extractors:        extractorsFromConfig(api.Extractors),
+		PreProcessors:     processorsFromConfig(api.PreProcessors),
+		PostProcessors:    processorsFromConfig(api.PostProcessors),
+		Script:            scriptFromConfig(api.Script),
+		Ref:               api.Ref,
+		RefVersion:        int32(api.RefVersion),
+		Once:              api.Once,
+		Topic:             api.Topic,
+		Key:               api.Key,
+		Command:           api.Command,
+		Args:              append([]string(nil), api.Args...),
+		Rendezvous:        rendezvousFromConfig(api.Rendezvous),
+		EmbeddedResources: resourcesFromConfig(api.EmbeddedResources),
 	}
+}
+
+func resourcesFromConfig(r *config.EmbeddedResourcesConfig) *consolepb.FlowEmbeddedResourcesConfig {
+	if r == nil {
+		return nil
+	}
+	return &consolepb.FlowEmbeddedResourcesConfig{Concurrency: int32(r.Concurrency), Max: int32(r.Max),
+		AllHosts: r.AllHosts, Include: r.Include, Exclude: r.Exclude}
+}
+
+func resourcesToConfig(r *consolepb.FlowEmbeddedResourcesConfig) *config.EmbeddedResourcesConfig {
+	if r == nil {
+		return nil
+	}
+	return &config.EmbeddedResourcesConfig{Concurrency: int(r.GetConcurrency()), Max: int(r.GetMax()),
+		AllHosts: r.GetAllHosts(), Include: r.GetInclude(), Exclude: r.GetExclude()}
 }
 
 func rendezvousFromConfig(r *config.RendezvousConfig) *consolepb.FlowRendezvousConfig {
@@ -1203,6 +1220,7 @@ func requestToAPI(name string, req *consolepb.FlowRequestConfig, condition strin
 	api.Command = req.GetCommand()
 	api.Args = append([]string(nil), req.GetArgs()...)
 	api.Rendezvous = rendezvousToConfig(req.GetRendezvous())
+	api.EmbeddedResources = resourcesToConfig(req.GetEmbeddedResources())
 	return api
 }
 

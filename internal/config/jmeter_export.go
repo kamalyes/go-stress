@@ -551,6 +551,9 @@ func (e *jmxExporter) emitSampler(w *jmxWriter, api *APIConfig) {
 	w.prop("boolProp", "HTTPSampler.follow_redirects", strconv.FormatBool(e.followRedirects()))
 	w.prop("boolProp", "HTTPSampler.use_keepalive", strconv.FormatBool(e.keepAlive()))
 	w.prop("boolProp", "HTTPSampler.DO_MULTIPART_POST", "false")
+	if r := api.EmbeddedResources; r != nil {
+		e.emitEmbeddedResources(w, r, host, name)
+	}
 	if to := e.cfg.Timeout; to > 0 {
 		w.prop("stringProp", "HTTPSampler.response_timeout",
 			strconv.FormatInt(to.Milliseconds(), 10))
@@ -1065,4 +1068,36 @@ func escapeXML(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// emitEmbeddedResources 写出「Retrieve All Embedded Resources」
+//
+// JMeter 没有同域开关：只拉同主机时把主机写进 URL 正则；已有 include 时两者无法合成一条正则，按 include 导出并提示
+func (e *jmxExporter) emitEmbeddedResources(w *jmxWriter, r *EmbeddedResourcesConfig, host, apiName string) {
+	include := r.Include
+	if !r.AllHosts {
+		if include == "" && host != "" && !strings.Contains(host, "${") {
+			include = `https?://` + regexp.QuoteMeta(host) + `(:\d+)?/.*`
+		} else {
+			e.report.drop(JMXDropWarn, "embedded_resources", apiName,
+				"JMeter 没有「只拉同主机」开关，导出后也会下载其他域名的资源")
+		}
+	}
+	concurrency := r.Concurrency
+	if concurrency <= 0 {
+		concurrency = resourcesDefaultConcurrency
+	}
+	w.prop("boolProp", "HTTPSampler.image_parser", "true")
+	w.prop("boolProp", "HTTPSampler.concurrentDwn", strconv.FormatBool(concurrency > 1))
+	w.prop("stringProp", "HTTPSampler.concurrentPool", strconv.Itoa(concurrency))
+	if include != "" {
+		w.prop("stringProp", "HTTPSampler.embedded_url_re", include)
+	}
+	if r.Exclude != "" {
+		w.prop("stringProp", "HTTPSampler.embedded_url_exclude_re", r.Exclude)
+	}
+	if r.Max > 0 && r.Max != resourcesDefaultMax {
+		e.report.drop(JMXDropWarn, "embedded_resources", apiName,
+			fmt.Sprintf("JMeter 不限制每页资源数，max=%d 未导出", r.Max))
+	}
 }

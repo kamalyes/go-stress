@@ -51,3 +51,13 @@ func TestExtractorRoundTrip(t *testing.T) {
 		Attribute: "value", MatchNumber: 2, Default: "x"}
 	assert.Equal(t, in, extractorToConfig(extractorFromConfig(in)))
 }
+
+// TestEmbeddedResourcesRoundTrip 内嵌资源配置经流程往返不丢，未配置时保持为空
+func TestEmbeddedResourcesRoundTrip(t *testing.T) {
+	in := config.APIConfig{Name: "home", URL: "http://shop.test/", EmbeddedResources: &config.EmbeddedResourcesConfig{
+		Concurrency: 4, Max: 20, AllHosts: true, Include: `\.css$`, Exclude: `ads`}}
+	back := requestToAPI("home", requestFromAPI(in), "", nil, nil)
+	require.NotNil(t, back.EmbeddedResources)
+	assert.Equal(t, *in.EmbeddedResources, *back.EmbeddedResources)
+	assert.Nil(t, requestToAPI("home", requestFromAPI(config.APIConfig{Name: "home"}), "", nil, nil).EmbeddedResources)
+}

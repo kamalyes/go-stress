@@ -33,6 +33,7 @@ import type {
 } from '@/lib/api/business'
 import { NODE_TYPE, metaOf } from './node-catalog'
 import { RendezvousEditor } from './rendezvous-editor'
+import { ResourcesEditor } from './resources-editor'
 import { TlsFields } from './tls-fields'
 import { buildCurlCommand } from './curl-import'
 import { copyText } from '@/lib/clipboard'
@@ -399,6 +400,7 @@ function NodeInspector({
                 </Field>
               </div>
               <RendezvousEditor value={http.rendezvous} onChange={next => patchHttp({ rendezvous: next })} />
+              <ResourcesEditor value={http.embedded_resources} onChange={next => patchHttp({ embedded_resources: next })} />
               <div className="grid grid-cols-[1fr_96px] gap-2">
                 <Field label={t('cases.inspector.ref')} hint={t('cases.inspector.refHint')}>
                   <TemplateInput

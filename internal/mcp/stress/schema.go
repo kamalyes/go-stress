@@ -53,6 +53,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | thresholds | map[string][]string | 达标线，如 http_req_duration: ["p(95)<300"] |
 | abort_on_fail | AbortOnFail | 阈值熔断：运行中达标线不过就提前停止（enabled / delay 预热 / min_requests 最少样本） |
 | scenarios | []ScenarioConfig | 多场景：几组接口同时跑、各自独立控速（name / apis 接口名 / concurrency / target_qps 或 stages / ramp_up / start_time / duration） |
+| apis[].embedded_resources | {concurrency, max, all_hosts, include, exclude} | 页面请求成功后像浏览器一样拉取 HTML 引用的图片、样式、脚本；默认并发 6、每页最多 100、只拉同主机 |
 | apis[].rendezvous | {size, timeout} | 集合点：每到齐 size 个虚拟用户同时放行一批（秒杀、整点抢购的瞬时尖峰），等 timeout（默认 10s）凑不齐就先放行；size 不能超过并发，不能与定速同用 |
 | http.network | {source_ips, profile, download_kbps, upload_kbps, latency} | 出口 IP 轮转与弱网模拟（仅 HTTP）：source_ips 每条新建连接轮流绑定一个本机地址；profile 取 2g / 3g-slow / 3g / 4g / lte，或直接填每条连接的上下行带宽（kbps）与附加往返时延 |
 | http.tls | {insecure_skip_verify, ca_file, cert_file, key_file} | HTTPS 证书：自签证书环境开 insecure_skip_verify；私有 CA 填 ca_file；服务端要求双向认证（mTLS）时填 cert_file / key_file。路径在各执行节点本机读取；curl 导入会把 -k / --cacert / --cert / --key 转成这里的配置 |
@@ -501,6 +502,27 @@ apis:
 
 报告里有 rendezvous：每个接口的放行批数 batches、到齐率 full_rate、超时批数 timed_out、平均/最长集合时长；
 weak=true（到齐率 < 90%）说明多数批次没凑齐，尖峰没压到配置人数。尖峰下的延迟看该接口的 api_stats。
+
+### 页面内嵌资源 embedded_resources
+
+类似 JMeter 的 Retrieve All Embedded Resources、Gatling 的 inferHtmlResources：只压 HTML 文档会严重低估
+真实用户打开页面的请求数与带宽。页面响应是 HTML 且状态码 < 400 时，解析 img、script、link（stylesheet / icon /
+preload）、iframe、video、audio、source、input[type=image]、body background，按 <base href> 解析相对地址后去重下载。
+下载期间该虚拟用户不发下一个请求（页面加载完才算打开）；请求头沿用页面请求的（Cookie、鉴权），另带 Referer。
+
+~~~yaml
+apis:
+  - name: home
+    path: /
+    embedded_resources:
+      concurrency: 6          # 同时下载数，默认 6
+      max: 100                # 每页最多，默认 100
+      all_hosts: false        # 默认只拉同主机，true 时连 CDN、统计脚本一起拉
+      exclude: "analytics|ads" # 正则，匹配的不拉；include 反之
+~~~
+
+每个资源单独记一条请求，报告里归在「接口名 [resources]」一行，计入总请求数与 QPS；资源 4xx/5xx 记失败，
+页面本身的那一行只算 HTML 文档。定速（target_qps）只约束页面请求，资源请求在此之外。
 
 ### 出口 IP 与网络环境 http.network
 

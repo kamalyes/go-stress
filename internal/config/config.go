@@ -224,6 +224,9 @@ type APIConfig struct {
 	// Rendezvous 发出本接口前的集合点：攒齐一批虚拟用户再同时放行
 	Rendezvous *RendezvousConfig `json:"rendezvous,omitempty" yaml:"rendezvous,omitempty"`
 
+	// EmbeddedResources 页面请求成功后拉取 HTML 引用的图片、样式与脚本，未配置时不拉
+	EmbeddedResources *EmbeddedResourcesConfig `json:"embedded_resources,omitempty" yaml:"embedded_resources,omitempty"`
+
 	// ThinkTime 本 API 执行后的思考时间，覆盖全局配置
 	// JMeter 的 Timer 既可挂在测试计划下也可挂在单个采样器下，故两级都要有
 	ThinkTime *ThinkTimeConfig `json:"think_time,omitempty" yaml:"think_time,omitempty"`

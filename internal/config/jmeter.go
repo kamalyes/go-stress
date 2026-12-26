@@ -441,10 +441,11 @@ func (c *jmxConverter) convert(root *jmxNode) (*Config, error) {
 	// 变成交替发送，请求配比和依赖关系双双不成立
 	c.chainAPIs(cfg)
 
-	// 单个采样器且无验证/提取/思考时间/集合点时退化为单 API 写法，更贴近手写习惯
+	// 单个采样器且无验证/提取/思考时间/集合点/内嵌资源时退化为单 API 写法，更贴近手写习惯
 	if len(cfg.APIs) == 1 {
 		only := cfg.APIs[0]
-		if len(only.Verify) == 0 && len(only.Extractors) == 0 && only.ThinkTime.IsZero() && only.Rendezvous == nil {
+		if len(only.Verify) == 0 && len(only.Extractors) == 0 && only.ThinkTime.IsZero() && only.Rendezvous == nil &&
+			only.EmbeddedResources == nil {
 			cfg.URL = only.URL
 			cfg.Method = only.Method
 			cfg.Body = only.Body
@@ -751,6 +752,7 @@ func (c *jmxConverter) buildAPI(n, tree *jmxNode, groupHeaders map[string]string
 		URL:    rawURL,
 		Method: strings.ToUpper(n.propString("HTTPSampler.method", "GET")),
 	}
+	api.EmbeddedResources = c.readEmbeddedResources(n)
 
 	// 请求头：组级为底，采样器自身的覆盖之
 	headers := map[string]string{}
@@ -1355,6 +1357,29 @@ func (c *jmxConverter) readBoundaryExtractor(n *jmxNode) *ExtractorConfig {
 	return &ExtractorConfig{Name: name, Type: types.ExtractorTypeBoundary,
 		LeftBoundary: left, RightBoundary: right, MatchNumber: match,
 		Source: ExtractorSourceResponse, Default: defaultValue}
+}
+
+// readEmbeddedResources 导入「Retrieve All Embedded Resources」
+//
+// JMeter 不限制域名，只按 URL 正则过滤，所以导入为 all_hosts；没勾并行下载时逐个拉，即并发 1
+func (c *jmxConverter) readEmbeddedResources(n *jmxNode) *EmbeddedResourcesConfig {
+	if !n.propBool("HTTPSampler.image_parser", false) {
+		return nil
+	}
+	cfg := &EmbeddedResourcesConfig{AllHosts: true, Concurrency: 1}
+	if n.propBool("HTTPSampler.concurrentDwn", false) {
+		cfg.Concurrency = n.propInt("HTTPSampler.concurrentPool", resourcesDefaultConcurrency)
+	}
+	cfg.Include, _ = n.propRaw("HTTPSampler.embedded_url_re")
+	cfg.Exclude, _ = n.propRaw("HTTPSampler.embedded_url_exclude_re")
+	for _, expr := range []string{cfg.Include, cfg.Exclude} {
+		if _, err := regexp.Compile(expr); err != nil {
+			c.report.drop(JMXDropWarn, n.tag(), n.label(), fmt.Sprintf("内嵌资源 URL 正则 %q 不合法，已不下载内嵌资源", expr))
+			return nil
+		}
+	}
+	c.report.addMapped("采样器「%s」下载内嵌资源 → embedded_resources，并发 %d", n.label(), cfg.Concurrency)
+	return cfg
 }
 
 // readHTMLExtractor 导入 CSS 选择器提取器；选择器按运行期同一套规则校验，不支持的写法导入时就跳过

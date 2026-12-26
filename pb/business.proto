@@ -1416,6 +1416,18 @@ message FlowRequestConfig {
   string command = 19;                                // Redis 命令 | [EN] Redis command
   repeated string args = 20;                          // Redis 追加参数 | [EN] Redis extra args
   FlowRendezvousConfig rendezvous = 21;               // 集合点 | [EN] rendezvous
+  FlowEmbeddedResourcesConfig embedded_resources = 22;  // 页面内嵌资源下载 | [EN] embedded resource download
+}
+
+// 页面内嵌资源下载（与 config.EmbeddedResourcesConfig 对应）
+//
+// [EN] Download of the images, styles and scripts an HTML page references.
+message FlowEmbeddedResourcesConfig {
+  int32 concurrency = 1;  // 同时下载数，缺省 6 | [EN] parallel downloads, defaults to 6
+  int32 max = 2;          // 每页最多几个，缺省 100 | [EN] cap per page, defaults to 100
+  bool all_hosts = 3;     // 也拉第三方域名 | [EN] also fetch other hosts
+  string include = 4;     // 只拉匹配的地址（正则） | [EN] regex a URL must match
+  string exclude = 5;     // 不拉匹配的地址（正则） | [EN] regex that excludes a URL
 }
 
 // 集合点：攒齐一批虚拟用户再同时放行（与 config.RendezvousConfig 对应）

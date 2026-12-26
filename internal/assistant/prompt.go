@@ -191,6 +191,7 @@ func buildSystemPrompt(toolNames []string, runsDir string, now time.Time, cluste
 		"常见于压测端：并发远大于 目标QPS×预期延迟、ramp_up 为 0 瞬间建连、单机起多个 Slave 共用一个出口与 CPU；" +
 		"建议加 ramp_up、并发降到 QPS×延迟×2 左右复测，同时让服务端看网关建连与限流日志\n")
 	b.WriteString("- HTML 页面取值（表单 CSRF、meta 令牌、链接）用 type: css + selector + attribute，不要用正则硬抠 HTML\n")
+	b.WriteString("- 压网页要模拟真实打开：给页面接口加 embedded_resources，按浏览器方式拉图片/样式/脚本，报告里看「接口名 [resources]」一行\n")
 	b.WriteString("- 变量未定义：检查提取器是否命中（JSONPath/正则）、依赖步骤是否执行、变量名拼写；先小流量单跑定位\n")
 	b.WriteString("- 依赖步骤被跳过：检查 depends_on 名称是否与实际步骤名一致、前置断言是否失败导致短路\n")
 	b.WriteString("- 断言失败：先确认期望值与实际响应结构；JSONPATH 类型/数值比较注意字符串与数字差异；操作符不要自造\n")

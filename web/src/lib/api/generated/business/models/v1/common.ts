@@ -2440,6 +2440,32 @@ export interface V1FlowEdge {
 }
 
 /**
+ * [EN] Download of the images, styles and scripts an HTML page references.
+ */
+export interface V1FlowEmbeddedResourcesConfig {
+  /**
+   * 也拉第三方域名 | [EN] also fetch other hosts
+   */
+  all_hosts?: boolean;
+  /**
+   * 同时下载数，缺省 6 | [EN] parallel downloads, defaults to 6
+   */
+  concurrency?: number;
+  /**
+   * 不拉匹配的地址（正则） | [EN] regex that excludes a URL
+   */
+  exclude?: string;
+  /**
+   * 只拉匹配的地址（正则） | [EN] regex a URL must match
+   */
+  include?: string;
+  /**
+   * 每页最多几个，缺省 100 | [EN] cap per page, defaults to 100
+   */
+  max?: number;
+}
+
+/**
  * [EN] Environment settings mirrored from config.EnvironmentConfig.
  */
 export interface V1FlowEnvironmentConfig {
@@ -3285,6 +3311,10 @@ export interface V1FlowRequestConfig {
    * Redis 命令 | [EN] Redis command
    */
   command?: string;
+  /**
+   * 页面内嵌资源下载 | [EN] embedded resource download
+   */
+  embedded_resources?: V1FlowEmbeddedResourcesConfig;
   /**
    * 响应提取器 | [EN] response extractors
    */
