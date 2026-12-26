@@ -2623,6 +2623,11 @@ td {
     font-weight: 600;
 }
 
+/* 与顶部结论一字不差的区块结论：顶部已经说了，这里不再重复 */
+.phase-verdict.is-repeat {
+    display: none !important;
+}
+
 .evidence-head {
     cursor: pointer;
     list-style: none;

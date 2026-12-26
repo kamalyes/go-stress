@@ -2009,13 +2009,6 @@ function nonOKCodes(codes) {
     .sort((a, b) => b[1] - a[1]);
 }
 
-// slowestAPI 多接口时找出 P95 最高的一个，单接口没有比较意义
-function slowestAPI(data) {
-  const stats = (data.api_stats || []).filter((s) => s.requests > 0);
-  if (stats.length < 2) return null;
-  return stats.reduce((a, b) => ((b.p95_ms || 0) > (a.p95_ms || 0) ? b : a));
-}
-
 // verdictOf 结论：语气（ok/warn/bad/neutral）、徽标文字与一句话标题
 //
 // 配置了目标时以目标为准；没配置时按失败率给出客观描述，不替用户下「通过」的判断
@@ -2077,14 +2070,11 @@ function fmtNum(v) {
 }
 
 // verdictDetail 结论下方的一句说明：规模、失败构成、最慢接口
+//
+// 请求数、QPS、P95 在指标卡上，时长在执行信息里，最慢接口在 API 汇总里，这里只补它们看不出来的
 function verdictDetail(data) {
-  const total = data.total_requests || 0;
   const failed = data.failed_requests || 0;
   const parts = [];
-  const dur = durationSecOf(data);
-  parts.push(
-    `${dur ? fmtSec(dur) + "内" : ""}发出 ${fmtInt(total)} 个请求，平均 ${(data.qps || 0).toFixed(1)} QPS，P95 ${fmtMsExact(data.p95_latency)}`,
-  );
   if (failed > 0) {
     const codes = nonOKCodes(data.status_codes)
       .slice(0, 3)
@@ -2093,8 +2083,6 @@ function verdictDetail(data) {
     if (codes.length) parts.push(`非 2xx：${codes.join("、")}`);
     else if (errs.length) parts.push(`主要错误：${errs[0][0].slice(0, 60)}`);
   }
-  const slow = slowestAPI(data);
-  if (slow) parts.push(`最慢接口 ${slow.name}（P95 ${fmtMsExact(slow.p95_ms)}）`);
   if (networkLabel((data.execution || {}).network)) parts.push("延迟含网络模拟");
   return parts.join(" · ");
 }
@@ -2150,7 +2138,10 @@ function renderVerdict(data) {
   host.dataset.tone = v.tone;
   setText("verdict-badge", v.badge);
   setText("verdict-title", v.title);
-  setText("verdict-text", verdictDetail(data));
+  const detail = verdictDetail(data);
+  setText("verdict-text", detail);
+  const detailEl = document.getElementById("verdict-text");
+  if (detailEl) detailEl.style.display = detail ? "" : "none";
   const meta = document.getElementById("run-meta");
   if (meta) {
     setHTML(
@@ -2277,6 +2268,15 @@ function renderOverview(raw) {
   renderKnee(data);
   renderGenerator(data);
   renderTargetMetrics(data);
+  hideRepeatedVerdicts();
+}
+
+// hideRepeatedVerdicts 区块里与顶部结论一字不差的那句不再重复显示（顶部已经说了）
+function hideRepeatedVerdicts() {
+  const head = (document.getElementById("verdict-title") || {}).textContent || "";
+  document.querySelectorAll("section .phase-verdict").forEach((el) => {
+    el.classList.toggle("is-repeat", !!head && el.textContent.trim() === head.trim());
+  });
 }
 
 // ============ 被测服务指标 ============
@@ -2389,10 +2389,9 @@ function renderTargetMetrics(data, force) {
 
 // ============ 压测机负载 ============
 
+// generatorVerdict 压测机过载时的结论；不过载时返回 null（数字就在下面，不再复述一遍）
 function generatorVerdict(g) {
-  if (!g.overloaded) {
-    return { tone: "good", text: `压测机有余量：平均 CPU ${(Number(g.cpu_avg) || 0).toFixed(1)}%，峰值 ${(Number(g.cpu_max) || 0).toFixed(1)}%，测得的延迟可信` };
-  }
+  if (!g.overloaded) return null;
   const why = Number(g.mem_max) >= 92
     ? `内存峰值 ${(Number(g.mem_max) || 0).toFixed(1)}%`
     : `${(Number(g.hot_rate) || 0).toFixed(1)}% 的时间 CPU 高于 85%`;
@@ -2426,7 +2425,7 @@ function renderGenerator(data) {
   const pctText = (x) => `${(Number(x) || 0).toFixed(1)}%`;
   setHTML(
     document.getElementById("generatorCard"),
-    `<div class="phase-verdict ${v.tone}">${escapeHtml(v.text)}</div>
+    `${v ? `<div class="phase-verdict ${v.tone}">${escapeHtml(v.text)}</div>` : ""}
     <div class="kv-rows">${[
       row("平均 CPU", pctText(g.cpu_avg), "压测机整机 CPU 使用率的平均值"),
       row("CPU 峰值", pctText(g.cpu_max), "单秒最高的整机 CPU 使用率"),
@@ -2444,6 +2443,14 @@ const NODE_ISSUES = {
   light: "发压偏少",
 };
 
+// NODE_ISSUE_CAUSES 各类节点异常的常见原因，结论句只解释本次出现的类别
+const NODE_ISSUE_CAUSES = {
+  slow: "延迟偏高多是该机网络或负载问题",
+  errors: "失败偏多多是该机到目标的网络不通或被限流",
+  overloaded: "压测机过载时请求在本机排队，延迟偏高",
+  light: "发压偏少多是该机 Worker 卡住或掉线重连",
+};
+
 // renderNodes 分布式各节点对比；异常节点的对应格子标红，表头上方一句话点名
 function renderNodes(nodes) {
   const box = document.getElementById("nodeBox");
@@ -2452,7 +2459,9 @@ function renderNodes(nodes) {
   if (nodes.length === 0) return;
   const pct = (x) => `${(Number(x) || 0).toFixed(1)}%`;
   const bad = (n, issue, html) => ((n.issues || []).includes(issue) ? `<span class="corr-high">${html}</span>` : html);
-  const rows = nodes.map((n) => {
+  // 异常节点排在最前：几十个节点时不用逐行找，结论句也就不必再逐个点名
+  const sorted = [...nodes].sort((a, b) => ((b.issues || []).length > 0) - ((a.issues || []).length > 0));
+  const rows = sorted.map((n) => {
     const fail = 100 - (Number(n.success_rate) || 0);
     const cpu = Number(n.cpu_max) > 0 ? `${pct(n.cpu_avg)} / ${pct(n.cpu_max)}` : "-";
     const mem = Number(n.mem_max) > 0 ? pct(n.mem_max) : "-";
@@ -2474,12 +2483,14 @@ function renderNodes(nodes) {
   const verdict = document.getElementById("node-verdict");
   const issues = nodes.filter((n) => (n.issues || []).length > 0);
   if (verdict) {
-    verdict.className = "phase-verdict " + (issues.length ? "bad" : "good");
+    // 全部正常时不写结论句：表格最后一列已是「正常」
+    verdict.style.display = issues.length ? "" : "none";
+    const kinds = [...new Set(issues.flatMap((n) => n.issues))];
+    verdict.className = "phase-verdict bad";
     verdict.textContent = issues.length
-      ? `${issues.length} 个节点表现异常：` +
-        issues.map((n) => `${n.id}（${n.issues.map((i) => NODE_ISSUES[i] || i).join("、")}）`).join("；") +
-        "。异常节点的数据会把整体结果拉偏：延迟偏高多是该机网络或负载问题，发压偏少多是该机 Worker 卡住或掉线重连"
-      : `${nodes.length} 个节点表现一致，没有哪台压测机拖累整体结果`;
+      ? `${issues.length} 个节点异常（已排在表格最前），会把整体结果拉偏：` +
+        kinds.map((k) => NODE_ISSUE_CAUSES[k]).filter(Boolean).join("；")
+      : "";
   }
 }
 
@@ -2915,7 +2926,7 @@ function renderSlow(data) {
   }
   if (!has) return;
   const p95 = Number(data.p95_latency) || 0;
-  setText("slow-hint", p95 > 0 ? `整场耗时最长的 ${samples.length} 条，P95 为 ${fmtMsExact(p95)}` : `整场耗时最长的 ${samples.length} 条`);
+  setText("slow-hint", `整场耗时最长的 ${samples.length} 条`);
   const verdict = document.getElementById("slow-verdict");
   const vt = slowVerdictText(data.slow_verdict);
   if (verdict) {
@@ -3083,7 +3094,7 @@ let lastOverviewData = null;
 // summaryText 拼一段纯文本结论：贴进群聊、工单时不依赖页面也能看懂
 function summaryText(data) {
   const v = verdictOf(data);
-  const lines = [`【${v.badge}】${v.title}`, verdictDetail(data)];
+  const lines = [`【${v.badge}】${v.title}`, verdictDetail(data)].filter(Boolean);
   lines.push(
     `QPS ${(data.qps || 0).toFixed(2)} · 成功率 ${(data.success_rate || 0).toFixed(2)}% · ` +
       `P50 ${fmtMsExact(data.p50_latency)} · P95 ${fmtMsExact(data.p95_latency)} · P99 ${fmtMsExact(data.p99_latency)} · 最大 ${fmtMsExact(data.max_latency)}`,
