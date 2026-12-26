@@ -257,7 +257,7 @@ jobs:
             websocket-echo.yaml websocket-chat.yaml example.curl.txt
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: dist
 
