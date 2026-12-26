@@ -278,6 +278,7 @@ message ReportStatsRequest {
   TxnWindow txn = 31;                    // 窗口内完成的业务事务 | EN Business transactions completed in the window
   repeated SlowSample slow_samples = 32; // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
   repeated RendezvousSums rendezvous = 33; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+  repeated CacheSums cache = 34;           // 各接口 HTTP 缓存记账（窗口增量） | EN Per-API HTTP cache ledger (per-window delta)
 }
 
 // RendezvousSums 一个接口集合点的放行记账，布局与 pkg/statistics.RendezvousSums 一致：计数相加、最大值取大
@@ -290,6 +291,15 @@ message RendezvousSums {
   uint64 arrivals = 5;       // 经过集合点的人数 | EN VUs that passed the rendezvous
   uint64 gather_ns = 6;      // 各批集合时长之和（纳秒） | EN Sum of batch gather time (ns)
   uint64 gather_max_ns = 7;  // 最长集合时长（纳秒） | EN Longest gather time (ns)
+}
+
+// CacheSums 一个接口的 HTTP 缓存记账，布局与 pkg/statistics.CacheSums 一致：各项相加
+// [EN] HTTP cache ledger of one API; every count adds up
+message CacheSums {
+  string api = 1;           // 接口名 | EN API name
+  uint64 hits = 2;          // 新鲜期内直接复用、没有发出的请求 | EN Requests served from a fresh cache entry without being sent
+  uint64 conditional = 3;   // 带校验值发出的条件请求 | EN Conditional requests sent with validators
+  uint64 not_modified = 4;  // 条件请求得到 304 的次数 | EN Conditional requests answered with 304
 }
 
 // PacingSums 定速压测发压记账，布局与 pkg/statistics.PacingSums 一致：计数相加、最大值取大
@@ -718,6 +728,7 @@ message SlaveStats {
   TxnWindow txn = 33;                      // 窗口内完成的业务事务 | EN Business transactions completed in the window
   repeated SlowSample slow_samples = 34;   // 上次上报后新进入本节点最慢榜的请求 | EN Requests newly entering this slave's slowest list since the last report
   repeated RendezvousSums rendezvous = 35; // 各接口集合点（窗口增量） | EN Per-API rendezvous ledger (per-window delta)
+  repeated CacheSums cache = 36;           // 各接口 HTTP 缓存记账（窗口增量） | EN Per-API HTTP cache ledger (per-window delta)
 }
 
 // AggregatedStats 跨节点聚合的统计 | EN Statistics aggregated across slaves

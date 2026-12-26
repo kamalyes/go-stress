@@ -2682,9 +2682,31 @@ export interface V1FlowHookConfig {
 }
 
 /**
+ * [EN] Per virtual user HTTP cache mirrored from config.HTTPCacheConfig.
+ */
+export interface V1FlowHTTPCacheConfig {
+  /**
+   * 新鲜期内也发条件请求 | [EN] revalidate even while fresh
+   */
+  always_revalidate?: boolean;
+  /**
+   * 每轮迭代清空缓存 | [EN] empty the cache every iteration
+   */
+  clear_each_iteration?: boolean;
+  /**
+   * 每个虚拟用户最多缓存几条 | [EN] entries per virtual user
+   */
+  max_entries?: number;
+}
+
+/**
  * [EN] HTTP client settings mirrored from config.HTTPConfig.
  */
 export interface V1FlowHTTPConfig {
+  /**
+   * 每个虚拟用户的私有 HTTP 缓存 | [EN] per virtual user HTTP cache
+   */
+  cache?: V1FlowHTTPCacheConfig;
   /**
    * 是否跟随重定向，缺省沿用默认 | [EN] follow redirects, unset keeps default
    */

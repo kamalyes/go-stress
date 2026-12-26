@@ -152,6 +152,9 @@ type Report struct {
 	// Rendezvous 各接口集合点的放行情况：每批是否到齐、集合等了多久 | [EN] rendezvous batches per API
 	Rendezvous []RendezvousResult `json:"rendezvous,omitempty"`
 
+	// Cache 各接口的 HTTP 缓存表现：直接复用省掉了多少请求、条件请求有多少得到 304 | [EN] HTTP cache per API
+	Cache []CacheResult `json:"cache,omitempty"`
+
 	// Aborted 阈值熔断记录：配置了 abort_on_fail 且运行中达标线未通过时写入
 	// | [EN] Abort-on-threshold record, set when the run was stopped by failing thresholds
 	Aborted *AbortInfo `json:"aborted,omitempty"`

@@ -43,7 +43,9 @@ type Executor struct {
 	// lanes 发压通道：未配置场景时只有一条（顶层并发与速率），多场景时每个场景一条
 	lanes []*lane
 	// rendezvous 各接口的集合点，全部通道共用；没有配集合点时为 nil
-	rendezvous     *Rendezvous
+	rendezvous *Rendezvous
+	// httpCache HTTP 缓存记账，全部通道共用；没有配 http.cache 时为 nil
+	httpCache      *HTTPCacheLedger
 	pool           *ClientPool
 	realtimeServer *statistics.RealtimeServer
 	logger         logger.ILogger
@@ -233,6 +235,7 @@ func NewExecutor(cfg *config.Config, storageMode StorageMode, storagePath string
 
 	// 7. 发压通道：每条通道一个调度器与限流器，共用连接池、中间件链与收集器
 	e.rendezvous = NewRendezvous(e.config.APIs)
+	e.httpCache = NewHTTPCacheLedger(e.config)
 	if err := e.buildLanes(csvSource); err != nil {
 		return nil, err
 	}
@@ -544,6 +547,11 @@ func (e *Executor) bindSources() {
 		e.collector.SetRendezvousSource(e.rendezvous.Sums)
 	} else {
 		e.collector.SetRendezvousSource(nil)
+	}
+	if e.httpCache != nil {
+		e.collector.SetCacheSource(e.httpCache.Sums)
+	} else {
+		e.collector.SetCacheSource(nil)
 	}
 	read, qps, staged := e.pacing()
 	e.collector.SetPacingSource(read, qps, staged)

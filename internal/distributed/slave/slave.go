@@ -713,6 +713,8 @@ func (s *Slave) ExecuteTask(taskConfig *pb.SubTask) error {
 	s.statsBuffer.SetPacingSource(s.collector.PacingSums)
 	s.collector.SetRendezvousSource(nil)
 	s.statsBuffer.SetRendezvousSource(s.collector.RendezvousSums)
+	s.collector.SetCacheSource(nil)
+	s.statsBuffer.SetCacheSource(s.collector.CacheSums)
 	s.statsBuffer.SetWorkersSource(s.collector.ActiveWorkers)
 	s.statsBuffer.SetNetSource(protocol.NetBytes)
 	s.statsBuffer.SetTxnSource(s.collector.TxnSums)

@@ -42,6 +42,7 @@ import { EnvImportDrawer } from './env-import-drawer'
 import { AbortEditor, BreakpointEditor, MonitorEditor } from './monitor-editor'
 import { NetworkEditor } from './network-editor'
 import { TlsFields } from './tls-fields'
+import { HttpCacheEditor } from './http-cache-editor'
 
 export type SettingsTab = 'variables' | 'load' | 'advanced' | 'chaos' | 'data' | 'extra'
 
@@ -1282,6 +1283,14 @@ export function FlowSettingsDialog({
               <div className="md:col-span-2">
                 <Field label={t('cases.settings.httpsTitle')} hint={t('cases.settings.httpsHint')}>
                   <TlsFields value={settings.http?.tls} onChange={tls => patchSettings({ http: { ...settings.http, tls } })} />
+                </Field>
+              </div>
+              <div className="md:col-span-2">
+                <Field label={t('cases.settings.cache.title')} hint={t('cases.settings.cache.hint')}>
+                  <HttpCacheEditor
+                    value={settings.http?.cache}
+                    onChange={cache => patchSettings({ http: { ...settings.http, cache } })}
+                  />
                 </Field>
               </div>
               </>

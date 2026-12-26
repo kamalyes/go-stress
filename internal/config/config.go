@@ -325,6 +325,9 @@ type HTTPConfig struct {
 	//
 	// 是否走 HTTPS 由地址的 https:// 决定，enabled 对 HTTP 不起作用；证书路径在各节点本机上读取
 	TLS *TLSConfig `json:"tls,omitempty" yaml:"tls,omitempty"`
+
+	// Cache 每个虚拟用户的私有 HTTP 缓存，见 HTTPCacheConfig；不配不缓存
+	Cache *HTTPCacheConfig `json:"cache,omitempty" yaml:"cache,omitempty"`
 }
 
 // GRPCConfig gRPC协议配置

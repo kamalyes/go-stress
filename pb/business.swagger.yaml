@@ -6564,6 +6564,21 @@ definitions:
         $ref: '#/definitions/v1Flow'
         title: 流程 IR | [EN] flow IR
     title: 获取用例流程响应
+  v1FlowHTTPCacheConfig:
+    type: object
+    properties:
+      always_revalidate:
+        type: boolean
+        title: 新鲜期内也发条件请求 | [EN] revalidate even while fresh
+      clear_each_iteration:
+        type: boolean
+        title: 每轮迭代清空缓存 | [EN] empty the cache every iteration
+      max_entries:
+        type: integer
+        format: int32
+        title: 每个虚拟用户最多缓存几条 | [EN] entries per virtual user
+    description: '[EN] Per virtual user HTTP cache mirrored from config.HTTPCacheConfig.'
+    title: 每个虚拟用户的私有 HTTP 缓存（与 config.HTTPCacheConfig 对应）
   v1FlowHTTPConfig:
     type: object
     properties:
@@ -6593,6 +6608,9 @@ definitions:
       tls:
         $ref: '#/definitions/v1FlowTLSConfig'
         title: HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
+      cache:
+        $ref: '#/definitions/v1FlowHTTPCacheConfig'
+        title: 每个虚拟用户的私有 HTTP 缓存 | [EN] per virtual user HTTP cache
     description: '[EN] HTTP client settings mirrored from config.HTTPConfig.'
     title: HTTP 客户端配置（与 config.HTTPConfig 对应）
   v1FlowHookConfig:

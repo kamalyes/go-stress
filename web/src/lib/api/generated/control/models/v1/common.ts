@@ -131,6 +131,29 @@ export interface V1BlockedSlave {
 }
 
 /**
+ * CacheSums 一个接口的 HTTP 缓存记账，布局与 pkg/statistics.CacheSums 一致：各项相加
+ * [EN] HTTP cache ledger of one API; every count adds up
+ */
+export interface V1CacheSums {
+  /**
+   * 接口名 | EN API name
+   */
+  api?: string;
+  /**
+   * 带校验值发出的条件请求 | EN Conditional requests sent with validators
+   */
+  conditional?: string;
+  /**
+   * 新鲜期内直接复用、没有发出的请求 | EN Requests served from a fresh cache entry without being sent
+   */
+  hits?: string;
+  /**
+   * 条件请求得到 304 的次数 | EN Conditional requests answered with 304
+   */
+  not_modified?: string;
+}
+
+/**
  * CheckStatData 单条断言的通过/失败次数 | EN Pass/fail counts of one assertion
  */
 export interface V1CheckStatData {
@@ -1450,6 +1473,10 @@ export interface V1SlaveStats {
    * 平均耗时 | EN average latency
    */
   avg_latency?: number;
+  /**
+   * 各接口 HTTP 缓存记账（窗口增量） | EN Per-API HTTP cache ledger (per-window delta)
+   */
+  cache?: Array<V1CacheSums>;
   /**
    * 错误归类 | EN error distribution
    */

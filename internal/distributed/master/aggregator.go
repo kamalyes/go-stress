@@ -62,6 +62,8 @@ type TaskAggregation struct {
 	Slow *statistics.SlowTop
 	// Rendezvous 各接口集合点，各节点各窗口累加
 	Rendezvous map[string]*statistics.RendezvousSums
+	// Cache 各接口 HTTP 缓存记账，各节点各窗口累加
+	Cache map[string]*statistics.CacheSums
 }
 
 // reportWindow Slave 的定时上报间隔
@@ -191,6 +193,17 @@ func (da *DataAggregator) Add(stats *proto.SlaveStats) {
 			}
 			acc.Add(s)
 		}
+		for _, s := range common.CacheSumsFromProto(stats.Cache) {
+			if agg.Cache == nil {
+				agg.Cache = make(map[string]*statistics.CacheSums)
+			}
+			acc := agg.Cache[s.API]
+			if acc == nil {
+				acc = &statistics.CacheSums{API: s.API}
+				agg.Cache[s.API] = acc
+			}
+			acc.Add(s)
+		}
 		if len(stats.SlowSamples) > 0 {
 			if agg.Slow == nil {
 				agg.Slow = statistics.NewSlowTop(false)
@@ -313,6 +326,21 @@ func (da *DataAggregator) GetRendezvousSums(taskID string) []statistics.Rendezvo
 		}
 		out := make([]statistics.RendezvousSums, 0, len(agg.Rendezvous))
 		for _, s := range agg.Rendezvous {
+			out = append(out, *s)
+		}
+		return out
+	})
+}
+
+// GetCacheSums 任务全部节点累加的 HTTP 缓存记账；没有缓存活动时返回 nil
+func (da *DataAggregator) GetCacheSums(taskID string) []statistics.CacheSums {
+	return syncx.WithRLockReturnValue(da.mu, func() []statistics.CacheSums {
+		agg, exists := da.taskData[taskID]
+		if !exists || len(agg.Cache) == 0 {
+			return nil
+		}
+		out := make([]statistics.CacheSums, 0, len(agg.Cache))
+		for _, s := range agg.Cache {
 			out = append(out, *s)
 		}
 		return out

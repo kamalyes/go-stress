@@ -15,10 +15,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/kamalyes/go-stress/internal/config"
 	"github.com/kamalyes/go-stress/pkg/cssselect"
@@ -186,17 +188,35 @@ func (w *Worker) fetchResources(ctx context.Context, apiName string, cfg *config
 		go func(i int, u string) {
 			defer func() { <-sem; wg.Done() }()
 			req := &Request{URL: u, Method: "GET", Headers: resourceHeaders(page.Headers, pageURL)}
+			name := apiName + ResourceAPISuffix
+			// 浏览器缓存：新鲜就不发，过期就带校验值去问
+			cached, fresh := w.cache.lookup(req, false, time.Now())
+			if fresh {
+				w.cache.ledger.counters(name).hits.Add(1)
+				return
+			}
+			conditional := cached != nil && addConditional(req, cached)
 			r, err := w.handler(ctx, req)
 			if err != nil && ctx.Err() != nil &&
 				(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 				return // 轮次结束时在途的下载不记失败，与主请求同一口径
+			}
+			if w.cache != nil && err == nil && r != nil {
+				w.cache.recordResponse(name, conditional)
+				switch {
+				case r.StatusCode == http.StatusNotModified && conditional:
+					w.cache.revalidate(cached, r, time.Now())
+					w.cache.ledger.counters(name).notModified.Add(1)
+				case r.StatusCode == http.StatusOK:
+					w.cache.store(req, r, false, time.Now())
+				}
 			}
 			res := BuildRequestResult(r, err)
 			if err == nil && r != nil && r.StatusCode >= 400 {
 				res.Success = false
 				res.Error = fmt.Errorf("资源 HTTP %d", r.StatusCode)
 			}
-			res.APIName = apiName + ResourceAPISuffix
+			res.APIName = name
 			res.GroupID = groupID
 			results[i] = res
 		}(i, u)
@@ -209,12 +229,15 @@ func (w *Worker) fetchResources(ctx context.Context, apiName string, cfg *config
 	}
 }
 
-// resourceHeaders 资源请求沿用页面请求的头（Cookie、鉴权、UA），去掉只属于请求体的，带上 Referer
+// resourceHeaders 资源请求沿用页面请求的头（Cookie、鉴权、UA），带上 Referer
+//
+// 去掉只属于页面本身的：请求体相关的头，以及缓存验证页面时加的条件头（那是页面的校验值，不是资源的）
 func resourceHeaders(page map[string]string, pageURL string) map[string]string {
 	out := make(map[string]string, len(page)+2)
 	for k, v := range page {
 		switch strings.ToLower(k) {
-		case "content-type", "content-length", "accept":
+		case "content-type", "content-length", "accept",
+			"if-none-match", "if-modified-since", "if-match", "if-unmodified-since", "if-range", "range":
 			continue
 		}
 		out[k] = v

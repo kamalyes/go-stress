@@ -153,6 +153,10 @@ func RunTask(opts RunOptions) *RunResult {
 		result.Error = fmt.Errorf("配置验证失败: %w", err)
 		return result
 	}
+	if err := cfg.ApplyHTTPCache(); err != nil {
+		result.Error = fmt.Errorf("配置验证失败: %w", err)
+		return result
+	}
 	if err := validateConfig(cfg); err != nil {
 		result.Error = fmt.Errorf("配置验证失败: %w", err)
 		return result

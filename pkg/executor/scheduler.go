@@ -44,6 +44,7 @@ type Scheduler struct {
 	csvSource  *CSVSource              // CSV 数据源，全部 Worker 共享
 	limiter    *RateLimiter            // 速率限流器，全部 Worker 共享
 	rendezvous *Rendezvous             // 集合点，全部 Worker 共享
+	httpCache  *HTTPCacheLedger        // HTTP 缓存记账，全部 Worker 共享
 	// maxWorkers 定速时自动扩并发的上限；不大于 workerCount 时不扩
 	maxWorkers uint64
 
@@ -81,6 +82,8 @@ type SchedulerConfig struct {
 	Limiter   *RateLimiter            // 速率限流器（可选）
 	// Rendezvous 集合点（可选，全部通道共用一份）
 	Rendezvous *Rendezvous
+	// HTTPCache HTTP 缓存记账（可选，全部通道共用一份）
+	HTTPCache *HTTPCacheLedger
 	// MaxWorkers 定速时自动扩并发的上限（可选，需同时给 Limiter 且按时长压测）
 	MaxWorkers uint64
 
@@ -129,6 +132,7 @@ func NewScheduler(cfg SchedulerConfig) *Scheduler {
 		csvSource:  cfg.CSVSource,
 		limiter:    cfg.Limiter,
 		rendezvous: cfg.Rendezvous,
+		httpCache:  cfg.HTTPCache,
 		maxWorkers: cfg.MaxWorkers,
 
 		processors: cfg.Processors,
@@ -258,6 +262,7 @@ func (s *Scheduler) runWorker(ctx context.Context, workerID uint64) error {
 		CSVSource:  s.csvSource,
 		Limiter:    s.limiter,
 		Rendezvous: s.rendezvous,
+		HTTPCache:  s.httpCache,
 		Processors: s.processors,
 		Scripts:    s.scripts,
 		Token:      s.token,

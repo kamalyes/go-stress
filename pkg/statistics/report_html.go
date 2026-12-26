@@ -185,6 +185,7 @@ const reportHTML = `<!DOCTYPE html>
                 <a href="#codesSection" data-nav="codesSection">状态码与错误</a>
                 <a href="#scenarioSection" data-nav="scenarioSection">场景</a>
                 <a href="#rendezvousSection" data-nav="rendezvousSection">集合点</a>
+                <a href="#cacheSection" data-nav="cacheSection">HTTP 缓存</a>
                 <a href="#apiSection" data-nav="apiSection">接口</a>
                 <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
                 <a href="#detailsSection" data-nav="detailsSection">请求明细</a>
@@ -524,6 +525,31 @@ const reportHTML = `<!DOCTYPE html>
                             </tr>
                         </thead>
                         <tbody id="rendezvous-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- HTTP 缓存：每个虚拟用户像浏览器一样缓存，看省掉了多少请求、条件请求有多少得到 304（配置了 http.cache 才有） -->
+            <section class="section" id="cacheSection" style="display: none;">
+                <div class="section-title">
+                    <span>HTTP 缓存</span>
+                    <span class="section-hint" id="cache-hint"></span>
+                </div>
+                <div class="phase-verdict" id="cache-verdict"></div>
+                <div class="table-wrap">
+                    <table class="target-table">
+                        <thead>
+                            <tr>
+                                <th>接口</th>
+                                <th title="实际发出的请求，含条件请求">实际请求</th>
+                                <th title="新鲜期内直接复用、没有发出的次数">直接复用</th>
+                                <th title="带 If-None-Match / If-Modified-Since 发出的请求">条件请求</th>
+                                <th title="条件请求得到 304、沿用缓存内容的次数">304</th>
+                                <th title="直接复用 ÷（直接复用 + 实际请求）">复用率</th>
+                                <th title="（直接复用 + 304）÷（直接复用 + 实际请求）：没有重新下载内容的占比">免下载率</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cache-body"></tbody>
                     </table>
                 </div>
             </section>

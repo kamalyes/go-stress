@@ -145,6 +145,8 @@ type reportStrings struct {
 	RendezvousOK     string // 格式：接口、每批人数、批数、平均集合毫秒
 	RendezvousWeak   string // 格式：接口、到齐率、超时批数
 	RendezvousSep    string
+	CacheLabel       string
+	CacheLine        string // 格式：访问次数、直接复用次数、复用占比、304 次数
 	NetworkLabel     string
 	NetworkShaped    string // 格式：下行、上行、往返附加毫秒
 	NetworkIPs       string // 格式：出口 IP 数
@@ -261,6 +263,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s released %d VUs together in %d batches (avg gather %.0fms)",
 			RendezvousWeak:   "%s filled only %.0f%% of batches (%d timed out): concurrency too low or upstream APIs too slow, the spike stayed below the configured size",
 			RendezvousSep:    "; ",
+			CacheLabel:       "HTTP cache",
+			CacheLine:        "%d visits: %d served from cache without a request (%.1f%%), %d revalidated with 304; request counts and QPS include only requests actually sent",
 			NetworkLabel:     "Network emulation",
 			NetworkShaped:    "down %s / up %s per connection, +%.0fms round trip; latency includes the emulated part, not just server time",
 			NetworkIPs:       "%d source IPs configured, rotated per connection",
@@ -379,6 +383,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s 每批 %d 人同時放行，共 %d 批（平均集合 %.0fms）",
 			RendezvousWeak:   "%s 只有 %.0f%% 的批次湊齊（%d 批超時放行）：併發不夠或前面的介面太慢，尖峰沒壓到配置人數",
 			RendezvousSep:    "；",
+			CacheLabel:       "HTTP 快取",
+			CacheLine:        "共 %d 次存取：%d 次直接用快取沒有發出（%.1f%%），%d 次條件請求得到 304；請求數與 QPS 只算實際發出的",
 			NetworkLabel:     "網路環境",
 			NetworkShaped:    "每條連線下行 %s / 上行 %s，往返另加 %.0fms；延遲含模擬部分，不只是服務端耗時",
 			NetworkIPs:       "設定出口 IP %d 個，按連線輪流",
@@ -497,6 +503,8 @@ func stringsFor(lang string) (string, reportStrings) {
 			RendezvousOK:     "%s 每批 %d 人同时放行，共 %d 批（平均集合 %.0fms）",
 			RendezvousWeak:   "%s 只有 %.0f%% 的批次凑齐（%d 批超时放行）：并发不够或前面的接口太慢，尖峰没压到配置人数",
 			RendezvousSep:    "；",
+			CacheLabel:       "HTTP 缓存",
+			CacheLine:        "共 %d 次访问：%d 次直接用缓存没有发出（%.1f%%），%d 次条件请求得到 304；请求数与 QPS 只算实际发出的",
 			NetworkLabel:     "网络环境",
 			NetworkShaped:    "每条连接下行 %s / 上行 %s，往返另加 %.0fms；延迟含模拟部分，不只是服务端耗时",
 			NetworkIPs:       "配置出口 IP %d 个，按连接轮流",
@@ -670,6 +678,21 @@ func rendezvousLine(s reportStrings, list []RendezvousResult) string {
 		}
 	}
 	return strings.Join(parts, s.RendezvousSep)
+}
+
+// cacheLine HTTP 缓存的一行结论：整场省掉了多少请求、多少次 304；没有缓存活动时为空
+func cacheLine(s reportStrings, list []CacheResult) string {
+	var hits, reqs, notModified uint64
+	for _, r := range list {
+		hits += r.Hits
+		reqs += r.Requests
+		notModified += r.NotModified
+	}
+	visits := hits + reqs
+	if visits == 0 {
+		return ""
+	}
+	return fmt.Sprintf(s.CacheLine, visits, hits, roundPct(float64(hits)/float64(visits)*100), notModified)
 }
 
 // networkLine 网络环境的一行说明：限速与附加时延、出口 IP 数；都没配时为空
@@ -914,6 +937,9 @@ func BuildMarkdownReport(report *Report, opts DeliverableOptions) string {
 	}
 	if line := rendezvousLine(s, report.Rendezvous); line != "" {
 		fmt.Fprintf(&b, "- %s：%s\n", s.RendezvousLabel, line)
+	}
+	if line := cacheLine(s, report.Cache); line != "" {
+		fmt.Fprintf(&b, "- %s：%s\n", s.CacheLabel, line)
 	}
 	if report.Execution != nil {
 		if line := networkLine(s, report.Execution.Network); line != "" {

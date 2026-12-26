@@ -79,9 +79,12 @@ type StatsBuffer struct {
 	// netRead 连接层累计收发字节；netPrev 上一个非空窗口时的读数，空窗口不推进，字节留给下一个窗口
 	netRead func() (rx, tx uint64)
 	// txnRead 业务事务累计量；txnPrev 上一个非空窗口时的快照
-	txnRead              func() statistics.TxnSums
-	rendezvousRead       func() []statistics.RendezvousSums
-	rendezvousPrev       map[string]statistics.RendezvousSums
+	txnRead        func() statistics.TxnSums
+	rendezvousRead func() []statistics.RendezvousSums
+	rendezvousPrev map[string]statistics.RendezvousSums
+	// cacheRead HTTP 缓存记账；cachePrev 上一个有变化的窗口时的快照
+	cacheRead            func() []statistics.CacheSums
+	cachePrev            map[string]statistics.CacheSums
 	txnPrev              statistics.TxnSums
 	netPrevRx, netPrevTx uint64
 	pacingPrev           statistics.PacingSums
@@ -147,6 +150,32 @@ func (sb *StatsBuffer) SetRendezvousSource(read func() []statistics.RendezvousSu
 	defer sb.pacingMu.Unlock()
 	sb.rendezvousRead = read
 	sb.rendezvousPrev = nil
+}
+
+// SetCacheSource 接入 HTTP 缓存记账来源（Slave 的收集器）；执行器每个任务新建记账，从零起算
+func (sb *StatsBuffer) SetCacheSource(read func() []statistics.CacheSums) {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	sb.cacheRead = read
+	sb.cachePrev = nil
+}
+
+// cacheDelta 本窗口的 HTTP 缓存记账
+func (sb *StatsBuffer) cacheDelta() []statistics.CacheSums {
+	sb.pacingMu.Lock()
+	defer sb.pacingMu.Unlock()
+	if sb.cacheRead == nil {
+		return nil
+	}
+	cur := sb.cacheRead()
+	delta := statistics.CacheDelta(cur, sb.cachePrev)
+	if len(delta) > 0 {
+		sb.cachePrev = make(map[string]statistics.CacheSums, len(cur))
+		for _, s := range cur {
+			sb.cachePrev[s.API] = s
+		}
+	}
+	return delta
 }
 
 // rendezvousDelta 本窗口放行的集合点批次
@@ -462,6 +491,7 @@ func (sb *StatsBuffer) buildStatsData(stats *pb.SlaveStats) *pb.ReportStatsReque
 		Txn:             stats.Txn,
 		SlowSamples:     stats.SlowSamples,
 		Rendezvous:      stats.Rendezvous,
+		Cache:           stats.Cache,
 		TotalRequests:   stats.TotalRequests,
 		SuccessRequests: stats.SuccessRequests,
 		FailedRequests:  stats.FailedRequests,
@@ -660,6 +690,7 @@ func (sb *StatsBuffer) aggregate(results []*types.RequestResult, taskID string, 
 	stats.RxBytes, stats.TxBytes = sb.netDelta()
 	stats.Txn = common.TxnSumsToProto(sb.txnDelta())
 	stats.Rendezvous = common.RendezvousSumsToProto(sb.rendezvousDelta())
+	stats.Cache = common.CacheSumsToProto(sb.cacheDelta())
 	stats.SlowSamples = common.SlowSamplesToProto(slow.Drain())
 	if stats.TotalRequests > 0 {
 		stats.MinLatency = float64(minNanos) / 1e6

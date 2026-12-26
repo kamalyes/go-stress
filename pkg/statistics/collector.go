@@ -68,6 +68,8 @@ type Collector struct {
 	intended atomic.Pointer[LatencyHistogram]
 	// rendezvous 集合点记账来源：配了集合点时由执行器接进来
 	rendezvous atomic.Pointer[func() []RendezvousSums]
+	// httpCache HTTP 缓存记账来源：配了 http.cache 时由执行器接进来
+	httpCache atomic.Pointer[func() []CacheSums]
 	// workers 活跃并发的读取函数（执行器的调度器提供），趋势图每秒采样一次
 	workers atomic.Pointer[func() int64]
 	// net 连接层累计收发字节的读取函数（进程级计数），趋势图每秒差分一次

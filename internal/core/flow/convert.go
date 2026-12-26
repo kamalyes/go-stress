@@ -529,6 +529,7 @@ func httpFromConfig(c *config.HTTPConfig, presence parsePresence) *consolepb.Flo
 		IdleConnTimeout: durOrNil(c.IdleConnTimeout),
 		Network:         networkFromConfig(c.Network),
 		Tls:             tlsFromConfig(c.TLS),
+		Cache:           httpCacheFromConfig(c.Cache),
 	}
 	if presence.httpKeepAlive {
 		v := c.KeepAlive
@@ -554,6 +555,29 @@ func httpToConfig(c *consolepb.FlowHTTPConfig) *config.HTTPConfig {
 		IdleConnTimeout: durOf(c.GetIdleConnTimeout()),
 		Network:         networkToConfig(c.GetNetwork()),
 		TLS:             tlsToConfig(c.GetTls()),
+		Cache:           httpCacheToConfig(c.GetCache()),
+	}
+}
+
+func httpCacheFromConfig(c *config.HTTPCacheConfig) *consolepb.FlowHTTPCacheConfig {
+	if c == nil {
+		return nil
+	}
+	return &consolepb.FlowHTTPCacheConfig{
+		AlwaysRevalidate:   c.AlwaysRevalidate,
+		ClearEachIteration: c.ClearEachIteration,
+		MaxEntries:         int32(c.MaxEntries),
+	}
+}
+
+func httpCacheToConfig(c *consolepb.FlowHTTPCacheConfig) *config.HTTPCacheConfig {
+	if c == nil {
+		return nil
+	}
+	return &config.HTTPCacheConfig{
+		AlwaysRevalidate:   c.GetAlwaysRevalidate(),
+		ClearEachIteration: c.GetClearEachIteration(),
+		MaxEntries:         int(c.GetMaxEntries()),
 	}
 }
 

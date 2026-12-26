@@ -1211,6 +1211,16 @@ message FlowHTTPConfig {
   google.protobuf.Duration idle_conn_timeout = 6;  // 空闲连接超时 | [EN] idle connection timeout
   FlowNetworkConfig network = 7;                   // 出口 IP 与网络环境模拟 | [EN] source IPs and network emulation
   FlowTLSConfig tls = 8;                           // HTTPS 证书校验与客户端证书 | [EN] HTTPS verification and client certificate
+  FlowHTTPCacheConfig cache = 9;                   // 每个虚拟用户的私有 HTTP 缓存 | [EN] per virtual user HTTP cache
+}
+
+// 每个虚拟用户的私有 HTTP 缓存（与 config.HTTPCacheConfig 对应）
+//
+// [EN] Per virtual user HTTP cache mirrored from config.HTTPCacheConfig.
+message FlowHTTPCacheConfig {
+  bool always_revalidate = 1;     // 新鲜期内也发条件请求 | [EN] revalidate even while fresh
+  bool clear_each_iteration = 2;  // 每轮迭代清空缓存 | [EN] empty the cache every iteration
+  int32 max_entries = 3;          // 每个虚拟用户最多缓存几条 | [EN] entries per virtual user
 }
 
 // 出口 IP 轮转与网络环境模拟（与 config.NetworkConfig 对应）

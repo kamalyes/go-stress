@@ -147,3 +147,27 @@ func RendezvousSumsFromProto(list []*pb.RendezvousSums) []statistics.RendezvousS
 	}
 	return out
 }
+
+// CacheSumsToProto HTTP 缓存记账转线格式
+func CacheSumsToProto(list []statistics.CacheSums) []*pb.CacheSums {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]*pb.CacheSums, 0, len(list))
+	for _, s := range list {
+		out = append(out, &pb.CacheSums{Api: s.API, Hits: s.Hits, Conditional: s.Conditional, NotModified: s.NotModified})
+	}
+	return out
+}
+
+// CacheSumsFromProto 线格式转 HTTP 缓存记账
+func CacheSumsFromProto(list []*pb.CacheSums) []statistics.CacheSums {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]statistics.CacheSums, 0, len(list))
+	for _, p := range list {
+		out = append(out, statistics.CacheSums{API: p.Api, Hits: p.Hits, Conditional: p.Conditional, NotModified: p.NotModified})
+	}
+	return out
+}

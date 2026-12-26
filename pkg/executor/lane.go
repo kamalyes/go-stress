@@ -108,6 +108,7 @@ func (e *Executor) buildLanes(csvSource *CSVSource) error {
 			CSVSource:  csvSource,
 			Limiter:    limiter,
 			Rendezvous: e.rendezvous,
+			HTTPCache:  e.httpCache,
 			MaxWorkers: maxW,
 			Processors: e.processors,
 			Scripts:    e.scripts,

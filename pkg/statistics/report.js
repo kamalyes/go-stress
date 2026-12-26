@@ -2272,6 +2272,7 @@ function renderOverview(raw) {
   renderSlow(data);
   renderScenarios(data);
   renderRendezvous(data);
+  renderCache(data);
   renderPacing(data);
   renderKnee(data);
   renderGenerator(data);
@@ -2854,6 +2855,49 @@ function renderRendezvous(data) {
   const verdict = document.getElementById("rendezvous-verdict");
   if (verdict) {
     const v = rendezvousVerdict(list);
+    verdict.className = "phase-verdict " + v.tone;
+    verdict.textContent = v.text;
+  }
+}
+
+// cacheVerdict HTTP 缓存结论：整场省掉了多少请求、多少内容没有重新下载
+function cacheVerdict(list) {
+  const sum = (k) => list.reduce((acc, r) => acc + (Number(r[k]) || 0), 0);
+  const hits = sum("hits"), reqs = sum("requests"), nm = sum("not_modified");
+  const visits = hits + reqs;
+  if (!visits) return { tone: "good", text: "" };
+  const pct = (v) => `${(v / visits * 100).toFixed(1)}%`;
+  return {
+    tone: "good",
+    text: `共 ${fmtCount(visits)} 次访问：${fmtCount(hits)} 次直接用缓存没有发出（${pct(hits)}），${fmtCount(nm)} 次条件请求得到 304 没有重新下载；报告的请求数与 QPS 只算实际发出的`,
+  };
+}
+
+// renderCache 各接口的 HTTP 缓存表现
+function renderCache(data) {
+  const section = document.getElementById("cacheSection");
+  if (!section) return;
+  const list = (data && Array.isArray(data.cache)) ? data.cache : [];
+  const has = list.length > 0;
+  if (has !== (section.style.display !== "none")) {
+    section.style.display = has ? "" : "none";
+    syncNav();
+  }
+  if (!has) return;
+  setText("cache-hint", "每个虚拟用户一份私有缓存，新鲜期内直接复用，过期后带校验值验证");
+  const rows = list.map((r) => `<tr>
+      <td>${escapeHtml(r.api)}</td>
+      <td>${fmtCount(Number(r.requests) || 0)}</td>
+      <td>${fmtCount(Number(r.hits) || 0)}</td>
+      <td>${fmtCount(Number(r.conditional) || 0)}</td>
+      <td>${fmtCount(Number(r.not_modified) || 0)}</td>
+      <td>${Number(r.hit_rate || 0).toFixed(1)}%</td>
+      <td>${Number(r.reuse_rate || 0).toFixed(1)}%</td>
+    </tr>`);
+  setHTML(document.getElementById("cache-body"), rows.join(""));
+  const verdict = document.getElementById("cache-verdict");
+  if (verdict) {
+    const v = cacheVerdict(list);
     verdict.className = "phase-verdict " + v.tone;
     verdict.textContent = v.text;
   }

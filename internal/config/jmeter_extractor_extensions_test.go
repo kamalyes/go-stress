@@ -198,3 +198,36 @@ func TestJMeterEmbeddedResourcesRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, report.String(), "只拉同主机")
 }
+
+// TestJMeterCacheManagerRoundTrip http.cache 与 JMeter HTTP 缓存管理器来回转换不丢设置
+func TestJMeterCacheManagerRoundTrip(t *testing.T) {
+	cfg := extractorExtensionConfig(ExtractorConfig{Name: "t", JSONPath: "$.t"})
+	cfg.APIs[0].Extractors = nil
+	if cfg.HTTP == nil {
+		cfg.HTTP = &HTTPConfig{}
+	}
+	cfg.HTTP.Cache = &HTTPCacheConfig{AlwaysRevalidate: true, ClearEachIteration: true, MaxEntries: 300}
+	back, exported, imported := roundTrip(t, cfg)
+	require.Empty(t, exported.Drops)
+	require.Empty(t, imported.Drops)
+	require.NotNil(t, back.HTTP)
+	require.NotNil(t, back.HTTP.Cache)
+	assert.Equal(t, *cfg.HTTP.Cache, *back.HTTP.Cache)
+
+	// JMeter 默认设置（按过期时间复用、不清空）导入后同样启用缓存
+	jmx := `<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2"><hashTree>
+<TestPlan testname="p" enabled="true"/><hashTree>
+<ThreadGroup testname="g" enabled="true"><intProp name="ThreadGroup.num_threads">2</intProp></ThreadGroup><hashTree>
+<CacheManager guiclass="CacheManagerGui" testclass="CacheManager" testname="cache" enabled="true">
+<boolProp name="clearEachIteration">false</boolProp><boolProp name="useExpires">true</boolProp></CacheManager><hashTree/>
+<HTTPSamplerProxy testname="home" enabled="true"><stringProp name="HTTPSampler.domain">example.test</stringProp><stringProp name="HTTPSampler.path">/</stringProp><stringProp name="HTTPSampler.method">GET</stringProp></HTTPSamplerProxy><hashTree/>
+</hashTree></hashTree></hashTree></jmeterTestPlan>`
+	got, rep, err := LoadJMeterPlanBytes([]byte(jmx), "cache.jmx", true)
+	require.NoError(t, err)
+	for _, d := range rep.Drops {
+		assert.NotEqual(t, "CacheManager", d.Element)
+	}
+	require.NotNil(t, got.HTTP)
+	assert.Equal(t, HTTPCacheConfig{}, *got.HTTP.Cache)
+}

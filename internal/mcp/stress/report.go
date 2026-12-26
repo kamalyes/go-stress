@@ -421,6 +421,9 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 		detail["rendezvous"] = rv
 		diagnosis, suggestions = diagnoseRendezvous(diagnosis, suggestions, rv)
 	}
+	if hc, _ := report["cache"].([]any); len(hc) > 0 {
+		detail["cache"] = hc
+	}
 	if ex, _ := report["execution"].(map[string]any); len(ex) > 0 {
 		if n, _ := ex["network"].(map[string]any); len(n) > 0 {
 			detail["network"] = n

@@ -56,6 +56,7 @@ const configSchemaDoc = `# go-stress 配置参考
 | apis[].embedded_resources | {concurrency, max, all_hosts, include, exclude} | 页面请求成功后像浏览器一样拉取 HTML 引用的图片、样式、脚本；默认并发 6、每页最多 100、只拉同主机 |
 | apis[].rendezvous | {size, timeout} | 集合点：每到齐 size 个虚拟用户同时放行一批（秒杀、整点抢购的瞬时尖峰），等 timeout（默认 10s）凑不齐就先放行；size 不能超过并发，不能与定速同用 |
 | http.network | {source_ips, profile, download_kbps, upload_kbps, latency} | 出口 IP 轮转与弱网模拟（仅 HTTP）：source_ips 每条新建连接轮流绑定一个本机地址；profile 取 2g / 3g-slow / 3g / 4g / lte，或直接填每条连接的上下行带宽（kbps）与附加往返时延 |
+| http.cache | {always_revalidate, clear_each_iteration, max_entries} | 每个虚拟用户一份浏览器式 HTTP 缓存（仅 HTTP 的 GET 200）：新鲜期内直接复用不发请求，过期后发条件请求，304 沿用缓存内容；默认每用户 500 条 |
 | http.tls | {insecure_skip_verify, ca_file, cert_file, key_file} | HTTPS 证书：自签证书环境开 insecure_skip_verify；私有 CA 填 ca_file；服务端要求双向认证（mTLS）时填 cert_file / key_file。路径在各执行节点本机读取；curl 导入会把 -k / --cacert / --cert / --key 转成这里的配置 |
 | breakpoint | BreakpointConfig | 破坏点测试：配合 ramp_up / stages 持续加压，窗口 P95 或错误率连续越线就自动停止并报告崩在多大负载（enabled / p95 / error_rate / sustain / delay） |
 | apdex_t | duration | Apdex 满意阈值 T，默认 500ms；报告给出 Apdex 得分 |
@@ -523,6 +524,28 @@ apis:
 
 每个资源单独记一条请求，报告里归在「接口名 [resources]」一行，计入总请求数与 QPS；资源 4xx/5xx 记失败，
 页面本身的那一行只算 HTML 文档。定速（target_qps）只约束页面请求，资源请求在此之外。
+
+### HTTP 缓存 http.cache
+
+类似 JMeter 的 HTTP Cache Manager、LoadRunner 的「模拟浏览器缓存」。不配时每轮迭代都全量重拉，
+回访用户的请求数与带宽会被高估。配了之后每个虚拟用户各持一份私有缓存（同浏览器）：
+
+- 只缓存 GET 的 200 响应；Cache-Control: no-store、Vary: * 不缓存，其它 Vary 头按请求头取值区分
+- 新鲜期（Cache-Control max-age 扣掉 Age，或 Expires 按服务端 Date 折算）内直接复用：不发请求、不记请求、不跑断言，
+  提取器照常从缓存内容取值，页面的内嵌资源照常逐个判断。不按 Last-Modified 推算启发式新鲜期
+- 过期或 no-cache 时带 If-None-Match / If-Modified-Since 发条件请求；304 时提取、断言、钩子用缓存内容，
+  报告里仍记真实的 304 与字节数
+
+~~~yaml
+http:
+  cache:
+    always_revalidate: false     # true：新鲜期内也发条件请求
+    clear_each_iteration: false  # true：每轮清空，每轮都按首次访问
+    max_entries: 500             # 每个虚拟用户最多缓存几条，超出淘汰最久未用的
+~~~
+
+报告「HTTP 缓存」一节按接口列出实际请求、直接复用、条件请求、304，复用率 = 直接复用 ÷（直接复用 + 实际请求）；
+请求数与 QPS 只算实际发出的。要用内容的接口（有提取器、断言或内嵌资源）响应体超过 256KB 时不缓存。
 
 ### 出口 IP 与网络环境 http.network
 

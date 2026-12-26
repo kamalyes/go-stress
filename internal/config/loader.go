@@ -229,6 +229,9 @@ func (l *Loader) processConfig(config *Config) (*Config, error) {
 	if err := config.ApplyResources(); err != nil {
 		return nil, fmt.Errorf("配置验证失败: %w", err)
 	}
+	if err := config.ApplyHTTPCache(); err != nil {
+		return nil, fmt.Errorf("配置验证失败: %w", err)
+	}
 
 	// 验证配置
 	if err := normalizeAndValidateVerifies(config); err != nil {

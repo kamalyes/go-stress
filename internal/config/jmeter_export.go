@@ -358,6 +358,9 @@ func (e *jmxExporter) emitThreadGroup(w *jmxWriter, apis []APIConfig) {
 	if c.CSVData != nil {
 		e.emitCSVDataSet(w, c.CSVData)
 	}
+	if c.HTTP != nil && c.HTTP.Cache != nil {
+		e.emitCacheManager(w, c.HTTP.Cache)
+	}
 	if c.Advanced != nil && c.Advanced.TargetQPS > 0 {
 		e.emitThroughputTimer(w, c.Advanced.TargetQPS)
 	}
@@ -394,6 +397,21 @@ func (e *jmxExporter) emitHeaderManager(w *jmxWriter, name string, headers map[s
 	w.close("HeaderManager")
 	w.emptyTree()
 	e.report.addMapped("请求头 %d 项 → HeaderManager「%s」", len(headers), name)
+}
+
+// emitCacheManager 写 HTTP 缓存管理器；max_entries 留空时按 JMeter 的默认 5000 处理
+func (e *jmxExporter) emitCacheManager(w *jmxWriter, hc *HTTPCacheConfig) {
+	w.open("CacheManager",
+		"guiclass", "CacheManagerGui", "testclass", "CacheManager",
+		"testname", "HTTP 缓存", "enabled", "true")
+	w.prop("boolProp", "clearEachIteration", strconv.FormatBool(hc.ClearEachIteration))
+	w.prop("boolProp", "useExpires", strconv.FormatBool(!hc.AlwaysRevalidate))
+	if hc.MaxEntries > 0 {
+		w.prop("intProp", "maxSize", strconv.Itoa(hc.MaxEntries))
+	}
+	w.close("CacheManager")
+	w.emptyTree()
+	e.report.addMapped("http.cache → CacheManager（每轮清空=%v，总是验证=%v）", hc.ClearEachIteration, hc.AlwaysRevalidate)
 }
 
 // emitCSVDataSet 写 CSV 数据源

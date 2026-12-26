@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -95,6 +96,8 @@ type Worker struct {
 	limiter *RateLimiter
 	// rendezvous 全局共享的集合点，未配置时为 nil
 	rendezvous *Rendezvous
+	// cache 本虚拟用户的私有 HTTP 缓存，未配置 http.cache 时为 nil
+	cache *vuCache
 
 	// processors 前后置处理器执行器（全部 Worker 共享，未配置时为 nil）
 	processors *ProcessorRunner
@@ -169,6 +172,8 @@ type WorkerConfig struct {
 	Limiter   *RateLimiter            // 速率限流器（可选，全部 Worker 共享）
 	// Rendezvous 集合点（可选，全部 Worker 共享）
 	Rendezvous *Rendezvous
+	// HTTPCache 缓存记账（可选，全部 Worker 共享；每个 Worker 各自持有缓存内容）
+	HTTPCache *HTTPCacheLedger
 	// Processors 前后置处理器执行器（可选，全部 Worker 共享）
 	Processors *ProcessorRunner
 	// Scripts 脚本钩子执行器（可选，编译结果全部 Worker 共享）
@@ -231,6 +236,7 @@ func NewWorker(cfg WorkerConfig, varResolver *config.VariableResolver) *Worker {
 		csv:        newCSVCursor(cfg.CSVSource),
 		limiter:    cfg.Limiter,
 		rendezvous: cfg.Rendezvous,
+		cache:      newVUCache(cfg.HTTPCache),
 
 		bindRow:    bindRow,
 		rotateRows: rotateRows,
@@ -299,6 +305,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		if w.checkControlState(ctx) {
 			return ctx.Err()
 		}
+		w.cache.startIteration()
 
 		// 数据行绑定与换行：本轮请求序列用哪一行
 		//
@@ -604,6 +611,10 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 	var err error
 	// lateness 最后一次发出比计划时刻晚了多少，随结果交给收集器做协调遗漏校正
 	var lateness types.Lateness
+	// HTTP 缓存：cached 为本次可用的缓存条目，conditional 表示最终发出的是条件请求
+	needBody := w.cache != nil && w.needsBody(rawAPI, hooks)
+	var cached *cacheEntry
+	var conditional bool
 	for attempt := 0; ; attempt++ {
 		rendered, renderErr := w.renderRequest(ctx, rawAPI, hooks, traceID, traceparent)
 		if renderErr != nil {
@@ -612,6 +623,17 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 			return
 		}
 		apiCfg = rendered
+
+		// 新鲜期内直接复用，不发请求；过期了带上校验值发条件请求
+		if w.cache != nil {
+			var fresh bool
+			cached, fresh = w.cache.lookup(&w.requestBuf, needBody, time.Now())
+			if fresh {
+				w.serveFromCache(ctx, rawAPI, apiCfg, cached, groupID)
+				return
+			}
+			conditional = cached != nil && addConditional(&w.requestBuf, cached)
+		}
 
 		// 集合点：攒齐一批再同时放行；放在渲染之后，放行瞬间就能发出，令牌续期的重放不再集合
 		if attempt == 0 && !w.rendezvous.Arrive(ctx, apiCfg.Name) {
@@ -642,6 +664,19 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 		w.refreshTokenChain(ctx, apiCfg.Name, resp.StatusCode, attempt, groupID)
 	}
 	req := &w.requestBuf
+
+	// 304 沿用缓存内容交给提取、断言与钩子；报告里仍记线上真实的 304 与字节数
+	wire, revalidated := resp, false
+	if w.cache != nil && err == nil && resp != nil {
+		w.cache.recordResponse(apiCfg.Name, conditional)
+		switch {
+		case resp.StatusCode == http.StatusNotModified && conditional:
+			resp, revalidated = w.cache.revalidate(cached, resp, time.Now()), true
+			w.cache.ledger.counters(apiCfg.Name).notModified.Add(1)
+		case resp.StatusCode == http.StatusOK:
+			w.cache.store(req, resp, needBody, time.Now())
+		}
+	}
 
 	// 先提取变量（无论验证是否通过都提取）
 	var extractedVars map[string]string
@@ -706,6 +741,12 @@ func (w *Worker) executeRequestUnified(ctx context.Context, apiCfg *APIConfig, g
 	result.GroupID = groupID
 	result.TraceID = traceID
 	result.Lateness = lateness
+	if revalidated {
+		result.StatusCode = wire.StatusCode
+		result.Size = float64(len(wire.Body))
+		result.ResponseHeaders = wire.Headers
+		result.ResponseBody = truncateBytes(wire.Body)
+	}
 	// 回捞服务端自己的追踪 ID：对端没接 W3C 链路、只回带自建 ID 时，
 	// 这是唯一能把一次失败请求定位到对方日志的线索
 	if resp != nil && w.capture.enabled() {

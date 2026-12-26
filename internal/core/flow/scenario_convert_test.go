@@ -61,3 +61,12 @@ func TestEmbeddedResourcesRoundTrip(t *testing.T) {
 	assert.Equal(t, *in.EmbeddedResources, *back.EmbeddedResources)
 	assert.Nil(t, requestToAPI("home", requestFromAPI(config.APIConfig{Name: "home"}), "", nil, nil).EmbeddedResources)
 }
+
+// TestHTTPCacheRoundTrip HTTP 缓存设置在场景与配置之间往返不丢
+func TestHTTPCacheRoundTrip(t *testing.T) {
+	in := &config.HTTPConfig{Cache: &config.HTTPCacheConfig{AlwaysRevalidate: true, ClearEachIteration: true, MaxEntries: 80}}
+	back := httpToConfig(httpFromConfig(in, parsePresence{}))
+	require.NotNil(t, back.Cache)
+	assert.Equal(t, *in.Cache, *back.Cache)
+	assert.Nil(t, httpToConfig(httpFromConfig(&config.HTTPConfig{}, parsePresence{})).Cache)
+}

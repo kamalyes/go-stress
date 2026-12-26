@@ -76,6 +76,7 @@ func TestIsHTMLResponse(t *testing.T) {
 }
 
 func TestResourceHeaders(t *testing.T) {
-	h := resourceHeaders(map[string]string{"Cookie": "s=1", "Content-Type": "application/json", "accept": "application/json"}, "http://a/")
+	h := resourceHeaders(map[string]string{"Cookie": "s=1", "Content-Type": "application/json", "accept": "application/json",
+		"If-None-Match": `"page"`, "If-Modified-Since": "Sat, 26 Dec 2026 00:00:00 GMT"}, "http://a/")
 	assert.Equal(t, map[string]string{"Cookie": "s=1", "Referer": "http://a/", "Accept": "*/*"}, h)
 }

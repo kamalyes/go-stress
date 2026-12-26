@@ -549,11 +549,28 @@ func (c *jmxConverter) walkPlanTree(tree *jmxNode, cfg *Config) int {
 			c.applyThroughputTimer(node, cfg)
 		case "ConfigTestElement":
 			c.applyHTTPDefaults(node, cfg)
+		case "CacheManager":
+			c.applyCacheManager(node, cfg)
 		default:
 			c.dropUnknown(node)
 		}
 	}
 	return groups
+}
+
+// applyCacheManager HTTP 缓存管理器 → http.cache：每个线程一份缓存，与 go-stress 每个虚拟用户一份一致
+func (c *jmxConverter) applyCacheManager(n *jmxNode, cfg *Config) {
+	if cfg.HTTP == nil {
+		cfg.HTTP = &HTTPConfig{}
+	}
+	hc := &HTTPCacheConfig{
+		ClearEachIteration: n.propBool("clearEachIteration", false),
+		AlwaysRevalidate:   !n.propBool("useExpires", true),
+		MaxEntries:         n.propInt("maxSize", 0),
+	}
+	cfg.HTTP.Cache = hc
+	c.report.addMapped("HTTP 缓存管理器「%s」→ http.cache（每轮清空=%v，总是验证=%v）",
+		n.label(), hc.ClearEachIteration, hc.AlwaysRevalidate)
 }
 
 // applyThreadGroup 把线程组映射为并发、请求数、ramp-up 与持续时间
@@ -678,6 +695,8 @@ func (c *jmxConverter) walkGroupTree(tree *jmxNode, cfg *Config, inheritedHeader
 			c.applyThroughputTimer(n, cfg)
 		case "ConfigTestElement":
 			c.applyHTTPDefaults(n, cfg)
+		case "CacheManager":
+			c.applyCacheManager(n, cfg)
 		case "SyncTimer":
 			c.groupSync = c.readSyncTimer(n, cfg)
 			c.report.addMapped("组级集合点「%s」→ 作用域内每个请求发出前集合 %d 人", n.label(), c.groupSync.Size)
@@ -714,7 +733,7 @@ func (c *jmxConverter) walkGroupTree(tree *jmxNode, cfg *Config, inheritedHeader
 		// 上面已统一处理过，这里不再重复报告
 		case "HeaderManager", "ConstantTimer", "UniformRandomTimer", "GaussianRandomTimer",
 			"CSVDataSet", "ConstantThroughputTimer", "PreciseThroughputTimer", "ConfigTestElement",
-			"CounterConfig", "RandomVariableConfig", "SyncTimer":
+			"CounterConfig", "RandomVariableConfig", "SyncTimer", "CacheManager":
 
 		case "Arguments":
 			c.applyArguments(n, cfg)
