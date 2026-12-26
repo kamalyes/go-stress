@@ -170,7 +170,6 @@ export function RunsPage() {
               <tr>
                 <th>{t('run.col.run')}</th>
                 <th>{t('run.col.state')}</th>
-                <th>{t('run.col.protocol')}</th>
                 <th>{t('run.col.target')}</th>
                 <th className="cell-num">{t('run.col.concurrency')}</th>
                 <th className="cell-num">{t('run.col.qps')}</th>
@@ -196,8 +195,8 @@ export function RunsPage() {
                     <td>
                       <StatusBadge tone={taskStateTone(run.state)}>{taskStateLabel(run.state)}</StatusBadge>
                     </td>
-                    <td>{run.protocol || '—'}</td>
-                    <td className="cell-muted" title={run.target}>
+                    <td className="cell-muted whitespace-nowrap" title={run.target}>
+                      <span className="mr-1.5 font-mono text-[11px] text-subtle">{run.protocol || '—'}</span>
                       {truncate(run.target, 28) || '—'}
                     </td>
                     <td className="cell-num">{run.concurrency || 0}</td>
