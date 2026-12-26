@@ -7,12 +7,13 @@
  */
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconKey, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
+import { IconCopy, IconKey, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
 import { Drawer } from '@/components/drawer'
 import { EmptyState, Panel, PanelHead, TableSkeleton } from '@/components/ui'
 import { api, errorText, type SecretMeta } from '@/lib/api'
+import { copyText } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 
@@ -253,6 +254,14 @@ export function SecretsPage() {
                   </td>
                   <td className="cell-actions" onClick={event => event.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost"
+                        title={t('secrets.copyRefHint')}
+                        onClick={() => void copyText(`{{env "${secret.key}"}}`)}
+                      >
+                        <IconCopy size={13} stroke={1.8} /> {t('secrets.copyRef')}
+                      </button>
                       <button
                         type="button"
                         className="btn btn-xs btn-ghost"

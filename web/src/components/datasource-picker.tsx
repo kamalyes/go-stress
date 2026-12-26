@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, errorText, type DataSource } from '@/lib/api'
+import type { V1FlowConnectionConfig } from '@/lib/api/business'
 import { useI18n } from '@/lib/i18n'
 import { Drawer } from '@/components/drawer'
 import { EmptyState, SearchInput, TableSkeleton } from '@/components/ui'
@@ -137,4 +138,30 @@ export function DataSourcePicker({
       </div>
     </Drawer>
   )
+}
+
+/** 把数据源库里的一条连接拷成用例设置里的 connections 条目，键名沿用数据源名称 */
+export function connectionFromDataSource(item: DataSource): V1FlowConnectionConfig {
+  const conn: V1FlowConnectionConfig = { type: item.type }
+  if (item.type === 'sql') {
+    conn.driver = item.driver || 'mysql'
+    conn.dsn = item.dsn
+    if (item.max_open_conns) conn.max_open_conns = item.max_open_conns
+    if (item.max_idle_conns) conn.max_idle_conns = item.max_idle_conns
+    if (item.conn_max_lifetime) conn.conn_max_lifetime = `${item.conn_max_lifetime / 1e9}s`
+  } else if (item.type === 'redis') {
+    conn.addr = item.addr
+    if (item.username) conn.username = item.username
+    if (item.password) conn.password = item.password
+    if (item.db) conn.db = item.db
+    if (item.tls) conn.tls = true
+  } else {
+    conn.brokers = item.brokers ?? []
+    if (item.client_id) conn.client_id = item.client_id
+    if (item.sasl_mechanism) conn.sasl_mechanism = item.sasl_mechanism
+    if (item.username) conn.username = item.username
+    if (item.password) conn.password = item.password
+    if (item.tls) conn.tls = true
+  }
+  return conn
 }

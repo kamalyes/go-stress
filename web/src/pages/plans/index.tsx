@@ -6,7 +6,7 @@
  * 运行中的计划显示到阶段与用例级别，有任务在跑时缩短轮询间隔，不用手动刷新
  */
 import { Select } from '@/components/select'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconCopy,
@@ -19,7 +19,7 @@ import {
   IconRefresh,
   IconTrash,
 } from '@tabler/icons-react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
 import { RowMenu } from '@/components/row-menu'
@@ -54,12 +54,6 @@ export function PlansPage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  // 旧入口 /plans?tab=tasks 兼容：压测任务已改为独立分区标签页，自动跳过去
-  const legacyTasksTab = searchParams.get('tab') === 'tasks'
-  useEffect(() => {
-    if (legacyTasksTab) navigate('/tasks', { replace: true })
-  }, [legacyTasksTab, navigate])
 
   const [filter, setFilter] = useState<Filter>('all')
   const [keyword, setKeyword] = useState('')
@@ -368,8 +362,6 @@ export function PlansPage() {
     })
     if (ok) remove.mutate(plan.id)
   }
-
-  if (legacyTasksTab) return null
 
   return (
     <>

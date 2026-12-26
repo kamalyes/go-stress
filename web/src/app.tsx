@@ -34,7 +34,6 @@ const NotifyPage = lazy(() => import('@/pages/notify').then(m => ({ default: m.N
 const PlanDetailPage = lazy(() => import('@/pages/plans/detail').then(m => ({ default: m.PlanDetailPage })))
 const PlansPage = lazy(() => import('@/pages/plans').then(m => ({ default: m.PlansPage })))
 const RunsPage = lazy(() => import('@/pages/run').then(m => ({ default: m.RunsPage })))
-const TaskListPage = lazy(() => import('@/pages/task').then(m => ({ default: m.TaskListPage })))
 const TaskDetailPage = lazy(() => import('@/pages/task/detail').then(m => ({ default: m.TaskDetailPage })))
 
 /** 路由懒加载占位：保持页面骨架节奏，避免切页闪白 */
@@ -111,7 +110,6 @@ export default function App() {
                   <Route path="/environments" element={<EnvironmentsPage />} />
                   <Route path="/notify" element={<NotifyPage />} />
                   <Route path="/runs" element={<RunsPage />} />
-                  <Route path="/tasks" element={<TaskListPage />} />
                   <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
                   <Route path="/slaves/:slaveId" element={<NodeDetailPage />} />
                   <Route path="*" element={<NotFoundPage />} />

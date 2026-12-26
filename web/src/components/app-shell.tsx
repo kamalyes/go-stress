@@ -16,6 +16,7 @@ import { CommandPalette } from '@/components/command-palette'
 import { AssistantFab } from '@/components/assistant-fab'
 import { GlobalPet } from '@/components/global-pet'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { FlowGuide } from '@/components/flow-guide'
 import { SectionTabs } from '@/components/section-tabs'
 import { TokenGate } from '@/components/token-gate'
 import { api, TASK_STATE } from '@/lib/api'
@@ -66,7 +67,6 @@ const PAGE_META: Array<{ test: RegExp; key: string }> = [
   { test: /^\/agents$/, key: 'agents' },
   { test: /^\/nodes$/, key: 'nodes' },
   { test: /^\/plans$/, key: 'plans' },
-  { test: /^\/tasks$/, key: 'tasks' },
   { test: /^\/plans\/[^/]+$/, key: 'planDetail' },
   { test: /^\/create$/, key: 'create' },
   { test: /^\/definitions$/, key: 'definitions' },
@@ -348,6 +348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <h1 className="app-title">{meta.title}</h1>
                 <p className="app-subtitle mt-1.5">{meta.subtitle}</p>
+                <FlowGuide className="mt-4" />
               </>
             )}
             {/* 助手页沉浸模式进入即会话，不再叠放功能区分段标签 */}

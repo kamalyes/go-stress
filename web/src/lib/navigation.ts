@@ -44,14 +44,7 @@ export const NAV: NavGroup[] = [
           { labelKey: 'nav.operations', path: '/operations' },
         ],
       },
-      {
-        labelKey: 'nav.plans',
-        icon: IconListCheck,
-        pages: [
-          { labelKey: 'nav.plans', path: '/plans' },
-          { labelKey: 'plans.tab.tasks', path: '/tasks' },
-        ],
-      },
+      { labelKey: 'nav.plans', icon: IconListCheck, pages: [{ labelKey: 'nav.plans', path: '/plans' }] },
       { labelKey: 'nav.runs', icon: IconHistory, pages: [{ labelKey: 'nav.runs', path: '/runs' }] },
       {
         labelKey: 'nav.assistant',

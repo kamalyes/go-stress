@@ -9,6 +9,7 @@ import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
 import { EmptyState, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
+import { ActiveTasksPanel } from '@/pages/task'
 import { ComparePanel } from './compare-panel'
 
 /** 压测记录模块：终态摘要与报告入口 */
@@ -34,7 +35,10 @@ export function RunsPage() {
   })
 
   const runs = useMemo(() => {
-    const list = frame?.runs ?? runsQuery.data?.runs ?? []
+    // 待启动 / 运行中的任务在上方「进行中」面板，这里只列已结束的记录
+    const list = (frame?.runs ?? runsQuery.data?.runs ?? []).filter(
+      run => run.state !== TASK_STATE.PENDING && run.state !== TASK_STATE.RUNNING,
+    )
     return list.slice().sort((left, right) => {
       return new Date(right.created_at || 0).getTime() - new Date(left.created_at || 0).getTime()
     })
@@ -62,7 +66,7 @@ export function RunsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-    <ComparePanel runs={runs} />
+    <ActiveTasksPanel />
     <Panel>
       <PanelHead
         title={t('run.title')}
@@ -244,6 +248,7 @@ export function RunsPage() {
         </div>
       )}
     </Panel>
+    <ComparePanel runs={runs} />
     </div>
   )
 }

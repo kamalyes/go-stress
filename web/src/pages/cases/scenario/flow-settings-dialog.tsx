@@ -13,11 +13,12 @@ import { Link } from 'react-router'
 import clsx from 'clsx'
 import { IconDownload, IconGlobe, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
 import { Field } from '@/components/ui'
-import { api, type EnvironmentSetting } from '@/lib/api'
+import { api, type DataSource, type EnvironmentSetting } from '@/lib/api'
 import { downloadTextFile } from '@/lib/download'
 import { useI18n } from '@/lib/i18n'
 import { TemplateInput, TemplateTextarea } from '@/components/template-input'
 import { Drawer } from '@/components/drawer'
+import { DataSourcePicker, connectionFromDataSource } from '@/components/datasource-picker'
 import type {
   V1Flow,
   V1FlowAdvancedConfig,
@@ -703,6 +704,25 @@ export function FlowSettingsDialog({
     downloadTextFile(`${base}-data.csv`, `${rows.join('\n')}\n`, 'text/csv;charset=utf-8')
   }
 
+  const [dsPickerOpen, setDsPickerOpen] = useState(false)
+  // 连接只存一份在「更多 JSON」里，这里解析出名字展示、导入时写回同一份文本
+  const extraObject = (() => {
+    try {
+      const parsed = extraText.trim() ? (JSON.parse(extraText) as unknown) : {}
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  })()
+  const connectionNames = Object.keys((extraObject?.connections as Record<string, unknown> | undefined) ?? {})
+  const importDataSources = (items: DataSource[]) => {
+    if (!extraObject) return
+    const connections = { ...((extraObject.connections as Record<string, unknown> | undefined) ?? {}) }
+    for (const item of items) connections[item.name] = connectionFromDataSource(item)
+    setExtraText(JSON.stringify({ ...extraObject, connections }, null, 2))
+    setExtraError('')
+  }
+
   const apply = () => {
     let extra: Record<string, unknown> = {}
     if (extraText.trim()) {
@@ -1335,6 +1355,36 @@ export function FlowSettingsDialog({
 
         {tab === 'data' ? (
           <div className="flex flex-col gap-3">
+            <EditorSection title={t('cases.settings.connTitle')} hint={t('cases.settings.connHint')}>
+              <div className="flex flex-wrap items-center gap-2">
+                {connectionNames.map(name => (
+                  <span key={name} className="rounded-[6px] border border-border bg-muted/40 px-2 py-0.5 font-mono text-[11px]">
+                    {name}
+                  </span>
+                ))}
+                {connectionNames.length === 0 ? (
+                  <span className="text-[11px] text-subtle">{t('cases.settings.connEmpty')}</span>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  disabled={!extraObject}
+                  title={extraObject ? undefined : t('cases.settings.connJsonBroken')}
+                  onClick={() => setDsPickerOpen(true)}
+                >
+                  <IconPlus size={12} stroke={1.8} /> {t('cases.settings.connImport')}
+                </button>
+                <Link to="/datasource" className="text-[11px] text-primary hover:underline">
+                  {t('cases.settings.connManage')}
+                </Link>
+              </div>
+            </EditorSection>
+            <DataSourcePicker
+              open={dsPickerOpen}
+              usedNames={connectionNames}
+              onClose={() => setDsPickerOpen(false)}
+              onConfirm={importDataSources}
+            />
             <EditorSection title={t('cases.settings.csvTitle')} hint={t('cases.settings.csvHint')}>
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-dashed border-border bg-muted/30 px-2.5 py-2">
