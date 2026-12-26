@@ -78,7 +78,8 @@ const DEFAULT_COLUMNS: ColumnState = {
   folder: false,
   tags: true,
   lastRun: true,
-  updatedAt: true,
+  // 默认隐藏：已有「最近执行」，再多一列会把表格挤出横向滚动、被操作列盖住
+  updatedAt: false,
 }
 
 const COLUMN_LABELS: Array<{ key: keyof ColumnState; labelKey: string }> = [
@@ -297,10 +298,10 @@ export function CaseTable({
               <th style={{ width: '3%' }}>
                 <input type="checkbox" checked={allChecked} onChange={togglePage} title={t('cases.table.selectPage')} />
               </th>
-              <th style={{ width: columns.folder || columns.tags ? '22%' : '32%' }}>{t('cases.table.col.name')}</th>
+              <th style={{ width: columns.folder || columns.tags ? '20%' : '30%' }}>{t('cases.table.col.name')}</th>
               {columns.protocol ? <th style={{ width: '6%' }}>{t('cases.table.col.protocol')}</th> : null}
               {columns.method ? <th style={{ width: '7%' }}>{t('cases.table.col.method')}</th> : null}
-              {columns.path ? <th style={{ width: '16%' }}>{t('cases.table.col.path')}</th> : null}
+              {columns.path ? <th style={{ width: '13%' }}>{t('cases.table.col.path')}</th> : null}
               {columns.apiCount ? <th style={{ width: '6%' }} className="cell-num">{t('cases.table.col.apiCount')}</th> : null}
               {columns.folder ? <th style={{ width: '14%' }}>{t('cases.table.col.folder')}</th> : null}
               {columns.tags ? <th style={{ width: '12%' }}>{t('cases.table.col.tags')}</th> : null}
@@ -317,7 +318,7 @@ export function CaseTable({
                   </button>
                 </th>
               ) : null}
-              <th style={{ width: '9%' }} className="cell-actions">
+              <th style={{ width: '12%' }} className="cell-actions">
                 <span className="inline-flex items-center gap-1">
                   {t('cases.table.col.actions')}
                   <button
@@ -458,7 +459,7 @@ export function CaseTable({
                     </span>
                   </td>
                 ) : null}
-                {columns.updatedAt ? <td className="cell-muted">{formatTimeAgo(item.updated_at)}</td> : null}
+                {columns.updatedAt ? <td className="cell-muted whitespace-nowrap">{formatTimeAgo(item.updated_at)}</td> : null}
                 <td className="cell-actions">
                   <span className="cell-actions-inner">
                     <button

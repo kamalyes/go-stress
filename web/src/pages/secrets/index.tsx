@@ -151,12 +151,7 @@ export function SecretsPage() {
   return (
     <Panel>
       <PanelHead
-        title={t('secrets.list.title')}
-        subtitle={
-          secrets.length > 0
-            ? t('secrets.list.subtitleCount', { count: secrets.length })
-            : t('secrets.list.subtitle')
-        }
+        title={t('secrets.list.subtitleCount', { count: secrets.length })}
         actions={
           <>
             <button
@@ -298,12 +293,8 @@ export function SecretsPage() {
 
       <div className="border-t border-border px-5 py-3 text-xs text-muted-fg">
         {t('secrets.footnote.part1')}
-        <code>{'{{env "ACCOUNT_PWD"}}'}</code>
-        {t('secrets.footnote.part2')}
-        <code>{'{{.Env.ACCOUNT_PWD}}'}</code>
-        {t('secrets.footnote.part3')}
         <code>GO_STRESS_CONN_KEY</code>
-        {t('secrets.footnote.part4')}
+        {t('secrets.footnote.part2')}
       </div>
 
       <SecretDialog

@@ -338,7 +338,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               flush
                 ? 'p-0'
                 : workspacePage
-                  ? 'px-6 pb-4 pt-4 max-lg:px-3 max-lg:pb-3 max-lg:pt-3'
+                  ? 'px-8 pb-4 pt-7 max-lg:px-4 max-lg:pb-3 max-lg:pt-4'
                   : 'px-8 pb-12 pt-7 max-lg:px-4 max-lg:pb-8 max-lg:pt-4',
               fillPage && 'flex h-full min-h-0 flex-col',
             )}
@@ -348,7 +348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <h1 className="app-title">{meta.title}</h1>
                 <p className="app-subtitle mt-1.5">{meta.subtitle}</p>
-                <FlowGuide className="mt-4" />
+                <FlowGuide className="mt-3" />
               </>
             )}
             {/* 助手页沉浸模式进入即会话，不再叠放功能区分段标签 */}
@@ -357,7 +357,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               key={location.pathname}
               className={clsx(
                 'page-enter flex flex-col gap-5',
-                fillPage ? 'min-h-0 flex-1' : 'mt-6 max-lg:mt-4',
+                fillHeight ? 'min-h-0 flex-1' : 'mt-6 max-lg:mt-4',
+                workspacePage && 'min-h-0 flex-1',
               )}
             >
               {children}

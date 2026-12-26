@@ -3,17 +3,24 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import clsx from 'clsx'
 import { api, errorText, TASK_STATE, type TaskState } from '@/lib/api'
-import { formatDateTime, formatNumber } from '@/lib/format'
+import { formatDateTime, formatNumber, formatTimeAgo, shortId, truncate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
 import { useConsoleStream } from '@/lib/stream'
 import { EmptyState, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
 import { ActiveTasksPanel } from '@/pages/task'
+import { RowMenu } from '@/components/row-menu'
 import { ComparePanel } from './compare-panel'
 
 /** 压测记录模块：终态摘要与报告入口 */
 type ExportLanguage = 'REPORT_LANGUAGE_ZH_CN' | 'REPORT_LANGUAGE_ZH_TW' | 'REPORT_LANGUAGE_EN'
+
+const EXPORT_FORMATS = [
+  { format: 'REPORT_EXPORT_FORMAT_MD', labelKey: 'run.exportMdTitle' },
+  { format: 'REPORT_EXPORT_FORMAT_DOCX', labelKey: 'run.exportDocxTitle' },
+  { format: 'REPORT_EXPORT_FORMAT_PDF', labelKey: 'run.exportPdfTitle' },
+] as const
 
 export function RunsPage() {
   const { enabled, interval } = useRefresh()
@@ -69,8 +76,7 @@ export function RunsPage() {
     <ActiveTasksPanel />
     <Panel>
       <PanelHead
-        title={t('run.title')}
-        subtitle={
+        title={
           runs.length === 0
             ? t('run.subtitleEmpty')
             : visibleRuns.length === runs.length
@@ -184,15 +190,15 @@ export function RunsPage() {
                     className="is-clickable"
                     onClick={() => navigate(`/tasks/${run.task_id}`)}
                   >
-                    <td className="cell-id" onClick={event => event.stopPropagation()}>
-                      <Link to={`/tasks/${run.task_id}`}>{run.task_id}</Link>
+                    <td className="cell-id" title={run.task_id} onClick={event => event.stopPropagation()}>
+                      <Link to={`/tasks/${run.task_id}`}>{shortId(run.task_id, 10)}</Link>
                     </td>
                     <td>
                       <StatusBadge tone={taskStateTone(run.state)}>{taskStateLabel(run.state)}</StatusBadge>
                     </td>
                     <td>{run.protocol || '—'}</td>
                     <td className="cell-muted" title={run.target}>
-                      {run.target || '—'}
+                      {truncate(run.target, 28) || '—'}
                     </td>
                     <td className="cell-num">{run.concurrency || 0}</td>
                     <td className="cell-num">{summary ? formatNumber(summary.qps, 1) : '—'}</td>
@@ -207,34 +213,24 @@ export function RunsPage() {
                         <span className="cell-muted">—</span>
                       )}
                     </td>
-                    <td className="cell-muted">{formatDateTime(run.generated_at || run.completed_at)}</td>
+                    <td className="cell-muted whitespace-nowrap" title={formatDateTime(run.generated_at || run.completed_at)}>
+                      {formatTimeAgo(run.generated_at || run.completed_at)}
+                    </td>
                     <td className="cell-actions" onClick={event => event.stopPropagation()}>
                       {run.report_url ? (
                         <div className="flex items-center justify-end gap-1">
                           <a className="btn btn-xs" href={run.report_url} target="_blank" rel="noopener">
                             {t('run.report')}
                           </a>
-                          <a
-                            className="btn btn-xs btn-ghost"
-                            href={`/api/v1/report/export?run_id=${encodeURIComponent(run.task_id)}&format=REPORT_EXPORT_FORMAT_MD&lang=${exportLang}`}
-                            title={t('run.exportMdTitle')}
-                          >
-                            MD
-                          </a>
-                          <a
-                            className="btn btn-xs btn-ghost"
-                            href={`/api/v1/report/export?run_id=${encodeURIComponent(run.task_id)}&format=REPORT_EXPORT_FORMAT_DOCX&lang=${exportLang}`}
-                            title={t('run.exportDocxTitle')}
-                          >
-                            DOCX
-                          </a>
-                          <a
-                            className="btn btn-xs btn-ghost"
-                            href={`/api/v1/report/export?run_id=${encodeURIComponent(run.task_id)}&format=REPORT_EXPORT_FORMAT_PDF&lang=${exportLang}`}
-                            title={t('run.exportPdfTitle')}
-                          >
-                            PDF
-                          </a>
+                          <RowMenu
+                            title={t('run.exportMenu')}
+                            items={EXPORT_FORMATS.map(item => ({
+                              label: t(item.labelKey),
+                              onSelect: () => {
+                                window.location.href = `/api/v1/report/export?run_id=${encodeURIComponent(run.task_id)}&format=${item.format}&lang=${exportLang}`
+                              },
+                            }))}
+                          />
                         </div>
                       ) : (
                         <span className="cell-muted">—</span>

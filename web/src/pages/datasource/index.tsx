@@ -296,12 +296,7 @@ export function DataSourcePage() {
     <>
       <Panel className="ds-panel">
         <PanelHead
-          title={t('datasource.panel.title')}
-          subtitle={
-            items.length > 0
-              ? t('datasource.panel.subtitleCount', { count: items.length })
-              : t('datasource.panel.subtitle')
-          }
+          title={t('datasource.panel.subtitleCount', { count: items.length })}
           actions={
             <>
               {active ? (
@@ -691,10 +686,6 @@ export function DataSourcePage() {
         </div>
           </div>
         )}
-
-        <div className="border-t border-border px-5 py-3 text-xs leading-relaxed text-muted-fg">
-          {t('datasource.panel.footnote')}
-        </div>
       </Panel>
 
       {connMenu ? (

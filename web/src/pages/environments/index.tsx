@@ -281,12 +281,7 @@ export function EnvironmentsPage() {
     <>
     <Panel>
       <PanelHead
-        title={t('environments.list.title')}
-        subtitle={
-          environments.length > 0
-            ? t('environments.list.subtitleCount', { count: environments.length })
-            : t('environments.list.subtitle')
-        }
+        title={t('environments.list.subtitleCount', { count: environments.length })}
         actions={
           <>
             <button

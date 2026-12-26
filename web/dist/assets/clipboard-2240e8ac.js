@@ -1,0 +1,1 @@
+import{g as a,t}from"./index-a4d3d858.js";async function i(c,o=t("lib.clipboard.copied")){try{await navigator.clipboard.writeText(c),a.success(o)}catch{a.error(t("lib.clipboard.copyFailed"))}}export{i as c};
