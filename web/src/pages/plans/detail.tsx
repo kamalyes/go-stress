@@ -14,7 +14,8 @@ import {
   IconPlayerStop,
   IconTrash,
 } from '@tabler/icons-react'
-import { useNavigate, useParams } from 'react-router'
+import { planTaskPath } from '@/lib/plan-navigation'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useConfirm } from '@/components/confirm'
 import { EmptyState, Panel, PanelHead, StatusBadge, TableSkeleton } from '@/components/ui'
@@ -22,9 +23,10 @@ import { api, errorText, flowApi, type Plan, type PlanStage } from '@/lib/api'
 import { formatDateTime, formatTimeAgo, truncate } from '@/lib/format'
 import { translate, useI18n } from '@/lib/i18n'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
+import { usePlanNodes } from './use-plan-nodes'
 import { PlanDialog } from './plan-dialog'
 import { StageProgress } from './stage-progress'
-import { triggerLabel } from './plan-shared'
+import { stagePressure, triggerLabel } from './plan-shared'
 
 type Tab = 'overview' | 'runs' | 'config'
 
@@ -36,12 +38,7 @@ const TABS: Array<{ value: Tab; labelKey: string }> = [
 
 /** 阶段里被覆盖掉的执行参数：只展示真正填了的项 */
 function stageOverrides(stage: PlanStage): string[] {
-  const items: string[] = []
-  if (stage.concurrency) items.push(translate('plans.override.concurrency', { value: stage.concurrency }))
-  if (stage.requests) items.push(translate('plans.override.requests', { value: stage.requests }))
-  else if (stage.duration_seconds) {
-    items.push(translate('plans.override.duration', { value: stage.duration_seconds }))
-  }
+  const items = stagePressure(stage)
   if (stage.continue_on_error) items.push(translate('plans.override.continueOnError'))
   if (stage.pause_seconds) items.push(translate('plans.override.pause', { value: stage.pause_seconds }))
   return items
@@ -59,7 +56,14 @@ export function PlanDetailPage() {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
 
-  const [tab, setTab] = useState<Tab>('overview')
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find(item => item.value === params.get('tab'))?.value ?? 'overview'
+  const setTab = (next: Tab) => {
+    const updated = new URLSearchParams(params)
+    if (next === 'overview') updated.delete('tab')
+    else updated.set('tab', next)
+    setParams(updated, { replace: true })
+  }
   const [editOpen, setEditOpen] = useState(false)
 
   const detailQuery = useQuery({
@@ -70,15 +74,17 @@ export function PlanDetailPage() {
   })
   const casesQuery = useQuery({ queryKey: ['cases'], queryFn: api.listCases })
   const trendQuery = useQuery({
-    queryKey: ['plan-trend', planId],
+    queryKey: ['plan-trend', planId, detailQuery.data?.plan.last_run_at, detailQuery.data?.plan.running],
     queryFn: () => api.planTrend(planId, 20),
-    enabled: Boolean(planId) && tab === 'runs',
+    enabled: Boolean(detailQuery.data?.plan) && tab === 'runs',
     refetchInterval: 15000,
   })
   // 编辑抽屉里要选目录：这里顺手取一次，目录量很小
   const foldersQuery = useQuery({ queryKey: ['folders'], queryFn: api.listFolders })
   const folders = foldersQuery.data?.folders ?? []
   const plan = detailQuery.data?.plan
+  const nodeStatus = usePlanNodes(Boolean(plan && !plan.running))
+  const canRun = plan && nodeStatus.canRun(plan)
   const runs = detailQuery.data?.runs ?? []
   const cases = casesQuery.data?.cases ?? []
   const caseName = useMemo(() => {
@@ -136,11 +142,12 @@ export function PlanDetailPage() {
   }
 
   const save = useMutation({
-    mutationFn: (input: Parameters<typeof api.updatePlan>[1]) => api.updatePlan(planId, input),
-    onSuccess: ({ plan: saved }) => {
+    mutationFn: ({ input }: { input: Parameters<typeof api.updatePlan>[1]; runAfter: boolean }) => api.updatePlan(planId, input),
+    onSuccess: ({ plan: saved }, { runAfter }) => {
       toast.success(t('plans.toast.saved', { name: saved.name }))
       setEditOpen(false)
       invalidate()
+      if (runAfter) run.mutate()
     },
   })
 
@@ -265,16 +272,21 @@ export function PlanDetailPage() {
               ) : (
                 <StatusBadge tone="good">{t('plans.status.idle')}</StatusBadge>
               )}
-              <span className={badgeClass(plan.enabled ? 'info' : 'muted')}>
-                <span className="dot" />
-                {plan.enabled ? t('plans.detail.scheduleOn') : t('plans.detail.scheduleOff')}
-              </span>
+              {plan.trigger?.mode !== 'manual' ? (
+                <span className={badgeClass(plan.enabled ? 'info' : 'muted')}>
+                  <span className="dot" />
+                  {plan.enabled ? t('plans.detail.scheduleOn') : t('plans.detail.scheduleOff')}
+                </span>
+              ) : null}
             </div>
             <span className="text-xs text-muted-fg">
               {plan.description || t('plans.detail.noDescription')} · {triggerLabel(plan)}
               {plan.environment ? ` · ${t('plans.detail.env', { env: plan.environment })}` : ''} ·{' '}
               {t('plans.detail.updatedAt', { time: formatTimeAgo(plan.updated_at) })}
             </span>
+            {!plan.running && !canRun ? (
+              <span className="text-xs text-warning" role="status">{t(nodeStatus.unavailableKey)}</span>
+            ) : null}
             <span className="text-xs text-subtle">
               {nextRunValue(plan)
                 ? t('plans.detail.nextRunAt', { time: formatDateTime(nextRunValue(plan)) })
@@ -298,7 +310,7 @@ export function PlanDetailPage() {
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                disabled={busy}
+                disabled={busy || !canRun}
                 onClick={() => run.mutate()}
               >
                 <IconPlayerPlay size={13} stroke={1.9} /> {t('plans.action.run')}
@@ -342,7 +354,7 @@ export function PlanDetailPage() {
 
       {tab === 'overview' ? (
         <>
-        <StageProgress plan={plan} caseName={caseName} onRetry={() => run.mutate()} busy={busy} />
+        <StageProgress plan={plan} caseName={caseName} onRetry={() => run.mutate()} busy={busy || !canRun} />
         {plan.goal ? (
           <Panel>
             <PanelHead
@@ -512,8 +524,12 @@ export function PlanDetailPage() {
                 </thead>
                 <tbody>
                   {(trendQuery.data?.points ?? []).map(point => (
-                    <tr key={point.run_id} className="is-clickable" onClick={() => navigate(`/tasks/${point.run_id}`)}>
-                      <td className="font-mono text-xs">{truncate(point.run_id, 22)}</td>
+                    <tr key={point.run_id} className="is-clickable" onClick={() => navigate(planTaskPath(point.run_id, planId, 'runs'))}>
+                      <td className="font-mono text-xs">
+                        <Link className="text-primary hover:underline" to={planTaskPath(point.run_id, planId, 'runs')} onClick={event => event.stopPropagation()}>
+                          {truncate(point.run_id, 22)}
+                        </Link>
+                      </td>
                       <td className="tabular-nums">
                         {point.success_rate !== undefined ? `${point.success_rate.toFixed(1)}%` : '—'}
                       </td>
@@ -575,9 +591,13 @@ export function PlanDetailPage() {
                     <tr
                       key={item.task_id}
                       className="is-clickable"
-                      onClick={() => navigate(`/tasks/${item.task_id}`)}
+                      onClick={() => navigate(planTaskPath(item.task_id, planId, 'runs'))}
                     >
-                      <td className="font-mono text-xs">{truncate(item.task_id, 22)}</td>
+                      <td className="font-mono text-xs">
+                        <Link className="text-primary hover:underline" to={planTaskPath(item.task_id, planId, 'runs')} onClick={event => event.stopPropagation()}>
+                          {truncate(item.task_id, 22)}
+                        </Link>
+                      </td>
                       <td>
                         <StatusBadge tone={taskStateTone(item.state)}>
                           {taskStateLabel(item.state)}
@@ -626,7 +646,7 @@ export function PlanDetailPage() {
           setEditOpen(false)
           save.reset()
         }}
-        onSubmit={input => save.mutate(input)}
+        onSubmit={(input, runAfter) => save.mutate({ input, runAfter })}
       />
     </>
   )

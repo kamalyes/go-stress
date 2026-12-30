@@ -1,0 +1,1 @@
+import{S as r}from"./index-afa0f3c6.js";function a(t){return!t.draining&&t.state!==r.OFFLINE&&t.state!==r.ERROR&&t.state!==r.UNREACHABLE}function u(t){return!t.draining&&t.state===r.IDLE}function s(t,i=[],e=""){return i.length?t.some(n=>u(n)&&i.includes(n.id)):e?t.some(n=>u(n)&&n.region===e):t.some(a)}export{u as a,a as c,s as h};

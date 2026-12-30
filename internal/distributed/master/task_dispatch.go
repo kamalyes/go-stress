@@ -28,7 +28,9 @@ import (
 // processTask 处理任务（使用默认 Slave 选择策略）
 func (m *Master) processTask(task *pb.Task) {
 	requiredCount := m.getRequiredSlaveCount(task)
-	slaves := m.slavePool.Select(requiredCount)
+	// 自动启动与手动启动共用原子选点，避免并行任务挑中同一节点
+	// [EN] Auto-start and manual start share atomic reservation so parallel tasks never pick the same slave.
+	slaves := m.slavePool.ReserveIdle(task.Id, requiredCount, nil)
 	m.processTaskWithSlaves(task, slaves)
 }
 
@@ -49,10 +51,23 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 	// 分片任务
 	subTasks, err := m.taskQueue.Split(task, slaves)
 	if err != nil {
+		m.releaseReservedSlaves(task, slaves)
 		errMsg := errorx.WrapError("failed to split task", err).Error()
 		m.logger.ErrorKV(errMsg, "task_id", task.Id)
 		m.taskQueue.MoveToFailed(task.Id, errMsg)
 		return
+	}
+
+	// 没分到 worker 的节点不会下发任务，预占必须立即归还，否则节点会一直停在 BUSY
+	// [EN] Slaves without subtasks must release their reservation immediately.
+	dispatched := make(map[string]struct{}, len(subTasks))
+	for _, st := range subTasks {
+		dispatched[st.SlaveId] = struct{}{}
+	}
+	for _, slave := range slaves {
+		if _, ok := dispatched[slave.Id]; !ok {
+			m.releaseReservedSlave(task.Id, slave.Id)
+		}
 	}
 
 	// 记录任务分配的 Slave 列表（走队列锁写，避免与 Cancel/查询协程
@@ -62,6 +77,7 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 		slaveIDs[i] = slave.Id
 	}
 	if err := m.taskQueue.AssignSlaves(task.Id, slaveIDs); err != nil {
+		m.releaseReservedSlaves(task, slaves)
 		m.logger.ErrorKV("Failed to assign slaves", "task_id", task.Id, "error", err)
 		m.taskQueue.MoveToFailed(task.Id, err.Error())
 		return
@@ -73,7 +89,9 @@ func (m *Master) processTaskWithSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
 
 	if err := m.taskQueue.MoveToRunning(task.Id); err != nil {
 		// 任务在派发前被停止或已不在 pending：不能再下发到 Slave，否则会留下无人追踪的运行任务
-		// [EN] The task was stopped or is no longer pending before dispatch; do not send it to slaves.
+		// 预占节点也要同步归还，避免一次取消把空闲节点永久占成 BUSY
+		// [EN] The task was stopped or is no longer pending before dispatch; release the reservations too.
+		m.releaseReservedSlaves(task, slaves)
 		m.logger.ErrorKV("Failed to move task to running", "task_id", task.Id, "error", err)
 		return
 	}
@@ -247,6 +265,29 @@ func (m *Master) GetSlaveClient(slaveID string) (pb.SlaveServiceClient, error) {
 func (m *Master) DropSlaveClient(slaveID string) {
 	if cached, ok := m.slaveClients.LoadAndDelete(slaveID); ok {
 		_ = cached.conn.Close()
+	}
+}
+
+// releaseReservedSlaves 归还任务预占的所有节点
+//
+// 启动时已同步占位，派发前的任何失败都必须显式释放，节点才能重新参与调度
+// [EN] Releases every reservation held for the task when setup fails before dispatch.
+func (m *Master) releaseReservedSlaves(task *pb.Task, slaves []*pb.SlaveInfo) {
+	if task == nil {
+		return
+	}
+	for _, slave := range slaves {
+		m.releaseReservedSlave(task.Id, slave.Id)
+	}
+}
+
+// releaseReservedSlave 归还单个节点上为该任务做的预占
+func (m *Master) releaseReservedSlave(taskID, slaveID string) {
+	if err := m.slavePool.RemoveTask(slaveID, taskID); err != nil {
+		m.logger.WarnKV("Failed to release reserved task from slave",
+			"task_id", taskID,
+			"slave_id", slaveID,
+			"error", err)
 	}
 }
 

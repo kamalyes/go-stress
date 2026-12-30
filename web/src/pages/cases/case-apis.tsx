@@ -155,18 +155,20 @@ export function CaseApis({
                   <button
                     type="button"
                     className="btn btn-xs"
+                    disabled={dirty}
                     title={t('cases.apis.syncTitle')}
                     onClick={() => setSyncApi({ name, refName: apiInfo.ref_name ?? '' })}
                   >
                     {t('cases.apis.sync')}
                   </button>
                 ) : null}
-                <button type="button" className="btn btn-xs" onClick={() => openDebug(name)}>
+                <button type="button" className="btn btn-xs" disabled={dirty || !name} onClick={() => openDebug(name)}>
                   {t('cases.apis.debug')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-xs btn-primary"
+                  disabled={dirty || !name}
                   title={t('cases.apis.runTitle')}
                   onClick={() => onRunApi(name)}
                 >

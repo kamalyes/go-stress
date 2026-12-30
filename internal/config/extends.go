@@ -149,10 +149,12 @@ func inlineScriptFiles(doc map[string]any, dir string) error {
 			return err
 		}
 	}
-	for index, api := range asMapSlice(doc["apis"]) {
-		if script, ok := api["script"].(map[string]any); ok {
-			if err := inlineScriptBlock(script, dir, scriptLabel("apis", api, index)); err != nil {
-				return err
+	for _, key := range []string{"prepend_apis", "apis"} {
+		for index, api := range asMapSlice(doc[key]) {
+			if script, ok := api["script"].(map[string]any); ok {
+				if err := inlineScriptBlock(script, dir, scriptLabel(key, api, index)); err != nil {
+					return err
+				}
 			}
 		}
 	}

@@ -14,7 +14,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,70 +23,7 @@ import (
 	pb "github.com/kamalyes/go-stress/apis"
 	"github.com/kamalyes/go-stress/pkg/statistics"
 	"github.com/kamalyes/go-stress/pkg/statistics/htmlreport"
-	"github.com/kamalyes/go-stress/web"
 )
-
-// handleIndex 处理首页：统一跳到控制台
-//
-// [EN] Redirects the root path to the console SPA.
-func (hs *consoleServer) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	http.Redirect(w, r, "/distributed/", http.StatusFound)
-}
-
-// handleConsoleIndex 补齐 SPA 入口的结尾斜杠
-//
-// 前端以 /distributed/ 为路由 base，少了斜杠会让相对资源解析到根路径
-// [EN] Adds the trailing slash expected by the SPA base path.
-func (hs *consoleServer) handleConsoleIndex(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/distributed/", http.StatusFound)
-}
-
-// consoleHandler 托管 web/dist 构建产物
-//
-// 命中真实文件时直接下发，带内容哈希的 assets 长缓存；
-// 其余路径（/distributed/tasks/xxx 这类前端路由）回退到 index.html，
-// 保证刷新详情页不会 404
-// [EN] Serves the built console SPA with long-lived hashed assets and index.html fallback.
-func (hs *consoleServer) consoleHandler() http.Handler {
-	dist := web.Dist()
-	if dist == nil {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "控制台产物缺失：请先在 web/ 下执行 pnpm build", http.StatusNotFound)
-		})
-	}
-
-	fileServer := http.StripPrefix("/distributed/", http.FileServer(http.FS(dist)))
-	index, readErr := fs.ReadFile(dist, "index.html")
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !hs.requireMethod(w, r, http.MethodGet, http.MethodHead) {
-			return
-		}
-
-		rel := strings.TrimPrefix(r.URL.Path, "/distributed/")
-		if rel != "" && rel != "index.html" {
-			if info, err := fs.Stat(dist, rel); err == nil && !info.IsDir() {
-				if strings.HasPrefix(rel, "assets/") {
-					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				}
-				fileServer.ServeHTTP(w, r)
-				return
-			}
-		}
-
-		if readErr != nil {
-			http.Error(w, "控制台入口缺失：请先在 web/ 下执行 pnpm build", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-cache")
-		_, _ = w.Write(index)
-	})
-}
 
 // handleRealtime 处理实时报告页面
 //

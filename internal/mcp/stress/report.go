@@ -385,6 +385,32 @@ func analyzeRunDir(dir string) (map[string]any, error) {
 		"thresholds":   thresholds,
 	}
 
+	// 保留原有 metrics 的两位小数契约，另附复盘需要的原始精度。
+	precise := map[string]any{}
+	for _, key := range []string{"avg", "min", "max", "p50", "p90", "p95", "p99"} {
+		if v, ok := report[key+"_latency"]; ok {
+			precise[key+"_ms"] = v
+		}
+	}
+	for _, key := range []string{"qps", "success_rate"} {
+		if v, ok := report[key]; ok {
+			precise[key] = v
+		}
+	}
+	detail["precise_metrics"] = precise
+	for _, key := range []string{"apdex", "is_completed"} {
+		if v, ok := report[key]; ok {
+			detail[key] = v
+		}
+	}
+	if series, ok := report["timeseries"].(map[string]any); ok {
+		if points, ok := series["points"].([]any); ok {
+			if peaks := samplePeaks(points); len(peaks) > 0 {
+				detail["sample_peaks"] = peaks
+			}
+		}
+	}
+
 	if len(thresholds) > 0 {
 		detail["thresholds_passed"] = thresholdsPassed
 	}
@@ -564,4 +590,62 @@ func slowestAPIs(report map[string]any) []map[string]any {
 		out = append(out, item.Detail)
 	}
 	return out
+}
+
+// samplePeaks 只比较有请求的窗口，同时保留样本量，避免孤立尖峰被误读为持续退化。
+func samplePeaks(points []any) map[string]any {
+	peaks := map[string]any{}
+	var start float64
+	peakIndex := -1
+	for i, raw := range points {
+		p, _ := raw.(map[string]any)
+		if i == 0 {
+			start = asFloat(p, "t")
+		}
+		if asUint(p, "req") == 0 {
+			continue
+		}
+		for _, k := range []string{"p95", "qps", "err"} {
+			prev, _ := peaks[k].(map[string]any)
+			if asFloat(p, k) <= asFloat(prev, "value") {
+				continue
+			}
+			if k == "p95" {
+				peakIndex = i
+			}
+			peaks[k] = map[string]any{"value": asFloat(p, k), "requests": asUint(p, "req"), "offset_sec": asFloat(p, "t") - start}
+		}
+	}
+	// 仅传峰值附近的真实窗口。没有请求的窗口不补零，接口名只留在本地。
+	if peakIndex >= 0 {
+		peak := peaks["p95"].(map[string]any)
+		var nearby []map[string]any
+		for j := max(0, peakIndex-2); j <= min(len(points)-1, peakIndex+2); j++ {
+			p, _ := points[j].(map[string]any)
+			if asUint(p, "req") == 0 || p["p95"] == nil {
+				continue
+			}
+			if j != peakIndex {
+				nearby = append(nearby, map[string]any{"offset_sec": asFloat(p, "t") - start, "requests": asUint(p, "req"), "p95_ms": asFloat(p, "p95")})
+				continue
+			}
+			peak["failed"] = asUint(p, "err")
+			var slow map[string]any
+			rows, _ := p["api"].([]any)
+			for _, row := range rows {
+				api, _ := row.(map[string]any)
+				if asUint(api, "req") > 0 && asFloat(api, "p95") > asFloat(slow, "p95") {
+					slow = api
+				}
+			}
+			if slow != nil {
+				peak["highest_api_p95_ms"] = asFloat(slow, "p95")
+				peak["highest_api_requests"] = asUint(slow, "req")
+			}
+		}
+		if len(nearby) > 0 {
+			peak["nearby"] = nearby
+		}
+	}
+	return peaks
 }

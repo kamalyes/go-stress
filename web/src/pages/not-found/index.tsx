@@ -10,7 +10,7 @@ export function NotFoundPage() {
       title={t('notFound.title')}
       hint={t('notFound.hint')}
       action={
-        <Link className="btn btn-sm" to="/">
+        <Link className="btn btn-sm" to="/runs">
           {t('notFound.back')}
         </Link>
       }

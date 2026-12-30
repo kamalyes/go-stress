@@ -14920,28 +14920,30 @@ body.is-resizing-col {
     flex-direction: column;
 }
 
+header .assistant-fab {
+    position: static;
+}
+
 .assistant-fab__trigger {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    height: 42px;
-    padding: 0 16px;
-    border: 1px solid color-mix(in oklab, var(--primary) 55%, transparent);
-    border-radius: 999px;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-    box-shadow: 0 10px 24px -10px color-mix(in oklab, var(--primary) 70%, transparent);
     cursor: pointer;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
 }
 
 .assistant-fab__trigger:hover,
 .assistant-fab__trigger.is-open {
-    transform: translateY(-1px);
-    box-shadow: 0 14px 28px -10px color-mix(in oklab, var(--primary) 78%, transparent);
+    filter: brightness(1.1);
 }
 
 .assistant-fab__label {
@@ -15111,15 +15113,9 @@ body.is-resizing-col {
     }
 }
 
-@media (max-width: 640px) {
-    .assistant-fab {
-        right: 14px;
-        bottom: 14px;
-    }
-
+@media (max-width: 1100px) {
     .assistant-fab__trigger {
-        width: 44px;
-        height: 44px;
+        width: 32px;
         padding: 0;
         justify-content: center;
     }

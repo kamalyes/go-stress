@@ -370,6 +370,14 @@ go build -o go-stress ./cmd/go-stress
 cd web && pnpm install && pnpm build
 ```
 
+**本地调试 Web 控制台**
+
+完整控制台由 Master 提供。运行 `go run ./cmd/go-stress -mode master -record-port 0` 后，访问 [控制台](http://127.0.0.1:8080/distributed/) 或 [用例库](http://127.0.0.1:8080/distributed/cases)。
+
+开发前端时，在另一个终端执行 `cd web && pnpm dev`，打开 [开发页面](http://127.0.0.1:3100/distributed/)。Vite 默认代理到 `http://127.0.0.1:8080`。若 Master 使用其他 HTTP 端口，可用 `VITE_PROXY_TARGET=http://127.0.0.1:8180 pnpm dev` 指定。
+
+独立的 `go-stress-control` 默认监听 8280，仅代理控制面、录制和 SSE。用例、计划、助手和实时报告页面依赖 Master 的 HTTP 服务。
+
 **控制台用例库与接口调试**（`/distributed/cases`）
 
 - **导入**：ZIP、Git、从运行记录、Swagger / OpenAPI（上传 json/yaml、粘贴文档地址，可开定时同步，按间隔重新拉取并覆盖用例正文）

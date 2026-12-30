@@ -6,6 +6,7 @@
  */
 import type { Plan, PlanInput, PlanStage } from '@/lib/api'
 import { CRON_PRESETS, describeCron, isValidCron } from '@/lib/cron'
+import { requestBudget } from '@/lib/task-request'
 import { translate } from '@/lib/i18n'
 
 export { CRON_PRESETS, describeCron, isValidCron }
@@ -371,4 +372,21 @@ export function planCaseCount(plan: Plan): number {
 export function planSummary(plan: Plan): string {
   const stages = plan.stages?.length ?? 0
   return translate('plans.summary', { stages, cases: planCaseCount(plan) })
+}
+
+/** 每个用例独立执行。缺少覆盖值时沿用用例配置，无法推算统一总数。 */
+export function stagePressure(stage: PlanStage): string[] {
+  const items: string[] = []
+  if (stage.concurrency) items.push(translate('plans.override.concurrency', { value: stage.concurrency }))
+  if (stage.requests) {
+    items.push(translate('plans.override.requests', { value: stage.requests }))
+    const budget = requestBudget(stage.concurrency ?? 0, stage.requests)
+    if (budget) items.push(translate('plans.override.perCase', { value: budget.total }))
+  } else if (stage.duration_seconds) {
+    items.push(translate('plans.override.duration', { value: stage.duration_seconds }))
+  }
+  if (!stage.concurrency || (!stage.duration_seconds && !stage.requests)) {
+    items.push(translate('plans.override.inherit'))
+  }
+  return items
 }

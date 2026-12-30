@@ -40,6 +40,9 @@ type Config struct {
 
 	// 多API配置（如果定义了APIs，则URL等字段作为公共配置）
 	APIs []APIConfig `json:"apis,omitempty" yaml:"apis,omitempty"`
+	// PrependAPIs 在继承合并后放到 APIs 最前面，和业务步骤共用同一条依赖链。
+	// [EN] Prefix the effective API list after inheritance, preserving per-worker execution.
+	PrependAPIs []APIConfig `json:"prepend_apis,omitempty" yaml:"prepend_apis,omitempty"`
 
 	// 思考时间（全局默认，可被单个 API 覆盖）
 	ThinkTime *ThinkTimeConfig `json:"think_time,omitempty" yaml:"think_time,omitempty"`

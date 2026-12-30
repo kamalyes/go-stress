@@ -1,0 +1,1 @@
+const t="go-stress.assistant.active-session";function s(){try{return window.localStorage.getItem(t)??""}catch{return""}}function o(e){try{e?window.localStorage.setItem(t,e):window.localStorage.removeItem(t)}catch{}}export{s as l,o as s};

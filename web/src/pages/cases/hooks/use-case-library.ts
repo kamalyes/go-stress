@@ -18,9 +18,8 @@ import {
   type CaseRunOptions,
 } from '../case-shared'
 
-export function useCaseLibrary() {
+export function useCaseLibrary(selectedId: string | null, setSelectedId: (id: string | null) => void) {
   const queryClient = useQueryClient()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   // 目录选择：null 全部、空串未分组、其余为目录 ID；新建与导入都落在当前目录
   const [folderSelection, setFolderSelection] = useState<string | null>(null)
   const [draft, setDraft] = useState<CaseDraft>(EMPTY_DRAFT)
@@ -57,7 +56,7 @@ export function useCaseLibrary() {
   }, [detailQuery.data])
 
   const cases = useMemo(() => casesQuery.data?.cases ?? [], [casesQuery.data])
-  const selected = cases.find(item => item.id === selectedId) ?? null
+  const selected = cases.find(item => item.id === selectedId) ?? detailQuery.data?.case ?? null
   const dirty =
     Boolean(selected) &&
     (draft.name !== selected?.name ||

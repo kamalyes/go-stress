@@ -210,17 +210,19 @@ func (m *Master) StartTaskWithOptions(taskID string, options *TaskStartOptions) 
 		return fmt.Errorf("task %s is not in pending state (current: %s)", taskID, task.State)
 	}
 
-	// 根据选项过滤 Slave
+	// 选点与占位原子完成：并发启动的任务（如并行计划的多个阶段）
+	// 不会同时挑中同一个空闲节点，避免下发时撞上 slave is already executing task
+	// [EN] Selection and claim are atomic so concurrent task starts never pick the same idle slave.
 	var slaves []*pb.SlaveInfo
-	if options != nil {
-		slaves = m.filterSlaves(options)
+	if options != nil && (len(options.SlaveIDs) > 0 || options.SlaveRegion != "") {
+		slaves = m.slavePool.ReserveIdle(taskID, 0, options)
 		if len(slaves) == 0 {
 			return fmt.Errorf("no slaves match the filter criteria")
 		}
 	} else {
 		// 使用默认策略选择 Slave
 		required := m.getRequiredSlaveCount(task)
-		slaves = m.slavePool.Select(required)
+		slaves = m.slavePool.ReserveIdle(taskID, required, nil)
 		if len(slaves) == 0 {
 			return fmt.Errorf("no available slaves")
 		}
@@ -240,66 +242,6 @@ func (m *Master) StartTaskWithOptions(taskID string, options *TaskStartOptions) 
 	}
 
 	return nil
-}
-
-// filterSlaves 根据选项过滤 Slave
-func (m *Master) filterSlaves(options *TaskStartOptions) []*pb.SlaveInfo {
-	// 被驱逐的节点连手工指定也不能分配：否则「驱逐」在指定 ID 的入口直接失效
-	allSlaves := make([]*pb.SlaveInfo, 0)
-	for _, slave := range m.slavePool.GetAllSlaves() {
-		if slave.Draining {
-			continue
-		}
-		allSlaves = append(allSlaves, slave)
-	}
-	var filtered []*pb.SlaveInfo
-
-	m.logger.DebugKV("Filtering slaves",
-		"total_slaves", len(allSlaves),
-		"requested_ids", options.SlaveIDs,
-		"requested_region", options.SlaveRegion)
-
-	// 如果指定了 Slave ID 列表
-	if len(options.SlaveIDs) > 0 {
-		slaveIDSet := make(map[string]bool)
-		for _, id := range options.SlaveIDs {
-			slaveIDSet[id] = true
-		}
-
-		for _, slave := range allSlaves {
-			m.logger.DebugKV("Checking slave",
-				"slave_id", slave.Id,
-				"state", slave.State,
-				"requested", slaveIDSet[slave.Id])
-
-			if slaveIDSet[slave.Id] && slave.State == pb.AgentState_AGENT_STATE_IDLE {
-				filtered = append(filtered, slave)
-			}
-		}
-
-		m.logger.DebugKV("Filtered slaves by ID",
-			"requested_count", len(options.SlaveIDs),
-			"matched_count", len(filtered))
-		return filtered
-	}
-
-	// 如果指定了区域
-	if options.SlaveRegion != "" {
-		for _, slave := range allSlaves {
-			if slave.Region == options.SlaveRegion && slave.State == pb.AgentState_AGENT_STATE_IDLE {
-				filtered = append(filtered, slave)
-			}
-		}
-		return filtered
-	}
-
-	// 没有过滤条件，返回所有空闲 Slave
-	for _, slave := range allSlaves {
-		if slave.State == pb.AgentState_AGENT_STATE_IDLE {
-			filtered = append(filtered, slave)
-		}
-	}
-	return filtered
 }
 
 // getSlaveIDs 提取 Slave ID 列表

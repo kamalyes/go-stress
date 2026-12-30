@@ -11,6 +11,8 @@
 package master
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -218,4 +220,81 @@ func TestComputeLoad(t *testing.T) {
 	assert.InDelta(t, 0.8, computeLoad(&proto.ResourceUsage{CpuPercent: 80}, 0), 1e-9)
 	assert.Equal(t, 1.0, computeLoad(&proto.ResourceUsage{CpuPercent: 120, ActiveTasks: 9}, 4))
 	assert.Equal(t, 0.0, computeLoad(&proto.ResourceUsage{CpuPercent: -10}, 0))
+}
+
+// 并发启动的任务必须各自拿到不同节点，不能同时挑中同一个空闲节点
+func TestReserveIdleConcurrentDistinctSlaves(t *testing.T) {
+	pool := newTestPool()
+	const slaveCount = 8
+	for i := 0; i < slaveCount; i++ {
+		registerTestSlave(t, pool, fmt.Sprintf("slave-%d", i))
+	}
+
+	const workers = 8
+	results := make([][]*proto.SlaveInfo, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx] = pool.ReserveIdle(fmt.Sprintf("task-%d", idx), 1, nil)
+		}(i)
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("并发选点超时")
+	}
+
+	seen := make(map[string]string, workers)
+	for i, claimed := range results {
+		require.Len(t, claimed, 1, "每个任务都应拿到一个节点")
+		id := claimed[0].Id
+		taskID := fmt.Sprintf("task-%d", i)
+		if prev, dup := seen[id]; dup {
+			t.Fatalf("节点 %s 被任务 %s 与 %s 重复占用", id, prev, taskID)
+		}
+		seen[id] = taskID
+		slave, ok := pool.Get(id)
+		require.True(t, ok)
+		assert.Equal(t, proto.AgentState_AGENT_STATE_BUSY, slave.State)
+		assert.Equal(t, taskID, slave.CurrentTaskId)
+	}
+	assert.Empty(t, pool.ReserveIdle("task-extra", 1, nil), "节点耗尽后不能再分配")
+}
+
+// 指定节点、指定区域与驱逐过滤都要在占位时生效
+func TestReserveIdleFilters(t *testing.T) {
+	pool := newTestPool()
+	registerTestSlave(t, pool, "s-a")
+	require.NoError(t, pool.Register(&proto.SlaveInfo{Id: "s-b", Region: "gz"}))
+	require.NoError(t, pool.Register(&proto.SlaveInfo{Id: "s-c", Region: "gz"}))
+	require.NoError(t, pool.SetDraining("s-c", true))
+
+	claimed := pool.ReserveIdle("t1", 0, &TaskStartOptions{SlaveRegion: "gz"})
+	require.Len(t, claimed, 1)
+	assert.Equal(t, "s-b", claimed[0].Id)
+
+	assert.Empty(t, pool.ReserveIdle("t2", 0, &TaskStartOptions{SlaveIDs: []string{"s-b"}}),
+		"已占用的节点即使指定也不能重复分配")
+	assert.Empty(t, pool.ReserveIdle("t3", 0, &TaskStartOptions{SlaveIDs: []string{"s-c"}}),
+		"被驱逐的节点即使指定也不能分配")
+	got := pool.ReserveIdle("t4", 1, nil)
+	require.Len(t, got, 1)
+	assert.Equal(t, "s-a", got[0].Id)
+}
+
+// 心跳把状态改回 IDLE 但运行队列仍非空时，节点仍不能参与调度
+func TestReserveIdleExcludesSlaveWithRunningTask(t *testing.T) {
+	pool := newTestPool()
+	registerTestSlave(t, pool, "s1")
+	require.NoError(t, pool.AddTask("s1", "t1"))
+	require.NoError(t, pool.UpdateSlaveState("s1", proto.AgentState_AGENT_STATE_IDLE))
+
+	assert.Empty(t, pool.ReserveIdle("t2", 1, nil))
 }

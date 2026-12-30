@@ -14,10 +14,6 @@ const ELEMENT_IDS = {
   AVG_DURATION: 'avg-duration',
   MIN_DURATION: 'min-duration',
   MAX_DURATION: 'max-duration',
-  P50: 'p50',
-  P90: 'p90',
-  P95: 'p95',
-  P99: 'p99',
   ELAPSED: 'elapsed',
   TEST_DURATION: 'test-duration',
   
@@ -190,16 +186,14 @@ const realtimeUrl = urlParams.get('realtime_url') || ''; // Slave 实时报告�
 
 // hasDirectDetails 当前页面所在服务是否直接持有请求明细
 //
-// 单机与 Slave 的实时服务器自带 /api/details；Master 控制台的聚合视图没有逐条明细，
-// 只有带 slave_id 的节点视图才通过 Master 代理或节点 realtime_url 拉到明细
-// 不能用「没有 slave_id」反推聚合视图：单机实时页面同样没有 slave_id
 const hasDirectDetails =
   (typeof LOCAL_DETAILS_PLACEHOLDER !== 'undefined' && LOCAL_DETAILS_PLACEHOLDER) || false;
 const isAggregateRealtime = isRealtime && !hasDirectDetails && !slaveId;
-// aggregateHasDetails 聚合视图带了 task_id 时，Master 会向该任务的各节点扇出查询明细
-// 只有既无 slave_id 又无 task_id 的聚合页才真的取不到逐条明细
-const aggregateHasDetails = isAggregateRealtime && !!taskId;
-const aggregateNoDetails = isAggregateRealtime && !taskId;
+// /realtime 未指定任务时，跟随 Master 在每帧中选择的任务。订阅本身保持未指定。
+const followTask = isAggregateRealtime && !taskId;
+let detailTaskId = taskId;
+const waitingForTask = () => isAggregateRealtime && !detailTaskId;
+const waitingHint = "等待 Master 返回任务信息，收到后将自动加载请求明细";
 
 console.log('运行模式:', isRealtime ? '实时模式' : '静态模式');
 if (slaveId) {
@@ -344,7 +338,9 @@ window.handleFileSelect = function (event) {
 // ============ 静态模式专用函数 ============
 if (!isRealtime) {
   // 加载数据的统一处理函数
-  window.loadReportData = function (data) {
+  window.loadReportData = function (data, fromServer = false, version = "") {
+    summaryVersion = version;
+    summaryRun = fromServer ? reportSummaryRun(data, location) : "";
     try {
       document.getElementById(ELEMENT_IDS.FILE_LOADER).style.display = "none";
       const metricsGrid = document.getElementById(ELEMENT_IDS.METRICS_GRID);
@@ -368,7 +364,6 @@ if (!isRealtime) {
       filterDetails();
 
       syncNav();
-      console.log("数据加载成功:", data);
     } catch (error) {
       console.error("数据处理错误:", error);
       alert("数据处理失败: " + error.message);
@@ -388,10 +383,11 @@ if (!isRealtime) {
         if (!response.ok) {
           throw new Error("无法加载文件,请手动选择");
         }
-        return response.json();
+        const version = response.headers.get("ETag") || response.headers.get("Last-Modified") || "";
+        return response.json().then(data => ({data, version}));
       })
-      .then((data) => {
-        loadReportData(data);
+      .then(({data, version}) => {
+        loadReportData(data, true, version);
       })
       .catch((error) => {
         console.warn("自动加载失败:", error);
@@ -447,7 +443,6 @@ const SERIES_COLORS = {
 let qpsChart;
 // VU_SERIES 响应时间图右轴的活跃并发序列名
 const VU_SERIES = "活跃并发";
-let distChart;
 // TPS_SERIES 吞吐图里的业务事务序列名
 const TPS_SERIES = "事务/秒";
 // apiTrendChart 各接口趋势图（多接口压测才显示）
@@ -466,7 +461,8 @@ let capChart;
 // heatCells 热力图当前格子的明细，供提示框取请求数
 let heatCells = {};
 
-function initCharts() {
+// 附加图表仅在相应序列首次出现、容器已显示时创建。
+function initCharts(kind = "trend") {
   const primary = cssVar("--primary", "#1e293b");
   const danger = cssVar("--danger", "#c92a2a");
   const card = cssVar("--card", "#ffffff");
@@ -508,7 +504,7 @@ function initCharts() {
   const zoomInside = { type: "inside", zoomOnMouseWheel: "ctrl", moveOnMouseWheel: false, moveOnMouseMove: true };
 
   const qpsDom = document.getElementById(ELEMENT_IDS.QPS_CHART);
-  if (qpsDom) {
+  if (kind === "trend" && qpsDom) {
     qpsChart = echarts.init(qpsDom);
     qpsChart.setOption({
       title: { text: "吞吐与失败", ...titleStyle },
@@ -532,8 +528,10 @@ function initCharts() {
   }
 
   const durationChartDom = document.getElementById(ELEMENT_IDS.DURATION_CHART);
-  if (durationChartDom) {
+  if (kind === "trend" && durationChartDom) {
     durationChart = echarts.init(durationChartDom);
+    durationChart.on("datazoom", onTrendZoom);
+    restoreRange = true;
     durationChart.setOption({
       title: { text: "响应时间 (ms)", ...titleStyle },
       // 提示里带上当秒请求数：首尾不满一秒的点样本很少，P99 可能只由一两条请求决定
@@ -580,7 +578,7 @@ function initCharts() {
   }
 
   const netDom = document.getElementById("netChart");
-  if (netDom) {
+  if (kind === "net" && netDom) {
     netChart = echarts.init(netDom);
     const rate = (v) => `${formatBytes(Number(v) || 0)}/s`;
     // 坐标轴用紧凑写法：两位小数的完整单位在窄边距里会被裁掉
@@ -615,7 +613,7 @@ function initCharts() {
   }
 
   const heatDom = document.getElementById("heatChart");
-  if (heatDom) {
+  if (kind === "heat" && heatDom) {
     heatChart = echarts.init(heatDom);
     heatChart.setOption({
       title: { text: "延迟热力图（每秒各区间请求占比）", ...titleStyle },
@@ -650,7 +648,7 @@ function initCharts() {
   }
 
   const errLaneDom = document.getElementById("errLaneChart");
-  if (errLaneDom) {
+  if (kind === "errLane" && errLaneDom) {
     errLaneChart = echarts.init(errLaneDom);
     errLaneChart.setOption({
       title: { text: "错误时间线（每类一条，颜色越深当秒越多）", ...titleStyle },
@@ -673,7 +671,7 @@ function initCharts() {
   }
 
   const capDom = document.getElementById("capChart");
-  if (capDom) {
+  if (kind === "cap" && capDom && !capChart) {
     capChart = echarts.init(capDom);
     capChart.setOption({
       title: { text: "容量曲线（并发 → 吞吐）", ...titleStyle },
@@ -694,7 +692,7 @@ function initCharts() {
   }
 
   const codesDom = document.getElementById("codesChart");
-  if (codesDom) {
+  if (kind === "codes" && codesDom) {
     codesChart = echarts.init(codesDom);
     codesChart.setOption({
       title: { text: "状态码 /秒", ...titleStyle },
@@ -720,7 +718,7 @@ function initCharts() {
   }
 
   const apiTrendDom = document.getElementById("apiTrendChart");
-  if (apiTrendDom) {
+  if (kind === "apiTrend" && apiTrendDom) {
     apiTrendChart = echarts.init(apiTrendDom);
     apiTrendChart.setOption({
       title: { text: "各接口", ...titleStyle },
@@ -746,28 +744,6 @@ function initCharts() {
     });
   }
 
-  const distDom = document.getElementById("distChart");
-  if (distDom) {
-    distChart = echarts.init(distDom);
-    distChart.setOption({
-      tooltip: {
-        ...tooltip,
-        trigger: "axis",
-        axisPointer: { type: "shadow" },
-        formatter: (items) => {
-          const it = items && items[0];
-          const bin = it && lastDistBins[it.dataIndex];
-          if (!bin) return "";
-          return `${escapeHtml(distRangeLabel(it.dataIndex))}<br/>${it.marker}请求 <b>${fmtInt(bin.count)}</b>　占 ${pct(bin.count, lastDistTotal)}<br/>累计 ${pct(bin.cum, lastDistTotal)}`;
-        },
-      },
-      grid: { left: 52, right: 16, top: 16, bottom: 28 },
-      xAxis: { type: "category", data: [], ...axis, axisLabel: { ...(axis.axisLabel || {}), hideOverlap: true } },
-      yAxis: [{ type: "value", minInterval: 1, ...axis }],
-      series: [{ name: "请求数", type: "bar", data: [], barMaxWidth: 28, itemStyle: { color: primary, borderRadius: [3, 3, 0, 0] } }],
-    });
-  }
-
   if (qpsChart && durationChart) {
     qpsChart.group = "trend";
     durationChart.group = "trend";
@@ -790,7 +766,6 @@ function initCharts() {
       if (heatChart) heatChart.resize();
       if (errLaneChart) errLaneChart.resize();
       if (capChart) capChart.resize();
-      if (distChart) distChart.resize();
     });
   }
 }
@@ -803,7 +778,6 @@ let lastSeriesData = null;
 window.reinitCharts = function () {
   if (qpsChart) qpsChart.dispose();
   if (durationChart) durationChart.dispose();
-  if (distChart) distChart.dispose();
   if (apiTrendChart) apiTrendChart.dispose();
   if (netChart) netChart.dispose();
   if (codesChart) codesChart.dispose();
@@ -817,10 +791,12 @@ window.reinitCharts = function () {
   errLaneChart = null;
   qpsChart = null;
   durationChart = null;
-  distChart = null;
   apiTrendChart = null;
-  initCharts();
-  if (lastSeriesData) updateTimeseriesChart(lastSeriesData);
+  if (typeof echarts !== "undefined" && lastOverviewData) ensureCharts(lastOverviewData);
+  if (lastOverviewData && durationChart) {
+    if (isRealtime) window.updateCharts(lastOverviewData);
+    else updateChartsFromData(lastOverviewData);
+  }
   if (lastOverviewData) renderDistribution(lastOverviewData, true);
   if (lastOverviewData) renderTargetMetrics(lastOverviewData, true);
 };
@@ -840,7 +816,7 @@ function updateQPSHint(data) {
     // 与页面时长相差超过 1 秒才解释差异：单机报告两者本就一致
     const shownSec = data.total_time_ms ? data.total_time_ms / 1000 : Number(data.elapsed_seconds || 0);
     const note = shownSec - loadSec > 1 ? "（不含准备与收尾）" : "";
-    el.textContent = `总请求 ÷ 施压时长 ${loadSec.toFixed(1)}s${note}`;
+    el.textContent = `折算窗口 ${fmtSec(loadSec)}${loadSec < 1 ? " · 不代表持续吞吐" : note}`;
   } else {
     el.textContent = "每秒处理请求数";
   }
@@ -854,19 +830,23 @@ function updateTimeseriesChart(data) {
     return false;
   }
   lastSeriesData = data;
-  const labels = ts.points.map((p) => new Date(p.t * 1000).toLocaleTimeString("zh-CN", { hour12: false }));
+  const clock = new Intl.DateTimeFormat("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const labels = ts.points.map(p => Number.isFinite(Number(p.t)) ? clock.format(p.t * 1000) : "—");
   const kneeMark = kneeMarkLine(data.knee, ts.points, labels, data.breakpoint);
   // 旧报告没有并发数据：整条序列为空，图例里也不出现
   const hasVU = ts.points.some((p) => Number(p.vu) > 0);
+  // 与复盘一致，耗时精确到微秒，缺失的采样值保留为空。
+  const latencySeries = key => ts.points.map(p =>
+    p[key] == null || !Number.isFinite(+p[key]) ? null : Math.round(p[key] * 1000) / 1000);
   durationChart.setOption({
     xAxis: { type: "category", data: labels },
     legend: { data: hasVU ? ["P50", "P95", "P99", "平均", VU_SERIES] : ["P50", "P95", "P99", "平均"] },
     yAxis: [{}, { show: hasVU }],
     series: [
-      { name: "P50", data: ts.points.map((p) => round2(p.p50)) },
-      { name: "P95", data: ts.points.map((p) => round2(p.p95)), markLine: kneeMark },
-      { name: "P99", data: ts.points.map((p) => round2(p.p99)) },
-      { name: "平均", data: ts.points.map((p) => round2(p.avg)) },
+      { name: "P50", data: latencySeries("p50") },
+      { name: "P95", data: latencySeries("p95"), markLine: kneeMark },
+      { name: "P99", data: latencySeries("p99") },
+      { name: "平均", data: latencySeries("avg") },
       { name: VU_SERIES, data: hasVU ? ts.points.map((p) => Number(p.vu) || 0) : [] },
     ],
   });
@@ -884,7 +864,7 @@ function updateTimeseriesChart(data) {
         { name: TPS_SERIES, data: hasTxn ? ts.points.map((p) => round2((Number(p.txn) || 0) / secOf(p))) : [] },
       ],
       // 失败轴上限放大到峰值的 3 倍：柱子只占下方三分之一，不遮挡 QPS 曲线
-      yAxis: [{}, { max: Math.max(3, Math.ceil(Math.max(...ts.points.map((p) => p.err || 0)) * 3)) }],
+      yAxis: [{}, { max: Math.max(3, Math.ceil(ts.points.reduce((peak, p) => Math.max(peak, Number(p.err) || 0), 0) * 3)) }],
     });
   }
   renderApiTrend(data, labels);
@@ -894,6 +874,11 @@ function updateTimeseriesChart(data) {
   renderErrLanes(data, labels);
   renderCapacity(data);
   renderTxn(data);
+  if (restoreRange) {
+    restoreRange = false;
+    durationChart.dispatchAction({ type: "dataZoom", start: trendRange[0], end: trendRange[1] });
+  }
+  setChartEmpty(ELEMENT_IDS.DURATION_CHART, false);
   setChartEmpty(ELEMENT_IDS.QPS_CHART, false);
   return true;
 }
@@ -917,7 +902,9 @@ function renderNet(data, labels) {
   const ts = data && data.timeseries;
   const has = ts && ts.points && ts.points.some((p) => Number(p.rx) > 0 || Number(p.tx) > 0);
   if (box) box.style.display = has ? "" : "none";
-  if (!netChart || !has) return;
+  if (!has) return;
+  if (!netChart) initCharts("net");
+  if (!netChart) return;
   // 每个点按窗口实际施压时长折算，与 QPS 曲线同一个分母，首尾不满一秒的点不会假装掉下去
   const interval = Math.max(1, Number(ts.interval_sec) || 1);
   const secOf = (p) => (Number(p.req) > 0 && Number(p.qps) > 0 ? Number(p.req) / Number(p.qps) : interval);
@@ -952,7 +939,9 @@ function renderCapacity(data) {
   const c = data && data.capacity;
   const has = !!(c && c.points && c.points.length);
   if (box) box.style.display = has ? "" : "none";
-  if (!capChart || !has) return;
+  if (!has) return;
+  if (!capChart) initCharts("cap");
+  if (!capChart) return;
   const usl = (n) => (c.lambda * n) / (1 + c.sigma * (n - 1) + c.kappa * n * (n - 1));
   // 拟合线画到实测最高并发与峰值并发中较大者的 1.2 倍，看得到曲线在哪里拐头
   const xMax = Math.ceil(Math.max(Number(c.max_vu), Number(c.peak_vu) > 0 && !c.extrapolated ? Number(c.peak_vu) : 0) * 1.2);
@@ -1019,7 +1008,9 @@ function renderHeat(data, labels) {
   }
   const has = hi >= 0;
   if (box) box.style.display = has ? "" : "none";
-  if (!heatChart || !has) return;
+  if (!has) return;
+  if (!heatChart) initCharts("heat");
+  if (!heatChart) return;
   // 上下各留一档空白，最快和最慢的请求不贴边
   lo = Math.max(0, lo - 1);
   hi = Math.min(edges.length, hi + 1);
@@ -1074,7 +1065,9 @@ function renderErrLanes(data, labels) {
   const ts = data && data.timeseries;
   const lanes = ((data && data.error_timeline) || []).filter((l) => l.series && ts && l.series.length === ts.points.length);
   if (box) box.style.display = lanes.length ? "" : "none";
-  if (!errLaneChart || !lanes.length) return;
+  if (!lanes.length) return;
+  if (!errLaneChart) initCharts("errLane");
+  if (!errLaneChart) return;
   const dom = document.getElementById("errLaneChart");
   if (dom) dom.style.height = `${Math.max(140, 64 + lanes.length * 30)}px`;
   errLaneCells = {};
@@ -1144,7 +1137,9 @@ function renderCodes(data, labels) {
   }
   codes.sort((a, b) => Number(a) - Number(b));
   if (box) box.style.display = codes.length >= 2 ? "" : "none";
-  if (!codesChart || codes.length < 2) return;
+  if (codes.length < 2) return;
+  if (!codesChart) initCharts("codes");
+  if (!codesChart) return;
   // 与 QPS 同一个分母：窗口实际施压时长，首尾不满一秒的点不会假装掉下去
   const interval = Math.max(1, Number(ts.interval_sec) || 1);
   const secOf = (p) => (Number(p.req) > 0 && Number(p.qps) > 0 ? Number(p.req) / Number(p.qps) : interval);
@@ -1222,7 +1217,9 @@ function renderApiTrend(data, labels) {
     }
   }
   if (box) box.style.display = names.length >= 2 ? "" : "none";
-  if (!apiTrendChart || names.length < 2) return;
+  if (names.length < 2) return;
+  if (!apiTrendChart) initCharts("apiTrend");
+  if (!apiTrendChart) return;
 
   labels = labels || ts.points.map((p) => new Date(p.t * 1000).toLocaleTimeString("zh-CN", { hour12: false }));
   const metric = apiTrendMetric();
@@ -1595,8 +1592,8 @@ function renderSample(name, req, idx) {
 //   - 静态报告：明细是一次性导出的，取不到多半是被条数上限截断了
 //   - 实时模式：只加载了当前这一页，命中的请求可能在别的页上
 function drillEmptyHint(noDataAtAll) {
-  if (aggregateNoDetails) {
-    return "聚合实时视图只汇总各节点指标，不保留逐条明细；请到「节点」页打开具体节点的实时报告查看请求样本";
+  if (waitingForTask()) {
+    return waitingHint;
   }
   if (isRealtime) {
     return noDataAtAll
@@ -1983,6 +1980,7 @@ function pct(part, total) {
 // fmtSec 秒数格式化：超过 1 分钟给出分秒
 function fmtSec(sec) {
   const n = Number(sec) || 0;
+  if (n > 0 && n < 1) return fmtEdgeMs(n * 1000);
   if (n >= 60) {
     const m = Math.floor(n / 60);
     const r = Math.round(n - m * 60);
@@ -2058,7 +2056,7 @@ function verdictOf(data) {
     return { tone: "ok", badge: "目标达成", title: goal.summary || "全部目标标准通过" };
   }
   const rate = failed / total;
-  if (failed === 0) return { tone: "ok", badge: "全部成功", title: "所有请求均成功" };
+  if (failed === 0) return { tone: "ok", badge: "已完成", title: "所有请求均成功" };
   if (rate < 0.01) return { tone: "warn", badge: "少量失败", title: `失败 ${fmtInt(failed)} 次，占 ${pct(failed, total)}` };
   return { tone: "bad", badge: "失败偏多", title: `失败 ${fmtInt(failed)} 次，占 ${pct(failed, total)}` };
 }
@@ -2147,6 +2145,7 @@ function renderVerdict(data) {
     setHTML(
       meta,
       runMetaItems(data)
+        .filter(([k]) => !["时长", "已运行", "并发"].includes(k))
         .map(([k, val]) => `<span class="run-meta-item"><i>${escapeHtml(k)}</i>${escapeHtml(val)}</span>`)
         .join(""),
     );
@@ -2215,10 +2214,9 @@ function renderErrorList(data) {
 // renderHeroHints 关键指标下方的补充说明
 function renderHeroHints(data) {
   const failed = data.failed_requests || 0;
-  const skipped = data.skipped_requests || 0;
   const hint = document.getElementById("success-hint");
   if (hint) {
-    hint.textContent = failed || skipped ? `失败 ${fmtInt(failed)} · 跳过 ${fmtInt(skipped)}` : "无失败请求";
+    hint.textContent = "成功请求 / 总请求";
     hint.classList.toggle("is-bad", failed > 0);
   }
   const rateEl = document.getElementById(ELEMENT_IDS.SUCCESS_RATE);
@@ -2227,9 +2225,8 @@ function renderHeroHints(data) {
     rateEl.classList.toggle("is-bad", failed > 0 && rate < 99);
     rateEl.classList.toggle("is-warn", failed > 0 && rate >= 99);
   }
-  setText("p95-strip", fmtMsExact(data.p95_latency));
   const conc = data.concurrency || (data.execution && data.execution.worker_count);
-  setText("total-hint", conc ? `并发 ${fmtInt(conc)}` : "累计发出的请求");
+  setText("hero-concurrency", conc ? fmtInt(conc) : "—");
 }
 
 // numericView 把计数统一转成数字
@@ -2250,10 +2247,304 @@ function numericView(data) {
   return view;
 }
 
+// 无需下载图表库即可阅读短任务。只保留屏幕上需要的节点排行。
+function rankNodes(nodes, key) {
+  return nodes.filter(n => n && n[key] != null && Number.isFinite(+n[key]) && +n[key] >= 0)
+    .sort((a, b) => b[key] - a[key]).slice(0, 6);
+}
+
+function metricBars(rows, format) {
+  const max = Math.max(0, ...rows.map(row => row.value));
+  return rows.map(({label, value}) => {
+    const name = escapeAttr(String(label));
+    const width = max ? value / max * 100 : 0;
+    return `<div class="profile-row"><span title="${name}">${name}</span>
+      <i aria-hidden="true"><b style="width:${width}%"></b></i><strong>${format(value)}</strong></div>`;
+  }).join("");
+}
+
+function renderProfile(data) {
+  const host = document.getElementById("loadProfile");
+  if (!host) return;
+  const rows = ["p50", "p90", "p95", "p99"].filter(k => data[k+"_latency"] != null)
+    .map(k => ({label: k.toUpperCase(), value: Number(data[k+"_latency"])}))
+    .filter(r => Number.isFinite(r.value) && r.value >= 0);
+  const nodes = Array.isArray(data.node_stats) ? data.node_stats : [];
+  const showLatency = data.total_requests > 0 && rows.length > 0;
+  host.hidden = !showLatency && !nodes.length;
+  document.getElementById("latencyProfile").hidden = !showLatency;
+  document.getElementById("nodeProfile").hidden = !nodes.length;
+  if (showLatency) {
+    setHTML(document.getElementById("latencyBars"), metricBars(rows, fmtEdgeMs));
+    const ratio = Number(data.p95_latency) / Number(data.p50_latency);
+    const note = Number.isFinite(ratio) && ratio > 0 ? `P95 是中位数的 ${ratio.toFixed(2)} 倍` : "按耗时从低到高统计";
+    setText("tailNote", note + (data.total_requests < 100 ? " · 样本不足 100，P99 仅供参考" : ""));
+  }
+  if (!nodes.length) return;
+  const key = document.getElementById("nodeMetric").value;
+  const ranked = rankNodes(nodes, key);
+  const format = key === "p95_ms" ? fmtEdgeMs : fmtInt;
+  setHTML(document.getElementById("nodeBars"), metricBars(ranked.map(n => ({
+    label: n.id, value: Number(n[key]),
+  })), format));
+  const note = ranked.length ? `显示 ${ranked.length} / ${nodes.length} 个节点 · 按所选指标降序` : "节点未上报该指标";
+  setText("nodeNote", note);
+}
+
+function drawHistogram() {
+  const el = document.getElementById("distChart");
+  if (!el) return;
+  const cumulative = document.getElementById("distMode").value === "cum";
+  const peak = cumulative ? lastDistTotal : lastDistBins.reduce((v,b) => Math.max(v,b.count), 0);
+  setHTML(el, lastDistBins.map((b,i) => {
+    const label = distRangeLabel(i);
+    const value = cumulative ? b.cum : b.count;
+    return `<div class="bucket" title="${escapeAttr(label)} · ${fmtInt(b.count)} 次 · 累计 ${escapeAttr(pct(b.cum,lastDistTotal))}">
+      <strong>${cumulative ? escapeHtml(pct(value,lastDistTotal)) : fmtInt(value)}</strong>
+      <i><b style="height:${peak ? 100 * value / peak : 0}%"></b></i>
+      <span>${escapeHtml(label)}</span></div>`;
+  }).join("") || '<span class="list-empty">未记录延迟分桶</span>');
+}
+
+document.addEventListener("change", e => {
+  if (e.target.id === "nodeMetric" && lastOverviewData) renderProfile(lastOverviewData);
+  if (e.target.id === "distMode") drawHistogram();
+});
+
+// 先渲染指标，只有时序或服务端监控需要 ECharts。加载时收到多个帧只回放最新一帧。
+let chartLoading = false;
+let chartFailed = false;
+// 只使用有时间顺序的点画线。慢样本按耗时排序，不能冒充秒级趋势。
+function trendPreview(data) {
+  const points = data.timeseries?.points || [];
+  if (points.length) {
+    const curves = [["qps", "吞吐量", " QPS"], ["p95", "P95 响应时间", " ms"]];
+    return curves.map(([key, label, unit]) => {
+      const values = points.map(p => Number(p[key]));
+      if (!values.every(v => Number.isFinite(v) && v >= 0)) return "";
+      const peak = values.reduce((a, b) => Math.max(a, b), 0);
+      const coords = values.map((v, i) =>
+        `${(600 * i / Math.max(1, values.length - 1)).toFixed(2)},${(96 - 92 * v / (peak || 1)).toFixed(2)}`
+      ).join(" ");
+      return `<div><strong>${label}</strong> · 峰值 ${fmtNum(peak)}${unit}
+        <svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="${label}，按采样顺序">
+          <polyline points="${coords}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        </svg>首个采样 → 最后采样 · ${values.length} 个点</div>`;
+    }).join("");
+  }
+  return data.slow_samples?.length ? '<a href="#slowSection">查看最慢请求与耗时拆解 ↓</a>' : "";
+}
+
+// 采样窗口的平均耗时按请求量加权。分位数只取窗口峰值，不能由每秒 P95 推算区间 P95。
+function analyzeRange(points, start, end) {
+  const apis = new Map();
+  let requests = 0, failed = 0, failedWindows = 0, streak = 0, longest = 0;
+  let peak = -1, slow = -1, worst = -1, latency = 0, measured = 0;
+  for (let i = start; i <= end; i++) {
+    const p = points[i];
+    const n = Number(p.req) || 0;
+    const errors = Number(p.err) || 0;
+    requests += n;
+    failed += errors;
+    if (errors > 0) {
+      failedWindows++;
+      longest = Math.max(longest, ++streak);
+      if (worst < 0 || errors > Number(points[worst].err)) worst = i;
+    } else streak = 0;
+    if (!n) continue;
+    if (p.avg != null && Number.isFinite(+p.avg)) {
+      latency += n * Number(p.avg);
+      measured += n;
+    }
+    if (p.qps != null && Number.isFinite(+p.qps) && (peak < 0 || +p.qps > +points[peak].qps)) peak = i;
+    if (p.p95 != null && Number.isFinite(+p.p95) && (slow < 0 || +p.p95 > +points[slow].p95)) slow = i;
+    for (const a of p.api || []) {
+      if (!(Number(a.req) > 0)) continue;
+      const row = apis.get(a.name) || { name: a.name, requests: 0, failed: 0, p95: null, at: -1 };
+      row.requests += Number(a.req);
+      row.failed += Number(a.err) || 0;
+      if (a.p95 != null && Number.isFinite(+a.p95) && (row.p95 === null || +a.p95 > row.p95)) {
+        row.at = i;
+        row.p95 = +a.p95;
+      }
+      apis.set(a.name, row);
+    }
+  }
+  return { requests, failed, failedWindows, longest, peak, slow, worst,
+    avg: measured && measured === requests ? latency / measured : null,
+    apis: Array.from(apis.values()).sort((a,b) => b.failed - a.failed || b.p95 - a.p95) };
+}
+
+function rangeCSV(points, start, end) {
+  const keys = ["t","req","err","qps","avg","p50","p95","p99","vu","rx","tx","txn"];
+  const lines = ["采样起点Unix秒,请求,失败,QPS,平均ms,P50ms,P95ms,P99ms,活跃并发,接收字节,发送字节,事务"];
+  for (let i = start; i <= end; i++) {
+    lines.push(keys.map(k => {
+      const value = points[i][k];
+      return value != null && Number.isFinite(+value) ? Number(value) : "";
+    }).join(","));
+  }
+  return "\ufeff" + lines.join("\r\n");
+}
+
+let trendRange = [0, 100];
+let restoreRange = false;
+let rangeFrame = 0;
+function selectedIndices(points) {
+  return trendRange.map(v => Math.round((points.length - 1) * v / 100));
+}
+
+function onTrendZoom(event) {
+  const zoom = event.batch?.[0] || event;
+  if (!Number.isFinite(zoom.start) || !Number.isFinite(zoom.end)) return;
+  trendRange = [zoom.start, zoom.end];
+  if (!rangeFrame) rangeFrame = requestAnimationFrame(() => {
+    rangeFrame = 0;
+    renderRange();
+  });
+}
+
+function renderRange() {
+  const host = document.getElementById("rangePanel");
+  if (!host) return;
+  const points = lastOverviewData?.timeseries?.points;
+  host.hidden = !points?.length;
+  const button = document.getElementById("copySummaryBtn");
+  button.title = summaryRun ? "通过 MCP 分析全程数据，预览并复制结论" : "根据全程数据生成本地结论";
+  if (host.hidden) return;
+  const [start, end] = selectedIndices(points);
+  const r = analyzeRange(points, start, end);
+  const time = i => fmtTime(Number(points[i].t) * 1000).slice(-8);
+  const full = start === 0 && end === points.length - 1;
+  const label = full ? "全程" : "选区";
+  setText("rangeLabel", `${label} · ${time(start)} – ${time(end)} · ${end-start+1} 个采样点`);
+  const focus = (i, key, format) => {
+    if (i < 0) return "—";
+    const p = points[i];
+    const value = format(Number(p[key]));
+    const interval = Number(lastOverviewData.timeseries.interval_sec) || 1;
+    const seconds = Number(p.req) / Number(p.qps);
+    const partial = key === "qps" && seconds > 0 && seconds < interval * 0.99;
+    const text = `${value}<small>${time(i)} · ${fmtInt(p.req)} 次请求${partial ? " · 按 " + fmtSec(seconds) + " 折算" : ""}</small>`;
+    return durationChart ? `<button type="button" data-focus-point="${i}" title="查看峰值前后各两个采样点">${text}</button>` : text;
+  };
+  const card = (title, value) => `<div><span>${title}</span><strong>${value}</strong></div>`;
+  setHTML(document.getElementById("rangeMetrics"), [
+    card("请求加权平均耗时", (r.avg === null ? "—" : fmtEdgeMs(r.avg)) + `<small>共 ${fmtInt(r.requests)} 次请求</small>`),
+    card("单窗口最高 QPS", focus(r.peak, "qps", fmtNum)),
+    card("单窗口最高 P95", focus(r.slow, "p95", fmtEdgeMs)),
+    card("失败窗口", `${r.failedWindows} / ${end-start+1}<small>失败 ${fmtInt(r.failed)} 次 · 最长连续 ${r.longest} 个窗口</small>`),
+    r.worst < 0 ? "" : card("单窗口最多失败", focus(r.worst, "err", fmtInt)),
+  ].join(""));
+  document.getElementById("rangeReset").disabled = full;
+  document.getElementById("rangeAPIs").hidden = !r.apis.length;
+  setText("rangeCount", r.apis.length);
+  if (!document.getElementById("rangeAPIs").open) return;
+  setHTML(document.getElementById("rangeRows"), r.apis.map(a =>
+    `<tr><td>${escapeAttr(a.name)}</td><td>${fmtInt(a.requests)}</td><td>${fmtInt(a.failed)}</td><td>${pct(a.failed,a.requests)}</td>
+      <td>${a.p95 === null ? "—" : fmtEdgeMs(a.p95)}</td><td>${a.at < 0 ? "—" : time(a.at)}</td></tr>`
+  ).join(""));
+}
+
+document.addEventListener("toggle", event => {
+  if (event.target.id === "rangeAPIs" && event.target.open) renderRange();
+}, true);
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("#rangePanel button");
+  const points = lastOverviewData?.timeseries?.points;
+  if (!button || !points?.length) return;
+  if (button.id === "rangeDownload") {
+    const link = document.createElement("a");
+    const [start, end] = selectedIndices(points);
+    link.href = URL.createObjectURL(new Blob([rangeCSV(points, start, end)], {type:"text/csv;charset=utf-8"}));
+    link.download = `trend-${points[start].t}-${points[end].t}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    return;
+  }
+  focusTrendWindow(Number(button.dataset.focusPoint), points);
+});
+
+function focusTrendWindow(index, points) {
+  if (points.length < 2) return;
+  const last = points.length - 1;
+  const [start, end] = Number.isInteger(index)
+    ? [Math.max(0, index - 2) * 100 / last, Math.min(last, index + 2) * 100 / last] : [0,100];
+  if (durationChart) durationChart.dispatchAction({ type: "dataZoom", start, end });
+  else {
+    trendRange = [start, end];
+    restoreRange = true;
+    renderRange();
+  }
+}
+
+function ensureCharts(data) {
+  const trend = document.getElementById("trendSection");
+  if (!trend) return;
+  const hint = trend.querySelector(".section-hint");
+  const preview = document.getElementById("trendPreview");
+  const series = !!data.timeseries?.points?.length;
+  const details = !!(data.request_details?.length || data.recent_durations?.length);
+  const capacity = !!data.capacity?.points?.length;
+  const ready = typeof echarts !== "undefined";
+  const hasTrend = series || details;
+  const interactive = ready && (hasTrend || capacity);
+  trend.classList.toggle("trend-compact", !interactive);
+  trend.classList.toggle("trend-no-series", !series);
+  trend.classList.toggle("trend-no-details", !hasTrend);
+  if (!series) {
+    lastSeriesData = null;
+    if (!capacity) document.getElementById("capBox").style.display = "none";
+  }
+  const message = series
+    ? ready ? `每 ${Number(data.timeseries.interval_sec) || 1} 秒一个点 · 拖动滑块或按住 Ctrl 滚轮缩放`
+      : chartFailed ? "交互图表加载失败，显示基础曲线" : "正在加载交互图表…"
+    : details ? "按请求顺序展示最近的耗时样本"
+      : isRunning(data) ? "正在等待秒级采样"
+        : "本次未记录秒级数据。延长压测并跨越多个采样窗口，可查看吞吐量、延迟和热力图。";
+  if (hint.textContent !== message) hint.textContent = message;
+  preview.hidden = (ready && hasTrend) || (!series && (details || !data.slow_samples?.length));
+  if (!preview.hidden) setHTML(preview, trendPreview(data));
+  if (!hasTrend && !capacity && !data.target_metrics?.series?.length) return;
+  if (ready) {
+    if (hasTrend && !durationChart) initCharts();
+    if (!series && capacity) renderCapacity(data);
+    return;
+  }
+  if (chartLoading || chartFailed) return;
+  chartLoading = true;
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js";
+  script.onload = () => {
+    chartLoading = false;
+    const latest = lastOverviewData;
+    if (!latest) return;
+    ensureCharts(latest);
+    renderRange();
+    renderTargetMetrics(latest, true);
+    if (isRealtime) window.updateCharts(latest);
+    else updateChartsFromData(latest);
+  };
+  script.onerror = () => {
+    chartFailed = true;
+    chartLoading = false;
+    if (lastOverviewData) ensureCharts(lastOverviewData);
+  };
+  document.head.appendChild(script);
+}
+
 function renderOverview(raw) {
   if (!raw) return;
   const data = numericView(raw);
+  if (data.run_id !== lastOverviewData?.run_id || !isRealtime) {
+    trendRange = [0, 100];
+    restoreRange = true;
+  }
   lastOverviewData = data;
+  ensureCharts(data);
+  renderRange();
+  renderProfile(data);
   renderVerdict(data);
   renderHeroHints(data);
   renderStatusBreakdown(data);
@@ -2274,9 +2565,32 @@ function renderOverview(raw) {
 // hideRepeatedVerdicts 区块里与顶部结论一字不差的那句不再重复显示（顶部已经说了）
 function hideRepeatedVerdicts() {
   const head = (document.getElementById("verdict-title") || {}).textContent || "";
+  const sections = new Set();
   document.querySelectorAll("section .phase-verdict").forEach((el) => {
     el.classList.toggle("is-repeat", !!head && el.textContent.trim() === head.trim());
+    if (el.matches(".good:not(.is-repeat)") && el.style.display !== "none" && el.textContent.trim()) {
+      sections.add(el.closest("section"));
+    }
   });
+  document.querySelectorAll(".verdict-help").forEach(btn => {
+    if (!sections.has(btn.closest("section"))) {
+      btn.closest("section").classList.remove("notes-open");
+      btn.remove();
+    }
+  });
+  for (const section of sections) {
+    const title = section.querySelector(".section-title > span:first-child");
+    if (!title || title.querySelector(".verdict-help")) continue;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "verdict-help";
+    btn.textContent = "?";
+    btn.title = title.textContent.trim() + " · 正常状态说明";
+    btn.setAttribute("aria-label", btn.title);
+    btn.setAttribute("aria-expanded", "false");
+    btn.onclick = () => btn.setAttribute("aria-expanded", String(section.classList.toggle("notes-open")));
+    title.append(btn);
+  }
 }
 
 // ============ 被测服务指标 ============
@@ -2623,14 +2937,7 @@ function renderDistribution(data, force) {
     return { le_ms: Number(b.le_ms) || 0, open: !!b.open, count: Number(b.count) || 0, cum };
   });
   lastDistTotal = cum;
-  if (!distChart) return;
-  // 首次显示时容器刚从 display:none 变为可见，宽度要重新量
-  distChart.resize();
-  distChart.setOption({
-    xAxis: { data: lastDistBins.map((b, i) => (b.open ? `>${fmtEdgeMs(lastDistBins[i - 1] ? lastDistBins[i - 1].le_ms : 0)}` : fmtEdgeMs(b.le_ms))) },
-    series: [{ data: lastDistBins.map((b) => b.count) }],
-  });
-  setChartEmpty("distChart", lastDistTotal === 0, "暂无延迟分布数据");
+  drawHistogram();
 }
 
 function renderApdex(apdex) {
@@ -2681,7 +2988,7 @@ const PHASES = [
   { key: "connect_ms", cls: "ph-connect", name: "TCP 建连", rule: "新建连接时的三次握手", hot: "大部分时间在建 TCP 连接：连接没有复用，检查 keep-alive" },
   { key: "tls_ms", cls: "ph-tls", name: "TLS 握手", rule: "新建连接时的 TLS 握手", hot: "大部分时间在 TLS 握手：连接没有复用，检查 keep-alive" },
   { key: "send_ms", cls: "ph-send", name: "发送请求", rule: "拿到连接到请求写完", hot: "大部分时间在发送请求：请求体过大或上行带宽不足" },
-  { key: "wait_ms", cls: "ph-wait", name: "等待首字节", rule: "请求写完到收到首字节，即服务端处理加一次往返（TTFB）", hot: "大部分时间在等服务端返回首字节：瓶颈在被测服务本身" },
+  { key: "wait_ms", cls: "ph-wait", name: "等待首字节", rule: "请求写完到收到首字节，即服务端处理加一次往返（TTFB）", hot: "等待首字节耗时最长，可结合服务端处理时间和网络往返时间排查" },
   { key: "receive_ms", cls: "ph-receive", name: "接收响应", rule: "首字节到响应体读完", hot: "大部分时间在下载响应体：响应过大或下行带宽不足" },
 ];
 
@@ -2727,7 +3034,7 @@ function renderPhases(data) {
   const hot = phaseHot(ph);
   const seg = (p) => {
     const v = Number(ph[p.key]) || 0;
-    return v > 0 ? `<span class="seg ${p.cls}" style="flex-grow:${v}" title="${p.name}：${fmtEdgeMs(v)}"></span>` : "";
+    return v > 0 ? `<span class="seg ${p.cls}" style="flex-grow:${v / barTotal}" title="${p.name}：${fmtEdgeMs(v)}"></span>` : "";
   };
   const row = (p) => {
     const v = Number(ph[p.key]) || 0;
@@ -2757,7 +3064,7 @@ const SLOW_PHASE_TEXT = {
   connect: ["TCP 建连", "连接没有复用或网络建连慢，检查 keep-alive"],
   tls: ["TLS 握手", "连接没有复用，检查 keep-alive 与证书链"],
   send: ["发送请求", "请求体过大或上行带宽不足"],
-  wait: ["等待首字节", "慢在被测服务本身，拿追踪 ID 去服务端链路里找这几条"],
+  wait: ["等待首字节", "可用追踪 ID 核对服务端耗时，再检查网络往返延迟"],
   receive: ["接收响应", "响应体过大或下行带宽不足"],
 };
 
@@ -2934,13 +3241,14 @@ function renderSlow(data) {
     verdict.textContent = vt;
   }
   const start = data.timeseries && data.timeseries.points && data.timeseries.points.length ? Number(data.timeseries.points[0].t) * 1000 : 0;
-  const max = Math.max(...samples.map((s) => Number(s.duration_ms) || 0), 1);
+  const max = samples.reduce((peak, s) => Math.max(peak, Number(s.duration_ms) || 0), 0) || 1;
   const bar = (s) => {
     if (!s.traced) return `<span class="seg ph-wait" style="flex-grow:1" title="该协议没有分阶段耗时"></span>`;
+    const sampleTotal = PHASE_BAR.reduce((sum, k) => sum + (Number(s[k]) || 0), 0);
     return PHASES.filter((p) => PHASE_BAR.includes(p.key))
       .map((p) => {
         const v = Number(s[p.key]) || 0;
-        return v > 0 ? `<span class="seg ${p.cls}" style="flex-grow:${v}" title="${p.name}：${fmtEdgeMs(v)}"></span>` : "";
+        return v > 0 ? `<span class="seg ${p.cls}" style="flex-grow:${v / sampleTotal}" title="${p.name}：${fmtEdgeMs(v)}"></span>` : "";
       })
       .join("");
   };
@@ -3092,51 +3400,447 @@ function setHTML(el, html) {
 let lastOverviewData = null;
 
 // summaryText 拼一段纯文本结论：贴进群聊、工单时不依赖页面也能看懂
-function summaryText(data) {
-  const v = verdictOf(data);
-  const lines = [`【${v.badge}】${v.title}`, verdictDetail(data)].filter(Boolean);
-  lines.push(
-    `QPS ${(data.qps || 0).toFixed(2)} · 成功率 ${(data.success_rate || 0).toFixed(2)}% · ` +
-      `P50 ${fmtMsExact(data.p50_latency)} · P95 ${fmtMsExact(data.p95_latency)} · P99 ${fmtMsExact(data.p99_latency)} · 最大 ${fmtMsExact(data.max_latency)}`,
-  );
-  lines.push(
-    `请求 ${fmtInt(data.total_requests)}：成功 ${fmtInt(data.success_requests)} / 失败 ${fmtInt(data.failed_requests)} / 跳过 ${fmtInt(data.skipped_requests)}`,
-  );
-  if (data.apdex) {
-    lines.push(`Apdex ${Number(data.apdex.score || 0).toFixed(2)}（${apdexRating(Number(data.apdex.score) || 0).text}，T = ${fmtEdgeMs(Number(data.apdex.t_ms) || 0)}）`);
+// 只复制报告路径，保留实时任务范围，避免把临时令牌、锚点或本地文件路径发出去。
+function reportLink() {
+  if (!/^https?:$/.test(location.protocol)) return "";
+  const params = new URLSearchParams();
+  const query = new URLSearchParams(location.search);
+  for (const key of ["task_id", "slave_id"]) if (query.has(key)) params.set(key, query.get(key));
+  return location.origin + location.pathname + (params.size ? "?" + params : "");
+}
+
+// P95 按采样窗口比较，忽略空窗口，不从局部分位数推算全程分位数。
+function reviewPeak(points = []) {
+  let index = -1, count = 0;
+  const measured = p => p?.req > 0 && Number.isFinite(p.p95) && p.p95 >= 0;
+  for (let i = 0; i < points.length; i++) {
+    if (!measured(points[i])) continue;
+    count++;
+    if (index < 0 || points[i].p95 > points[index].p95) index = i;
   }
-  if (data.pacing && data.pacing.insufficient && v.badge !== "发压不足") {
-    lines.push(`⚠ ${pacingVerdict(data.pacing).text}`);
+  if (count < 3 || points[index].p95 <= 0) return null;
+  const point = points[index];
+  const offset = point.t - points[0].t;
+  const time = Number.isFinite(offset) && offset >= 0 ? `+${fmtNum(offset)} 秒` : `第 ${index+1} 个窗口`;
+  const nearby = [];
+  for (let i = Math.max(0,index-2); i <= Math.min(points.length-1,index+2); i++) {
+    if (measured(points[i])) nearby.push({i, value:points[i].p95});
   }
-  const net = networkLabel((data.execution || {}).network);
-  if (net) lines.push(`ℹ 延迟含网络模拟（${net}，每条连接单独限速），不代表服务端本身的处理耗时`);
-  const weakRv = (data.rendezvous || []).filter((r) => r.weak);
-  if (weakRv.length) lines.push(`⚠ ${rendezvousVerdict(weakRv).text}`);
-  if (data.pacing && data.pacing.omission) {
-    lines.push(`⚠ ${omissionVerdict(data.pacing, Number(data.p99_latency) || 0).text}`);
+  const api = (point.api || []).reduce((top, item) =>
+    measured(item) && item.name && (!top || item.p95 > top.p95) ? item : top, null);
+  return {index, point, time, nearby, api};
+}
+
+function renderReviewPeak(data, peak, dialog) {
+  const box = document.getElementById("summaryPeak");
+  box.hidden = !peak;
+  if (!peak) return;
+  const {index, point, time, nearby} = peak;
+  setText("summaryPeakValue", fmtEdgeMs(point.p95));
+  setText("summaryPeakTime", time + " · " + fmtInt(point.req) + " 次请求");
+  const bars = document.getElementById("summaryPeakBars");
+  bars.replaceChildren();
+  for (const {i,value} of nearby) {
+    const bar = document.createElement("i");
+    bar.style.height = Math.max(6, value / point.p95 * 100) + "%";
+    if (i === index) bar.className = "peak";
+    bar.title = fmtEdgeMs(value);
+    bars.appendChild(bar);
   }
-  if (data.generator && data.generator.overloaded && v.badge !== "压测机过载") {
-    lines.push(`⚠ ${generatorVerdict(data.generator).text}`);
+  const jump = document.getElementById("summaryPeakJump");
+  jump.hidden = isRealtime || data.timeseries.points.length < 6;
+  jump.onclick = () => {
+    if (lastOverviewData !== data) return;
+    dialog.close();
+    focusTrendWindow(index, data.timeseries.points);
+    const target = document.getElementById(durationChart ? "durationChart" : "rangePanel");
+    target.scrollIntoView({block:"center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  };
+}
+
+// 无法连接助手时，直接从当前报告提取验收结果、性能证据和复测建议。
+function localSummary(data, peak = reviewPeak(data.timeseries?.points)) {
+  const escape = value => String(value).replace(/[\r\n]+/g, " ").replace(/([\\|`*_<>\[\]#])/g, "\\$1");
+  const ms = v => v == null ? "—" : fmtEdgeMs(Number(v));
+  const verdict = verdictOf(data);
+  const criteria = data.goal?.criteria?.length ? data.goal.criteria : data.thresholds || [];
+  const failed = criteria.filter(c => !c.passed);
+  const gated = criteria.length || ["met", "unmet"].includes(data.goal?.status);
+  let headline = verdict.title;
+  if (isRunning(data)) headline = data.is_paused ? "压测已暂停" : "压测进行中";
+  else if (!data.aborted && data.total_requests && failed.length) headline = `有 ${failed.length} 项指标未达标`;
+  else if (verdict.badge === "已完成" && data.skipped_requests) headline = "已执行的请求均成功，部分请求已跳过";
+  const lines = ["## " + escape(headline)];
+  if (!data.total_requests) return lines[0];
+  if (!gated) lines.push("", "> 未设置验收标准，本次结果仅反映当前负载下的表现。");
+  const meta = runMetaItems(data).filter(([k]) => ["模式", "并发", "时长", "已运行", "协议"].includes(k));
+  if (meta.length) lines.push("", meta.map(([k,v]) => escape(["模式", "协议"].includes(k) ? v : k + " " + v)).join(" · "));
+  const add = line => lines.push("- " + escape(line));
+  lines.push("", "### 性能概况");
+  add([`${fmtInt(data.total_requests)} 次请求`,
+    data.success_rate != null && `成功率 ${fmtRate(+data.success_rate)}`,
+    data.failed_requests != null && `失败 ${fmtInt(data.failed_requests)} 次`,
+    data.skipped_requests > 0 && `跳过 ${fmtInt(data.skipped_requests)} 次`,
+    data.qps != null && `吞吐 ${fmtNum(data.qps)} QPS`].filter(Boolean).join(" · "));
+  const latency = [["P50",data.p50_latency],["P95",data.p95_latency],["P99",data.p99_latency],["最大",data.max_latency]]
+    .filter(([,v]) => v != null).map(([k,v]) => k + " " + ms(v));
+  if (latency.length) add(latency.join(" · "));
+  const shortRun = data.total_requests / data.qps < 1;
+  if (shortRun) add("施压不足 1 秒，QPS 仅为短时折算值。");
+  if (data.max_latency != null && [data.p95_latency, data.p99_latency, peak?.point.p95].some(v => v > data.max_latency)) {
+    add("分位数为估算值，取直方图区间上界，可能略高于单次请求的实测最大值。");
   }
-  if (data.target_metrics && data.target_metrics.series) {
-    lines.push(`服务端指标：${targetVerdict(data.target_metrics, data.knee).text}`);
+  if (data.total_requests < 100 && data.p99_latency != null) add("样本不足 100，P99 仅供参考。");
+  if (criteria.length) {
+    lines.push("", "### 验收明细");
+    for (const c of criteria) add(`${c.passed ? "通过" : "未通过"} · ${c.metric} ${c.condition}（实际 ${c.actual}）`);
   }
-  if (data.breakpoint && v.badge !== "已到破坏点") lines.push(breakpointHeadline(data.breakpoint));
-  const knee = kneeText(data.knee);
-  if (knee) lines.push(`${knee.tone === "bad" ? "⚠ " : ""}${knee.text}`);
-  if (data.phases && Number(data.phases.samples) > 0) {
-    const hot = phaseHot(data.phases);
-    const parts = PHASES.filter((p) => PHASE_BAR.includes(p.key)).map((p) => `${p.name} ${fmtEdgeMs(Number(data.phases[p.key]) || 0)}`);
-    lines.push(`耗时拆解：${parts.join(" / ")}，连接复用率 ${(Number(data.phases.conn_reuse_rate) || 0).toFixed(1)}%${hot && hot.v > 0 ? `；${hot.p.hot}` : ""}`);
+  if (peak) {
+    const {index, point, time, nearby, api} = peak;
+    lines.push("", "### 延迟峰值");
+    const when = time.startsWith("+") ? "采样开始后 " + time.slice(1) : time;
+    add(`${when}，窗口 P95 达到 ${ms(point.p95)}，共 ${fmtInt(point.req)} 次请求。`);
+    const before = nearby.find(v => v.i === index-1);
+    const after = nearby.find(v => v.i === index+1);
+    if (before && after) add(`前一窗口 P95 为 ${ms(before.value)}，后一窗口为 ${ms(after.value)}。`);
+    if (api && point.api.length > 1) {
+      const value = api.p95 === point.p95 ? "" : `（${ms(api.p95)}）`;
+      add(`窗口内 P95 最高的接口为 ${api.name}${value}，共 ${fmtInt(api.req)} 次请求。`);
+    }
   }
-  const criteria = (data.goal && Array.isArray(data.goal.criteria) && data.goal.criteria) || [];
-  criteria.forEach((c) => lines.push(`${c.passed ? "✓" : "✕"} ${c.metric || ""} ${c.condition || ""}（实际 ${fmtNum(c.actual)}）`));
-  const errs = Object.entries(data.errors || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  errs.forEach(([msg, n]) => lines.push(`错误 ×${fmtInt(n)}：${msg}`));
-  const meta = runMetaItems(data).map(([k, val]) => `${k} ${val}`);
-  if (meta.length) lines.push(meta.join(" · "));
-  lines.push(location.href);
+  const observations = [];
+  if (data.phases?.samples > 0) {
+    const hot = PHASES.filter(p => PHASE_BAR.includes(p.key) && data.phases[p.key] > 0)
+      .sort((a,b) => data.phases[b.key] - data.phases[a.key])[0];
+    if (hot) observations.push(`耗时最高的阶段为${hot.name}，平均 ${ms(data.phases[hot.key])}。`);
+  }
+  if (data.apdex?.score != null) observations.push(`Apdex ${data.apdex.score}，满意阈值 ${ms(data.apdex.t_ms)}。`);
+  if (data.pacing?.insufficient && verdict.badge !== "发压不足") observations.push(pacingVerdict(data.pacing).text);
+  if (data.generator?.overloaded && verdict.badge !== "压测机过载") observations.push(generatorVerdict(data.generator).text);
+  if (networkLabel(data.execution?.network)) observations.push("延迟包含模拟网络耗时，不能直接视为服务端处理时间。");
+  if (data.knee?.found) observations.push(kneeText(data.knee).text);
+  else if (data.knee?.windows > 0) observations.push("当前负载下未检测到容量拐点，尚无法确定吞吐上限。");
+  for (const [msg,n] of Object.entries(data.errors || {}).sort((a,b) => b[1]-a[1]).slice(0,3)) {
+    observations.push(`${fmtInt(n)} 次错误 · ${msg.slice(0,160)}`);
+  }
+  if (observations.length) {
+    lines.push("", "### 性能观察");
+    observations.forEach(add);
+  }
+  if (data.node_stats?.length) {
+    lines.push("", "### 执行节点", "", "| 节点 | 请求 | 失败 | P95 | P99 |", "| --- | ---: | ---: | ---: | ---: |");
+    for (const n of data.node_stats) lines.push(`| ${escape(n.id)} | ${fmtInt(n.requests)} | ${fmtInt(n.failed)} | ${ms(n.p95_ms)} | ${ms(n.p99_ms)} |`);
+  }
+  lines.push("", "### 复测建议");
+  if (peak?.api && peak.point.api.length > 1 && peak.nearby.length > 1 &&
+      peak.point.p95 > data.p95_latency * 2 && !shortRun) {
+    add(`对照 ${peak.api.name} 在峰值窗口与相邻窗口的请求明细，核查首字节等待时间和服务端日志，确认延迟是否可复现。`);
+  }
+  if (data.generator?.overloaded || data.pacing?.insufficient) add("先核对压测机资源和实际发压速率，确认达到计划负载后再比较延迟。");
+  else if (data.failed_requests) add("按接口和错误类型定位失败请求，修复后以相同并发与时长对比失败率和 P95。");
+  else if (failed.length || data.goal?.status === "unmet" || data.aborted) add("按未达标指标定位异常窗口，保持负载一致，复测并逐项核对实际值。");
+  else if (shortRun || data.total_requests < 100) add("延长持续施压时间，覆盖多个采样窗口，待吞吐稳定后再评估尾延迟。");
+  else if (!gated) add("按业务要求设置最低成功率和 P95 延迟上限，再以同等负载复测。");
+  else add("保持请求分布不变，逐级增加负载，对比各阶段的吞吐量、P95 和失败率。");
+  const link = reportLink();
+  if (link) lines.push("", link);
   return lines.join("\n");
+}
+
+// 同页重复打开直接还原结论和编辑内容，切换报告后不共用草稿。
+const summaryRecords = new WeakMap();
+function summaryRecord(data) {
+  if (!summaryRecords.has(data)) summaryRecords.set(data, { source: "", original: "", draft: null });
+  return summaryRecords.get(data);
+}
+
+// 仅分析服务端当前运行。手动加载的文件、实时帧和选区不自动关联历史任务。
+let summaryRun = "";
+let summaryVersion = "";
+
+// 浏览器只记住本次使用了本地分析，不持久化复盘正文、接口名或用户草稿。
+function localReviewMarker(run, data, version) {
+  const key = "go-stress.local-review." + run;
+  const stamp = JSON.stringify([version, data.total_requests, data.failed_requests, data.total_time_ms, data.p95_latency]);
+  return {
+    active() {
+      try { return !!run && localStorage.getItem(key) === stamp; }
+      catch { return false; }
+    },
+    set(enabled) {
+      if (!run) return;
+      try {
+        if (enabled) localStorage.setItem(key, stamp);
+        else localStorage.removeItem(key);
+      } catch { /* 受限浏览器仍可使用页内记录 */ }
+    },
+  };
+}
+function reportSummaryRun(data, url) {
+  const id = data.run_id;
+  if (!data.is_completed || !id || !/^https?:$/.test(url.protocol)) return "";
+  return url.pathname.match(/\/runs\/([^/]+)\/(?:index\.html)?$/)?.[1] === id ? id : "";
+}
+
+// 离线报告也可预览。只生成固定标签，外部链接、图片和原始 HTML 均按文本显示。
+function summaryMarkdownHTML(source) {
+  const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const inline = s => escape(s).replace(/\\(.)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g,
+    (_, literal, code, bold, italic) => literal ?? (code ? "<code>" + code + "</code>" :
+      bold ? "<strong>" + bold + "</strong>" : "<em>" + italic + "</em>"));
+  const cells = line => line.slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim());
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const html = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (line.startsWith("```")) {
+      const start = ++i;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) i++;
+      html.push("<pre><code>" + escape(lines.slice(start, i).join("\n")) + "</code></pre>");
+      continue;
+    }
+    const title = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (title) {
+      const tag = "h" + title[1].length;
+      html.push("<" + tag + ">" + inline(title[2]) + "</" + tag + ">");
+      continue;
+    }
+    const separator = lines[i + 1]?.trim();
+    if (/^\|.*\|$/.test(line) && /^\|(?:\s*:?-+:?\s*\|)+$/.test(separator)) {
+      const align = cells(separator).map(s => s.endsWith(":") ? (s.startsWith(":") ? "center" : "right") : "left");
+      const row = (s, tag) => "<tr>" + cells(s).map((v, j) =>
+        '<' + tag + ' style="text-align:' + (align[j] || "left") + '">' + inline(v) + '</' + tag + '>'
+      ).join("") + "</tr>";
+      html.push('<div class="summary-table"><table><thead>', row(line, "th"), "</thead><tbody>");
+      i++;
+      while (/^\|.*\|$/.test(lines[i + 1]?.trim())) html.push(row(lines[++i].trim(), "td"));
+      html.push("</tbody></table></div>");
+      continue;
+    }
+    const list = /^\d+\.\s+/.test(line) ? "ol" : "ul";
+    const marker = list === "ol" ? /^\d+\.\s+/ : /^[-+*]\s+/;
+    if (marker.test(line)) {
+      html.push("<" + list + ">");
+      do {
+        html.push("<li>" + inline(lines[i].trim().replace(marker, "")) + "</li>");
+        i++;
+      } while (marker.test(lines[i]?.trim()));
+      i--;
+      html.push("</" + list + ">");
+    } else if (line.startsWith("> ")) {
+      html.push("<blockquote>" + inline(line.slice(2)) + "</blockquote>");
+    } else {
+      html.push("<p>" + inline(line) + "</p>");
+    }
+  }
+  return html.join("");
+}
+
+// 同源控制台提供助手会话组件。独立报告不加载 React 资源。
+function loadSummaryChat(frame) {
+  if (frame.contentWindow.reportChat) return Promise.resolve(frame.contentWindow.reportChat);
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      frame.onload = frame.onerror = null;
+      resolve(frame.contentWindow?.reportChat);
+    };
+    const timer = setTimeout(finish, 8000);
+    frame.onload = frame.onerror = finish;
+    frame.src = "/distributed/report-chat.html";
+  });
+}
+
+function showSummary(data) {
+  const dialog = document.getElementById("summaryDialog");
+  const source = document.getElementById("summarySource");
+  const text = document.getElementById("summaryPreview");
+  const feedback = document.getElementById("summaryFeedback");
+  const run = summaryRun;
+  const record = summaryRecord(data);
+  const local = localReviewMarker(run, data, summaryVersion);
+  const peak = reviewPeak(data.timeseries?.points);
+  renderReviewPeak(data, peak, dialog);
+  const retry = document.getElementById("summaryRetry");
+  const confirm = document.getElementById("summaryConfirm");
+  const rendered = document.getElementById("summaryRendered");
+  const chat = document.getElementById("summaryChat");
+  const stop = document.getElementById("summaryCancel");
+  const views = document.getElementById("summaryViews");
+  let assistant = chat.contentWindow?.reportChat;
+  const read = document.getElementById("summaryRead");
+  const edit = document.getElementById("summaryEdit");
+  const reset = document.getElementById("summaryReset");
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ Enter" : "Ctrl + Enter";
+  confirm.title = shortcut + " 复制";
+  let undo = null;
+  let copying = false;
+  let pending;
+  function updateStatus() {
+    const changed = text.value !== record.original;
+    retry.hidden = !run || changed || undo !== null || !text.hidden;
+    retry.title = "重新调用 MCP 与模型，成功后替换当前结论";
+    reset.hidden = !changed && undo === null;
+    reset.textContent = undo === null ? "恢复原文" : "撤销恢复";
+    confirm.disabled = copying || !text.value.trim();
+    feedback.textContent = changed ? "草稿已保留" : undo !== null ? "" : text.hidden
+      ? record.note || "全程指标与验收结果"
+      : fmtInt(Array.from(text.value).length) + " 字符";
+  }
+  text.oninput = () => {
+    undo = null;
+    record.draft = text.value === record.original ? null : text.value;
+    updateStatus();
+  };
+  reset.onclick = () => {
+    const previous = text.value;
+    text.value = undo ?? record.original;
+    undo = undo === null ? previous : null;
+    record.draft = text.value === record.original ? null : text.value;
+    view(!text.hidden);
+  };
+  text.onkeydown = e => {
+    if (!e.isComposing && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      if (!e.repeat) confirm.click();
+    }
+  };
+  function view(editing) {
+    document.getElementById("summaryPeak").hidden = editing || !peak;
+    text.hidden = !editing;
+    const useChat = record.source === "mcp" && assistant && !editing;
+    chat.hidden = !useChat;
+    rendered.hidden = editing || !!useChat;
+    read.setAttribute("aria-pressed", String(!editing));
+    edit.setAttribute("aria-pressed", String(editing));
+    if (editing) {
+      text.focus();
+    } else if (useChat) {
+      assistant.preview(text.value, document.documentElement.classList.contains("dark"));
+    } else {
+      rendered.innerHTML = summaryMarkdownHTML(text.value);
+      rendered.scrollTop = 0;
+    }
+    updateStatus();
+  }
+  read.onclick = () => view(false);
+  edit.onclick = () => view(true);
+  function cancel() {
+    pending?.abort();
+    pending = null;
+    chat.hidden = stop.hidden = true;
+    views.hidden = confirm.hidden = false;
+    rendered.removeAttribute("aria-busy");
+  }
+  function showResult() {
+    cancel();
+    undo = null;
+    source.textContent = record.source === "mcp" ? "MCP 分析" : "本地分析";
+    text.value = record.draft ?? record.original;
+    view(false);
+  }
+  function fallback(note) {
+    if (record.source === "mcp") {
+      record.note = "已保留上次复盘";
+      showResult();
+      return;
+    }
+    local.set(true);
+    record.original = localSummary(data, peak);
+    record.source = "local";
+    record.note = note;
+    showResult();
+  }
+  async function generate(refresh = false) {
+    if (pending) return;
+    source.textContent = refresh ? "MCP 分析中" : "读取复盘";
+    chat.hidden = true;
+    document.getElementById("summaryPeak").hidden = true;
+    feedback.textContent = "";
+    retry.hidden = true;
+    const controller = new AbortController();
+    pending = controller;
+    views.hidden = confirm.hidden = text.hidden = reset.hidden = true;
+    stop.hidden = false;
+    rendered.setAttribute("aria-busy", "true");
+    rendered.hidden = false;
+    rendered.textContent = refresh ? "正在重新分析…" : "正在读取本次复盘…";
+    const timer = setTimeout(() => controller.abort(), 80000);
+    try {
+      assistant = await loadSummaryChat(chat);
+      if (controller !== pending || !dialog.open) return;
+      const headers = { "Content-Type": "application/json", Accept: assistant ? "text/event-stream" : "application/json" };
+      try {
+        const token = localStorage.getItem("go-stress-token");
+        if (token) headers.Authorization = "Bearer " + token;
+      } catch { /* 使用同源 Cookie */ }
+      const response = await fetch("/api/v1/assistant/report-summary", {
+        method: "POST", mode: "same-origin", credentials: "same-origin", redirect: "error", headers,
+        signal: controller.signal, body: JSON.stringify({ run_id: run, refresh: refresh || undefined }),
+      });
+      const streamed = assistant && response.ok && response.headers.get("content-type")?.includes("text/event-stream");
+      if (controller !== pending || !dialog.open) return;
+      if (streamed) {
+        source.textContent = "MCP 分析中";
+        assistant.start(document.documentElement.classList.contains("dark"));
+        chat.hidden = false;
+        rendered.hidden = true;
+      }
+      const result = streamed ? await assistant.consume(response.body, controller.signal) : await response.json().catch(() => null);
+      if (controller !== pending || !dialog.open) return;
+      if (!response.ok || !result?.text?.trim()) {
+        fallback(response.status === 401 ? "登录后可重试" : "MCP 暂不可用");
+        return;
+      }
+      record.source = "mcp";
+      record.original = result.text;
+      record.draft = null;
+      record.note = result.cached ? "已加载上次复盘" : null;
+      local.set(false);
+      showResult();
+    } catch {
+      if (controller === pending) fallback(controller.signal.aborted ? "MCP 响应超时" : "MCP 连接中断");
+    } finally {
+      clearTimeout(timer);
+      if (controller === pending) cancel();
+    }
+  }
+  retry.onclick = () => generate(true);
+  stop.onclick = () => {
+    fallback("已停止生成");
+    read.focus();
+  };
+  dialog.onclose = () => {
+    if (pending && !record.source) local.set(true);
+    cancel();
+  };
+  if (record.source) showResult();
+  else if (local.active()) fallback("已保留本地结论");
+  else if (run) generate();
+  else fallback(isRunning(data) ? "截至打开时的采样数据" : "基于全程数据");
+  confirm.onclick = async () => {
+    if (pending || copying || !text.value.trim()) return;
+    const content = text.value;
+    const active = () => dialog.open && confirm.onclick === handler && content === text.value && !pending;
+    const handler = confirm.onclick;
+    copying = confirm.disabled = true;
+    try {
+      await copyText(content);
+      if (!active()) return;
+      dialog.close();
+      toast("复盘结论已复制");
+    } catch {
+      if (!active()) return;
+      view(true);
+      text.select();
+      feedback.textContent = "已选中文本，请手动复制。";
+    } finally {
+      copying = false;
+      if (confirm.onclick === handler) confirm.disabled = !text.value.trim();
+    }
+  };
+  dialog.showModal();
 }
 
 // copyText 复制到剪贴板；非安全上下文（http 内网地址）没有 clipboard API，退回 execCommand
@@ -3149,10 +3853,10 @@ function copyText(text) {
     ta.value = text;
     ta.style.position = "fixed";
     ta.style.opacity = "0";
-    document.body.appendChild(ta);
+    (document.querySelector("dialog[open]") || document.body).appendChild(ta);
     ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
+    let ok;
+    try { ok = document.execCommand("copy"); } finally { ta.remove(); }
     ok ? resolve() : reject(new Error("copy failed"));
   });
 }
@@ -3228,12 +3932,8 @@ document.addEventListener("click", function (e) {
     return;
   }
   if (e.target.id === "copySummaryBtn") {
-    if (!lastOverviewData) return;
-    copyText(summaryText(lastOverviewData)).then(
-      () => toast("结论已复制"),
-      () => toast("复制失败，请手动选择文本", true),
-    );
-    return;
+    if (!lastOverviewData) return toast("请等待报告数据加载", true);
+    return showSummary(lastOverviewData);
   }
   // 导航锚点：平滑滚动，且不在地址栏留下 #hash（实时页刷新时 hash 会让页面跳走）
   const link = e.target.closest("#reportNav [data-nav]");
@@ -3604,15 +4304,8 @@ function updateStaticMetrics(data) {
   setTextContent(ELEMENT_IDS.MIN_DURATION, (data.min_latency || 0).toFixed(2) + "ms");
   setTextContent(ELEMENT_IDS.MAX_DURATION, (data.max_latency || 0).toFixed(2) + "ms");
   
-  // 百分位统计
-  setTextContent(ELEMENT_IDS.P50, (data.p50_latency || 0).toFixed(2) + "ms");
-  setTextContent(ELEMENT_IDS.P90, (data.p90_latency || 0).toFixed(2) + "ms");
-  setTextContent(ELEMENT_IDS.P95, (data.p95_latency || 0).toFixed(2) + "ms");
-  setTextContent(ELEMENT_IDS.P99, (data.p99_latency || 0).toFixed(2) + "ms");
-  
   // 静态报告特有的：测试时长（使用total_time）
-  const totalTimeSec = data.total_time_ms ? (data.total_time_ms / 1000).toFixed(2) : 0;
-  setTextContent(ELEMENT_IDS.TEST_DURATION, totalTimeSec + "s");
+  setTextContent(ELEMENT_IDS.TEST_DURATION, fmtSec(durationSecOf(data)));
 }
 
 function updateChartsFromData(data) {
@@ -3624,9 +4317,11 @@ function updateChartsFromData(data) {
     const durations = recentDetails.map((d) => d.duration / 1000000);
 
     showDegradedTrendChart(durations);
+  } else if (!hasSeries && data.recent_durations?.length && durationChart) {
+    showDegradedTrendChart(data.recent_durations);
   }
 
-  setChartEmpty(ELEMENT_IDS.DURATION_CHART, !hasSeries && !(data.request_details && data.request_details.length), "报告没有时序数据");
+  setChartEmpty(ELEMENT_IDS.DURATION_CHART, !hasSeries && !data.request_details?.length && !data.recent_durations?.length, "报告没有时序数据");
   setChartEmpty(ELEMENT_IDS.QPS_CHART, !hasSeries, "报告没有时序数据");
 }
 
@@ -4468,8 +5163,7 @@ if (isRealtime) {
     if (data && Array.isArray(data.failure_samples)) {
       renderEvidence(data);
     }
-    // Tab 计数随 SSE 指标同步：聚合实时视图没有明细接口可拉取，
-    // 此前只在明细响应里写入 realtimeStats，导致聚合页标签始终显示 0
+    // Tab 计数随 SSE 指标同步，无需等待明细请求返回。
     window.realtimeStats = window.realtimeStats || {};
     window.realtimeStats.total_requests = data.total_requests || 0;
     window.realtimeStats.success_count = data.success_requests || 0;
@@ -4497,12 +5191,6 @@ if (isRealtime) {
       (data.min_latency || 0).toFixed(2) + "ms";
     document.getElementById(ELEMENT_IDS.MAX_DURATION).textContent =
       (data.max_latency || 0).toFixed(2) + "ms";
-    
-    // 百分位统计
-    document.getElementById(ELEMENT_IDS.P50).textContent = (data.p50_latency || 0).toFixed(2) + "ms";
-    document.getElementById(ELEMENT_IDS.P90).textContent = (data.p90_latency || 0).toFixed(2) + "ms";
-    document.getElementById(ELEMENT_IDS.P95).textContent = (data.p95_latency || 0).toFixed(2) + "ms";
-    document.getElementById(ELEMENT_IDS.P99).textContent = (data.p99_latency || 0).toFixed(2) + "ms";
     
     document.getElementById(ELEMENT_IDS.ELAPSED).textContent = (data.elapsed_seconds || 0) + "s";
     
@@ -4578,17 +5266,13 @@ if (isRealtime) {
 
   // 实时模式：从服务器加载分页数据
   window.loadRealtimePageData = function() {
-    // 聚合实时视图（Master /realtime）自身不保存逐条明细：带 task_id 时由 Master
-    // 向各节点扇出查询后拼接分页；连 task_id 都没有时无从定位节点
-    if (aggregateNoDetails) {
+    if (waitingForTask()) {
       const tbody = document.getElementById("details-tbody");
-      if (tbody) {
-        tbody.innerHTML =
-          detailEmptyRow("聚合实时模式缺少 task_id，无法定位节点明细；请从任务详情页进入，或在「节点」页打开具体节点的实时报告");
-      }
+      if (tbody) tbody.innerHTML = detailEmptyRow(waitingHint);
       return;
     }
 
+    const requestedTask = detailTaskId;
     const offset = (currentPage - 1) * pageSize;
     const status = currentTab === TAB_NAMES.ALL ? TAB_NAMES.ALL : currentTab; // all/success/failed/skipped
     
@@ -4602,8 +5286,8 @@ if (isRealtime) {
     // 如果有 slave_id，添加到查询参数
     if (slaveId) {
       params.append('slave_id', slaveId);
-    } else if (aggregateHasDetails) {
-      params.append('task_id', taskId);
+    } else if (isAggregateRealtime) {
+      params.append('task_id', requestedTask);
     }
     
     // 构建 API 地址：优先使用 realtime_url（分布式模式），否则使用相对路径（单机模式）
@@ -4614,6 +5298,7 @@ if (isRealtime) {
     fetch(apiUrl)
       .then((res) => res.json())
       .then((data) => {
+        if (requestedTask !== detailTaskId) return; // 忽略上一个任务的迟到响应
         // 更新全局统计计数器（用于Tab标签显示和分页计算）
         if (!window.realtimeStats) {
           window.realtimeStats = {};
@@ -4723,6 +5408,18 @@ if (isRealtime) {
 
     // renderFrame 处理一帧：指标每帧刷新，图表与明细节流
     const renderFrame = function (data, force) {
+      const frameTask = data.task_id || "";
+      if (followTask && detailTaskId !== frameTask) {
+        detailTaskId = frameTask;
+        currentPage = 1;
+        allDetailsData = [];
+        openDetails.clear();
+        window.__lastDetailsSignature = null;
+        window.realtimeStats = {};
+        renderRealtimeDetails([]);
+        if (!detailTaskId) loadDetails();
+        force = true;
+      }
       updateMetrics(data);
 
       const now = Date.now();
@@ -4735,8 +5432,8 @@ if (isRealtime) {
       if (force || data.total_requests !== lastTotalRequests) {
         lastTotalRequests = data.total_requests;
         // 聚合视图每次重载要向全部节点扇出两轮，节流放宽到 5 秒
-        const detailsInterval = aggregateHasDetails ? 5000 : 2000;
-        if (!aggregateNoDetails && currentPage === 1 && (force || now - lastDetailsAt >= detailsInterval)) {
+        const detailsInterval = isAggregateRealtime ? 5000 : 2000;
+        if (!waitingForTask() && currentPage === 1 && (force || now - lastDetailsAt >= detailsInterval)) {
           lastDetailsAt = now;
           loadDetails();
         }
@@ -4755,7 +5452,7 @@ if (isRealtime) {
       renderFrame(data, false);
 
       // 任务结束后再收几秒（等最后的上报窗口与时序封口），然后断开订阅
-      if ((data.is_completed || data.is_stopped) && !closeTimer) {
+      if (!followTask && (data.is_completed || data.is_stopped) && !closeTimer) {
         closeTimer = setTimeout(function () {
           eventSource.close();
           sseClosedForGood = true;
@@ -4791,7 +5488,6 @@ if (isRealtime) {
 
   // 实时模式初始化
   document.addEventListener("DOMContentLoaded", function () {
-    initCharts();
     connectSSE();
     syncInitialTab();
     loadDetails();
@@ -4800,7 +5496,6 @@ if (isRealtime) {
 } else {
   // 静态模式初始化
   document.addEventListener("DOMContentLoaded", function () {
-    initCharts();
     updateTabCounts();
     autoLoadJSON();
   });

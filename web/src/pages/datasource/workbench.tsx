@@ -20,7 +20,6 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import * as XLSX from 'xlsx'
 import CodeMirror from '@uiw/react-codemirror'
 import { MySQL, PostgreSQL, sql as sqlLanguage } from '@codemirror/lang-sql'
 import type { EditorView } from '@codemirror/view'
@@ -132,7 +131,8 @@ function toInsert(result: SQLQueryResult): string {
 }
 
 /** 导出 XLSX：表头 + 数据各一行，NULL 留空 */
-function toXLSX(result: SQLQueryResult): Blob {
+async function toXLSX(result: SQLQueryResult): Promise<Blob> {
+  const XLSX = await import('xlsx')
   const columns = result.columns ?? []
   const sheet = XLSX.utils.aoa_to_sheet([
     columns.map(column => column.name),
@@ -148,7 +148,7 @@ function toXLSX(result: SQLQueryResult): Blob {
 
 /** 解析导入文件：第一行当表头，其余按字符串处理 */
 async function parseSheet(file: File): Promise<{ columns: string[]; rows: (string | null)[][] }> {
-  const buffer = await file.arrayBuffer()
+  const [XLSX, buffer] = await Promise.all([import('xlsx'), file.arrayBuffer()])
   const book = XLSX.read(buffer)
   const first = book.SheetNames[0]
   if (!first) throw new Error(translate('datasource.import.noSheet'))
@@ -430,17 +430,21 @@ export function SQLWorkbench({
     })
   }
 
-  const exportResult = (format: 'csv' | 'json' | 'markdown' | 'insert' | 'xlsx') => {
+  const exportResult = async (format: 'csv' | 'json' | 'markdown' | 'insert' | 'xlsx') => {
     if (!result) return
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     if (format === 'xlsx') {
-      const blob = toXLSX(result)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${stamp}.xlsx`
-      link.click()
-      URL.revokeObjectURL(url)
+      try {
+        const blob = await toXLSX(result)
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${stamp}.xlsx`
+        link.click()
+        URL.revokeObjectURL(url)
+      } catch (error) {
+        toast.error(t('datasource.common.exportFailed', { error: errorText(error) }))
+      }
       return
     }
     if (format === 'csv') downloadText(toCSV(result), `${stamp}.csv`, 'text/csv;charset=utf-8')

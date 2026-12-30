@@ -2,10 +2,13 @@ import { Select } from '@/components/select'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconArrowLeft, IconChartHistogram } from '@tabler/icons-react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { planReturnPath, planTaskPath } from '@/lib/plan-navigation'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import clsx from 'clsx'
 import { toast } from 'sonner'
-import { api, errorText, SLAVE_STATE, TASK_STATE, type Slave, type StartTaskOptions } from '@/lib/api'
+import { plannedRequestCount } from '@/lib/task-request'
+import { canAssign, canSchedule } from '@/lib/scheduling'
+import { api, errorText, TASK_STATE, type Slave, type StartTaskOptions } from '@/lib/api'
 import { formatDateTime, formatDuration, formatNumber, toNumber } from '@/lib/format'
 import { translate, useI18n } from '@/lib/i18n'
 import { slaveStateLabel, taskStateLabel, taskStateTone, TERMINAL_TASK_STATES } from '@/lib/labels'
@@ -47,6 +50,9 @@ function decodeConfig(raw?: string | null): string {
 export function TaskDetailPage() {
   const { t, locale } = useI18n()
   const { taskId = '' } = useParams()
+  const [params] = useSearchParams()
+  const returnPath = planReturnPath(params)
+  const backLabel = t(returnPath ? 'task.detail.backToPlan' : 'task.detail.backToList')
   const { enabled, interval } = useRefresh()
   // 任务详情走带 task_id 的实时通道：状态变化与节点列表一起推
   const { frame, status } = useConsoleStream({ enabled, taskId })
@@ -72,6 +78,7 @@ export function TaskDetailPage() {
   const pending = task?.state === TASK_STATE.PENDING
   const terminal = TERMINAL_TASK_STATES.includes(task?.state ?? TASK_STATE.UNSPECIFIED)
   const decodedConfig = useMemo(() => decodeConfig(task?.config_data), [task?.config_data, locale])
+  const plannedRequests = useMemo(() => plannedRequestCount(decodedConfig), [decodedConfig])
 
   // 任务级实时/终态统计：SSE 帧里已带同源数据，断流时回退到轮询接口
   const realtimeQuery = useQuery({
@@ -93,7 +100,7 @@ export function TaskDetailPage() {
   const slavesQuery = useQuery({
     queryKey: ['slaves'],
     queryFn: api.listSlaves,
-    refetchInterval: enabled && !pushLive ? interval : false,
+    refetchInterval: enabled && !frame?.slaves ? interval : false,
     enabled: pending,
   })
 
@@ -101,10 +108,17 @@ export function TaskDetailPage() {
     () => frame?.slaves ?? slavesQuery.data?.slaves ?? [],
     [frame, slavesQuery.data],
   )
+  const available = slaves.filter(canSchedule)
+  const idleIds = new Set(slaves.filter(canAssign).map(slave => slave.id))
+  const visibleSelection = selected.filter(id => slaves.some(slave => slave.id === id))
   const regions = useMemo(
-    () => Array.from(new Set(slaves.map(slave => slave.region).filter(Boolean))),
+    () => Array.from(new Set(slaves.filter(canAssign).map(slave => slave.region).filter(Boolean))),
     [slaves],
   )
+
+  const canStart = mode === 'specific'
+    ? visibleSelection.length > 0 && visibleSelection.every(id => idleIds.has(id))
+    : mode === 'region' ? Boolean(region) && regions.includes(region) : available.length > 0
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['task', taskId] })
@@ -149,7 +163,9 @@ export function TaskDetailPage() {
         toast.warning(t('task.detail.toast.createdStartFailed'), { description: startError })
       }
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      navigate(`/tasks/${newId}`)
+      navigate(returnPath
+        ? planTaskPath(newId, params.get('planId')!, params.get('tab') === 'runs' ? 'runs' : 'overview')
+        : `/tasks/${newId}`)
     },
     onError: error => toast.error(t('task.detail.toast.rerunFailed', { error: errorText(error) })),
   })
@@ -173,12 +189,13 @@ export function TaskDetailPage() {
   }
 
   const handleStart = () => {
+    if (!canStart) return
     if (mode === 'specific') {
-      if (selected.length === 0) {
+      if (visibleSelection.length === 0) {
         toast.warning(t('task.detail.toast.selectSlaveRequired'))
         return
       }
-      startMutation.mutate({ slave_ids: selected })
+      startMutation.mutate({ slave_ids: visibleSelection })
       return
     }
     if (mode === 'region') {
@@ -224,8 +241,8 @@ export function TaskDetailPage() {
         title={t('task.detail.loadFailed')}
         hint={errorText(taskQuery.error)}
         action={
-          <Link className="btn btn-sm" to="/runs">
-            {t('task.detail.backToList')}
+          <Link className="btn btn-sm" to={returnPath ?? '/runs'}>
+            {backLabel}
           </Link>
         }
       />
@@ -247,35 +264,33 @@ export function TaskDetailPage() {
   return (
     <>
       <div className="flex flex-col gap-2.5">
-        <div className="flex items-center gap-2 text-xs text-subtle">
-          <Link to="/runs">{t('task.detail.breadcrumb')}</Link>
-          <span>/</span>
-          <span className="mono">{task.id}</span>
-        </div>
-
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="mono break-all text-lg font-semibold">{task.id}</h2>
               <StatusBadge tone={taskStateTone(task.state)}>{taskStateLabel(task.state)}</StatusBadge>
             </div>
-            <span className="text-xs text-subtle">
+            <span className="break-all text-xs text-subtle">
               {task.protocol || '—'} · {task.target || '—'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              className="btn btn-sm"
-              href={`/realtime?task_id=${encodeURIComponent(task.id)}`}
-              target="_blank"
-              rel="noopener"
-            >
-              <IconChartHistogram size={14} stroke={1.7} />
-              {t('task.detail.realtimeReport')}
-            </a>
-            <button type="button" className="btn btn-sm" onClick={() => void handleReport()}>
-              {t('task.detail.generateReport')}
-            </button>
+            {!pending ? (
+              <a
+                className="btn btn-sm"
+                href={`/realtime?task_id=${encodeURIComponent(task.id)}`}
+                target="_blank"
+                rel="noopener"
+              >
+                <IconChartHistogram size={14} stroke={1.7} />
+                {t('task.detail.realtimeReport')}
+              </a>
+            ) : null}
+            {terminal || hasResult ? (
+              <button type="button" className="btn btn-sm" onClick={() => void handleReport()}>
+                {t('task.detail.generateReport')}
+              </button>
+            ) : null}
             {running ? (
               <button
                 type="button"
@@ -296,9 +311,9 @@ export function TaskDetailPage() {
                 {retryMutation.isPending ? t('task.detail.starting') : t('task.detail.rerun')}
               </button>
             ) : null}
-            <Link className="btn btn-sm" to="/runs">
+            <Link className="btn btn-sm" to={returnPath ?? '/runs'}>
               <IconArrowLeft size={14} stroke={1.7} />
-              {t('task.detail.backToList')}
+              {backLabel}
             </Link>
           </div>
         </div>
@@ -320,33 +335,31 @@ export function TaskDetailPage() {
               </button>
             }
           />
-          <div className="flex flex-col gap-1 px-4 py-3">
-            <label className="flex items-center gap-2 py-1.5 text-sm">
-              <input
-                type="radio"
-                className="accent-accent"
-                checked={mode === 'all'}
-                onChange={() => setMode('all')}
-              />
-              <span>{t('task.detail.selectSlaves.all')}</span>
-            </label>
+          {slaves.length > 0 ? (
+            <div className="flex flex-col gap-1 px-4 py-3">
+              <label className="flex items-center gap-2 py-1.5 text-sm">
+                <input
+                  type="radio"
+                  className="accent-accent"
+                  checked={mode === 'all'}
+                  onChange={() => setMode('all')}
+                />
+                <span>{t('task.detail.selectSlaves.all')}</span>
+              </label>
 
-            <label className="flex items-center gap-2 py-1.5 text-sm">
-              <input
-                type="radio"
-                className="accent-accent"
-                checked={mode === 'specific'}
-                onChange={() => setMode('specific')}
-              />
-              <span>{t('task.detail.selectSlaves.specific')}</span>
-              <span className="text-xs text-subtle">{t('task.detail.selectSlaves.idleOnly')}</span>
-            </label>
-            <div className="ml-6 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-1.5 rounded-control border border-border bg-muted p-2.5">
-              {slaves.length === 0 ? (
-                <span className="text-xs text-subtle">{t('task.detail.selectSlaves.empty')}</span>
-              ) : (
-                slaves.map(slave => {
-                  const disabled = slave.state !== SLAVE_STATE.IDLE
+              <label className="flex items-center gap-2 py-1.5 text-sm">
+                <input
+                  type="radio"
+                  className="accent-accent"
+                  checked={mode === 'specific'}
+                  onChange={() => setMode('specific')}
+                />
+                <span>{t('task.detail.selectSlaves.specific')}</span>
+                <span className="text-xs text-subtle">{t('task.detail.selectSlaves.idleOnly')}</span>
+              </label>
+              <div className="ml-6 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-1.5 rounded-control border border-border bg-muted p-2.5">
+                {slaves.map(slave => {
+                  const disabled = !canAssign(slave) && !selected.includes(slave.id)
                   return (
                     <label
                       key={slave.id}
@@ -368,41 +381,51 @@ export function TaskDetailPage() {
                       <span className="text-xs text-subtle">{slaveStateLabel(slave.state)}</span>
                     </label>
                   )
-                })
-              )}
-            </div>
+                })}
+              </div>
 
-            <label className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
-              <input
-                type="radio"
-                className="accent-accent"
-                checked={mode === 'region'}
-                onChange={() => setMode('region')}
-              />
-              <span>{t('task.detail.selectSlaves.region')}</span>
-              <Select
-                className="select"
-                style={{ width: 180, height: 28 }}
-                value={region}
-                onChange={event => {
-                  setMode('region')
-                  setRegion(event.target.value)
-                }}
-              >
-                <option value="">{t('task.detail.selectSlaves.regionPlaceholder')}</option>
-                {regions.map(item => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-border bg-muted px-4 py-3">
+              <label className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
+                <input
+                  type="radio"
+                  className="accent-accent"
+                  checked={mode === 'region'}
+                  onChange={() => setMode('region')}
+                />
+                <span>{t('task.detail.selectSlaves.region')}</span>
+                <Select
+                  className="select"
+                  style={{ width: 180, height: 28 }}
+                  value={region}
+                  onChange={event => {
+                    setMode('region')
+                    setRegion(event.target.value)
+                  }}
+                >
+                  <option value="">{t('task.detail.selectSlaves.regionPlaceholder')}</option>
+                  {regions.map(item => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted px-4 py-3">
+            {!canStart ? (
+              <span role="status" className="mr-auto text-xs text-muted-fg">
+                {available.length === 0 ? (
+                  <>
+                    {slavesQuery.isPending ? t('quickStart.summary.checkingNodes') : t(slavesQuery.isError ? 'quickStart.summary.nodeError' : 'task.detail.selectSlaves.empty')}
+                    <Link className="ml-2 text-primary underline" to="/nodes">{t('quickStart.banner.goNodes')}</Link>
+                  </>
+                ) : t(mode === 'region' ? 'task.detail.toast.selectRegionRequired' : 'task.detail.toast.selectSlaveRequired')}
+              </span>
+            ) : null}
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              disabled={startMutation.isPending}
+              disabled={!canStart || startMutation.isPending}
               onClick={handleStart}
             >
               {t('task.detail.startTask')}
@@ -543,29 +566,35 @@ export function TaskDetailPage() {
         />
         <Kpi label={t('task.detail.kpi.totalConcurrency')} value={task.total_workers || 0} foot={t('task.detail.kpi.totalConcurrencyFoot')} />
         <Kpi
-          label={t('task.detail.kpi.duration')}
+          label={t(plannedRequests ? 'task.detail.kpi.plannedRequests' : 'task.detail.kpi.duration')}
           value={
             <span className="text-lg">
-              {formatDuration(task.started_at, task.completed_at, task.duration)}
+              {plannedRequests ? formatNumber(plannedRequests.total) : formatDuration(task.started_at, task.completed_at, task.duration)}
             </span>
           }
-          foot={t('task.detail.kpi.durationFoot')}
+          foot={plannedRequests
+            ? t('task.detail.kpi.requestBreakdown', plannedRequests)
+            : t('task.detail.kpi.durationFoot')}
         />
         <Kpi
           label={t('task.col.createdAt')}
           value={<span className="text-sm font-medium">{formatDateTime(task.created_at)}</span>}
           foot={t('task.detail.kpi.createdAtFoot')}
         />
-        <Kpi
-          label={t('task.detail.kpi.startedAt')}
-          value={<span className="text-sm font-medium">{formatDateTime(task.started_at)}</span>}
-          foot={t('task.detail.kpi.startedAtFoot')}
-        />
-        <Kpi
-          label={t('task.detail.kpi.completedAt')}
-          value={<span className="text-sm font-medium">{task.completed_at ? formatDateTime(task.completed_at) : '—'}</span>}
-          foot={t('task.detail.kpi.completedAtFoot')}
-        />
+        {!pending ? (
+          <>
+            <Kpi
+              label={t('task.detail.kpi.startedAt')}
+              value={<span className="text-sm font-medium">{formatDateTime(task.started_at)}</span>}
+              foot={t('task.detail.kpi.startedAtFoot')}
+            />
+            <Kpi
+              label={t('task.detail.kpi.completedAt')}
+              value={<span className="text-sm font-medium">{task.completed_at ? formatDateTime(task.completed_at) : '—'}</span>}
+              foot={t('task.detail.kpi.completedAtFoot')}
+            />
+          </>
+        ) : null}
       </div>
 
       <Panel>

@@ -1,3 +1,4 @@
+import { matchPath } from 'react-router'
 import {
   IconFolders,
   IconHistory,
@@ -13,8 +14,7 @@ export interface NavPage {
   labelKey: string
   path: string
   external?: boolean
-  /** 不放进功能区分段标签（例如 AI 助手改由全局宠物 / 悬浮会话按钮唤起） */
-  hideInTabs?: boolean
+  details?: Record<string, string>
 }
 
 /** 功能区：侧栏一个入口，指向第一页；多页时在页头下方用分段标签切换 */
@@ -39,19 +39,28 @@ export const NAV: NavGroup[] = [
         labelKey: 'nav.cases',
         icon: IconFolders,
         pages: [
-          { labelKey: 'nav.cases', path: '/cases' },
+          { labelKey: 'nav.cases', path: '/cases', details: { '/cases/:caseId/debug': 'caseDebug' } },
           { labelKey: 'nav.definitions', path: '/definitions' },
           { labelKey: 'nav.operations', path: '/operations' },
         ],
       },
-      { labelKey: 'nav.plans', icon: IconListCheck, pages: [{ labelKey: 'nav.plans', path: '/plans' }] },
-      { labelKey: 'nav.runs', icon: IconHistory, pages: [{ labelKey: 'nav.runs', path: '/runs' }] },
       {
-        labelKey: 'nav.assistant',
+        labelKey: 'nav.plans',
+        icon: IconListCheck,
+        pages: [
+          { labelKey: 'nav.plans', path: '/plans', details: { '/plans/new': 'plansNew', '/plans/:planId': 'planDetail' } },
+        ],
+      },
+      {
+        labelKey: 'nav.runs',
+        icon: IconHistory,
+        pages: [
+          { labelKey: 'nav.runs', path: '/runs', details: { '/tasks/:taskId': 'taskDetail' } },
+        ],
+      },
+      {
+        labelKey: 'nav.hub',
         icon: IconSparkles,
-        // 默认落在总览，页头分段标签展示其它 AI 能力页；AI 助手只靠宠物 / 悬浮按钮唤起
-        // [EN] Land on the hub by default so section tabs expose the other AI pages;
-        // [EN] the assistant itself is opened from the pet or the floating button.
         pages: [
           { labelKey: 'nav.hub', path: '/hub' },
           { labelKey: 'nav.tools', path: '/tools' },
@@ -59,7 +68,7 @@ export const NAV: NavGroup[] = [
           { labelKey: 'nav.policies', path: '/policies' },
           { labelKey: 'nav.agents', path: '/agents' },
           { labelKey: 'nav.observability', path: '/observability' },
-          { labelKey: 'nav.assistant', path: '/assistant', hideInTabs: true },
+          { labelKey: 'nav.assistant', path: '/assistant' },
         ],
       },
     ],
@@ -72,7 +81,7 @@ export const NAV: NavGroup[] = [
         icon: IconLayoutDashboard,
         pages: [
           { labelKey: 'nav.dashboard', path: '/dashboard' },
-          { labelKey: 'nav.nodes', path: '/nodes' },
+          { labelKey: 'nav.nodes', path: '/nodes', details: { '/slaves/:slaveId': 'slaveDetail' } },
           { labelKey: 'nav.realtime', path: '/realtime', external: true },
         ],
       },
@@ -90,13 +99,20 @@ export const NAV: NavGroup[] = [
   },
 ]
 
-export function pageActive(page: NavPage, pathname: string): boolean {
-  return !page.external && (pathname === page.path || pathname.startsWith(page.path + '/'))
+function pageKey(page: NavPage, pathname: string) {
+  if (page.external) return
+  if (matchPath(page.path, pathname)) return page.labelKey.slice('nav.'.length)
+  return Object.entries(page.details ?? {}).find(([pattern]) => matchPath(pattern, pathname))?.[1]
 }
 
-/** 当前路径所属的功能区 */
-export function findSection(pathname: string): NavSection | undefined {
-  return NAV.flatMap(group => group.sections).find(section =>
-    section.pages.some(page => pageActive(page, pathname)),
-  )
+/** 详情路由与列表共享导航归属，标题按当前页面独立解析。 */
+export function resolvePage(pathname: string) {
+  for (const group of NAV) {
+    for (const section of group.sections) {
+      for (const page of section.pages) {
+        const key = pageKey(page, pathname)
+        if (key) return { section, page, key }
+      }
+    }
+  }
 }

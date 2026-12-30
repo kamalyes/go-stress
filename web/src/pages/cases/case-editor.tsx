@@ -1,7 +1,7 @@
 /**
  * 用例工作台抽屉
  *
- * 宽幅全高抽屉，把「编排 / 预览 / 历史」收进同一处：
+ * 宽幅全高抽屉，把「编排 / 接口调试 / 预览 / 历史」收进同一处：
  * - 默认就是可交互的积木画布（不再是只读积木链 + 跳到独立场景页）
  * - 用例名、目录、标签在这里直接改，改动只更新元数据，不覆盖画布未保存的流程
  * - 顶栏只保留返回、信息保存与删除；预检/试跑在非编排页签出现，编排页签由画布工具条负责
@@ -27,10 +27,11 @@ import { formatBytes } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import type { CaseDraft } from './case-shared'
 
-export type CaseTab = 'flow' | 'preview' | 'history'
+export type CaseTab = 'flow' | 'apis' | 'preview' | 'history'
 
 const TABS: Array<{ value: CaseTab; labelKey: string }> = [
   { value: 'flow', labelKey: 'cases.editor.tab.flow' },
+  { value: 'apis', labelKey: 'cases.debug.title' },
   { value: 'preview', labelKey: 'cases.editor.tab.preview' },
   { value: 'history', labelKey: 'cases.editor.tab.history' },
 ]

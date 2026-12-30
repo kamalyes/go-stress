@@ -22,6 +22,7 @@ import (
 	"github.com/kamalyes/go-stress/internal/distributed/control"
 	"github.com/kamalyes/go-stress/internal/infra/gateway"
 	"github.com/kamalyes/go-stress/internal/server/service/common"
+	"github.com/kamalyes/go-stress/web"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -166,6 +167,7 @@ func (hs *consoleServer) buildHandler() (http.Handler, error) {
 func (hs *consoleServer) registerAssistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/assistant/status", hs.assistant.HandleStatus)
 	mux.HandleFunc("/api/v1/assistant/chat", hs.assistant.HandleChat)
+	mux.HandleFunc("/api/v1/assistant/report-summary", hs.assistant.HandleReportSummary)
 	mux.HandleFunc("/api/v1/assistant/context", hs.assistant.HandleContext)
 	// Agent Hub：跨会话总览（运行中 / 待审批 / 最近会话）
 	mux.HandleFunc("/api/v1/assistant/hub", hs.assistant.HandleHub)
@@ -245,9 +247,9 @@ func (hs *consoleServer) registerPageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/audit", hs.handleAudit)
 
 	// 分布式管理页面（React 构建产物，前端路由由 index.html 兜底）
-	mux.HandleFunc("/", hs.handleIndex)
-	mux.HandleFunc("/distributed", hs.handleConsoleIndex)
-	mux.Handle("/distributed/", hs.consoleHandler())
+	mux.HandleFunc("/{$}", web.RedirectConsole)
+	mux.HandleFunc("/distributed", web.RedirectConsole)
+	mux.Handle("/distributed/", web.ConsoleHandler())
 
 	// 实时报告页面（展示聚合数据），取数同样走控制面 RPC
 	mux.HandleFunc("/realtime", hs.handleRealtime)

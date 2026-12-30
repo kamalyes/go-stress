@@ -132,3 +132,43 @@ func TestLoadFromFileExtendsKeepsKnownFields(t *testing.T) {
 		t.Fatalf("未知字段应报错: %v", err)
 	}
 }
+
+func TestPrependAPIs(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "shared/login.lua"), "return true")
+	writeFile(t, filepath.Join(dir, "shared/base.yaml"), `protocol: http
+host: https://example.org
+prepend_apis:
+  - name: login
+    method: POST
+    path: /login
+    script:
+      engine: lua
+      file: login.lua
+apis:
+  - name: replaced
+    path: /old
+`)
+	writeFile(t, filepath.Join(dir, "scenario.yaml"), `extends: shared/base.yaml
+apis:
+  - name: orders
+    path: /orders
+    depends_on: [login]
+`)
+	cfg, err := NewLoader().LoadFromFile(filepath.Join(dir, "scenario.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PrependAPIs != nil || len(cfg.APIs) != 2 || cfg.APIs[0].Name != "login" || cfg.APIs[0].Script.Request != "return true" || cfg.APIs[1].Name != "orders" {
+		t.Fatalf("unexpected steps: %+v", cfg.APIs)
+	}
+	for _, input := range []string{
+		`{"prepend_apis":[{"name":"login"}],"apis":[{"name":"login"}]}`,
+		`{"prepend_apis":[{"name":"login"},{"name":"login"}]}`,
+		`{"prepend_apis":[{"path":"/login"}]}`,
+	} {
+		if _, err := NewLoader().LoadFromBytes([]byte(input), "json"); err == nil || !strings.Contains(err.Error(), "prepend_apis") {
+			t.Errorf("invalid prefix: %s, error: %v", input, err)
+		}
+	}
+}

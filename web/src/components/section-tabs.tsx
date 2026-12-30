@@ -2,14 +2,15 @@ import { NavLink, useLocation } from 'react-router'
 import { IconExternalLink } from '@tabler/icons-react'
 import clsx from 'clsx'
 import { useI18n } from '@/lib/i18n'
-import { findSection, pageActive } from '@/lib/navigation'
+import { resolvePage } from '@/lib/navigation'
 
 /** 当前功能区的分段标签；单页功能区不渲染 */
 export function SectionTabs({ className }: { className?: string }) {
   const { pathname } = useLocation()
   const { t } = useI18n()
-  const section = findSection(pathname)
-  const pages = section?.pages.filter(page => !page.hideInTabs) ?? []
+  const current = resolvePage(pathname)
+  const section = current?.section
+  const pages = section?.pages ?? []
   if (!section || pages.length < 2) return null
   return (
     <nav className={clsx('section-tabs', className)} aria-label={t(section.labelKey)}>
@@ -23,7 +24,7 @@ export function SectionTabs({ className }: { className?: string }) {
           <NavLink
             key={page.path}
             to={page.path}
-            className={clsx('section-tab', pageActive(page, pathname) && 'is-active')}
+            className={clsx('section-tab', current?.page === page && 'is-active')}
           >
             {t(page.labelKey)}
           </NavLink>

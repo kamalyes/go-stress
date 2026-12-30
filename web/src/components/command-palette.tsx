@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { IconCommand, IconSearch } from '@tabler/icons-react'
 import { useI18n } from '@/lib/i18n'
@@ -29,10 +29,13 @@ interface Command {
  * 控制台页面多起来以后，靠侧边栏找入口不如直接打两个字；
  * 这里只做「去某页」一类动作，不掺业务操作，免得变成第二个设置面板
  */
-export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
+export function CommandPalette({ groups, open, setOpen }: {
+  groups: PaletteGroup[]
+  open: boolean
+  setOpen: Dispatch<SetStateAction<boolean>>
+}) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [index, setIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -64,8 +67,6 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setOpen(value => !value)
-        setKeyword('')
-        setIndex(0)
         return
       }
       if (!open) return
@@ -76,12 +77,20 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  }, [open, setOpen])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setKeyword('')
+      setIndex(0)
+      return
+    }
+    const previous = document.activeElement
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30)
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
   }, [open])
 
   const run = (command: Command | undefined) => {
@@ -93,6 +102,11 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
     }
     if (command.to) navigate(command.to)
   }
+
+  const selected = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    selected.current?.scrollIntoView({ block: 'nearest' })
+  }, [index, keyword, open])
 
   if (!open) return null
 
@@ -121,6 +135,7 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
               setIndex(0)
             }}
             onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return
               if (event.key === 'ArrowDown') {
                 event.preventDefault()
                 setIndex(current => (visible.length === 0 ? 0 : (current + 1) % visible.length))
@@ -151,8 +166,9 @@ export function CommandPalette({ groups }: { groups: PaletteGroup[] }) {
             visible.map((command, position) => (
               <button
                 key={command.key}
+                ref={position === index ? selected : undefined}
                 type="button"
-                onMouseEnter={() => setIndex(position)}
+                onMouseMove={() => setIndex(position)}
                 onClick={() => run(command)}
                 className={`palette-item${position === index ? ' is-active' : ''}`}
               >

@@ -12,8 +12,6 @@ package control
 
 import (
 	"fmt"
-	"net/http"
-	"strings"
 
 	"github.com/kamalyes/go-logger"
 	consolepb "github.com/kamalyes/go-stress/apis/console"
@@ -92,44 +90,10 @@ func Run(opts Options) error {
 
 	// 3) 静态控制台：web/dist 随二进制内嵌，前端路由回退到 index.html
 	// [EN] Static console: web/dist is embedded in the binary, frontend routes fall back to index.html
-	gw.Handle("/distributed", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/distributed/", http.StatusFound)
-	})
-	gw.HandlePrefix("/distributed/", consoleHandler())
+	gw.Handle("/", web.RedirectConsole)
+	gw.Handle("/distributed", web.RedirectConsole)
+	gw.HandlePrefix("/distributed/", web.ConsoleHandler())
 
 	opts.Logger.InfoKV("control 已启动", "master", opts.MasterAddr, "http_port", port)
 	return gw.Run()
-}
-
-// consoleHandler 托管 web/dist 构建产物
-//
-// 命中真实文件时直接下发；其余路径（/distributed/tasks/<id> 这类前端路由）
-// 回退到 index.html，保证刷新详情页不会 404
-//
-// [EN] Serves the built console. Real files are returned as-is; other paths (frontend routes such as
-// [EN] /distributed/tasks/<id>) fall back to index.html so a refresh never 404s.
-func consoleHandler() http.HandlerFunc {
-	dist := web.Dist()
-	if dist == nil {
-		return func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "控制台产物缺失：请先在 web/ 下执行 pnpm build", http.StatusNotFound)
-		}
-	}
-
-	fileServer := http.StripPrefix("/distributed/", http.FileServer(http.FS(dist)))
-	return func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/distributed/")
-		if path == "" {
-			path = "index.html"
-		}
-		if file, err := dist.Open(path); err == nil {
-			_ = file.Close()
-			fileServer.ServeHTTP(w, r)
-			return
-		}
-
-		clone := r.Clone(r.Context())
-		clone.URL.Path = "/distributed/index.html"
-		fileServer.ServeHTTP(w, clone)
-	}
 }

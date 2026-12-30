@@ -1,5 +1,5 @@
 import { Select } from '@/components/select'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconArrowLeft,
@@ -21,6 +21,7 @@ import {
   type DataSource,
   type StartTaskOptions,
 } from '@/lib/api'
+import { hasExecutionNode } from '@/lib/scheduling'
 import { translate, useI18n } from '@/lib/i18n'
 import { ConfigEditor, type ConfigLanguage } from '@/components/code-editor'
 import { CronField } from '@/components/cron-field'
@@ -30,11 +31,13 @@ import { FunctionPalette } from '@/components/function-palette'
 import type { CustomFunctionDoc } from '@/lib/template-functions'
 import { Field, Panel, PanelHead } from '@/components/ui'
 import { PlanExecutionFields } from '@/pages/plans/plan-execution-fields'
+import { requestBudget } from '@/lib/task-request'
 import { StageCard } from '@/pages/plans/plan-dialog'
 import {
   emptyStage,
   loadPressurePresets,
   savePressurePresets,
+  stagePressure,
   toPlanInput,
   validateDraft,
   type PlanDraft,
@@ -122,15 +125,15 @@ function parsePressure(
   requestsText: string,
 ): { values?: PressureValues; error?: string } {
   const concurrency = Number(concurrencyText)
-  if (!Number.isFinite(concurrency) || concurrency < 1) {
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
     return { error: translate('task.create.error.concurrency') }
   }
   const durationSeconds = durationText.trim() === '' ? 0 : Number(durationText)
-  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+  if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0) {
     return { error: translate('task.create.error.duration') }
   }
   const requests = requestsText.trim() === '' ? 0 : Number(requestsText)
-  if (!Number.isFinite(requests) || requests < 0) {
+  if (!Number.isSafeInteger(requests) || requests < 0 || (!durationSeconds && requests && !requestBudget(concurrency, requests))) {
     return { error: translate('task.create.error.requests') }
   }
   if (durationSeconds < 1 && requests < 1) {
@@ -188,8 +191,10 @@ export function CreateTaskPage() {
   const [previewTab, setPreviewTab] = useState<ConfigLanguage>('yaml')
 
   const [planStages, setPlanStages] = useState<StageDraft[]>(() => [emptyStage(1)])
-  const [expandedStages, setExpandedStages] = useState<string[]>([])
-  const [quickCaseOpen, setQuickCaseOpen] = useState(false)
+  const [expandedStages, setExpandedStages] = useState<string[]>(() => [planStages[0].id])
+  const [quickStageId, setQuickStageId] = useState<string | null>(null)
+  const quickStage = planStages.find(stage => stage.id === quickStageId)
+  const syncedPressure = useRef('')
 
   // 压力配置：计划默认选轻量试压；单次压测先对齐表单默认值，避免莫名覆盖用户表单
   const [pressurePresets, setPressurePresets] = useState<PressurePreset[]>(() => loadPressurePresets())
@@ -216,6 +221,21 @@ export function CreateTaskPage() {
   const [triggerCron, setTriggerCron] = useState('0 2 * * *')
   const [planEnabled, setPlanEnabled] = useState(true)
   const [runAfter, setRunAfter] = useState(false)
+
+  const slavesQuery = useQuery({
+    queryKey: ['slaves'],
+    queryFn: api.listSlaves,
+    enabled: step === 4,
+    refetchInterval: 5000,
+  })
+  const nodes = slavesQuery.data?.slaves ?? []
+  const canRun = slavesQuery.isSuccess && hasExecutionNode(
+    nodes, nodeMode === 'specific' ? slaveIds : [], nodeMode === 'region' ? slaveRegion.trim() : '',
+  )
+  const startOnSave = runAfter && canRun
+  useEffect(() => {
+    if (step === 4 && !canRun) setRunAfter(false)
+  }, [step, canRun])
 
   const casesQuery = useQuery({ queryKey: ['cases'], queryFn: api.listCases })
   const cases: CaseItem[] = casesQuery.data?.cases ?? []
@@ -596,17 +616,24 @@ export function CreateTaskPage() {
     const problem = validateStep(step)
     if (problem) {
       toast.error(problem)
+      if (step === 1 && kind === 'plan') {
+        const empty = planStages.find(stage => stage.cases.length === 0)
+        if (empty) setExpandedStages(prev => prev.includes(empty.id) ? prev : [...prev, empty.id])
+      }
       return
     }
     // 单次压测表单模式：进入压力配置前把表单的负载参数同步过去，
     // 否则第 3 步默认的 60 秒会覆盖表单里的每并发请求数
     // [EN] Sync form load params into the pressure step so its defaults do not silently override the form.
-    if (step === 1 && kind === 'single' && mode === 'form') {
+    const signature = JSON.stringify([kind, mode, form.concurrency, form.duration, form.requests])
+    if (step === 1 && kind === 'single' && mode === 'form' && syncedPressure.current !== signature) {
+      syncedPressure.current = signature
       setPressureConcurrency(String(form.concurrency))
       setPressureDuration(form.duration > 0 ? String(form.duration) : '')
       setPressureRequests(form.duration > 0 ? '' : String(form.requests))
       setPressurePreset('custom')
     }
+    if (step === 1 && kind === 'plan') syncedPressure.current = ''
     setStep(prev => Math.min(WIZARD_STEPS.length - 1, prev + 1))
   }
 
@@ -640,15 +667,14 @@ export function CreateTaskPage() {
         const created = await api.createTask(payload)
         const taskId = created.task_id ?? ''
         if (!taskId) throw new Error(t('task.create.error.missingTaskId'))
-        if (runAfter) await api.startTask(taskId, startOptionsForSingle())
-        toast.success(
-          runAfter
-            ? t('task.create.toast.taskCreatedStarted', { id: taskId })
-            : t('task.create.toast.taskCreated', { id: taskId }),
-          {
+        try {
+          if (startOnSave) await api.startTask(taskId, startOptionsForSingle())
+          toast.success(t(startOnSave ? 'task.create.toast.taskCreatedStarted' : 'task.create.toast.taskCreated', { id: taskId }), {
             description: t('task.create.toast.enteredTaskDetail'),
-          },
-        )
+          })
+        } catch (error) {
+          toast.warning(t('quickStart.submit.startFailed'), { description: errorText(error) })
+        }
         void queryClient.invalidateQueries({ queryKey: ['tasks'] })
         navigate(`/tasks/${taskId}`)
         return
@@ -667,12 +693,14 @@ export function CreateTaskPage() {
       const created = await api.createPlan(toPlanInput(built.draft))
       const planId = created.plan?.id ?? ''
       if (!planId) throw new Error(t('task.create.error.missingPlanId'))
-      if (runAfter) await api.runPlan(planId)
-      toast.success(
-        runAfter
-          ? t('task.create.toast.planCreatedStarted', { name: created.plan?.name ?? '' })
-          : t('task.create.toast.planCreated', { name: created.plan?.name ?? '' }),
-      )
+      try {
+        if (startOnSave) await api.runPlan(planId)
+        toast.success(t(startOnSave ? 'task.create.toast.planCreatedStarted' : 'task.create.toast.planCreated', {
+          name: created.plan?.name ?? '',
+        }))
+      } catch (error) {
+        toast.warning(t('task.create.toast.planStartFailed'), { description: errorText(error) })
+      }
       void queryClient.invalidateQueries({ queryKey: ['plans'] })
       navigate(`/plans/${planId}`)
     } catch (error) {
@@ -703,6 +731,9 @@ export function CreateTaskPage() {
     setPressureRequests(preset.requests > 0 ? String(preset.requests) : '')
   }
 
+  const summaryDraft = kind === 'plan' && step === WIZARD_STEPS.length - 1 ? buildPlanDraft().draft : undefined
+  const summaryStages = summaryDraft ? toPlanInput(summaryDraft).stages : []
+
   const durationQuick = [
     { seconds: 30, label: t('task.create.quick.30s') },
     { seconds: 60, label: t('task.create.quick.1m') },
@@ -718,17 +749,12 @@ export function CreateTaskPage() {
   }
 
   const title = kind === 'plan' ? t('task.create.title.plan') : t('task.create.title.single')
-  const subtitle =
-    kind === 'plan'
-      ? t('task.create.subtitle.plan')
-      : t('task.create.subtitle.single')
 
   return (
     <>
       <Panel>
         <PanelHead
           title={title}
-          subtitle={subtitle}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {kind === 'single' && step === 1 ? (
@@ -785,11 +811,6 @@ export function CreateTaskPage() {
                   </div>
                 </>
               ) : null}
-              {kind === 'plan' && step === 1 ? (
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setQuickCaseOpen(true)}>
-                  <IconPlus size={15} stroke={1.7} /> {t('task.create.newScenario')}
-                </button>
-              ) : null}
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
@@ -812,7 +833,8 @@ export function CreateTaskPage() {
               <button
                 key={label}
                 type="button"
-                disabled={index > step}
+                disabled={index > step || submitting}
+                aria-current={active ? 'step' : undefined}
                 className={clsx(
                   'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition',
                   active
@@ -842,6 +864,7 @@ export function CreateTaskPage() {
         <form
           onSubmit={event => {
             event.preventDefault()
+            if (submitting) return
             if (step < WIZARD_STEPS.length - 1) goNext()
             else void handleFinalSubmit()
           }}
@@ -1050,9 +1073,6 @@ export function CreateTaskPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" className="btn btn-sm" onClick={() => setQuickCaseOpen(true)}>
-                    <IconPlus size={14} stroke={1.8} /> {t('task.create.newScenario')}
-                  </button>
                   <button type="button" className="btn btn-sm" onClick={addStage}>
                     <IconPlus size={14} stroke={1.8} /> {t('task.create.plan.addStage')}
                   </button>
@@ -1069,6 +1089,7 @@ export function CreateTaskPage() {
                     index={index}
                     total={planStages.length}
                     expanded={expandedStages.includes(stage.id)}
+                    onCreateCase={() => setQuickStageId(stage.id)}
                     cases={cases}
                     onToggleExpand={() =>
                       setExpandedStages(prev =>
@@ -1240,12 +1261,13 @@ export function CreateTaskPage() {
                     </div>
                   </div>
                 </Field>
-                <Field label={t('task.create.pressure.requests')} hint={t('task.create.pressure.requestsHint')}>
+                <Field label={t('task.create.pressure.requests')} hint={t(Number(pressureDuration) > 0 ? 'quickStart.hint.clearDuration' : 'task.create.pressure.requestsHint')}>
                   <input
                     type="number"
                     min={0}
                     className="input"
-                    value={pressureRequests}
+                    disabled={Number(pressureDuration) > 0}
+                    value={Number(pressureDuration) > 0 ? '' : pressureRequests}
                     placeholder={t('task.create.pressure.requestsPlaceholder')}
                     onChange={event => {
                       setPressureRequests(event.target.value)
@@ -1316,16 +1338,31 @@ export function CreateTaskPage() {
                       ? t('task.create.summary.region', { region: slaveRegion || '—' })
                       : t('task.create.summary.specificNodes', { count: slaveIds.length })}
                 </div>
-                <div>
-                  <span className="text-subtle">{t('task.create.summary.pressure')}</span>
-                  {t('task.create.summary.pressureValue', {
-                    concurrency: pressureConcurrency,
-                    load:
-                      Number(pressureDuration) > 0
-                        ? t('task.create.pressure.seconds', { count: pressureDuration })
-                        : t('task.create.summary.requestsUnit', { count: pressureRequests || 0 }),
-                  })}
-                </div>
+                {kind === 'plan' ? (
+                  <div className="col-span-full grid gap-1">
+                    <span className="text-subtle">{t('task.create.summary.pressure')}</span>
+                    {summaryStages.map((stage, index) => (
+                      <div key={index} className="flex flex-wrap gap-x-2">
+                        <strong className="break-all">{stage.name}</strong>
+                        <span>{stagePressure(stage).join(' · ')}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div>
+                    <span className="text-subtle">{t('task.create.summary.pressure')}</span>
+                    {Number(pressureDuration) > 0
+                      ? t('task.create.summary.pressureValue', {
+                          concurrency: pressureConcurrency,
+                          load: t('task.create.pressure.seconds', { count: pressureDuration }),
+                        })
+                      : t('quickStart.pressure.byRequests', {
+                          concurrency: pressureConcurrency,
+                          requests: pressureRequests,
+                          total: Number(pressureConcurrency) * Number(pressureRequests),
+                        })}
+                  </div>
+                )}
                 {kind === 'plan' ? (
                   <div>
                     <span className="text-subtle">{t('task.create.summary.stageExecution')}</span>
@@ -1397,14 +1434,20 @@ export function CreateTaskPage() {
                 <input
                   type="checkbox"
                   className="mt-0.5"
-                  checked={runAfter}
+                  disabled={!canRun || submitting}
+                  checked={startOnSave}
                   onChange={event => setRunAfter(event.target.checked)}
                 />
                 <span>
                   {kind === 'plan'
                     ? t('task.create.trigger.runAfterPlan')
                     : t('task.create.trigger.runAfterSingle')}
-                  {runAfter ? (
+                  {!canRun ? (
+                    <span className="block text-subtle">
+                      {t(slavesQuery.isPending ? 'quickStart.summary.checkingNodes' :
+                        slavesQuery.isError ? 'quickStart.summary.nodeError' : 'task.create.trigger.saveOnly')}
+                    </span>
+                  ) : startOnSave ? (
                     <span className="block text-subtle">
                       {t('task.create.trigger.runAfterHint')}
                     </span>
@@ -1433,15 +1476,15 @@ export function CreateTaskPage() {
                 })}
               </span>
               {step < WIZARD_STEPS.length - 1 ? (
-                <button type="button" className="btn btn-sm btn-primary" onClick={goNext}>
+                <button key="next" type="button" className="btn btn-sm btn-primary" onClick={goNext}>
                   {t('task.create.action.next')} <IconArrowRight size={14} stroke={1.8} />
                 </button>
               ) : (
-                <button type="submit" className="btn btn-sm btn-primary" disabled={submitting}>
+                <button key="create" type="submit" className="btn btn-sm btn-primary" disabled={submitting}>
                   <IconRocket size={14} stroke={1.8} />
                   {submitting
                     ? t('task.create.action.submitting')
-                    : runAfter
+                    : startOnSave
                       ? t('task.create.action.createAndRun')
                       : kind === 'plan'
                         ? t('task.create.action.createPlan')
@@ -1515,12 +1558,13 @@ export function CreateTaskPage() {
         onConfirm={applyPublicDataSources}
       />
       <QuickCaseDialog
-        open={quickCaseOpen}
-        onClose={() => setQuickCaseOpen(false)}
+        open={Boolean(quickStage)}
+        stageName={quickStage?.name}
+        onClose={() => setQuickStageId(null)}
         onCreated={item => {
           const caseId = item.id ?? ''
           if (!caseId) return
-          const targetStageId = expandedStages[0] ?? planStages[0]?.id
+          const targetStageId = quickStageId
           if (!targetStageId) return
           setPlanStages(prev =>
             prev.map(stage =>

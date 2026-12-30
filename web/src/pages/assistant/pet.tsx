@@ -8,7 +8,7 @@
  *
  * Copyright (c) 2026 by kamalyes, All Rights Reserved.
  */
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { translate, useI18n } from '@/lib/i18n'
 
@@ -594,12 +594,12 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
 
   // 自动避让：布局、滚动或列表刷新后重新探测按钮位置，宠物不盖住操作按钮
   const [avoidPos, setAvoidPos] = useState<{ x: number; y: number } | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (dragging) return
     let frame = 0
     const recompute = () => {
       const base = pos ?? defaultPetPos(config.size)
-      const next = avoidButtonOverlap(base.x, base.y, config.size, reserveRight)
+      const next = avoidButtonOverlap(base.x, base.y, config.size, reserveRight, !pos)
       setAvoidPos(prev => (prev && prev.x === next.x && prev.y === next.y ? prev : next))
     }
     const schedule = () => {
@@ -625,6 +625,7 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
   }, [pos, config.size, dragging, reserveRight])
 
   const restingPos = avoidPos ?? pos ?? defaultPetPos(config.size)
+  const displayPos = dragging && pos ? pos : restingPos
 
   // 台词全部来自服务端：同一状态只抽一次，拿不到就不显示
   const bubble = useMemo(() => {
@@ -662,42 +663,46 @@ export function PetDock({ mood, workingTool, lines, config, onConfigChange, cloc
     <div
       className={`pet-dock pet-dock--${activeMood}${dragging ? ' is-dragging' : ''}`}
       style={{
-        left: dragging ? (pos ?? defaultPetPos(config.size)).x : restingPos.x,
-        top: dragging ? (pos ?? defaultPetPos(config.size)).y : restingPos.y,
+        left: displayPos.x,
+        top: displayPos.y,
         right: 'auto',
         bottom: 'auto',
       }}
       title={t('pet.tip')}
       onPointerDown={event => {
         // 只响应主键/触摸，避免右键菜单也被当成拖拽
-        if (event.button !== 0) return
-        const rect = event.currentTarget.getBoundingClientRect()
+        if (event.button !== 0 || !event.isPrimary) return
         dragRef.current = {
-          dx: event.clientX - rect.left,
-          dy: event.clientY - rect.top,
+          dx: event.clientX - restingPos.x,
+          dy: event.clientY - restingPos.y,
           moved: false,
           startX: event.clientX,
           startY: event.clientY,
         }
         event.currentTarget.setPointerCapture(event.pointerId)
-        setDragging(true)
       }}
       onPointerMove={event => {
         const drag = dragRef.current
-        if (!drag) return
+        if (!drag || !event.isPrimary) return
         // 小于 4px 的抖动不算拖拽，避免双击时误判为拖动
         if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return
-        drag.moved = true
+        if (!drag.moved) {
+          drag.moved = true
+          setDragging(true)
+          if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current)
+          clickTimerRef.current = null
+        }
         setPos(clampPetPos(event.clientX - drag.dx, event.clientY - drag.dy, config.size))
       }}
       onPointerUp={event => {
+        if (!event.isPrimary || !dragRef.current) return
         const drag = dragRef.current
         dragRef.current = null
         setDragging(false)
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
           event.currentTarget.releasePointerCapture(event.pointerId)
         }
-        if (drag?.moved) {
+        if (drag.moved) {
           setPos(current => {
             if (current) {
               try {
@@ -1055,7 +1060,7 @@ function defaultPetPos(size = PET_SIZE): { x: number; y: number } {
 }
 
 // avoidButtonOverlap 探测视口内可见按钮，若宠物压住按钮则就近上移/侧移找空位
-function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight = 0): { x: number; y: number } {
+function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight = 0, preferSidebar = false): { x: number; y: number } {
   // 右侧停靠面板区域不让宠物停留：默认位置与搜索上界都向左收
   const maxXForViewport = Math.max(8, window.innerWidth - size - 8 - Math.max(0, reserveRight))
   const clamped = clampPetPos(x, y, size)
@@ -1063,7 +1068,7 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight 
   const pad = 6
   const targets: DOMRect[] = []
   const elements = document.querySelectorAll<HTMLElement>(
-    'button, a[href], [role="button"], [role="switch"], input, select, textarea, label',
+    'button, a[href], [role="button"], [role="switch"], input, select, textarea, label, [data-pet-avoid]',
   )
   for (const element of elements) {
     if (element.closest('.pet-dock, .pet-restore, .rage-burst, .modal-mask')) continue
@@ -1083,11 +1088,23 @@ function avoidButtonOverlap(x: number, y: number, size = PET_SIZE, reserveRight 
     const left = candidate.x - pad
     const top = candidate.y - pad - bubbleSpace
     const right = candidate.x + size + pad
-    const bottom = candidate.y + size + pad
+    const bottom = candidate.y + size + pad + 22 // 宠物下方的人设标签
     return targets.some(
       rect => !(right <= rect.left || left >= rect.right || bottom <= rect.top || top >= rect.bottom),
     )
   }
+  // 未拖动时固定在侧栏空位。手动定位优先，避免页面按钮变化时来回跳动。
+  if (!preferSidebar && !collides(start)) return start
+  const nav = document.querySelector('.console-sidebar nav')
+  const sidebar = nav?.getBoundingClientRect()
+  if (sidebar && sidebar.width >= size + 2 * pad) {
+    const candidate = {
+      x: sidebar.left + (sidebar.width - size) / 2,
+      y: sidebar.bottom - size - 40,
+    }
+    if (candidate.y >= minY && !collides(candidate)) return candidate
+  }
+
   if (!collides(start)) return start
 
   // 优先沿着右边缘向上让，找不到再按网格向左/向上扩大搜索范围

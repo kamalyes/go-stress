@@ -124,6 +124,26 @@ func (l *Loader) LoadFromBytes(data []byte, format string) (*Config, error) {
 
 // processConfig 处理配置（变量解析、API合并、验证）
 func (l *Loader) processConfig(config *Config) (*Config, error) {
+	// 只展开一次，避免分布式下发、再次加载时重复执行公共步骤。
+	if len(config.PrependAPIs) > 0 {
+		names := make(map[string]struct{}, len(config.PrependAPIs))
+		for _, api := range config.PrependAPIs {
+			if strings.TrimSpace(api.Name) == "" {
+				return nil, fmt.Errorf("prepend_apis 中的步骤必须有名称")
+			}
+			if _, ok := names[api.Name]; ok {
+				return nil, fmt.Errorf("prepend_apis 中的步骤名称重复: %s", api.Name)
+			}
+			names[api.Name] = struct{}{}
+		}
+		for _, api := range config.APIs {
+			if _, ok := names[api.Name]; ok {
+				return nil, fmt.Errorf("apis 与 prepend_apis 中的步骤名称重复: %s", api.Name)
+			}
+		}
+		config.APIs = append(config.PrependAPIs, config.APIs...)
+		config.PrependAPIs = nil
+	}
 	// duration 优先于 requests，与 Config.Duration 的字段语义一致
 	//
 	// DefaultConfig 会给 Requests 一个非零默认值，而 YAML 里只写 duration 时

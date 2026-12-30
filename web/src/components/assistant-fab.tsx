@@ -12,7 +12,7 @@ import { saveActiveSession } from '@/pages/assistant/active-session'
 /**
  * 全局悬浮会话入口
  *
- * AI 助手不占功能区分段标签，任意页面右下角可一键呼出并恢复运行中 / 最近会话；
+ * AI 助手不占功能区分段标签，可一键呼出并恢复运行中 / 最近会话；
  * 与智能体总览共用 `assistant-hub` 缓存，不额外轮询。进入助手页后自身隐藏。
  */
 export function AssistantFab() {

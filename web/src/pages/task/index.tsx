@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, errorText, TASK_STATE, type Task } from '@/lib/api'
 import { formatDateTime, shortId, truncate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import { taskStateLabel, taskStateTone } from '@/lib/labels'
+import { canSchedule } from '@/lib/scheduling'
 import { useRefresh } from '@/lib/refresh'
-import { useConsoleStream } from '@/lib/stream'
+import type { ConsoleStreamFrame } from '@/lib/stream'
 import { useConfirm } from '@/components/confirm'
 import { Panel, PanelHead, StatusBadge } from '@/components/ui'
 
@@ -16,11 +17,9 @@ import { Panel, PanelHead, StatusBadge } from '@/components/ui'
  *
  * 结束后的任务进入下方记录表，这里不再重复列出；没有进行中的任务时整块不显示
  */
-export function ActiveTasksPanel() {
+export function ActiveTasksPanel({ frame, pushLive }: { frame: ConsoleStreamFrame | null; pushLive: boolean }) {
   const { t } = useI18n()
   const { enabled, interval } = useRefresh()
-  const { frame, status } = useConsoleStream({ enabled })
-  const pushLive = status === 'open'
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const navigate = useNavigate()
@@ -39,6 +38,15 @@ export function ActiveTasksPanel() {
       ),
     [frame, tasksQuery.data],
   )
+
+  const hasPending = tasks.some(task => task.state === TASK_STATE.PENDING)
+  const slavesQuery = useQuery({
+    queryKey: ['slaves'],
+    queryFn: api.listSlaves,
+    enabled: hasPending && !frame?.slaves,
+    refetchInterval: interval,
+  })
+  const canStart = (frame?.slaves ?? slavesQuery.data?.slaves ?? []).some(canSchedule)
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['tasks'] })
@@ -130,13 +138,19 @@ export function ActiveTasksPanel() {
           pending: tasks.filter(task => task.state === TASK_STATE.PENDING).length,
         })}
       />
-        {selected.length > 0 ? (
+        {hasPending && !canStart ? (
+          <div className="flex flex-wrap gap-2 border-b border-border px-5 py-2 text-xs text-muted-fg" role="status">
+            {slavesQuery.isPending ? t('quickStart.summary.checkingNodes') : t(slavesQuery.isError ? 'quickStart.summary.nodeError' : 'task.detail.selectSlaves.empty')}
+            <Link className="text-primary underline" to="/nodes">{t('quickStart.banner.goNodes')}</Link>
+          </div>
+        ) : null}
+        {selectedTasks.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-5 py-2 text-xs">
-            <span className="font-medium">{t('task.batch.selected', { count: selected.length })}</span>
+            <span className="font-medium">{t('task.batch.selected', { count: selectedTasks.length })}</span>
             <button
               type="button"
               className="btn btn-xs"
-              disabled={batch.isPending}
+              disabled={batch.isPending || !canStart || !selectedTasks.some(task => task.state === TASK_STATE.PENDING)}
               onClick={() => runBatch('start')}
             >
               {t('task.batch.start')}
@@ -144,7 +158,7 @@ export function ActiveTasksPanel() {
             <button
               type="button"
               className="btn btn-xs btn-danger"
-              disabled={batch.isPending}
+              disabled={batch.isPending || !selectedTasks.some(task => task.state === TASK_STATE.RUNNING)}
               onClick={() => runBatch('stop')}
             >
               {t('task.batch.stop')}
@@ -223,7 +237,7 @@ export function ActiveTasksPanel() {
                           <button
                             type="button"
                             className="btn btn-xs btn-primary"
-                            disabled={busyTaskId === task.id}
+                            disabled={!canStart || batch.isPending || busyTaskId === task.id}
                             onClick={() => void handleStart(task)}
                           >
                             {t('task.action.start')}
@@ -233,7 +247,7 @@ export function ActiveTasksPanel() {
                           <button
                             type="button"
                             className="btn btn-xs btn-danger"
-                            disabled={busyTaskId === task.id}
+                            disabled={batch.isPending || busyTaskId === task.id}
                             onClick={() => void handleStop(task)}
                           >
                             {t('task.action.stop')}

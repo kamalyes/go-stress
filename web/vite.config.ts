@@ -15,14 +15,11 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 3100,
-    // 本地开发直连 control 边缘（默认 8280）：控制台的所有接口都由 control 提供，
-    // master 只回 gRPC，不再直接对外提供 JSON 接口
-    proxy: {
-      '/api': process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8280',
-      '/healthz': process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8280',
-      '/realtime': process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8280',
-      '/runs': process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8280',
-    },
+    // Master 提供全部业务接口和报告资源，独立 control 只代理部分 RPC。
+    proxy: Object.fromEntries(
+      ['/api', '/healthz', '/realtime', '/runs', '/report.css', '/report.js', '/report_actions.js']
+        .map(path => [path, process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080']),
+    ),
   },
   build: {
     outDir: 'dist',
@@ -32,7 +29,10 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
     // 产物文件名使用内容哈希（十六进制），固定命名规则，保证同内容同文件名
     rollupOptions: {
+      input: { index: resolve(__dirname, 'index.html'), 'report-chat': resolve(__dirname, 'report-chat.html') },
       output: {
+        // 简体中文也是缺词回退字典，独立缓存，其他语言按需加载。
+        manualChunks: { 'zh-CN': [resolve(__dirname, 'src/lib/i18n/zh-CN.ts')] },
         hashCharacters: 'hex',
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',

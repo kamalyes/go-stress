@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient, useIsFetching } from '@tanstack/react-query'
 import {
   IconBell,
@@ -8,7 +8,7 @@ import {
   IconRefresh,
   IconX,
 } from '@tabler/icons-react'
-import { NavLink, useLocation } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import clsx from 'clsx'
 import { toast } from 'sonner'
 import { AppearancePanel } from '@/components/appearance-panel'
@@ -22,7 +22,7 @@ import { TokenGate } from '@/components/token-gate'
 import { api, TASK_STATE } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useRefresh } from '@/lib/refresh'
-import { NAV, findSection } from '@/lib/navigation'
+import { NAV, resolvePage } from '@/lib/navigation'
 import { useConsoleStream, type TaskStreamEvent } from '@/lib/stream'
 import { useTheme } from '@/lib/theme-provider'
 
@@ -53,47 +53,6 @@ function notifyTaskEvent(
   }
 }
 
-const PAGE_META: Array<{ test: RegExp; key: string }> = [
-  { test: /^\/plans\/new$/, key: 'plansNew' },
-  { test: /^\/quick-start$/, key: 'quickStart' },
-  { test: /^\/dashboard$/, key: 'dashboard' },
-  { test: /^\/operations$/, key: 'operations' },
-  { test: /^\/observability$/, key: 'observability' },
-  { test: /^\/hub$/, key: 'hub' },
-  { test: /^\/assistant$/, key: 'assistant' },
-  { test: /^\/tools$/, key: 'tools' },
-  { test: /^\/knowledge$/, key: 'knowledge' },
-  { test: /^\/policies$/, key: 'policies' },
-  { test: /^\/agents$/, key: 'agents' },
-  { test: /^\/nodes$/, key: 'nodes' },
-  { test: /^\/plans$/, key: 'plans' },
-  { test: /^\/plans\/[^/]+$/, key: 'planDetail' },
-  { test: /^\/create$/, key: 'create' },
-  { test: /^\/definitions$/, key: 'definitions' },
-  { test: /^\/cases$/, key: 'cases' },
-  { test: /^\/har$/, key: 'har' },
-  { test: /^\/jmx$/, key: 'jmx' },
-  { test: /^\/record$/, key: 'record' },
-  { test: /^\/runs$/, key: 'runs' },
-  { test: /^\/datasource$/, key: 'datasource' },
-  { test: /^\/secrets$/, key: 'secrets' },
-  { test: /^\/environments$/, key: 'environments' },
-  { test: /^\/notify$/, key: 'notify' },
-  { test: /^\/tasks\//, key: 'taskDetail' },
-  { test: /^\/slaves\//, key: 'slaveDetail' },
-]
-
-function resolveMeta(
-  pathname: string,
-  t: (key: string) => string,
-): { title: string; subtitle: string } {
-  const matched = PAGE_META.find(item => item.test.test(pathname)) ?? PAGE_META[1]
-  return {
-    title: t(`page.${matched.key}.title`),
-    subtitle: t(`page.${matched.key}.subtitle`),
-  }
-}
-
 function SidebarContent({
   compact,
   online,
@@ -106,7 +65,7 @@ function SidebarContent({
   onClose?: () => void
 }) {
   const { t } = useI18n()
-  const activeSection = findSection(useLocation().pathname)
+  const activeSection = resolvePage(useLocation().pathname)?.section
   return (
     <>
       <div
@@ -141,6 +100,7 @@ function SidebarContent({
             {group.sections.map(section => (
               <NavLink
                 key={section.labelKey}
+                onClick={onClose}
                 to={section.pages[0].path}
                 title={compact ? t(section.labelKey) : undefined}
                 className={clsx(
@@ -170,7 +130,16 @@ function SidebarContent({
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation()
   const { t } = useI18n()
-  const meta = resolveMeta(location.pathname, t)
+  const pathname = location.pathname.replace(/\/+$/, '').toLowerCase()
+  const current = resolvePage(location.pathname)
+  const title = t(current ? `page.${current.key}.title` : 'notFound.title')
+  const scrollArea = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    document.title = `${title} · Go-Stress`
+  }, [title])
+  useEffect(() => {
+    scrollArea.current?.scrollTo(0, 0)
+  }, [pathname])
   const paletteGroups = NAV.flatMap(group => group.sections).map(section => ({
     label: t(section.labelKey),
     items: section.pages.map(page =>
@@ -178,8 +147,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     ),
   }))
   // 助手页与数据源工作台要撑满剩余高度：外层改成 flex 链，避免用 calc 猜高度导致底部被裁
-  const fillHeight = location.pathname === '/assistant'
-  const workspacePage = location.pathname === '/datasource'
+  const fillHeight = pathname === '/assistant'
+  const workspacePage = pathname === '/datasource'
   const fillPage = fillHeight || workspacePage
   // AI 助手页默认进沉浸模式：会话区独占全屏，导航与顶栏收起，只留助手自己的顶栏
   const immersive = fillHeight
@@ -193,6 +162,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
+
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  useEffect(() => {
+    if (!navOpen) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavOpen(false)
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [navOpen])
 
   const compact = layoutMode === 'compact'
   const hiddenSidebar = layoutMode === 'full' || immersive
@@ -250,40 +229,29 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         {flush ? null : (
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-6 max-lg:h-auto max-lg:flex-wrap max-lg:px-4 max-lg:py-3">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-background px-6 max-lg:h-auto max-lg:flex-wrap max-lg:px-4 max-lg:py-3 max-sm:gap-2 max-sm:px-2">
           <div className="flex min-w-0 items-center gap-3">
-            {hiddenSidebar ? (
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                title={t('shell.openNav')}
-                onClick={() => setNavOpen(true)}
-              >
-                <IconMenu2 size={16} stroke={1.7} />
-              </button>
-            ) : (
-              // 窄屏下侧边栏收起成抽屉，这里补一个汉堡入口
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost lg:hidden"
-                title={t('shell.openNav')}
-                onClick={() => setNavOpen(true)}
-              >
-                <IconMenu2 size={16} stroke={1.7} />
-              </button>
-            )}
-            <div className="breadcrumb">
-              <span>{t('shell.breadcrumbRoot')}</span>
-              <span className="text-subtle">›</span>
-              <strong>{meta.title}</strong>
+            <button
+              type="button"
+              className={clsx('btn btn-sm btn-ghost', !hiddenSidebar && 'lg:hidden!')}
+              title={t('shell.openNav')}
+              aria-label={t('shell.openNav')}
+              onClick={() => setNavOpen(true)}
+            >
+              <IconMenu2 size={16} stroke={1.7} />
+            </button>
+            <div className="breadcrumb min-w-0">
+              <span className="max-sm:hidden">{t('shell.breadcrumbRoot')}</span>
+              <span className="text-subtle max-sm:hidden">›</span>
+              <strong className="truncate">{title}</strong>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className={clsx('sync-status max-sm:hidden', fetching && 'is-busy')}>
+          <div className="flex shrink-0 items-center gap-2 max-sm:gap-1">
+            <span className={clsx('sync-status max-sm:hidden!', fetching && 'is-busy')}>
               <span className="sync-dot" />
-              {fetching ? t('shell.syncBusy') : t('shell.synced')}
+              {health.isError ? t('shell.masterOffline') : fetching ? t('shell.syncBusy') : t('shell.synced')}
             </span>
-            <label className="switch max-sm:hidden" title={t('shell.realtimePushHint')}>
+            <label className="switch max-sm:hidden!" title={t('shell.realtimePushHint')}>
               <input
                 type="checkbox"
                 checked={enabled}
@@ -302,15 +270,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-ghost cmd-trigger max-sm:hidden"
+              className="btn btn-sm btn-ghost cmd-trigger max-sm:hidden!"
               title={t('shell.commandPalette')}
               aria-label={t('shell.openCommandPalette')}
-              onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+              onClick={() => setPaletteOpen(true)}
             >
               <IconCommand size={15} stroke={1.7} />
               <kbd className="kbd">{commandHint}</kbd>
             </button>
             <LanguageSwitcher />
+            <AssistantFab />
             <button
               type="button"
               className="btn btn-sm btn-ghost"
@@ -319,15 +288,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <IconPalette size={16} stroke={1.7} />
             </button>
-            <button type="button" className="btn btn-sm btn-ghost max-sm:hidden" title={t('shell.notifications')}>
+            <Link to="/notify" className="btn btn-sm btn-ghost max-sm:hidden!" title={t('nav.notify')} aria-label={t('nav.notify')}>
               <IconBell size={16} stroke={1.7} />
-            </button>
-            <span className="avatar">GS</span>
+            </Link>
+            <span className="avatar max-sm:hidden!">GS</span>
           </div>
         </header>
         )}
 
         <div
+          ref={scrollArea}
           className={clsx(
             flush ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'scroll-stable flex-1 overflow-y-auto',
           )}
@@ -344,10 +314,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           >
             {/* 助手页沉浸模式自带顶栏，不再重复大标题与副标题；数据源工作台与其它页面统一展示页头 */}
-            {fillHeight ? null : (
+            {fillHeight || !current ? null : (
               <>
-                <h1 className="app-title">{meta.title}</h1>
-                <p className="app-subtitle mt-1.5">{meta.subtitle}</p>
+                <h1 className="app-title">{title}</h1>
+                <p className="app-subtitle mt-1.5">{t(`page.${current.key}.subtitle`)}</p>
                 <FlowGuide className="mt-3" />
               </>
             )}
@@ -381,11 +351,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <AppearancePanel open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
-      <CommandPalette groups={paletteGroups} />
+      <CommandPalette groups={paletteGroups} open={paletteOpen} setOpen={setPaletteOpen} />
       {/* 全局宠物：挂在壳体上，切页面不消失；助手页由页面内那套带会话联动的宠物接管 */}
       <GlobalPet />
-      {/* 全局悬浮会话入口：AI 助手不再占分段标签，任意页可从右下角呼出与恢复会话 */}
-      <AssistantFab />
+      {flush && <AssistantFab />}
       {/* 令牌验证门：服务端启用 api_token 时先登录再进入控制台 */}
       <TokenGate />
     </div>

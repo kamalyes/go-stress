@@ -183,10 +183,11 @@ curl http://master:8080/api/v1/tasks/<task_id>/report
 ### 所需节点数与分片
 
 - `required = max(TotalWorkers / WorkersPerSlave, MinSlaveCount)`，整数除法向下取整，并以 `slavePool.Count()` 封顶
-- 默认选择器 `LeastLoadedSelector`：按 `CurrentLoad` 升序取前 N 个健康节点
+- 默认选择器 `LeastLoadedSelector`：在 `IDLE` 且未驱逐节点中按 `CurrentLoad` 升序取前 N 个
 - `GetHealthy()` 排除 `OFFLINE`、`ERROR` 与 `Draining` 节点；被驱逐节点即使手工指定也不会被分配
 - 默认分片器 `EqualSplitter`：`totalWorkers / slaveCount` 均分，余数分给排在前面的 Slave，workerCount 为 0 的分片跳过
 - 显式传 `slave_ids` 或 `slave_region` 时，只接受状态为 `IDLE` 且未被驱逐的节点；无匹配直接报错
+- 选点与占位在 `SlavePool.ReserveIdle` 中原子完成：节点被选中后立即登记任务并置为 `BUSY`，并发启动的任务（含并行计划的多个阶段）不会撞到同一个空闲节点；派发前失败会归还预占
 - 单 Slave 进程同一时刻只执行一个任务，重复派发返回 `slave is already executing task`；扩容靠增加 Slave 实例
 - Slave 执行子任务时用 Master 均分下发的 `WorkerCount` 覆盖配置里的 `concurrency`（仅 `WorkerCount > 0` 时覆盖），每个节点只按自己的分片并发发压，避免总并发被放大为「总并发 × 节点数」
 - `GO_STRESS_MAX_CONCURRENCY` 参与节点负载 `computeLoad(CPU%, ActiveTasks/maxConcurrency)` 与 `OVERLOADED` 判定

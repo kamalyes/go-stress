@@ -60,42 +60,61 @@ export function useConsoleStream({
 
   useEffect(() => {
     if (!enabled) {
+      setFrame(null)
       setStatus('closed')
       return
     }
 
-    const source = new EventSource(
-      consoleStreamURL({
-        slaveId,
-        taskId,
-        scope: eventsOnly ? 'events' : undefined,
-      }),
-    )
-    setStatus('connecting')
-
-    source.onopen = () => setStatus('open')
-    source.onerror = () => {
-      // 连接中断：浏览器会自动重连，这里只把状态切回去，让页面回退到轮询
+    // 浏览器前进/后退缓存会保留整个 React 树，不能只依赖组件卸载释放连接。
+    let source: EventSource | undefined
+    const disconnect = () => {
+      source?.close()
+      source = undefined
+    }
+    const connect = () => {
+      if (source) return
+      setFrame(null)
+      source = new EventSource(
+        consoleStreamURL({
+          slaveId,
+          taskId,
+          scope: eventsOnly ? 'events' : undefined,
+        }),
+      )
       setStatus('connecting')
-    }
-    source.onmessage = event => {
-      if (!event.data) return
 
-      let next: ConsoleStreamFrame
-      try {
-        next = JSON.parse(event.data) as ConsoleStreamFrame
-      } catch {
-        return
+      source.onopen = () => setStatus('open')
+      source.onerror = () => {
+        setFrame(null)
+        // 连接中断：浏览器会自动重连，这里只把状态切回去，让页面回退到轮询
+        setStatus('connecting')
       }
+      source.onmessage = event => {
+        if (!event.data) return
 
-      setStatus('open')
-      setFrame(next)
-      for (const item of next.events ?? []) {
-        handlerRef.current?.(item)
+        let next: ConsoleStreamFrame
+        try {
+          next = JSON.parse(event.data) as ConsoleStreamFrame
+        } catch {
+          return
+        }
+
+        setStatus('open')
+        setFrame(next)
+        for (const item of next.events ?? []) {
+          handlerRef.current?.(item)
+        }
       }
     }
 
-    return () => source.close()
+    connect()
+    window.addEventListener('pagehide', disconnect)
+    window.addEventListener('pageshow', connect)
+    return () => {
+      window.removeEventListener('pagehide', disconnect)
+      window.removeEventListener('pageshow', connect)
+      disconnect()
+    }
   }, [enabled, eventsOnly, slaveId, taskId])
 
   return { frame, status }

@@ -17,10 +17,12 @@ import { METHODS, YAML_DUMP_OPTIONS } from '../hooks/create-task-config'
 
 export function QuickCaseDialog({
   open,
+  stageName,
   onClose,
   onCreated,
 }: {
   open: boolean
+  stageName?: string
   onClose: () => void
   onCreated: (item: CaseItem) => void
 }) {
@@ -45,7 +47,6 @@ export function QuickCaseDialog({
           url: url.trim(),
           method,
           concurrency: 2,
-          requests: 10,
           duration: '60s',
           headers: { 'Content-Type': 'application/json' },
         },
@@ -68,7 +69,7 @@ export function QuickCaseDialog({
   return (
     <CaseModal
       open={open}
-      title={t('task.create.newScenario')}
+      title={[t('task.create.newScenario'), stageName].filter(Boolean).join(' · ')}
       subtitle={t('task.quickCase.subtitle')}
       onClose={onClose}
       footer={

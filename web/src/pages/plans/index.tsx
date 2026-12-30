@@ -29,6 +29,7 @@ import { formatDateTime, formatTimeAgo, shortId, truncate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n'
 import { badgeClass, taskStateLabel, taskStateTone } from '@/lib/labels'
 import { useRefresh } from '@/lib/refresh'
+import { usePlanNodes } from './use-plan-nodes'
 import { PlanDialog } from './plan-dialog'
 import { draftFromPlan, planSummary, toPlanInput, triggerLabel } from './plan-shared'
 import { PlanTree, type FolderSelection } from './plan-tree'
@@ -84,6 +85,8 @@ export function PlansPage() {
   }, [cases])
 
   const plans = plansQuery.data?.plans ?? []
+  const nodeStatus = usePlanNodes(plans.length > 0)
+  const selectedScheduled = plans.filter(plan => selected.includes(plan.id) && plan.trigger?.mode !== 'manual').map(plan => plan.id)
   const anyRunning = plans.some(plan => plan.running)
 
   // 目录树：节点与计数由服务端算好，前端只按 parent_id 组树
@@ -133,7 +136,7 @@ export function PlansPage() {
       }
       if (filter === 'running' && !plan.running) return false
       if (filter === 'scheduled' && !(plan.enabled && plan.trigger?.mode !== 'manual')) return false
-      if (filter === 'disabled' && plan.enabled) return false
+      if (filter === 'disabled' && (plan.enabled || plan.trigger?.mode === 'manual')) return false
       if (!query) return true
       return [plan.name, plan.description, plan.id, plan.current_stage]
         .filter(Boolean)
@@ -157,18 +160,11 @@ export function PlansPage() {
       const saved = editing
         ? await api.updatePlan(editing.id, input.plan)
         : await api.createPlan(input.plan)
-      if (input.runAfter) await api.runPlan(saved.plan.id)
       return { plan: saved.plan, runAfter: input.runAfter, editing: Boolean(editing) }
     },
     onSuccess: ({ plan, runAfter, editing: isEdit }) => {
-      toast.success(
-        isEdit
-          ? t('plans.toast.saved', { name: plan.name })
-          : t('plans.toast.created', { name: plan.name }),
-        {
-          description: runAfter ? t('plans.toast.runAfterOn') : t('plans.toast.runAfterOff'),
-        },
-      )
+      toast.success(t(isEdit ? 'plans.toast.saved' : 'plans.toast.created', { name: plan.name }))
+      if (runAfter) run.mutate(plan.id)
       setDialogOpen(false)
       setEditing(null)
       invalidate()
@@ -446,22 +442,30 @@ export function PlansPage() {
           />
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {plans.length > 0 && !plans.some(nodeStatus.canRun) ? (
+          <div className="border-b border-border px-5 py-2 text-xs text-muted-fg" role="status">
+            {t(nodeStatus.unavailableKey)}
+            <button type="button" className="ml-2 text-primary underline" onClick={() => navigate('/nodes')}>
+              {t('quickStart.banner.goNodes')}
+            </button>
+          </div>
+        ) : null}
         {selected.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-5 py-2 text-xs">
             <span className="font-medium">{t('plans.selectedCount', { count: selected.length })}</span>
             <button
               type="button"
               className="btn btn-xs"
-              disabled={batch.isPending}
-              onClick={() => batch.mutate({ ids: selected, action: 'enable' })}
+              disabled={batch.isPending || !selectedScheduled.length}
+              onClick={() => batch.mutate({ ids: selectedScheduled, action: 'enable' })}
             >
               {t('plans.batch.enable')}
             </button>
             <button
               type="button"
               className="btn btn-xs"
-              disabled={batch.isPending}
-              onClick={() => batch.mutate({ ids: selected, action: 'disable' })}
+              disabled={batch.isPending || !selectedScheduled.length}
+              onClick={() => batch.mutate({ ids: selectedScheduled, action: 'disable' })}
             >
               {t('plans.batch.disable')}
             </button>
@@ -712,7 +716,8 @@ export function PlansPage() {
                             <button
                               type="button"
                               className="btn btn-xs btn-primary"
-                              disabled={busyPlanId === plan.id}
+                              title={nodeStatus.canRun(plan) ? undefined : t(nodeStatus.unavailableKey)}
+                              disabled={busyPlanId === plan.id || !nodeStatus.canRun(plan)}
                               onClick={() => run.mutate(plan.id)}
                             >
                               <IconPlayerPlay size={12} stroke={1.9} /> {t('plans.action.run')}
@@ -731,6 +736,7 @@ export function PlansPage() {
                                 onSelect: () => duplicate.mutate(plan),
                               },
                               {
+                                disabled: plan.trigger?.mode === 'manual',
                                 label: plan.enabled
                                   ? t('plans.action.disableSchedule')
                                   : t('plans.action.enableSchedule'),

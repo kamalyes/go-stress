@@ -363,7 +363,9 @@ export function CaseDebugPage() {
         subtitle={t('cases.debug.subtitle', { name: caseName, apis: apis.length || 1, nodes: flowNodes.length })}
         actions={
           <>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/cases')}>
+            <button type="button" className="btn btn-sm btn-ghost"
+              onClick={() => navigate(`/cases?caseId=${encodeURIComponent(caseId)}&tab=apis`, { replace: true })}
+            >
               <IconArrowLeft size={15} stroke={1.8} /> {t('cases.debug.backToCase')}
             </button>
             <button

@@ -10,6 +10,7 @@ import { MessageArtifacts, MessageTools } from './message-tools'
 import { formatTokens, formatTurnDuration } from '../hooks/assistant-utils'
 
 interface MessageListProps {
+  embedded?: boolean
   booting: boolean
   configured: boolean
   messages: ChatMessage[]
@@ -27,6 +28,7 @@ interface MessageListProps {
 }
 
 export function MessageList({
+  embedded = false,
   booting,
   configured,
   messages,
@@ -208,7 +210,7 @@ export function MessageList({
                         const isLast = message.id === lastAssistantId
                         const finished = message.state === 'done' || message.state === 'error'
                         const text = (message.text ?? '').trim()
-                        if (busy || !finished) return null
+                        if (embedded || busy || !finished) return null
                         if (!text && !isLast) return null
                         // 最后一条常驻操作条；更早的消息悬停或聚焦时可复制，避免一屏全是按钮
                         return (

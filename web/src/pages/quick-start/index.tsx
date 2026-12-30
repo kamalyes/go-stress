@@ -6,7 +6,7 @@
  */
 import { Select } from '@/components/select'
 import { SocketFields } from '@/components/socket-fields'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   IconAccessPoint,
@@ -30,7 +30,9 @@ import { Link, useNavigate } from 'react-router'
 import clsx from 'clsx'
 import yaml from 'js-yaml'
 import { toast } from 'sonner'
-import { api, errorText, SLAVE_STATE, type GRPCProbeResult } from '@/lib/api'
+import { showRequestBody } from '@/lib/task-request'
+import { canSchedule } from '@/lib/scheduling'
+import { api, errorText, type GRPCProbeResult } from '@/lib/api'
 import { translate, useI18n } from '@/lib/i18n'
 import { Field, Panel, PanelHead } from '@/components/ui'
 import { FunctionPalette } from '@/components/function-palette'
@@ -184,6 +186,9 @@ function normalizeHttpUrl(raw: string): { url?: string; error?: string } {
   let value = raw.trim()
   if (!value) return { error: translate('quickStart.error.urlRequired') }
   if (value.startsWith('//')) value = `https:${value}`
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value)) {
+    return { error: translate('quickStart.error.urlInvalid') }
+  }
   if (!/^https?:\/\//i.test(value)) {
     const host = value.split(/[/?#]/)[0]
     value = `${LOCAL_HOST.test(host) ? 'http' : 'https'}://${value}`
@@ -203,6 +208,7 @@ function normalizeWebSocketUrl(raw: string): { url?: string; error?: string } {
   if (/^http:\/\//i.test(value)) value = value.replace(/^http:/i, 'ws:')
   else if (/^https:\/\//i.test(value)) value = value.replace(/^https:/i, 'wss:')
   else if (!/^wss?:\/\//i.test(value)) {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return { error: translate('quickStart.error.wsInvalid') }
     const host = value.split(/[/?#]/)[0]
     value = `${LOCAL_HOST.test(host) ? 'ws' : 'wss'}://${value}`
   }
@@ -233,12 +239,12 @@ function parseHeaders(text: string): { headers: HeaderRow[]; error?: string } {
 
 function StepTitle({ index, title, hint }: { index: number; title: string; hint?: string }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-semibold text-primary-fg">
         {index}
       </span>
       <span className="text-sm font-semibold">{title}</span>
-      {hint ? <span className="truncate text-xs text-subtle">{hint}</span> : null}
+      {hint ? <span className="text-xs text-subtle max-sm:w-full">{hint}</span> : null}
     </div>
   )
 }
@@ -270,6 +276,7 @@ export function QuickStartPage() {
   const [templateId, setTemplateId] = useState<TemplateId>('http-get')
   const template = templates.find(item => item.id === templateId) ?? templates[0]
   const [form, setForm] = useState<FormState>(() => ({ ...DEFAULT_FORM, ...templates[0].defaults }))
+  const drafts = useRef<Partial<Record<TemplateId, { form: FormState; headers: string; expanded: boolean }>>>({})
   const [headersText, setHeadersText] = useState(templates[0].headers ?? '')
   const [variables, setVariables] = useState<VariableRow[]>([])
   const [customFunctions, setCustomFunctions] = useState<CustomFunctionRow[]>([])
@@ -284,6 +291,7 @@ export function QuickStartPage() {
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const probeVersion = useRef(0)
   const [probing, setProbing] = useState(false)
   const [probe, setProbe] = useState<GRPCProbeResult | null>(null)
 
@@ -291,7 +299,8 @@ export function QuickStartPage() {
   const envsQuery = useQuery({ queryKey: ['environments'], queryFn: api.listEnvironments })
 
   const slaves = slavesQuery.data?.slaves ?? []
-  const onlineSlaves = slaves.filter(slave => slave.state !== SLAVE_STATE.OFFLINE && slave.state !== SLAVE_STATE.UNREACHABLE).length
+  const onlineSlaves = slaves.filter(canSchedule).length
+  const canStart = slavesQuery.isSuccess && onlineSlaves > 0
   const environments = envsQuery.data?.environments ?? []
 
   const isHttp = form.protocol === 'http'
@@ -301,7 +310,7 @@ export function QuickStartPage() {
   const isMQTT = form.protocol === 'mqtt'
   const isWebSocket = form.protocol === 'websocket'
   const isSocket = form.protocol === 'socket'
-  const showBody = isHttp ? form.method !== 'GET' && form.method !== 'DELETE' : !isRedis
+  const showBody = showRequestBody(form.protocol, form.method)
 
   const grpcServices = probe?.services ?? []
   const grpcMethods = grpcServices.find(item => item.name === form.grpcService)?.methods ?? []
@@ -327,19 +336,35 @@ export function QuickStartPage() {
   )
 
   const updateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setError('')
+    if (key === 'url') {
+      probeVersion.current++
+      setProbe(null)
+      setProbing(false)
+    }
     setForm(prev => ({ ...prev, [key]: value }))
   }
 
   const applyTemplate = (next: QuickTemplate) => {
+    if (next.id === templateId) {
+      if (next.defaults.method && form.method !== next.defaults.method) updateForm('method', next.defaults.method)
+      return
+    }
+    drafts.current[templateId] = { form, headers: headersText, expanded: advancedOpen }
+    const saved = drafts.current[next.id]
+    probeVersion.current++
+    setProbing(false)
     setTemplateId(next.id)
-    setForm({ ...DEFAULT_FORM, ...next.defaults })
-    setHeadersText(next.headers ?? '')
+    const restored = saved?.form ?? { ...DEFAULT_FORM, ...next.defaults }
+    setForm(next.defaults.method ? { ...restored, method: next.defaults.method } : restored)
+    setHeadersText(saved?.headers ?? next.headers ?? '')
     setProbe(null)
     setError('')
-    setAdvancedOpen(false)
+    setAdvancedOpen(saved?.expanded ?? false)
   }
 
   const applyPressure = (preset: PressurePreset) => {
+    setError('')
     setShape(null)
     setPressureId(preset.id)
     setConcurrency(String(preset.concurrency))
@@ -348,6 +373,7 @@ export function QuickStartPage() {
   }
 
   const applyShape = (next: LoadShape) => {
+    setError('')
     setShape(next)
     setPressureId(`shape-${next}`)
     if (Number(concurrency) < 10) setConcurrency('10')
@@ -358,8 +384,7 @@ export function QuickStartPage() {
 
   const editPressure = (setter: (value: string) => void) => (value: string) => {
     setter(value)
-    setShape(null)
-    setPressureId('custom')
+    if (!shape) setPressureId('custom')
   }
 
   const probeGrpc = async () => {
@@ -368,6 +393,7 @@ export function QuickStartPage() {
       toast.error(t('quickStart.probe.grpcRequired'))
       return
     }
+    const version = ++probeVersion.current
     setProbing(true)
     try {
       const result = await api.grpcProbe({
@@ -377,6 +403,7 @@ export function QuickStartPage() {
         metadata: {},
         timeout: 5,
       })
+      if (version !== probeVersion.current) return
       setProbe(result)
       if (!result.reachable) {
         toast.error(result.error || t('quickStart.probe.unreachable'))
@@ -395,19 +422,21 @@ export function QuickStartPage() {
         toast.warning(t('quickStart.probe.noServices'))
       }
     } catch (err) {
+      if (version !== probeVersion.current) return
       toast.error(t('quickStart.probe.failed', { error: errorText(err) }))
     } finally {
-      setProbing(false)
+      if (version === probeVersion.current) setProbing(false)
     }
   }
 
   const pressureSummary = useMemo(() => {
     const c = concurrency.trim() === '' ? 0 : Number(concurrency)
     const d = durationText.trim() === '' ? 0 : Number(durationText)
-    const r = requestsText.trim() === '' ? 0 : Number(requestsText)
-    if (!Number.isFinite(c) || c < 1) return t('quickStart.pressure.pending')
+    const r = d > 0 ? 0 : Number(requestsText)
+    if (!Number.isSafeInteger(c) || c < 1) return t('quickStart.pressure.pending')
     if (shape) {
-      const peak = Number(peakText) || 0
+      const peak = Number(peakText)
+      if (!Number.isSafeInteger(peak) || peak < 1) return t('quickStart.pressure.pending')
       return t('quickStart.pressure.byShape', {
         shape: t(`quickStart.shape.${shape}.label`),
         peak,
@@ -415,6 +444,7 @@ export function QuickStartPage() {
         max: shapeMaxConcurrency(peak, c),
       })
     }
+    if (![d, r].every(n => Number.isSafeInteger(n) && n >= 0)) return t('quickStart.pressure.pending')
     if (d > 0) return t('quickStart.pressure.byDuration', { concurrency: c, duration: d })
     if (r > 0) {
       return t('quickStart.pressure.byRequests', {
@@ -429,26 +459,26 @@ export function QuickStartPage() {
   /** 校验并组装后端认识的配置对象；错误文案尽量直白，告诉用户改哪里 */
   const buildQuickConfig = (): { config?: Record<string, unknown>; error?: string; summary?: string } => {
     const concurrencyValue = Number(concurrency)
-    if (!Number.isFinite(concurrencyValue) || concurrencyValue < 1) {
+    if (!Number.isSafeInteger(concurrencyValue) || concurrencyValue < 1) {
       return { error: t('quickStart.error.concurrency') }
     }
     const durationSeconds = durationText.trim() === '' ? 0 : Number(durationText)
-    if (!Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0) {
       return { error: t('quickStart.error.duration') }
     }
-    const requestsValue = requestsText.trim() === '' ? 0 : Number(requestsText)
-    if (!Number.isFinite(requestsValue) || requestsValue < 0) {
+    const requestsValue = durationSeconds > 0 ? 0 : Number(requestsText)
+    if (!Number.isSafeInteger(requestsValue) || requestsValue < 0) {
       return { error: t('quickStart.error.requests') }
     }
     const peakValue = Number(peakText)
-    if (shape && (!Number.isFinite(peakValue) || peakValue < 1)) {
+    if (shape && (!Number.isSafeInteger(peakValue) || peakValue < 1)) {
       return { error: t('quickStart.error.peak') }
     }
     if (durationSeconds < 1 && requestsValue < 1) {
       return { error: t('quickStart.error.durationOrRequests') }
     }
     const timeoutValue = Number(form.timeout)
-    if (!Number.isFinite(timeoutValue) || timeoutValue < 1) {
+    if (!Number.isSafeInteger(timeoutValue) || timeoutValue < 1) {
       return { error: t('quickStart.error.timeout') }
     }
     const variableProblem = checkVariables(variables)
@@ -458,6 +488,7 @@ export function QuickStartPage() {
 
     const next: FormState = {
       ...form,
+      body: showBody ? form.body : '',
       concurrency: Math.floor(concurrencyValue),
       duration: Math.floor(durationSeconds),
       requests: Math.floor(requestsValue),
@@ -471,7 +502,7 @@ export function QuickStartPage() {
       next.url = normalized.url
       next.method = next.method.toUpperCase()
       const body = next.body.trim()
-      if (body && next.method !== 'GET' && next.method !== 'DELETE' && !body.includes('{{')) {
+      if (body && !body.includes('{{')) {
         const jsonHeader = headersText.toLowerCase().includes('application/json')
         if (jsonHeader) {
           try {
@@ -566,6 +597,11 @@ export function QuickStartPage() {
     if (!built.config) {
       const incomplete = built.error ?? t('quickStart.error.incomplete')
       setError(incomplete)
+      if (isHttp && !normalizeHttpUrl(form.url).url) {
+        const target = document.querySelector<HTMLInputElement>('#quick-target input[type="text"]')
+        target?.focus()
+        target?.select()
+      }
       toast.error(incomplete)
       return
     }
@@ -580,14 +616,7 @@ export function QuickStartPage() {
       void queryClient.invalidateQueries({ queryKey: ['runs'] })
 
       if (!runAfter) {
-        toast.success(t('quickStart.submit.savedTitle'), { description: t('quickStart.submit.savedDesc') })
-        navigate(`/tasks/${taskId}`)
-        return
-      }
-      if (slavesQuery.isSuccess && onlineSlaves === 0) {
-        toast.warning(t('quickStart.submit.noNodeTitle'), {
-          description: t('quickStart.submit.noNodeDesc'),
-        })
+        toast.success(t('quickStart.submit.savedTitle'), { description: t(canStart ? 'quickStart.submit.savedDesc' : 'quickStart.banner.noNodes') })
         navigate(`/tasks/${taskId}`)
         return
       }
@@ -642,48 +671,32 @@ export function QuickStartPage() {
         : t('quickStart.bodyHint.default')
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,1fr)]">
+    <div data-pet-avoid className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_clamp(300px,26vw,400px)]">
       <Panel>
-        <PanelHead
-          title={t('page.quickStart.title')}
-          subtitle={t('quickStart.subtitle')}
-          actions={
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <IconBook size={14} stroke={1.7} />
-                {t('quickStart.actions.functionPalette')}
-              </button>
-              <Link to="/plans/new" className="btn btn-sm btn-ghost">
-                {t('quickStart.actions.advanced')} <IconArrowRight size={14} stroke={1.8} />
-              </Link>
-            </div>
-          }
-        />
         <form
-          className="flex flex-col gap-5 px-5 py-5"
+          id="quick-start-form"
+          className="flex flex-col gap-5 p-5 max-sm:p-3"
+          onChange={() => setError('')}
           onSubmit={event => {
             event.preventDefault()
-            void handleSubmit(true)
+            void handleSubmit(canStart)
           }}
         >
           {/* 1. 场景模板 */}
           <section className="flex flex-col gap-3">
             <StepTitle index={1} title={t('quickStart.step.template')} hint={t('quickStart.step.templateHint')} />
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 2xl:grid-cols-4">
               {templates.map(item => {
-                const active = item.id === templateId
+                const active = item.id === templateId && (!isHttp || item.defaults.method === form.method)
                 const Icon = item.icon
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => applyTemplate(item)}
                     className={clsx(
-                      'flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 text-left transition',
+                      'flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 max-sm:gap-1 max-sm:px-2 text-left transition',
                       active
                         ? 'border-primary bg-primary/5 shadow-sm'
                         : 'border-border hover:border-primary/40 hover:bg-muted/40',
@@ -691,7 +704,7 @@ export function QuickStartPage() {
                   >
                     <span
                       className={clsx(
-                        'grid h-8 w-8 shrink-0 place-items-center rounded-lg',
+                        'grid h-8 w-8 shrink-0 place-items-center max-sm:h-6 max-sm:w-6 rounded-lg',
                         active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-fg',
                       )}
                     >
@@ -700,7 +713,7 @@ export function QuickStartPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 text-sm font-medium">
                         {item.label}
-                        {active ? <span className="badge badge-info">{t('quickStart.selected')}</span> : null}
+                        {active ? <span className="badge badge-info max-sm:hidden!">{t('quickStart.selected')}</span> : null}
                       </span>
                       <span className="block truncate text-[11px] text-subtle">{t(item.descKey)}</span>
                     </span>
@@ -711,7 +724,7 @@ export function QuickStartPage() {
           </section>
 
           {/* 2. 目标地址 */}
-          <section className="flex flex-col gap-3">
+          <section id="quick-target" className="flex flex-col gap-3">
             <StepTitle index={2} title={t('quickStart.step.target')} hint={targetHint} />
 
             {isHttp ? (
@@ -734,12 +747,11 @@ export function QuickStartPage() {
                       value={form.url}
                       variables={variableNames} customFunctions={customFunctionDocs}
                       placeholder="https://api.example.com/orders"
-                      autoFocus
                       onChange={value => updateForm('url', value)}
                     />
                   </div>
                 </div>
-                {templateId === 'http-get' ? (
+                {form.url === templates[0].defaults.url && form.method === 'GET' ? (
                   <p className="text-[11px] text-subtle">{t('quickStart.hint.healthz')}</p>
                 ) : null}
               </div>
@@ -751,7 +763,6 @@ export function QuickStartPage() {
                 value={form.url}
                 variables={variableNames} customFunctions={customFunctionDocs}
                 placeholder="wss://api.example.com/ws"
-                autoFocus
                 onChange={value => updateForm('url', value)}
               />
             ) : null}
@@ -763,7 +774,6 @@ export function QuickStartPage() {
                   value={form.url}
                   variables={variableNames} customFunctions={customFunctionDocs}
                   placeholder="tcp://127.0.0.1:9000"
-                  autoFocus
                   onChange={value => updateForm('url', value)}
                 />
                 <SocketFields value={form.socket} onChange={socket => updateForm('socket', socket)} />
@@ -779,7 +789,6 @@ export function QuickStartPage() {
                       value={form.url}
                       variables={variableNames} customFunctions={customFunctionDocs}
                       placeholder="127.0.0.1:50051"
-                      autoFocus
                       onChange={value => updateForm('url', value)}
                     />
                   </div>
@@ -948,13 +957,14 @@ export function QuickStartPage() {
           {/* 3. 压力档位 */}
           <section className="flex flex-col gap-3">
             <StepTitle index={3} title={t('quickStart.step.pressure')} hint={t('quickStart.step.pressureHint')} />
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               {PRESSURE_PRESETS.map(preset => {
                 const active = pressureId === preset.id
                 return (
                   <button
                     key={preset.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => applyPressure(preset)}
                     className={clsx(
                       'rounded-[10px] border px-3 py-2.5 text-left transition',
@@ -965,7 +975,7 @@ export function QuickStartPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium">{t(preset.labelKey)}</span>
-                      {active ? <span className="badge badge-info">{t('quickStart.selected')}</span> : null}
+                      {active ? <span className="badge badge-info max-sm:hidden!">{t('quickStart.selected')}</span> : null}
                     </div>
                     <p className="mt-1 text-[11px] leading-relaxed text-muted-fg">{t(preset.descKey)}</p>
                   </button>
@@ -974,13 +984,14 @@ export function QuickStartPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-fg">{t('quickStart.shape.title')}</span>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {LOAD_SHAPES.map(item => {
                   const active = shape === item.id
                   return (
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => applyShape(item.id)}
                       className={clsx(
                         'rounded-[10px] border px-3 py-2 text-left transition',
@@ -991,7 +1002,7 @@ export function QuickStartPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-medium">{t(item.labelKey)}</span>
-                        {active ? <span className="badge badge-info">{t('quickStart.selected')}</span> : null}
+                        {active ? <span className="badge badge-info max-sm:hidden!">{t('quickStart.selected')}</span> : null}
                       </div>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-muted-fg">{t(item.descKey)}</p>
                     </button>
@@ -1024,7 +1035,7 @@ export function QuickStartPage() {
                   onChange={event => editPressure(setConcurrency)(event.target.value)}
                 />
               </Field>
-              <Field label={t('quickStart.field.duration')} hint={t('quickStart.hint.duration')}>
+              <Field label={t('quickStart.field.duration')} hint={shape ? undefined : t('quickStart.hint.duration')}>
                 <input
                   type="number"
                   min={0}
@@ -1036,12 +1047,13 @@ export function QuickStartPage() {
                 />
               </Field>
               {shape ? null : (
-                <Field label={t('quickStart.field.requests')} hint={t('quickStart.hint.requests')}>
+                <Field label={t('quickStart.field.requests')} hint={Number(durationText) > 0 ? t('quickStart.hint.clearDuration') : t('quickStart.hint.requests')}>
                 <input
                   type="number"
                   min={0}
                   className="input"
-                  value={requestsText}
+                  disabled={Number(durationText) > 0}
+                  value={Number(durationText) > 0 ? '' : requestsText}
                   placeholder={t('quickStart.placeholder.requests')}
                   onChange={event => editPressure(setRequestsText)(event.target.value)}
                 />
@@ -1208,62 +1220,65 @@ export function QuickStartPage() {
               </div>
             ) : null}
           </section>
-
-          {/* 4. 启动 */}
-          <section className="flex flex-col gap-3 rounded-[10px] border border-border bg-muted/30 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="text-xs text-subtle">{t('quickStart.summary.title')}</span>
-                <span className="truncate text-sm font-medium">
-                  {template.label} · {pressureSummary}
-                </span>
-                <span className="text-[11px] text-subtle">
-                  {onlineSlaves > 0
-                    ? t('quickStart.summary.nodesOnline', { count: onlineSlaves })
-                    : slavesQuery.isSuccess
-                      ? t('quickStart.summary.noNodes')
-                      : t('quickStart.summary.checkingNodes')}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={submitting}
-                  onClick={() => void handleSubmit(false)}
-                >
-                  {t('quickStart.actions.saveOnly')}
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  <IconPlayerPlay size={15} stroke={1.8} />
-                  {submitting ? t('quickStart.actions.submitting') : t('quickStart.actions.start')}
-                </button>
-              </div>
-            </div>
-            {slavesQuery.isSuccess && onlineSlaves === 0 ? (
-              <div className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-                <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
-                <span>
-                  {t('quickStart.banner.noNodes')}
-                  <Link to="/nodes" className="ml-1 underline">
-                    {t('quickStart.banner.goNodes')}
-                  </Link>
-                </span>
-              </div>
-            ) : null}
-            {error ? (
-              <div className="flex items-start gap-2 rounded-[8px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            ) : null}
-          </section>
         </form>
       </Panel>
-
-      <div className="flex flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4">
+        {/* 4. 启动 */}
+        <section className="panel flex flex-col gap-3 p-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-1" aria-live="polite">
+              <span className="text-xs text-subtle">{t('quickStart.summary.title')}</span>
+              <span className="text-sm font-medium">
+                {isHttp ? `HTTP ${form.method}` : template.label} · {pressureSummary}
+              </span>
+              <span className="text-[11px] text-subtle">
+                {slavesQuery.isError ? t('quickStart.summary.nodeError') : onlineSlaves > 0
+                  ? t('quickStart.summary.nodesOnline', { count: onlineSlaves })
+                  : slavesQuery.isSuccess
+                    ? t('quickStart.summary.noNodes')
+                    : t('quickStart.summary.checkingNodes')}
+              </span>
+            </div>
+            <div className="flex w-full flex-wrap gap-2">
+              {canStart ? (
+                <button type="button" className="btn btn-sm" disabled={submitting} onClick={() => void handleSubmit(false)}>
+                  {t('quickStart.actions.saveOnly')}
+                </button>
+              ) : null}
+              <button type="submit" form="quick-start-form" className="btn btn-primary flex-1" disabled={submitting}>
+                {canStart ? <IconPlayerPlay size={15} stroke={1.8} /> : null}
+                {submitting ? t('quickStart.actions.submitting') : t(canStart ? 'quickStart.actions.start' : 'quickStart.actions.saveOnly')}
+              </button>
+            </div>
+          </div>
+          {slavesQuery.isSuccess && onlineSlaves === 0 ? (
+            <div className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                {t('quickStart.banner.noNodes')}
+                <Link to="/nodes" className="ml-1 underline">
+                  {t('quickStart.banner.goNodes')}
+                </Link>
+              </span>
+            </div>
+          ) : null}
+          {error ? (
+            <div role="alert" className="flex items-start gap-2 rounded-[8px] border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+              <IconInfoCircle size={14} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          ) : null}
+        </section>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPaletteOpen(true)}>
+            <IconBook size={14} stroke={1.7} /> {t('quickStart.actions.functionPalette')}
+          </button>
+          <Link to="/plans/new" className="btn btn-sm btn-ghost">
+            {t('quickStart.actions.advanced')} <IconArrowRight size={14} stroke={1.8} />
+          </Link>
+        </div>
         <Panel>
-          <PanelHead title={t('quickStart.links.title')} subtitle={t('quickStart.links.subtitle')} />
+          <PanelHead title={t('quickStart.links.title')} />
           <div className="grid gap-2 p-4">
             <QuickLink
               to="/plans/new?kind=plan"

@@ -7,6 +7,7 @@ import {
   IconX,
 } from '@tabler/icons-react'
 import clsx from 'clsx'
+import { planTaskPath } from '@/lib/plan-navigation'
 import { Link } from 'react-router'
 import { Panel, PanelHead, StatusBadge } from '@/components/ui'
 import type { Plan } from '@/lib/api'
@@ -292,7 +293,7 @@ export function StageProgress({
                       {taskIds.map(taskId => (
                         <Link
                           key={taskId}
-                          to={`/tasks/${taskId}`}
+                          to={planTaskPath(taskId, plan.id, 'overview')}
                           className="mono rounded border border-border px-1.5 py-0.5 text-[10.5px] text-muted-fg hover:text-foreground"
                         >
                           {taskId}

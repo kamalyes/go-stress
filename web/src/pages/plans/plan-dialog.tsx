@@ -21,6 +21,8 @@ import { CronField } from '@/components/cron-field'
 import { Drawer } from '@/components/drawer'
 import { Field } from '@/components/ui'
 import type { CaseItem, Folder, Plan } from '@/lib/api'
+import { usePlanNodes } from './use-plan-nodes'
+import { hasExecutionNode } from '@/lib/scheduling'
 import { useI18n } from '@/lib/i18n'
 import {
   draftFromPlan,
@@ -65,6 +67,7 @@ export function StageCard({
   total,
   expanded,
   cases,
+  onCreateCase,
   onToggleExpand,
   onChange,
   onRemove,
@@ -75,6 +78,7 @@ export function StageCard({
   total: number
   expanded: boolean
   cases: CaseItem[]
+  onCreateCase?: () => void
   onToggleExpand: () => void
   onChange: (patch: Partial<StageDraft>) => void
   onRemove: () => void
@@ -170,10 +174,11 @@ export function StageCard({
         expanded ? 'border-border shadow-sm' : 'border-border/70',
       )}
     >
-      <div className="flex items-center gap-2 px-3 py-2">
+      <div className="flex items-center gap-2 px-3 py-2 max-sm:flex-wrap">
         <button
           type="button"
           className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-fg hover:bg-muted"
+          aria-expanded={expanded}
           onClick={onToggleExpand}
           aria-label={expanded ? t('plans.stage.collapse') : t('plans.stage.expand')}
         >
@@ -183,7 +188,8 @@ export function StageCard({
           {t('plans.stage.index', { index: index + 1 })}
         </span>
         <input
-          className="input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[13px] font-medium hover:border-border focus:border-border"
+          className="input h-7 min-w-0 flex-1 max-sm:order-last max-sm:flex-none max-sm:w-full border-transparent bg-transparent px-1 text-[13px] font-medium hover:border-border focus:border-border"
+          aria-label={t('plans.stage.namePlaceholder')}
           value={stage.name}
           placeholder={t('plans.stage.namePlaceholder')}
           onChange={event => onChange({ name: event.target.value })}
@@ -233,6 +239,11 @@ export function StageCard({
                 <span className="text-xs font-medium text-muted-fg">
                   {t('plans.stage.orderTitle', { count: stage.cases.length })}
                 </span>
+                {onCreateCase ? (
+                  <button type="button" className="btn btn-xs" onClick={onCreateCase}>
+                    {t('task.create.newScenario')}
+                  </button>
+                ) : null}
                 {stage.cases.length > 0 ? (
                   <button
                     type="button"
@@ -507,6 +518,15 @@ export function PlanDialog({
   const { t } = useI18n()
   const [draft, setDraft] = useState<PlanDraft>(() => draftFromPlan(plan))
   const [runAfter, setRunAfter] = useState(false)
+  const nodeStatus = usePlanNodes(open)
+  const canRun = !plan?.running && nodeStatus.ready && hasExecutionNode(
+    nodeStatus.nodes,
+    draft.nodeMode === 'specific' ? draft.slaveIds : [],
+    draft.nodeMode === 'region' ? draft.slaveRegion.trim() : '',
+  )
+  useEffect(() => {
+    if (!canRun) setRunAfter(false)
+  }, [canRun])
   const [expanded, setExpanded] = useState<string[]>([])
 
   // 每次打开都按当前计划重置：编辑到一半关抽屉放弃修改是预期行为
@@ -564,7 +584,8 @@ export function PlanDialog({
             <label className="switch mr-auto">
               <input
                 type="checkbox"
-                checked={runAfter}
+                checked={canRun && runAfter}
+                disabled={!canRun || pending}
                 onChange={event => setRunAfter(event.target.checked)}
               />
               <span className="track" />
@@ -578,7 +599,7 @@ export function PlanDialog({
             type="button"
             className="btn btn-sm btn-primary"
             disabled={pending || Boolean(localError)}
-            onClick={() => onSubmit(toPlanInput(draft), runAfter)}
+            onClick={() => onSubmit(toPlanInput(draft), canRun && runAfter)}
           >
             {pending
               ? t('plans.action.saving')
@@ -676,15 +697,17 @@ export function PlanDialog({
             />
           )}
 
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={draft.enabled}
-              onChange={event => patch({ enabled: event.target.checked })}
-            />
-            <span className="track" />
-            {t('plans.trigger.enableLabel')}
-          </label>
+          {draft.mode !== 'manual' ? (
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={draft.enabled}
+                onChange={event => patch({ enabled: event.target.checked })}
+              />
+              <span className="track" />
+              {t('plans.trigger.enableLabel')}
+            </label>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border pt-4">

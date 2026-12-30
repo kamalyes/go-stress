@@ -28,6 +28,7 @@ import { downloadTextFile } from '@/lib/download'
 import { toast } from 'sonner'
 import { folderScopeIds } from '@/lib/folder-tree'
 import { useI18n } from '@/lib/i18n'
+import { CaseApis } from './case-apis'
 import { CaseEditor, type CaseTab } from './case-editor'
 import { CaseHistory } from './case-history'
 import { CasePreview } from './case-preview'
@@ -54,16 +55,29 @@ import type { CaseRunOptions } from './case-shared'
 import { useCaseLibrary } from './hooks/use-case-library'
 
 export function CaseLibraryPage() {
-  const lib = useCaseLibrary()
   const navigate = useNavigate()
   const confirm = useConfirm()
   const { t } = useI18n()
   const [searchParams, setSearchParams] = useSearchParams()
 
+  // 工作台选中项和页签由地址栏驱动，刷新、分享和从调试页返回都能恢复。
+  const caseId = searchParams.get('caseId') || null
+  const requestedTab = searchParams.get('tab')
+  const tab: CaseTab = requestedTab === 'apis' || requestedTab === 'preview' || requestedTab === 'history'
+    ? requestedTab : 'flow'
+  const showCase = (id: string | null, nextTab: CaseTab = 'flow') => {
+    const next = new URLSearchParams(searchParams)
+    if (id) next.set('caseId', id)
+    else next.delete('caseId')
+    if (id && nextTab !== 'flow') next.set('tab', nextTab)
+    else next.delete('tab')
+    setSearchParams(next, { replace: true })
+  }
+  const lib = useCaseLibrary(caseId, showCase)
+
   // 目录搜索与用例搜索分开：树里搜目录、表格里搜用例，互不干扰
   const [folderKeyword, setFolderKeyword] = useState('')
   const [caseKeyword, setCaseKeyword] = useState('')
-  const [tab, setTab] = useState<CaseTab>('flow')
   // 内嵌画布是否有未保存的流程改动
   const [flowDirty, setFlowDirty] = useState(false)
   const onFlowDirtyChange = useCallback((dirty: boolean) => setFlowDirty(dirty), [])
@@ -96,29 +110,15 @@ export function CaseLibraryPage() {
 
   // 打开用例工作台：默认落在可交互的积木编排页签
   const openCase = (caseId: string) => {
-    setTab('flow')
     setFlowDirty(false)
     lib.selectCase(caseId)
     lib.refresh()
   }
 
-  // 切换用例时回到编排页签，并清掉上一份用例的流程脏状态
+  // 切换用例时清掉上一份用例的流程脏状态
   useEffect(() => {
-    setTab('flow')
     setFlowDirty(false)
   }, [lib.selectedId])
-
-  // 支持从计划 / 任务 / 调试页带 caseId 直达积木工作台：/cases?caseId=xxx
-  const routeCaseId = searchParams.get('caseId') ?? ''
-  useEffect(() => {
-    if (!routeCaseId) return
-    setTab('flow')
-    setFlowDirty(false)
-    lib.selectCase(routeCaseId)
-    if (lib.cases.length === 0) lib.refresh()
-    setSearchParams({}, { replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeCaseId, setSearchParams])
 
   // 支持从快捷入口带 import=swagger 直接打开统一的 Swagger / OpenAPI 导入弹窗
   const routeImport = searchParams.get('import') ?? ''
@@ -221,7 +221,6 @@ export function CaseLibraryPage() {
       })
       if (!ok) return
     }
-    setTab('flow')
     setFlowDirty(false)
     lib.selectCase(target.id)
   }
@@ -329,6 +328,17 @@ export function CaseLibraryPage() {
     // 页头已有标题与说明，面板不再重复一条标题栏：计数、快照与刷新并进工具条
     <Panel className="flex h-[calc(100dvh-13rem)] min-h-[560px] flex-col">
 
+      {caseId && !selected && lib.detailQuery.isError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 p-3 text-sm text-danger">
+          {t('cases.editor.loadFailed')} · {errorText(lib.detailQuery.error)}
+          <button type="button" className="btn btn-sm" onClick={() => void lib.detailQuery.refetch()}>
+            {t('cases.common.retry')}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => showCase(null)}>
+            {t('cases.common.close')}
+          </button>
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1 max-lg:flex-col">
           {folderUnavailable ? null : (
             <CaseTree
@@ -549,10 +559,7 @@ export function CaseLibraryPage() {
                   />
                 ) : undefined
               }
-              onOpen={item => {
-                setTab('flow')
-                lib.selectCase(item.id)
-              }}
+              onOpen={item => lib.selectCase(item.id)}
               onDelete={item => void handleDelete(item)}
               onBatchDelete={ids => void handleBatchDelete(ids)}
               onBatchMove={handleBatchMove}
@@ -577,7 +584,7 @@ export function CaseLibraryPage() {
             flowDirty={flowDirty}
             savingMetadata={lib.saveMeta.isPending}
             tab={tab}
-            onTabChange={setTab}
+            onTabChange={next => showCase(selected.id, next)}
             validation={lib.validation}
             loading={lib.detailQuery.isPending}
             error={lib.detailQuery.isError ? errorText(lib.detailQuery.error) : ''}
@@ -618,6 +625,18 @@ export function CaseLibraryPage() {
                 onDirtyChange={onFlowDirtyChange}
               />
             </div>
+            {tab === 'apis' ? (
+              <CaseApis
+                key={selected.id}
+                caseId={selected.id}
+                dirty={flowDirty || metadataDirty}
+                onOpenScenario={() => showCase(selected.id)}
+                onRunApi={name => {
+                  setRunApiName(name)
+                  setRunOpen(true)
+                }}
+              />
+            ) : null}
             {tab === 'preview' ? (
               <CasePreview caseId={selected.id} dirty={flowDirty || metadataDirty} />
             ) : null}

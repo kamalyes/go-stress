@@ -15,6 +15,7 @@ import (
 
 	"github.com/kamalyes/go-logger"
 	pb "github.com/kamalyes/go-stress/apis"
+	"github.com/kamalyes/go-stress/internal/distributed/common"
 	"github.com/kamalyes/go-toolbox/pkg/syncx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,6 +79,33 @@ func TestStopTaskReleasesSlave(t *testing.T) {
 	require.NoError(t, m.StopTask("task-1"))
 
 	slave, ok = pool.Get("s1")
+	require.True(t, ok)
+	assert.Empty(t, slave.RunningTasks)
+	assert.Equal(t, pb.AgentState_AGENT_STATE_IDLE, slave.State)
+}
+
+// 任务在派发前被停止时，启动阶段预占的节点必须归还，不能一直停在 BUSY
+func TestProcessTaskReleasesReservationWhenStoppedBeforeDispatch(t *testing.T) {
+	queue := NewTaskQueue(NewEqualSplitter(), logger.NewEmptyLogger())
+	pool := newTestPool()
+	registerTestSlave(t, pool, "s1")
+	m := &Master{
+		taskQueue:    queue,
+		slavePool:    pool,
+		slaveClients: syncx.NewMap[string, *slaveConn](),
+		logger:       logger.NewEmptyLogger(),
+		config:       &common.MasterConfig{WorkersPerSlave: 1, MinSlaveCount: 1},
+	}
+
+	task := &pb.Task{Id: "task-1", TotalWorkers: 1}
+	require.NoError(t, queue.Submit(task))
+	require.NoError(t, queue.Cancel("task-1"))
+	slaves := pool.ReserveIdle("task-1", 1, nil)
+	require.Len(t, slaves, 1)
+
+	m.processTaskWithSlaves(task, slaves)
+
+	slave, ok := pool.Get("s1")
 	require.True(t, ok)
 	assert.Empty(t, slave.RunningTasks)
 	assert.Equal(t, pb.AgentState_AGENT_STATE_IDLE, slave.State)

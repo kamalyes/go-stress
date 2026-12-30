@@ -1,0 +1,1 @@
+import{r as e,j as u}from"./index-afa0f3c6.js";const r=5e3,s=e.createContext({enabled:!0,interval:r,setEnabled:()=>{}});function c({children:n}){const[t,o]=e.useState(!0),a=e.useMemo(()=>({enabled:t,interval:t?r:!1,setEnabled:o}),[t]);return u.jsx(s.Provider,{value:a,children:n})}function l(){return e.useContext(s)}export{c as R,l as u};

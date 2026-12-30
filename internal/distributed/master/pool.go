@@ -34,6 +34,7 @@ const resourceHistoryLimit = 120
 type SlavePool struct {
 	slaves      *syncx.Map[string, *proto.SlaveInfo] // 使用 syncx.Map 替代 sync.RWMutex + map
 	blocked     *syncx.Map[string, time.Time]        // 被强制下线的节点：拒绝再次注册，直到手动恢复
+	reserveMu   sync.Mutex                           // 串行化「选点 + 占位」，避免并发任务挑中同一空闲节点
 	historyMu   sync.Mutex                           // 保护 history：资源采样点按节点滚动保存
 	history     map[string][]*proto.ResourceUsage
 	selector    SlaveSelector
@@ -183,6 +184,71 @@ func (sp *SlavePool) Select(count int) []*proto.SlaveInfo {
 		return healthy
 	}
 	return healthy[:count]
+}
+
+// ReserveIdle 原子挑选并占用空闲 Slave，供任务启动与自动派发共用
+//
+// 选点与占位必须在同一把锁里完成：并发启动的任务（如并行计划的多个阶段）
+// 若各自读取快照后再占位，会同时看到同一个 IDLE 节点，后下发的任务必然撞上
+// Slave 的单任务限制并返回 slave is already executing task
+//
+// 只接受 IDLE 且未驱逐的节点；指定 slave_ids / slave_region 时返回全部匹配节点，
+// 未指定筛选条件时按 count 上限交给配置的选择器挑选
+//
+// [EN] Atomically selects and claims idle slaves so concurrent task starts never pick the same node.
+func (sp *SlavePool) ReserveIdle(taskID string, count int, options *TaskStartOptions) []*proto.SlaveInfo {
+	sp.reserveMu.Lock()
+	defer sp.reserveMu.Unlock()
+
+	filterByID := options != nil && len(options.SlaveIDs) > 0
+	filterByRegion := options != nil && !filterByID && options.SlaveRegion != ""
+	var idSet map[string]bool
+	if filterByID {
+		idSet = make(map[string]bool, len(options.SlaveIDs))
+		for _, id := range options.SlaveIDs {
+			idSet[id] = true
+		}
+	}
+
+	candidates := make([]*proto.SlaveInfo, 0)
+	for _, slave := range sp.GetAll() {
+		// 同时校验 State 与 RunningTasks：心跳回写状态与占位并发时，
+		// 可能出现 State 仍被旧心跳改回 IDLE 但运行队列已非空，不能仅凭 State 判定空闲
+		// [EN] Check both state and running tasks: a stale heartbeat may flip State back to IDLE
+		// after the task was already reserved.
+		if slave.Draining || slave.State != proto.AgentState_AGENT_STATE_IDLE || len(slave.RunningTasks) > 0 {
+			continue
+		}
+		if filterByID && !idSet[slave.Id] {
+			continue
+		}
+		if filterByRegion && slave.Region != options.SlaveRegion {
+			continue
+		}
+		candidates = append(candidates, slave)
+	}
+
+	selected := candidates
+	if !filterByID && !filterByRegion {
+		if sp.selector != nil {
+			selected = sp.selector.Select(candidates, count)
+		} else if count >= 0 && count < len(candidates) {
+			selected = candidates[:count]
+		}
+	}
+
+	claimed := make([]*proto.SlaveInfo, 0, len(selected))
+	for _, slave := range selected {
+		if err := sp.AddTask(slave.Id, taskID); err != nil {
+			continue
+		}
+		if updated, ok := sp.Get(slave.Id); ok {
+			claimed = append(claimed, updated)
+		} else {
+			claimed = append(claimed, slave)
+		}
+	}
+	return claimed
 }
 
 // SelectWithFilter 根据筛选条件选择 Slave

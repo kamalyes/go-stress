@@ -127,7 +127,7 @@
             if (window.reinitCharts) window.reinitCharts()
         }
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+
     <link rel="stylesheet" href="report.css">
 </head>
 <body>
@@ -159,11 +159,11 @@
             </div>
         </header>
 
-        <!-- 区块导航：长报告里快速跳转；右侧复制一段可直接贴进群聊/工单的结论 -->
+        <!-- 区块导航：长报告里快速跳转；右侧打开全程复盘 -->
         <nav class="report-nav" id="reportNav" {{if not .IsRealtime}}style="display: none;"{{end}}>
             <div class="report-nav-links">
                 <a href="#metricsGrid" data-nav="metricsGrid">概览</a>
-                <a href="#trendSection" data-nav="trendSection">趋势</a>
+                <a href="#trendSection" data-nav="trendSection">高级趋势</a>
                 <a href="#targetSection" data-nav="targetSection">服务端指标</a>
                 <a href="#distSection" data-nav="distSection">延迟分布</a>
                 <a href="#phaseSection" data-nav="phaseSection">耗时拆解</a>
@@ -178,8 +178,42 @@
                 <a href="#evidenceSection" data-nav="evidenceSection">失败证据</a>
                 <a href="#detailsSection" data-nav="detailsSection">请求明细</a>
             </div>
-            <button type="button" class="btn btn-sm" id="copySummaryBtn" title="复制结论与关键指标，便于粘贴到群聊或工单">复制结论</button>
+            <button type="button" class="btn btn-sm" id="copySummaryBtn" aria-haspopup="dialog" aria-controls="summaryDialog">复制结论</button>
         </nav>
+
+        <dialog id="summaryDialog" aria-labelledby="summaryTitle">
+            <form method="dialog">
+                <div class="summary-heading">
+                    <strong id="summaryTitle">压测复盘</strong>
+                    <span id="summarySource" role="status"></span>
+                </div>
+                <div id="summaryViews" role="group" aria-label="查看方式">
+                    <button type="button" id="summaryRead" aria-pressed="true">预览</button>
+                    <button type="button" id="summaryEdit" aria-pressed="false">编辑</button>
+                </div>
+                <button class="btn btn-ghost" aria-label="关闭复盘">×</button>
+            </form>
+            <div id="summaryPeak" hidden>
+                <div id="summaryPeakBars" aria-hidden="true"></div>
+                <div class="summary-peak-caption">
+                    <span>窗口 P95 峰值 <strong id="summaryPeakValue"></strong></span>
+                    <span id="summaryPeakTime"></span>
+                </div>
+                <button type="button" id="summaryPeakJump" title="定位峰值及前后各两个采样窗口">定位趋势 ↗</button>
+            </div>
+            <iframe id="summaryChat" title="AI 助手压测复盘" hidden></iframe>
+            <article id="summaryRendered" tabindex="0" aria-label="结论预览"></article>
+            <textarea id="summaryPreview" aria-label="编辑结论" spellcheck="false" hidden></textarea>
+            <div class="summary-footer">
+                <div class="summary-note">
+                    <span id="summaryFeedback" role="status"></span>
+                    <button type="button" class="btn btn-ghost" id="summaryRetry" hidden>重新分析</button>
+                    <button type="button" class="btn btn-ghost" id="summaryReset" hidden>恢复原文</button>
+                </div>
+                <button type="button" class="btn" id="summaryCancel" hidden>停止生成</button>
+                <button type="button" class="btn" id="summaryConfirm" aria-keyshortcuts="Control+Enter Meta+Enter">复制结论</button>
+            </div>
+        </dialog>
 
         {{if not .IsRealtime}}
         <!-- 文件加载器 -->
@@ -246,9 +280,9 @@
                     <span class="hero-hint" id="success-hint">成功请求 / 总请求</span>
                 </div>
                 <div class="hero-cell">
-                    <span class="hero-label">P95 响应时间</span>
-                    <div class="hero-value" id="p95">0ms</div>
-                    <span class="hero-hint">95% 的请求在此耗时内</span>
+                    <span class="hero-label">并发数</span>
+                    <div class="hero-value" id="hero-concurrency">—</div>
+                    <span class="hero-hint">配置的并发工作数</span>
                 </div>
                 <div class="hero-cell">
                     <span class="hero-label">总请求数</span>
@@ -257,6 +291,22 @@
                 </div>
             </div>
 
+            <div class="load-profile" id="loadProfile" hidden>
+                <article id="latencyProfile">
+                    <h3>响应时间分位 <small>延迟越低越好</small></h3>
+                    <div id="latencyBars"></div>
+                    <p id="tailNote"></p>
+                </article>
+                <article id="nodeProfile">
+                    <h3>执行节点对比 <select aria-label="节点对比指标" id="nodeMetric">
+                        <option value="p95_ms">P95 耗时</option>
+                        <option value="requests">请求数</option>
+                        <option value="failed">失败数</option>
+                    </select></h3>
+                    <div id="nodeBars"></div>
+                    <p id="nodeNote"></p>
+                </article>
+            </div>
             <div class="strips">
                 <div class="strip">
                     <div class="strip-title">请求构成</div>
@@ -272,14 +322,10 @@
                     </div>
                 </div>
                 <div class="strip strip-wide">
-                    <div class="strip-title">响应时间分布</div>
+                    <div class="strip-title">响应时间范围</div>
                     <div class="strip-cells">
                         <div class="strip-cell"><i>最小</i><b id="min-duration">0ms</b></div>
                         <div class="strip-cell"><i>平均</i><b id="avg-duration">0ms</b></div>
-                        <div class="strip-cell"><i>P50</i><b id="p50">0ms</b></div>
-                        <div class="strip-cell"><i>P90</i><b id="p90">0ms</b></div>
-                        <div class="strip-cell is-key"><i>P95</i><b id="p95-strip">0ms</b></div>
-                        <div class="strip-cell"><i>P99</i><b id="p99">0ms</b></div>
                         <div class="strip-cell"><i>最大</i><b id="max-duration">0ms</b></div>
                     </div>
                 </div>
@@ -289,17 +335,36 @@
         <div class="content">
             <section class="section" id="trendSection">
                 <div class="section-title">
-                    <span>趋势</span>
+                    <span>高级趋势</span>
                     <span class="section-hint">每秒一个点，两图联动；拖动下方滑块或按住 Ctrl 滚轮缩放时间段</span>
                 </div>
+                <div id="trendPreview" hidden></div>
                 <div class="phase-verdict knee-note" id="knee-note" style="display: none;"></div>
                 <div class="phase-verdict knee-note" id="drift-note" style="display: none;"></div>
-                <div class="chart-container">
+                <div class="chart-container" id="qpsBox">
                     <div id="qpsChart" class="chart chart-short"></div>
                     <div class="chart-foot" id="txn-foot" style="display: none;"></div>
                 </div>
-                <div class="chart-container chart-gap">
+                <div class="chart-container chart-gap" id="durationBox">
                     <div id="durationChart" class="chart"></div>
+                </div>
+                <div id="rangePanel" hidden>
+                    <div class="range-tools">
+                        <strong>区间分析</strong>
+                        <span id="rangeLabel"></span>
+                        <button type="button" id="rangeReset" class="btn btn-sm">恢复全程</button>
+                        <button type="button" id="rangeDownload" class="btn btn-sm">导出区间 CSV</button>
+                    </div>
+                    <div id="rangeMetrics"></div>
+                    <details id="rangeAPIs">
+                        <summary>区间接口明细（<span id="rangeCount"></span>）</summary>
+                        <div class="table-wrap">
+                            <table class="target-table">
+                                <thead><tr><th>接口</th><th>请求</th><th>失败</th><th>失败率</th><th>最高窗口 P95</th><th>峰值时间</th></tr></thead>
+                                <tbody id="rangeRows"></tbody>
+                            </table>
+                        </div>
+                    </details>
                 </div>
                 <!-- 延迟热力图：每秒一列的延迟分布，双峰与长尾在分位线上看不出来 -->
                 <div class="chart-container chart-gap" id="heatBox" style="display: none;">
@@ -375,10 +440,13 @@
                     <div class="split-cell">
                         <div class="section-title">
                             <span>延迟分布</span>
-                            <span class="section-hint" id="dist-hint">每根柱子是落在该耗时区间的请求数，对数分档</span>
+                            <select aria-label="延迟分布统计方式" id="distMode">
+                                <option value="count">区间请求数</option>
+                                <option value="cum">累计占比</option>
+                            </select>
                         </div>
                         <div class="chart-container">
-                            <div id="distChart" class="chart chart-short"></div>
+                            <div id="distChart" class="histogram"></div>
                         </div>
                     </div>
                 </div>
@@ -422,6 +490,8 @@
                 <!-- 分布式各节点对比：某台压测机慢、错多、过载或分到的量太少时点名 -->
                 <div id="nodeBox" class="node-box" style="display: none;">
                     <div class="phase-verdict" id="node-verdict"></div>
+                    <details class="node-details">
+                    <summary>节点明细与资源占用</summary>
                     <div class="table-wrap">
                         <table class="target-table">
                             <thead>
@@ -441,6 +511,7 @@
                             <tbody id="node-body"></tbody>
                         </table>
                     </div>
+                    </details>
                 </div>
             </section>
 

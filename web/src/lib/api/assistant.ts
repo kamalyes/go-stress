@@ -1312,7 +1312,7 @@ export async function resumeAssistantStream(
 }
 
 /** 逐块解析 SSE：以空行分隔事件，末尾不完整的片段留到下一块 */
-async function readEventStream(
+export async function readEventStream(
   body: ReadableStream<Uint8Array>,
   onEvent: (event: AssistantEvent) => void,
 ): Promise<void> {

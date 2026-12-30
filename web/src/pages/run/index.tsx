@@ -73,7 +73,7 @@ export function RunsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-    <ActiveTasksPanel />
+    <ActiveTasksPanel frame={frame} pushLive={pushLive} />
     <Panel>
       <PanelHead
         title={
@@ -83,7 +83,7 @@ export function RunsPage() {
               ? t('run.subtitleAll', { count: runs.length })
               : t('run.subtitleFiltered', { visible: visibleRuns.length, total: runs.length })
         }
-        actions={
+        actions={runs.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <label
               className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-[11.5px]"
@@ -125,7 +125,7 @@ export function RunsPage() {
               </div>
             ) : null}
           </div>
-        }
+        )}
       />
 
       {runsQuery.isPending ? (
@@ -243,7 +243,7 @@ export function RunsPage() {
         </div>
       )}
     </Panel>
-    <ComparePanel runs={runs} />
+    {runs.length >= 2 ? <ComparePanel runs={runs} /> : null}
     </div>
   )
 }

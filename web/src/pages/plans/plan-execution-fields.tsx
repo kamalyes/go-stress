@@ -11,6 +11,7 @@ import clsx from 'clsx'
 import { Field } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { canSchedule } from '@/lib/scheduling'
 import { slaveStateLabel } from '@/lib/labels'
 import type { PlanDraft } from './plan-shared'
 
@@ -196,7 +197,7 @@ export function PlanExecutionFields({
           ) : (
             <span className="text-xs text-subtle">
               {draft.nodeMode === 'all'
-                ? t('plans.exec.allNodesHint', { count: slaves.length })
+                ? t('plans.exec.allNodesHint', { count: slaves.filter(canSchedule).length })
                 : t('plans.exec.regionHint')}
             </span>
           )}

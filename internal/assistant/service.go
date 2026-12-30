@@ -171,7 +171,8 @@ type Service struct {
 	log    logger.ILogger
 	now    func() time.Time
 	// sessions 会话存储：左侧会话列表与历史都由它落盘
-	sessions *session.Store
+	sessions      *session.Store
+	reportFlights sync.Map // 仅合并相同报告版本的并发复盘请求
 	// sqlSessionMu 保证并发首次写入时只创建一个「SQL 工作台 · 默认」会话
 	sqlSessionMu sync.Mutex
 	// skills 技能注册表：内置 + ~/.go-stress/skills/*.yaml（按 mtime 热加载）
